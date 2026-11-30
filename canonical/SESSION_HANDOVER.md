@@ -514,8 +514,11 @@ Dacă userul a introdus emailul exact lowercase (`dropi.deliveries@gmail.com`), 
 The fixed-price offer form requires the seller to select PHP, EUR, USD or RON and
 checks that the amount fits the existing two-decimal price column. It uses the
 existing currency field and displays the stored price in My community offers.
-Account preference, conversion and legacy-client server enforcement require
-separate work. Promote the calendar in #510 first. When updating the currency
+The server rejects fixed-price submissions without a currency and amounts that
+exceed the price column's scale or range. Older Android clients without a
+currency selector must update before submitting fixed-price offers after this
+server revision goes live. Account preference and conversion remain open.
+Promote the calendar in #510 first. When updating the currency
 candidate against that baseline, keep the calendar checks and submit lock along
 with the new currency and amount validation. After Android publication, open **Marketplace → P2P → Community
 offer → fixed price**. Verify that no currency is selected initially, select PHP,

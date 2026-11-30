@@ -26,20 +26,32 @@ export function normalizeP2pCommunityOffer(input: {
     throw new Error("Community offers must have a future expiry time.");
   }
 
+  const currency = input.currency ? input.currency.trim().toUpperCase() : undefined;
+  let fixedPrice: string | null = null;
   if (input.offerType === "fixed_price") {
-    if (input.fixedPrice == null || !Number.isFinite(input.fixedPrice) || input.fixedPrice <= 0) {
+    const amount = input.fixedPrice;
+    if (amount == null || !Number.isFinite(amount) || amount <= 0) {
       throw new Error("Occasional fixed-price offers require a positive fixed price.");
+    }
+    if (!currency) {
+      throw new Error("Select a currency for this fixed-price offer. Update DROPi if the currency selector is unavailable.");
+    }
+    fixedPrice = amount.toFixed(2);
+    if (amount >= 100_000_000 || Number(fixedPrice) !== amount) {
+      throw new Error("Fixed prices must fit eight whole digits and two decimal places.");
     }
   } else if (input.fixedPrice != null) {
     throw new Error("Donation and free-transfer offers cannot carry a sale price.");
   }
 
-  const currency = (input.currency || "RON").trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Currency must use a 3-letter code.");
+  if (currency !== undefined && !/^[A-Z]{3}$/.test(currency)) {
+    throw new Error("Currency must use a 3-letter code.");
+  }
 
   return {
-    fixedPrice: input.offerType === "fixed_price" ? input.fixedPrice!.toFixed(2) : null,
-    currency,
+    fixedPrice,
+    // The existing non-null column still needs a value for offers without a price.
+    currency: currency ?? "RON",
     expiresAt: input.expiresAt,
   };
 }

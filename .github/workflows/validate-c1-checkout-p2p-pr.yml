@@ -14,6 +14,7 @@ on:
       - app/register.tsx
       - lib/community-offer-pricing.ts
       - tests/community-offer-pricing.test.ts
+      - tests/p2p-currency-enforcement.test.ts
       - drizzle.config.ts
       - drizzle/0014_c1_p2p.sql
       - drizzle/p2p-schema.ts
@@ -67,6 +68,7 @@ jobs:
           pnpm exec vitest run
           tests/order-state-machine.test.ts
           tests/order-transition-notifications.test.ts
+          tests/p2p-currency-enforcement.test.ts
           tests/order-management-integration-contract.test.ts
           tests/marketplace-controls-policy.test.ts
           tests/marketplace-controls-integration-contract.test.ts

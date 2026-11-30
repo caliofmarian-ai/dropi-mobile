@@ -14,7 +14,7 @@ test("fixed-price entry accepts either decimal separator without changing the am
   }
 });
 
-test("the existing P2P server preserves the original amount and each offered currency choice", () => {
+test("the P2P server preserves the original amount and each offered currency choice", () => {
   assert.deepEqual(COMMUNITY_OFFER_CURRENCIES.map(({ code }) => code), ["PHP", "EUR", "USD", "RON"]);
   for (const { code } of COMMUNITY_OFFER_CURRENCIES) {
     const pricing = normalizeP2pCommunityOffer({
@@ -27,6 +27,24 @@ test("the existing P2P server preserves the original amount and each offered cur
     assert.equal(pricing.currency, code);
     assert.equal(pricing.fixedPrice, "125.50");
   }
+});
+
+test("fixed-price offers cannot acquire an implicit currency or rounded amount", () => {
+  const offer = {
+    offerType: "fixed_price" as const,
+    fixedPrice: 125.5,
+    now: new Date("2026-11-30T00:00:00Z"),
+    expiresAt: new Date("2026-12-01T00:00:00Z"),
+  };
+  for (const currency of [undefined, "", "   "]) {
+    assert.throws(() => normalizeP2pCommunityOffer({ ...offer, currency }), /select a currency/i);
+  }
+  for (const fixedPrice of [0.001, 12.345, 100_000_000]) {
+    assert.throws(() => normalizeP2pCommunityOffer({ ...offer, currency: "PHP", fixedPrice }), /two decimal places/i);
+  }
+  assert.equal(normalizeP2pCommunityOffer({ ...offer, currency: "ron", fixedPrice: 99_999_999.99 }).fixedPrice, "99999999.99");
+  const donation = normalizeP2pCommunityOffer({ ...offer, offerType: "donation", fixedPrice: undefined });
+  assert.equal(donation.fixedPrice, null);
 });
 
 test("the seller selects currency before submission and sees the persisted price", () => {

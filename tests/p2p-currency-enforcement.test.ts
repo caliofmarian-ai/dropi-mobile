@@ -1,0 +1,70 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { p2pCommunityListings } from "../drizzle/p2p-schema";
+import type { TrpcContext } from "../server/_core/context";
+import { p2pRouter } from "../server/p2p-router";
+
+const db = vi.hoisted(() => ({ getDb: vi.fn(), createAuditLog: vi.fn() }));
+vi.mock("../server/db", () => db);
+vi.mock("../server/_core/sdk", () => ({ sdk: {} }));
+vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockResolvedValue(undefined) }));
+
+const input = {
+  title: "QA item",
+  offerType: "fixed_price" as const,
+  fixedPrice: 125.5,
+  expiresAt: new Date("2100-01-01T00:00:00Z"),
+  zone: "QA zone",
+  category: "Other",
+  itemCondition: "used" as const,
+  images: [{ fileBase64: "YQ==", contentType: "image/png" as const, fileName: "qa.png" }],
+  attestation: {
+    rulesAccepted: true,
+    truthfulListing: true,
+    authorizedToOffer: true,
+    notProhibitedRestricted: true,
+    moderationAcknowledged: true,
+  } as const,
+};
+
+function customer() {
+  return p2pRouter.createCaller({
+    user: { id: 11, role: "user", dropiRole: "customer", channel: "C1", isActive: true, zone: "QA zone" },
+    req: { headers: {}, ip: "127.0.0.1" },
+    res: {},
+  } as TrpcContext);
+}
+
+function mockListingStore() {
+  const listingValues = vi.fn(() => ({ $returningId: async () => [{ id: 7 }] }));
+  const transaction = vi.fn(async (run) => run({
+    insert: (table: unknown) => ({ values: table === p2pCommunityListings ? listingValues : vi.fn() }),
+  }));
+  db.getDb.mockResolvedValue({
+    select: () => ({ from: () => ({ where: async () => [{ count: 0 }] }) }),
+    transaction,
+  });
+  return { transaction, listingValues };
+}
+
+describe("Community Offer currency at submission", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("blocks a legacy fixed-price request without currency before opening a write transaction", async () => {
+    const { transaction } = mockListingStore();
+    await expect(customer().createCommunityOffer(input)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringMatching(/select a currency/i),
+    });
+    expect(transaction).not.toHaveBeenCalled();
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
+  it("persists the selected currency and decimal amount", async () => {
+    const { listingValues } = mockListingStore();
+    await expect(customer().createCommunityOffer({ ...input, currency: "PHP" })).resolves.toEqual({
+      listingId: 7,
+      status: "pending_review",
+    });
+    expect(listingValues).toHaveBeenCalledWith(expect.objectContaining({ fixedPrice: "125.50", currency: "PHP" }));
+  });
+});
