@@ -22,6 +22,18 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-11-30 — Logistics Network (#468)
+
+The #468 change uses a governed-unavailable state in the existing Logistics tab.
+It removes synthetic station and fleet values and action controls. The operational
+registry and availability work remain in #258/#259. The regression contract
+covers the existing role navigation, visible state and absence of demo controls.
+
+Verify the exact PR commit and the Android delivery path. The EAS development
+channel and the standalone owner APK require separate evidence. For Android
+acceptance, use a role that sees **Logistics** and check for **Live network
+unavailable**, with no live station figures or dispatch controls.
+
 | Câmp | Valoare |
 |------|---------|
 | **Platformă** | ChatGPT Work / Codex |
