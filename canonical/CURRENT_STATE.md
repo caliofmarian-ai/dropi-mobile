@@ -70,7 +70,7 @@ Missing transport authority must fail closed; UI/server code must not silently c
 Key state:
 
 - Auth & Accounts — substantial real implementation, still `in-progress` at epic level;
-- Private parcel address review (#362) — the candidate lets the owner review and reuse the recorded pickup and delivery addresses from private history in the editable parcel form. The generic creation audit omits request content. GPS capture, account address book and persisted coordinates remain open;
+- Private parcel address review (#362) — the candidate lets the owner reuse the recorded pickup and delivery addresses from private history individually or as a pair in the editable parcel form. The generic creation audit omits request content. GPS capture, account address book and persisted coordinates remain open;
 - Data Persistence & Sync — partial; offline strategy and some persisted preferences/addresses remain open;
 - Order Management — partial/in-progress;
 - Marketplace C1 — **reconciled on 2026-09-12 from `completed` back to `in-progress`** because #362/#364 and current source prove remaining canonical gaps;

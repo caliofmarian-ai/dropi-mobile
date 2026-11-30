@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { planParcelAddressReuse } from "../lib/private-parcel-addresses";
 
 function source(path: string) {
   return readFileSync(resolve(process.cwd(), path), "utf8");
@@ -107,9 +108,29 @@ test("reusing private parcel addresses only fills the current owner's draft", ()
   const reuse = screen.split("function reuseParcelAddresses(")[1].split("async function submitParcel(")[0];
   assert.match(screen, /parcelAddresses && parcelAddresses.ownerId === user\?\.id/);
   assert.match(reuse, /if \(parcel.ownerId !== user\?\.id\) return/);
-  assert.match(reuse, /setParcelAddresses\(\{[\s\S]*?ownerId: parcel.ownerId,[\s\S]*?pickupAddress: parcel.pickupAddress,[\s\S]*?deliveryAddress: parcel.deliveryAddress/);
-  assert.match(reuse, /"Keep entered addresses"[\s\S]*?"Replace addresses", onPress: applyAddresses/);
+  assert.match(reuse, /planParcelAddressReuse\(\s*\{ pickupAddress, deliveryAddress \},\s*parcel,\s*field,/);
+  assert.match(reuse, /if \(current && current.ownerId !== parcel.ownerId\) return current/);
+  assert.match(reuse, /\.\.\.changes, ownerId: parcel.ownerId/);
+  assert.match(reuse, /"Keep entered details"[\s\S]*?"Replace details", onPress: applyAddresses/);
   assert.doesNotMatch(reuse, /mutate|submitParcel|AsyncStorage/);
-  assert.match(screen, /onPress=\{\(\) => reuseParcelAddresses\(parcel\)\}/);
+  assert.match(screen, /onPress=\{\(\) => reuseParcelAddresses\(parcel, field\)\}/);
   assert.match(screen, /pickupAddress: pickupAddress.trim\(\), deliveryAddress: deliveryAddress.trim\(\)/);
+});
+
+test("reusing one saved parcel address leaves the other field intact", () => {
+  const draft = { pickupAddress: "", deliveryAddress: "Entered destination" };
+  const saved = { pickupAddress: "Saved pickup", deliveryAddress: "Saved destination" };
+  const pickup = planParcelAddressReuse(draft, saved, "pickupAddress");
+  assert.deepEqual(pickup.changes, { pickupAddress: "Saved pickup" });
+  assert.equal(pickup.replacesEnteredAddress, false);
+  assert.deepEqual({ ...draft, ...pickup.changes }, {
+    pickupAddress: "Saved pickup",
+    deliveryAddress: "Entered destination",
+  });
+  assert.deepEqual(planParcelAddressReuse(draft, saved, "deliveryAddress"), {
+    changes: { deliveryAddress: "Saved destination" },
+    replacesEnteredAddress: true,
+  });
+  assert.deepEqual(planParcelAddressReuse(draft, saved), { changes: saved, replacesEnteredAddress: true });
+  assert.equal(planParcelAddressReuse({ ...draft, deliveryAddress: " Saved destination " }, saved, "deliveryAddress").replacesEnteredAddress, false);
 });

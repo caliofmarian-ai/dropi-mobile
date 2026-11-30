@@ -18,6 +18,7 @@ on:
       - drizzle/p2p-schema.ts
       - drizzle/meta/_journal.json
       - lib/marketplace-cart.ts
+      - lib/private-parcel-addresses.ts
       - server/order-management-service.ts
       - server/p2p-policy.ts
       - server/p2p-router.ts

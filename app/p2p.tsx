@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
+import { planParcelAddressReuse, type ParcelAddresses, type ParcelAddressField } from "@/lib/private-parcel-addresses";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
 import {
@@ -14,9 +15,13 @@ import {
 } from "@/shared/marketplace-policy";
 
 type OfferType = "donation" | "free_transfer" | "fixed_price";
-type ParcelAddresses = { pickupAddress: string; deliveryAddress: string };
 type OwnedParcelAddresses = ParcelAddresses & { ownerId: number };
 const EMPTY_PARCEL_ADDRESSES: ParcelAddresses = { pickupAddress: "", deliveryAddress: "" };
+const PARCEL_ADDRESS_REUSE_OPTIONS = [
+  { field: "pickupAddress", label: "Use pickup address" },
+  { field: "deliveryAddress", label: "Use delivery address" },
+  { field: undefined, label: "Use both addresses" },
+] as const;
 type SelectedImage = { uri: string; fileName: string; contentType: "image/jpeg" | "image/png" | "image/webp" };
 type AttestationKey = "rulesAccepted" | "truthfulListing" | "authorizedToOffer" | "notProhibitedRestricted" | "moderationAcknowledged";
 
@@ -204,24 +209,29 @@ export default function P2pScreen() {
     }));
   }
 
-  function reuseParcelAddresses(parcel: OwnedParcelAddresses) {
+  function reuseParcelAddresses(parcel: OwnedParcelAddresses, field?: ParcelAddressField) {
     if (parcel.ownerId !== user?.id) return;
+    const { changes, replacesEnteredAddress } = planParcelAddressReuse(
+      { pickupAddress, deliveryAddress },
+      parcel,
+      field,
+    );
     const applyAddresses = () => {
-      setParcelAddresses({
-        ownerId: parcel.ownerId,
-        pickupAddress: parcel.pickupAddress,
-        deliveryAddress: parcel.deliveryAddress,
+      setParcelAddresses((current) => {
+        if (current && current.ownerId !== parcel.ownerId) return current;
+        return { ...(current ?? EMPTY_PARCEL_ADDRESSES), ...changes, ownerId: parcel.ownerId };
       });
       screenScroll.current?.scrollTo({ y: parcelFormTop.current, animated: true });
     };
 
-    if (
-      (pickupAddress.trim() && pickupAddress !== parcel.pickupAddress) ||
-      (deliveryAddress.trim() && deliveryAddress !== parcel.deliveryAddress)
-    ) {
-      Alert.alert("Replace entered addresses?", "Both fields will use the addresses from this request.", [
-        { text: "Keep entered addresses", style: "cancel" },
-        { text: "Replace addresses", onPress: applyAddresses },
+    if (replacesEnteredAddress) {
+      const fieldLabel = field === "pickupAddress" ? "pickup address" : "delivery address";
+      const message = field
+        ? `The ${fieldLabel} will be replaced with the one from this request.`
+        : "Both address fields will use the addresses from this request.";
+      Alert.alert("Replace entered address details?", message, [
+        { text: "Keep entered details", style: "cancel" },
+        { text: "Replace details", onPress: applyAddresses },
       ]);
     } else {
       applyAddresses();
@@ -348,14 +358,17 @@ export default function P2pScreen() {
                   <Text style={{ color: colors.foreground }}>{parcel.pickupAddress}</Text>
                   <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>Delivery address</Text>
                   <Text style={{ color: colors.foreground }}>{parcel.deliveryAddress}</Text>
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    disabled={createParcel.isPending}
-                    onPress={() => reuseParcelAddresses(parcel)}
-                    style={{ minHeight: 44, justifyContent: "center", opacity: createParcel.isPending ? 0.5 : 1 }}
-                  >
-                    <Text style={{ color: colors.primary, fontWeight: "600" }}>Use these addresses</Text>
-                  </TouchableOpacity>
+                  {PARCEL_ADDRESS_REUSE_OPTIONS.map(({ field, label }) => (
+                    <TouchableOpacity
+                      key={label}
+                      accessibilityRole="button"
+                      disabled={createParcel.isPending}
+                      onPress={() => reuseParcelAddresses(parcel, field)}
+                      style={{ minHeight: 44, justifyContent: "center", opacity: createParcel.isPending ? 0.5 : 1 }}
+                    >
+                      <Text style={{ color: colors.primary, fontWeight: "600" }}>{label}</Text>
+                    </TouchableOpacity>
+                  ))}
                 </View>
               )}
               {parcel.status === "initiated" && (
