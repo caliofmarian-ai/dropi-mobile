@@ -19,7 +19,7 @@ test("Marketplace discovery uses live APIs and contains no product or merchant m
 test("Marketplace reads seller food declarations from governed community discovery", () => {
   const file = source("app/(tabs)/marketplace.tsx");
   const panel = file.slice(file.indexOf("function CommunityFoodDisclosure("), file.indexOf("function ProductCard("));
-  assert.match(file, /ListHeaderComponent=\{communityOffers\.length > 0/);
+  assert.match(file, /ListHeaderComponent=\{\([\s\S]*?>Community offers<\/Text>[\s\S]*?communityOffers\.map/);
   assert.match(file, /getMarketplaceCategoryPolicy\(offer\.category\)\?\.id === "food-groceries"/);
   assert.match(file, /offer=\{communityOffers\.find\(\(offer\) => offer\.id === openFoodOfferId\)\}/);
   assert.match(panel, /const declarations = offer\?\.foodSafety/);
@@ -29,7 +29,8 @@ test("Marketplace reads seller food declarations from governed community discove
   assert.match(panel, /provided by the seller/);
   assert.match(panel, /itemCondition === "prepared"/);
   assert.match(panel, /\|\| "Unavailable"/);
-  assert.match(panel, /offer is no longer available/);
+  assert.match(panel, /\{unavailableMessage\}/);
+  assert.match(file, /unavailableMessage=\{communityQuery\.isError \? "Community offers could not be loaded\." : "This offer is no longer available\."\}/);
   assert.match(panel, /onRequestClose=\{onClose\}/);
   assert.doesNotMatch(panel, /\.useMutation\(|mutateAsync\(|addMarketplaceCartItem\(/);
 
@@ -54,11 +55,20 @@ test("cached community offers expire at the stored instant and the next boundary
 
 test("Marketplace refreshes offer expiry while open and when Android returns to foreground", () => {
   const file = source("app/(tabs)/marketplace.tsx");
-  assert.match(file, /visibleCommunityOffers\(\s*communityQuery\.data\?\.offers/);
+  assert.match(file, /visibleCommunityOffers\(\s*communityQuery\.isSuccess \? communityQuery\.data\.offers : \[\]/);
   assert.match(file, /nextExpiry - Date\.now\(\)/);
   assert.match(file, /setTimeout\(\(\) => setOfferClock\(Date\.now\(\)\), delay\)/);
   assert.match(file, /AppState\.addEventListener\("change"[\s\S]*?state === "active"/);
   assert.match(file, /offer=\{communityOffers\.find\(/);
+});
+
+test("Community Offer errors allow a targeted retry and keep products visible", () => {
+  const file = source("app/(tabs)/marketplace.tsx");
+  assert.match(file, /<FlatList\s+data=\{products\}/);
+  assert.match(file, /communityQuery\.isError \? \([\s\S]*?Community offers could not be loaded/);
+  assert.match(file, /disabled=\{communityQuery\.isFetching\}[\s\S]*?onPress=\{\(\) => void communityQuery\.refetch\(\)\}/);
+  assert.match(file, /communityQuery\.isPending[\s\S]*?Loading community offers/);
+  assert.match(file, /communityOffers\.length === 0[\s\S]*?No current community offers to show/);
 });
 
 test("store detail uses the governed zone-scoped store and product APIs", () => {

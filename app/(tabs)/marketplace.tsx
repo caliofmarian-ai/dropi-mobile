@@ -26,7 +26,11 @@ type MarketplaceProduct = {
 
 type CommunityOffer = inferRouterOutputs<AppRouter>["p2p"]["publicCommunityOffers"]["offers"][number];
 
-function CommunityFoodDisclosure({ offer, onClose }: { offer: CommunityOffer | undefined; onClose: () => void }) {
+function CommunityFoodDisclosure({ offer, unavailableMessage, onClose }: {
+  offer: CommunityOffer | undefined;
+  unavailableMessage: string;
+  onClose: () => void;
+}) {
   const colors = useColors();
   const declarations = offer?.foodSafety;
   const fields = [
@@ -60,7 +64,7 @@ function CommunityFoodDisclosure({ offer, onClose }: { offer: CommunityOffer | u
               ))}
             </>
           ) : (
-            <Text className="text-sm text-muted">This offer is no longer available.</Text>
+            <Text accessibilityLiveRegion="polite" className="text-sm text-muted">{unavailableMessage}</Text>
           )}
         </ScrollView>
       </SafeAreaView>
@@ -133,7 +137,7 @@ export default function MarketplaceScreen() {
 
   const products = (productsQuery.data?.products || []) as MarketplaceProduct[];
   const { offers: communityOffers, nextExpiry } = visibleCommunityOffers(
-    communityQuery.data?.offers ?? [],
+    communityQuery.isSuccess ? communityQuery.data.offers : [],
     Math.max(offerClock, communityQuery.dataUpdatedAt),
   );
 
@@ -213,9 +217,29 @@ export default function MarketplaceScreen() {
               renderItem={({ item }) => <ProductCard product={item} onPress={() => router.push(`/product/${item.id}` as any)} />}
               refreshing={productsQuery.isFetching || communityQuery.isFetching}
               onRefresh={() => { void productsQuery.refetch(); void communityQuery.refetch(); }}
-              ListHeaderComponent={communityOffers.length > 0 ? (
+              ListHeaderComponent={(
                 <View style={{ marginBottom: 14 }}>
-                  <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, marginBottom: 8 }}>Community offers</Text>
+                  <Text accessibilityRole="header" style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, marginBottom: 8 }}>Community offers</Text>
+                  {communityQuery.isError ? (
+                    <View className="bg-surface border border-border rounded-xl px-3 py-2">
+                      <Text accessibilityLiveRegion="polite" className="text-sm text-muted">Community offers could not be loaded.</Text>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: communityQuery.isFetching }}
+                        disabled={communityQuery.isFetching}
+                        onPress={() => void communityQuery.refetch()}
+                        className="min-h-11 self-start justify-center"
+                      >
+                        <Text className="font-semibold text-primary">
+                          {communityQuery.isFetching ? "Retrying…" : "Retry community offers"}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : communityQuery.isPending ? (
+                    <ActivityIndicator accessibilityLabel="Loading community offers" color={colors.primary} />
+                  ) : communityOffers.length === 0 ? (
+                    <Text className="text-sm text-muted">No current community offers to show.</Text>
+                  ) : null}
                   {communityOffers.map((offer) => (
                     <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 0.5, borderColor: colors.border }}>
                       <Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text>
@@ -239,7 +263,7 @@ export default function MarketplaceScreen() {
                     </View>
                   ))}
                 </View>
-              ) : null}
+              )}
               ListEmptyComponent={productsQuery.isLoading ? (
                 <ActivityIndicator style={{ marginTop: 30 }} />
               ) : (
@@ -252,9 +276,10 @@ export default function MarketplaceScreen() {
           </>
         )}
       </View>
-      {openFoodOfferId !== null && (
+      {zone && openFoodOfferId !== null && (
         <CommunityFoodDisclosure
           offer={communityOffers.find((offer) => offer.id === openFoodOfferId)}
+          unavailableMessage={communityQuery.isError ? "Community offers could not be loaded." : "This offer is no longer available."}
           onClose={() => setOpenFoodOfferId(null)}
         />
       )}

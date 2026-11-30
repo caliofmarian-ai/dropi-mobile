@@ -260,7 +260,7 @@ export const p2pRouter = router({
     }))
     .query(async ({ input }) => {
       const db = await getDb();
-      if (!db) return { offers: [], total: 0 };
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Community offers are unavailable." });
       const zone = normalizeMarketplaceZone(input.zone);
       const where = and(
         eq(p2pCommunityListings.status, "approved"),

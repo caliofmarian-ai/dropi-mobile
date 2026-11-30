@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - lib/community-offer-visibility.ts
+      - tests/community-offer-discovery.test.ts
       - app/(tabs)/marketplace.tsx
       - app/(tabs)/active.tsx
       - app/cart.tsx
@@ -68,6 +69,7 @@ jobs:
           tests/order-management-integration-contract.test.ts
           tests/marketplace-controls-policy.test.ts
           tests/marketplace-controls-integration-contract.test.ts
+          tests/community-offer-discovery.test.ts
           tests/push-state-notifications.test.ts
           tests/push-state-integration-contract.test.ts
           tests/live-tracking-security.test.ts
