@@ -41,8 +41,6 @@ unavailable**, with no live station figures or dispatch controls.
 | **Branch activ** | `main` (canonical base) — no active Passenger Mobility implementation branch |
 | **Agent** | Codex |
 
-On 2026-11-30 the #364 candidate added read-only **View food declarations** to the existing Community Offer discovery on base `5921203`. It uses the authoritative `publicCommunityOffers` payload and leaves acquisition and acknowledgement out of the slice. After promotion, use an existing approved food QA offer in the configured zone to verify the seller attribution, fields and Android Back behavior. Record the EAS or APK release and the physical phone result separately.
-
 ### Sesiune curentă (C1 Passenger Mobility + corpus juridic canonic) — reconciliere post-merge 2026-09-13
 
 **Scop acceptat de Project Owner:** planificare pentru România și Filipine, cu model juridic hibrid per jurisdicție; documentație canonică + UX + plan tehnic/backlog, fără implementare runtime. Legile, ordonanțele, regulamentele, procedurile și sursele oficiale folosite pentru produs trebuie păstrate, versionate și trasate în repository, iar lipsurile trebuie să blocheze explicit designul dependent de lege și operarea.
@@ -597,6 +595,12 @@ Dacă userul a introdus emailul exact lowercase (`dropi.deliveries@gmail.com`), 
 - **Backend deploy:** Railway (24/7, auto-deploy din GitHub)
 - **Mobile updates:** EAS Updates via GitHub Actions (la fiecare commit pe `main`)
 - **AI Agents:** sistem intern de orchestrare implementat
+
+---
+
+### 2026-11-30 — Community Offer food declarations (#364)
+
+The candidate adds read-only **View food declarations** to the existing Community Offer discovery on base `5921203`. It uses the authoritative `publicCommunityOffers` payload. Acquisition and acknowledgement remain in #364. After promotion, use an existing approved food QA offer in the configured zone to verify seller attribution, the displayed fields and Android Back. Record the EAS or APK release and the physical phone result separately.
 
 ---
 
