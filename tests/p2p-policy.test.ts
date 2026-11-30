@@ -81,6 +81,13 @@ test("community offer approval requires submission evidence, food declarations a
     itemCondition: "used",
     policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
     attestedAt: new Date("2026-11-29T08:00:00Z"),
+    attestationData: {
+      rulesAccepted: true,
+      truthfulListing: true,
+      authorizedToOffer: true,
+      notProhibitedRestricted: true,
+      moderationAcknowledged: true,
+    },
     imageUrls: ["/api/p2p/media/test"],
     foodSafety: null,
     expiresAt: "2026-11-30T08:00:01Z",
@@ -88,6 +95,11 @@ test("community offer approval requires submission evidence, food declarations a
 
   assert.equal(communityOfferApprovalBlock(listing, now), null);
   assert.match(communityOfferApprovalBlock({ ...listing, policyVersion: null }, now) ?? "", /missing.*metadata/i);
+  assert.match(communityOfferApprovalBlock({ ...listing, attestationData: null }, now) ?? "", /complete seller declarations/i);
+  assert.match(communityOfferApprovalBlock({ ...listing, attestationData: { rulesAccepted: true } }, now) ?? "", /complete seller declarations/i);
+  assert.match(communityOfferApprovalBlock({
+    ...listing, attestationData: { ...listing.attestationData, authorizedToOffer: false },
+  }, now) ?? "", /complete seller declarations/i);
   assert.match(communityOfferApprovalBlock({ ...listing, imageUrls: [] }, now) ?? "", /image/i);
   assert.match(communityOfferApprovalBlock({ ...listing, category: "Legacy category" }, now) ?? "", /not eligible/i);
   assert.match(communityOfferApprovalBlock({ ...listing, category: "Food & Groceries" }, now) ?? "", /consumption/i);
@@ -108,4 +120,6 @@ test("moderation reads distinguish an unavailable queue and share the approval r
   assert.match(screen, /const approvalBlock = communityOfferApprovalBlock\(listing, reviewTime\)/);
   assert.match(screen, /const approveDisabled = moderate\.isPending \|\| approvalBlock !== null/);
   assert.match(screen, /disabled=\{approveDisabled\}/);
+  assert.match(screen, /View seller declarations/);
+  assert.match(screen, /MARKETPLACE_LISTING_DECLARATIONS\.map[\s\S]*?listing\.attestationData\?\.\[key\][\s\S]*?"Confirmed"[\s\S]*?"Not confirmed"[\s\S]*?"Not recorded"/);
 });

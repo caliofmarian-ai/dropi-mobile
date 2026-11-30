@@ -20,6 +20,13 @@ const listing = {
   itemCondition: "used",
   policyVersion: "test-policy",
   attestedAt: new Date("2026-01-01T00:00:00Z"),
+  attestationData: {
+    rulesAccepted: true,
+    truthfulListing: true,
+    authorizedToOffer: true,
+    notProhibitedRestricted: true,
+    moderationAcknowledged: true,
+  },
   imageUrls: ["/test.jpg"],
   foodSafety: null,
   expiresAt: new Date("2100-01-01T00:00:00Z"),
@@ -33,11 +40,13 @@ function moderator(id: number) {
   } as TrpcContext);
 }
 
-function mockListingStore() {
+function mockListingStore(row: Omit<typeof listing, "attestationData"> & {
+  attestationData: Partial<typeof listing.attestationData> | null;
+} = listing) {
   const where = vi.fn<(condition: SQL) => Promise<[{ affectedRows: number }]>>();
   const set = vi.fn(() => ({ where }));
   dbMock.getDb.mockResolvedValue({
-    select: () => ({ from: () => ({ where: () => ({ limit: async () => [listing] }) }) }),
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [row] }) }) }),
     update: () => ({ set }),
   });
   return where;
@@ -45,6 +54,16 @@ function mockListingStore() {
 
 describe("Community Offer moderation consistency", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("blocks approval of incomplete stored declarations before writing or auditing a decision", async () => {
+    const where = mockListingStore({ ...listing, attestationData: { rulesAccepted: true } });
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Complete seller declarations are required before approval.",
+    });
+    expect(where).not.toHaveBeenCalled();
+    expect(dbMock.createAuditLog).not.toHaveBeenCalled();
+  });
 
   it("records one decision and one audit event when two pending snapshots are reviewed", async () => {
     const where = mockListingStore()

@@ -98,12 +98,18 @@ export type MarketplaceListingAttestation = {
   moderationAcknowledged: boolean;
 };
 
+export const MARKETPLACE_LISTING_DECLARATIONS = [
+  { key: "rulesAccepted", label: "Posting rules accepted", error: "Marketplace posting rules must be accepted." },
+  { key: "truthfulListing", label: "Listing information is truthful", error: "The poster must confirm that listing information is truthful." },
+  { key: "authorizedToOffer", label: "Authorized to offer the item", error: "The poster must confirm authorization to offer the item." },
+  { key: "notProhibitedRestricted", label: "Item is not prohibited or restricted", error: "The poster must confirm the item is not prohibited or restricted by Marketplace rules." },
+  { key: "moderationAcknowledged", label: "Moderation and removal acknowledged", error: "Marketplace moderation and removal authority must be acknowledged." },
+] as const satisfies readonly { key: keyof MarketplaceListingAttestation; label: string; error: string }[];
+
 export function assertMarketplaceListingAttestation(attestation: MarketplaceListingAttestation): void {
-  if (!attestation.rulesAccepted) throw new Error("Marketplace posting rules must be accepted.");
-  if (!attestation.truthfulListing) throw new Error("The poster must confirm that listing information is truthful.");
-  if (!attestation.authorizedToOffer) throw new Error("The poster must confirm authorization to offer the item.");
-  if (!attestation.notProhibitedRestricted) throw new Error("The poster must confirm the item is not prohibited or restricted by Marketplace rules.");
-  if (!attestation.moderationAcknowledged) throw new Error("Marketplace moderation and removal authority must be acknowledged.");
+  for (const { key, error } of MARKETPLACE_LISTING_DECLARATIONS) {
+    if (attestation[key] !== true) throw new Error(error);
+  }
 }
 
 export function isFoodMarketplaceCategory(category: string): boolean {
@@ -115,12 +121,16 @@ export function communityOfferApprovalBlock(listing: {
   itemCondition: string | null;
   policyVersion: string | null;
   attestedAt: Date | string | null;
+  attestationData: Partial<MarketplaceListingAttestation> | null;
   imageUrls: unknown;
   foodSafety: unknown;
   expiresAt: Date | string;
 }, now: Date = new Date()): string | null {
   if (!listing.category || !listing.itemCondition || !listing.policyVersion || !listing.attestedAt) {
     return "Listing is missing governed submission metadata and cannot be approved.";
+  }
+  if (MARKETPLACE_LISTING_DECLARATIONS.some(({ key }) => listing.attestationData?.[key] !== true)) {
+    return "Complete seller declarations are required before approval.";
   }
   if (!Array.isArray(listing.imageUrls) || listing.imageUrls.length < 1) {
     return "Listing must include at least one item image before approval.";

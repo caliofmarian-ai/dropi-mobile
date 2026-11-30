@@ -9,7 +9,7 @@ import { useDropiAuth } from "@/lib/auth-context";
 import { p2pMediaSource } from "@/lib/p2p-media-url";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
-import { communityOfferApprovalBlock } from "@/shared/marketplace-policy";
+import { MARKETPLACE_LISTING_DECLARATIONS, communityOfferApprovalBlock } from "@/shared/marketplace-policy";
 
 const MODERATOR_ROLES = ["system_administrator", "security_officer", "audit_manager", "configuration_manager", "analytics_manager"];
 
@@ -91,6 +91,7 @@ export default function P2pModerationScreen() {
   const [rejectingId, setRejectingId] = useState<number | null>(null);
   const [rejectNote, setRejectNote] = useState("");
   const [preview, setPreview] = useState<PhotoPreview | null>(null);
+  const [expandedDeclarationsId, setExpandedDeclarationsId] = useState<number | null>(null);
   const [clock, setClock] = useState(Date.now);
   const hasOffers = pending.isSuccess && pending.data.length > 0;
   const reviewTime = new Date(Math.max(clock, pending.dataUpdatedAt));
@@ -152,6 +153,7 @@ export default function P2pModerationScreen() {
           const approvalBlock = communityOfferApprovalBlock(listing, reviewTime);
           const approveDisabled = moderate.isPending || approvalBlock !== null;
           const expiresAt = new Date(listing.expiresAt);
+          const declarationsExpanded = expandedDeclarationsId === listing.id;
           return (
             <View key={listing.id} style={{ backgroundColor: colors.surface, borderWidth: 0.5, borderColor: colors.border, borderRadius: 14, padding: 14, marginTop: 14 }}>
               <Text style={{ color: colors.foreground, fontWeight: "800", fontSize: 17 }}>{listing.title}</Text>
@@ -168,13 +170,44 @@ export default function P2pModerationScreen() {
                   />
                 ))}
               </ScrollView>
-              <Text style={{ color: approvalBlock ? colors.error : colors.foreground, fontWeight: "700", fontSize: 12, marginTop: 8 }}>
-                {approvalBlock ?? `Policy version: ${listing.policyVersion}`}
-              </Text>
+              {approvalBlock && (
+                <Text style={{ color: colors.error, fontWeight: "700", fontSize: 12, marginTop: 8 }}>
+                  {approvalBlock}
+                </Text>
+              )}
               <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
                 {Number.isFinite(expiresAt.getTime()) ? `Offer expiry: ${expiresAt.toLocaleString()}` : "Offer expiry unavailable"}
               </Text>
-              {listing.attestedAt ? <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>Poster attested: {new Date(listing.attestedAt).toLocaleString()}</Text> : null}
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ expanded: declarationsExpanded }}
+                onPress={() => setExpandedDeclarationsId(declarationsExpanded ? null : listing.id)}
+                style={{ minHeight: 44, justifyContent: "center" }}
+              >
+                <Text style={{ color: colors.primary, fontWeight: "600" }}>
+                  {declarationsExpanded ? "Hide seller declarations" : "View seller declarations"}
+                </Text>
+              </TouchableOpacity>
+              {declarationsExpanded && (
+                <View style={{ backgroundColor: colors.background, borderRadius: 10, padding: 10, gap: 5 }}>
+                  <Text style={{ color: colors.muted, fontSize: 11 }}>
+                    Policy version: {listing.policyVersion || "Unavailable"}
+                  </Text>
+                  {listing.attestedAt && (
+                    <Text style={{ color: colors.muted, fontSize: 11 }}>
+                      Poster attested: {new Date(listing.attestedAt).toLocaleString()}
+                    </Text>
+                  )}
+                  {MARKETPLACE_LISTING_DECLARATIONS.map(({ key, label }) => {
+                    const value = listing.attestationData?.[key];
+                    return (
+                      <Text key={key} style={{ color: value === true ? colors.foreground : colors.error, fontSize: 12 }}>
+                        {label}: {value === true ? "Confirmed" : value === false ? "Not confirmed" : "Not recorded"}
+                      </Text>
+                    );
+                  })}
+                </View>
+              )}
 
               {listing.foodSafety ? <View style={{ backgroundColor: colors.background, borderRadius: 10, padding: 10, marginTop: 10 }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>Food / consumption declarations</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 5 }}>Ingredients: {listing.foodSafety.ingredients}</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>Allergens: {listing.foodSafety.allergens}</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>Storage: {listing.foodSafety.storageInstructions}</Text>{listing.foodSafety.useByDate ? <Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>Use-by / consumption: {listing.foodSafety.useByDate}</Text> : null}</View> : null}
 

@@ -508,7 +508,9 @@ check, the Android screen refreshes the queue. Verify the PR head and #476 befor
 promotion, then verify Railway and Android separately. On the owner device,
 open **Marketplace administration → Review P2P Community Offers** with a
 permitted QA account and inspect an existing expired or incomplete QA offer
-without approving or rejecting live data. Open an existing QA photo to check
+without approving or rejecting live data. Open **View seller declarations**
+to check the stored policy version, attestation time and individual responses.
+Missing or unconfirmed declarations block approval. Open an existing QA photo to check
 that its full frame is visible and that Close and Android Back return to the
 queue. An inaccessible photo shows an unavailable state. The consumer path in
 #513 remains a separate candidate.
