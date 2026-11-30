@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'app/(tabs)/index.tsx'
+      - 'app/(tabs)/droneport.tsx'
       - 'components/admin-governed-dashboards.tsx'
       - 'components/c1-live-dashboards.tsx'
       - 'components/c1-transactional-dashboards.tsx'
@@ -14,6 +15,7 @@ on:
       - 'tests/dashboard-live-data-contract.test.ts'
       - 'tests/dashboard-channel-boundaries.test.ts'
       - 'tests/dashboard-routing-completeness.test.ts'
+      - 'tests/logistics-network-truthfulness.test.ts'
       - '.github/workflows/validate-live-dashboard-data-pr.yml'
 
 permissions:
@@ -39,6 +41,7 @@ jobs:
           tests/dashboard-channel-boundaries.test.ts
           tests/admin-dashboard-truthfulness.test.ts
           tests/dashboard-routing-completeness.test.ts
+          tests/logistics-network-truthfulness.test.ts
       - name: M1 dashboard regressions
         run: >-
           pnpm exec vitest run

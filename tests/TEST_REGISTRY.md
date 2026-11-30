@@ -273,3 +273,17 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 ---
 
 *Registry updated: 2026-09-01*
+
+### Tests for: Logistics Network without live fleet data (#468)
+
+#### Unit Tests
+- [ ] The Logistics Network shows a clear unavailable state covering DronePorts, vehicle depots and transfer hubs.
+
+#### Integration Tests
+- [ ] The Logistics tab remains available to the existing roles configured for the route.
+
+#### Edge Cases
+- [ ] While the authoritative fleet registry is unavailable, the screen displays no sample station counts, inventory, availability or operational controls.
+
+#### Manual Verification (QA)
+- [ ] On Android, sign in with an operations role and open **Logistics**. Verify the unavailable message is readable and there are no station totals or request, transfer or maintenance buttons.

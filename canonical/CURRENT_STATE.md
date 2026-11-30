@@ -91,7 +91,7 @@ Key state:
 
 ### M4 — Physical Core / DronePort
 
-`FUTURE`, with prototype Logistics Network UI already present. Static station/fleet/battery/maintenance data are not live authority. #468 protects this truthfulness boundary.
+`FUTURE`. The Logistics Network route shows an unavailable state until #258/#259 provide authoritative station and fleet data. The #468 change removes synthetic operational values and actions from this route. Android release and device acceptance are tracked separately.
 
 ### M5 — Operational Core
 
@@ -107,7 +107,7 @@ Key state:
 - #364 — P2P consumable transaction consumer-side safety disclosure/acknowledgement + remaining live acceptance.
 - #425 — remove synthetic transport authority such as unknown state becoming `auto`.
 - #396 / #426 — map-first live tracking and authoritative private fixed-point/fallback data contract.
-- #468 — Logistics Network prototype/live truthfulness boundary.
+- #468 — Logistics Network unavailable state; verify Android release and device acceptance.
 - #258 / #259 — real multimodal fleet registry and availability/assignment/location.
 - #461 — controlled future Express 5 migration; Express major is not routine dependency maintenance.
 - #475 — repository/public metadata still uses obsolete drone-only / `not a marketplace` identity and must be reconciled to current multimodal canon without rewriting historical archives.
