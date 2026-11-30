@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, Image, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { CommunityOfferCalendar } from "@/components/community-offer-calendar";
@@ -62,6 +62,8 @@ export default function P2pScreen() {
   const [expiryDate, setExpiryDate] = useState<Date | null>(null);
   const [showExpiryCalendar, setShowExpiryCalendar] = useState(false);
   const [expiryClock, setExpiryClock] = useState(() => new Date());
+  const offerSubmission = useRef(false);
+  const [isSubmittingOffer, setIsSubmittingOffer] = useState(false);
   const [category, setCategory] = useState("");
   const [itemCondition, setItemCondition] = useState<(typeof MARKETPLACE_ITEM_CONDITIONS)[number]>("other");
   const [selectedImages, setSelectedImages] = useState<SelectedImage[]>([]);
@@ -91,7 +93,7 @@ export default function P2pScreen() {
   const isFood = category === "Food & Groceries";
   const allAttested = ATTESTATIONS.every(({ key }) => attestation[key]);
   const hasFutureExpiry = isFutureCommunityOfferExpiry(expiryDate, expiryClock);
-  const offerSubmitDisabled = createOffer.isPending || title.trim().length < 2 || !hasFutureExpiry
+  const offerSubmitDisabled = isSubmittingOffer || title.trim().length < 2 || !hasFutureExpiry
     || !category || selectedImages.length < 1 || !allAttested;
   const watchExpiry = showExpiryCalendar || expiryDate !== null;
 
@@ -145,6 +147,7 @@ export default function P2pScreen() {
   }
 
   async function submitOffer() {
+    if (offerSubmission.current) return;
     if (!zone) return Alert.alert("Operating zone required");
     if (!category) return Alert.alert("Category required", "Choose the Marketplace category before submission.");
     if (selectedImages.length < 1) return Alert.alert("Photo required", "Attach at least one real photo of the item before moderation.");
@@ -164,6 +167,10 @@ export default function P2pScreen() {
     if (offerType === "fixed_price" && (!Number.isFinite(price) || price! <= 0)) {
       return Alert.alert("Price required", "Enter a positive fixed price.");
     }
+    // Lock synchronously because a second tap may arrive before React renders the busy state.
+    offerSubmission.current = true;
+    setIsSubmittingOffer(true);
+    setShowExpiryCalendar(false);
     try {
       const images = await Promise.all(selectedImages.map(async (image) => ({
         fileBase64: await imageToBase64(image),
@@ -203,6 +210,9 @@ export default function P2pScreen() {
       Alert.alert("Submitted for moderation", "The item, photos and declarations are now available to moderation. The offer is not public until approved.");
     } catch (error) {
       Alert.alert("Offer could not be created", error instanceof Error ? error.message : "Request failed.");
+    } finally {
+      offerSubmission.current = false;
+      setIsSubmittingOffer(false);
     }
   }
 
@@ -267,8 +277,10 @@ export default function P2pScreen() {
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel={expiryDate ? `Offer expiry, ${expiryDate.toLocaleString()}` : "Choose offer expiry date"}
-            accessibilityState={{ expanded: showExpiryCalendar }}
+            accessibilityState={{ expanded: showExpiryCalendar, disabled: isSubmittingOffer }}
+            disabled={isSubmittingOffer}
             onPress={() => {
+              if (offerSubmission.current) return;
               setExpiryClock(new Date());
               setShowExpiryCalendar((visible) => !visible);
             }}
@@ -286,6 +298,7 @@ export default function P2pScreen() {
               now={expiryClock}
               selectedExpiry={expiryDate}
               onSelect={(expiry) => {
+                if (offerSubmission.current) return;
                 setExpiryDate(expiry);
                 setExpiryClock(new Date());
                 setShowExpiryCalendar(false);
@@ -299,7 +312,18 @@ export default function P2pScreen() {
             {ATTESTATIONS.map(({ key, label }) => <TouchableOpacity key={key} onPress={() => setAttestation((current) => ({ ...current, [key]: !current[key] }))} style={{ flexDirection: "row", alignItems: "flex-start", marginTop: 10 }}><View style={{ width: 22, height: 22, borderRadius: 5, borderWidth: 1, borderColor: attestation[key] ? colors.primary : colors.border, backgroundColor: attestation[key] ? colors.primary : colors.background, alignItems: "center", justifyContent: "center", marginRight: 9 }}><Text style={{ color: "#fff", fontWeight: "800" }}>{attestation[key] ? "✓" : ""}</Text></View><Text style={{ color: colors.foreground, fontSize: 12, flex: 1 }}>{label}</Text></TouchableOpacity>)}
           </View>
 
-          <TouchableOpacity disabled={offerSubmitDisabled} onPress={() => void submitOffer()} style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 14, opacity: offerSubmitDisabled ? 0.5 : 1 }}>{createOffer.isPending ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#fff", fontWeight: "700" }}>Submit complete listing for moderation</Text>}</TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Submit complete listing for moderation"
+            accessibilityState={{ busy: isSubmittingOffer, disabled: offerSubmitDisabled }}
+            disabled={offerSubmitDisabled}
+            onPress={() => void submitOffer()}
+            style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 14, opacity: offerSubmitDisabled ? 0.5 : 1 }}
+          >
+            {isSubmittingOffer
+              ? <ActivityIndicator color="#fff" />
+              : <Text style={{ color: "#fff", fontWeight: "700" }}>Submit complete listing for moderation</Text>}
+          </TouchableOpacity>
         </View>
 
         <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 18, marginBottom: 6 }}>My community offers</Text>
