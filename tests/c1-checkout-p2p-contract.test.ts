@@ -15,6 +15,29 @@ test("Marketplace discovery uses live APIs and contains no product or merchant m
   assert.doesNotMatch(file, /Manila-Central/);
 });
 
+test("Marketplace reads seller food declarations from governed community discovery", () => {
+  const file = source("app/(tabs)/marketplace.tsx");
+  const panel = file.slice(file.indexOf("function CommunityFoodDisclosure("), file.indexOf("function ProductCard("));
+  assert.match(file, /ListHeaderComponent=\{communityOffers\.length > 0/);
+  assert.match(file, /getMarketplaceCategoryPolicy\(offer\.category\)\?\.id === "food-groceries"/);
+  assert.match(file, /offer=\{communityOffers\.find\(\(offer\) => offer\.id === openFoodOfferId\)\}/);
+  assert.match(panel, /const declarations = offer\?\.foodSafety/);
+  for (const field of ["ingredients", "allergens", "storageInstructions", "useByDate"]) {
+    assert.ok(panel.includes(`declarations?.${field}`));
+  }
+  assert.match(panel, /provided by the seller/);
+  assert.match(panel, /itemCondition === "prepared"/);
+  assert.match(panel, /\|\| "Unavailable"/);
+  assert.match(panel, /offer is no longer available/);
+  assert.match(panel, /onRequestClose=\{onClose\}/);
+  assert.doesNotMatch(panel, /\.useMutation\(|mutateAsync\(|addMarketplaceCartItem\(/);
+
+  const discovery = source("server/p2p-router.ts").split("publicCommunityOffers:")[1].split("createPrivateParcel:")[0];
+  assert.match(discovery, /eq\(p2pCommunityListings\.status, "approved"\)/);
+  assert.match(discovery, /gt\(p2pCommunityListings\.expiresAt, new Date\(\)\)/);
+  assert.match(discovery, /foodSafety: p2pCommunityListings\.foodSafety/);
+});
+
 test("store detail uses the governed zone-scoped store and product APIs", () => {
   const file = source("app/store/[id].tsx");
   assert.match(file, /trpc\.store\.getById\.useQuery/);
