@@ -76,6 +76,26 @@ describe("live-tracking client wiring", () => {
     expect(liveTrackingSampleDeadline("invalid sample time", now)).toBeNull();
   });
 
+  it("opens tracking only for an explicit order or B2B delivery and keeps raw coordinates in details", () => {
+    const screen = source("app/pilot/live-tracking.tsx");
+    expect(screen).not.toContain("parseInt(");
+    expect(screen).toContain('params.target === "b2b" || params.target === "order"');
+    expect(screen).toContain("target !== undefined && Number.isSafeInteger(deliveryId) && deliveryId > 0");
+    expect(screen).toContain("enabled: hasTrackingTarget");
+    expect(screen).toMatch(/showDiagnostics && \([\s\S]*?position\.lat\.toFixed/);
+    expect(screen).not.toContain("setTrail");
+  });
+
+  it("retries offline tracking by replacing the socket and rereading the authenticated session", () => {
+    const screen = source("app/pilot/live-tracking.tsx");
+    const hook = source("hooks/use-live-tracking.ts");
+    expect(screen).toMatch(/!connected && !connecting[\s\S]*?onPress=\{retry\}/);
+    expect(hook).toMatch(/const retry = useCallback\(\(\) => \{\s*disconnect\(\);[\s\S]*?void connect\(\);/);
+    expect(hook).toMatch(/clearTimeout\(reconnectTimer.current\)/);
+    expect(hook).toMatch(/AsyncStorage.getItem\(TOKEN_KEY\)[\s\S]*?generation !== connectionGeneration.current/);
+    expect(hook).toContain("enabled && failure?.stream === stream");
+  });
+
   it("uses a separate freshness signal for both order and B2B tracking", () => {
     const server = source("server/live-tracking.ts");
     const hook = source("hooks/use-live-tracking.ts");

@@ -59,7 +59,8 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
   const [sample, setSample] = useState<PositionSample | null>(null);
   const [geofenceAlert, setGeofenceAlert] = useState<GeofenceAlert | null>(null);
   const [connectedStream, setConnectedStream] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [connectingStream, setConnectingStream] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ stream: string; message: string } | null>(null);
   const [deliveryCompleted, setDeliveryCompleted] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -81,6 +82,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
     allowReconnectRef.current = true;
     authFailedRef.current = false;
     const generation = connectionGeneration.current;
+    setConnectingStream(stream);
 
     try {
       const token = await AsyncStorage.getItem(TOKEN_KEY);
@@ -88,8 +90,9 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
       if (!token) {
         authFailedRef.current = true;
         setConnectedStream(null);
+        setConnectingStream(null);
         setSample(null);
-        setError("Authentication required for live tracking.");
+        setFailure({ stream, message: "Authentication required for live tracking." });
         return;
       }
 
@@ -104,7 +107,9 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
       let authenticated = false;
 
       ws.onopen = () => {
-        ws.send(JSON.stringify({ type: "authenticate", mode: "subscriber", token }));
+        if (wsRef.current === ws) {
+          ws.send(JSON.stringify({ type: "authenticate", mode: "subscriber", token }));
+        }
       };
 
       ws.onmessage = (event) => {
@@ -115,8 +120,9 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
           if (data.type === "authenticated") {
             authenticated = true;
             setConnectedStream(stream);
+            setConnectingStream(null);
             setDeliveryCompleted(false);
-            setError(null);
+            setFailure(null);
             attemptRef.current = 0;
           } else if (data.type === "position") {
             const position: PilotPosition = data.data || data;
@@ -147,7 +153,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
             setDeliveryCompleted(true);
             ws.close();
           } else if (data.type === "error") {
-            setError(data.message || "Live tracking error");
+            setFailure({ stream, message: data.message || "Live tracking error" });
             if (!authenticated || ["AUTH_REQUIRED", "AUTH_INVALID", "ACCOUNT_INACTIVE", "FORBIDDEN", "TARGET_NOT_FOUND"].includes(data.code)) {
               authFailedRef.current = true;
               allowReconnectRef.current = false;
@@ -156,13 +162,14 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
             }
           }
         } catch {
-          setError("Invalid live tracking response.");
+          setFailure({ stream, message: "Invalid live tracking response." });
         }
       };
 
       ws.onclose = () => {
         if (wsRef.current !== ws) return;
         setConnectedStream(null);
+        setConnectingStream(null);
         markPositionStale(stream);
         wsRef.current = null;
         if (enabled && allowReconnectRef.current && !authFailedRef.current) {
@@ -174,12 +181,13 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
 
       ws.onerror = () => {
         if (wsRef.current !== ws) return;
-        setError("Connection error");
+        setFailure({ stream, message: "Connection error" });
         ws.close();
       };
     } catch (e: any) {
       if (generation !== connectionGeneration.current) return;
-      setError(e.message || "Failed to connect");
+      setConnectingStream(null);
+      setFailure({ stream, message: e.message || "Failed to connect" });
     }
   }, [deliveryId, enabled, markPositionStale, stream, target]);
 
@@ -195,8 +203,16 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
       wsRef.current = null;
     }
     setConnectedStream(null);
+    setConnectingStream(null);
     markPositionStale(stream);
   }, [markPositionStale, stream]);
+
+  const retry = useCallback(() => {
+    disconnect();
+    attemptRef.current = 0;
+    setFailure(null);
+    void connect();
+  }, [connect, disconnect]);
 
   useEffect(() => {
     if (enabled && deliveryId) {
@@ -218,6 +234,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
 
   const currentSample = enabled && sample?.stream === stream ? sample : null;
   const connected = enabled && connectedStream === stream;
+  const connecting = enabled && connectingStream === stream;
   const hasLivePosition = connected && currentSample?.liveUntil != null;
 
   useEffect(() => {
@@ -235,8 +252,10 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
     geofenceAlert: hasLivePosition ? geofenceAlert : null,
     hasLivePosition,
     connected,
-    error,
+    connecting,
+    error: enabled && failure?.stream === stream ? failure.message : null,
     deliveryCompleted,
     disconnect,
+    retry,
   };
 }
