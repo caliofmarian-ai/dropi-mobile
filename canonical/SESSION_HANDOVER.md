@@ -28,6 +28,11 @@ The existing Customer → Marketplace → P2P → Community offer form uses a lo
 
 PR #510 also locks expiry selection and repeated submit taps from the start of photo preparation through the mutation. The lock clears on success, preparation failure, or an expiry that passes during preparation. Verify the C1 and full test workflows on the current PR head and the promotion rules in #476 before merge. For Android acceptance, open **Offer expiry**, check that earlier days are disabled, then pick and change a future date without submitting a real listing. Record the installed channel/runtime or standalone artifact and the owner’s phone result separately.
 
+In **My community offers**, use an existing QA offer to verify the local date
+and time of its saved expiry. A pending or approved offer shows **Expired**
+once its deadline passes, including when the app returns to the foreground.
+Closed and rejected offers retain their recorded status.
+
 ### 2026-11-30 — Logistics Network (#468)
 
 The #468 change uses a governed-unavailable state in the existing Logistics tab.

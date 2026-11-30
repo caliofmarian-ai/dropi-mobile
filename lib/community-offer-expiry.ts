@@ -8,6 +8,12 @@ export function isFutureCommunityOfferExpiry(expiry: Date | null, now: Date): ex
   return expiry !== null && expiry.getTime() > now.getTime();
 }
 
+export function communityOfferHistoryExpiry(expiresAt: Date | string, now: Date) {
+  const date = new Date(expiresAt);
+  if (!Number.isFinite(date.getTime())) return null;
+  return { date, expired: !isFutureCommunityOfferExpiry(date, now) };
+}
+
 export function communityOfferCalendarWeeks(month: Date): (Date | null)[][] {
   const year = month.getFullYear();
   const monthIndex = month.getMonth();

@@ -107,7 +107,7 @@ Key state:
 
 ## 6. Current high-priority open gaps
 
-- #362 — PR #510 adds a future-only local calendar for Community Offer expiry and keeps the chosen instant fixed during a single submission. The server still validates expiry. Android delivery and device acceptance, currency and saved-address/map capture remain open.
+- #362 — PR #510 adds a future-only local calendar for Community Offer expiry and shows the stored expiry date and time in the owner's offer history. Pending and approved offers display Expired once the deadline passes. The server still validates expiry. Android delivery and device acceptance, currency and saved-address/map capture remain open.
 - #364 — P2P consumable transaction consumer-side safety disclosure/acknowledgement + remaining live acceptance.
 - #425 — remove synthetic transport authority such as unknown state becoming `auto`.
 - #396 / #426 — map-first live tracking and authoritative private fixed-point/fallback data contract.

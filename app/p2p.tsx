@@ -5,7 +5,7 @@ import { CommunityOfferCalendar } from "@/components/community-offer-calendar";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
-import { isFutureCommunityOfferExpiry } from "@/lib/community-offer-expiry";
+import { communityOfferHistoryExpiry, isFutureCommunityOfferExpiry } from "@/lib/community-offer-expiry";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
 import {
@@ -95,12 +95,19 @@ export default function P2pScreen() {
   const hasFutureExpiry = isFutureCommunityOfferExpiry(expiryDate, expiryClock);
   const offerSubmitDisabled = isSubmittingOffer || title.trim().length < 2 || !hasFutureExpiry
     || !category || selectedImages.length < 1 || !allAttested;
-  const watchExpiry = showExpiryCalendar || expiryDate !== null;
+  const ownOffers = offersQuery.data?.map((offer) => ({
+    offer,
+    canClose: offer.status === "pending_review" || offer.status === "approved",
+    expiry: communityOfferHistoryExpiry(offer.expiresAt, expiryClock),
+  }));
+  const watchExpiry = showExpiryCalendar || expiryDate !== null
+    || ownOffers?.some(({ canClose, expiry }) => canClose && expiry !== null && !expiry.expired);
 
   useEffect(() => {
     if (!watchExpiry) return;
 
     const refreshClock = () => setExpiryClock(new Date());
+    refreshClock();
     const timer = setInterval(refreshClock, 30_000);
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") refreshClock();
@@ -327,7 +334,27 @@ export default function P2pScreen() {
         </View>
 
         <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 18, marginBottom: 6 }}>My community offers</Text>
-        {offersQuery.data?.map((offer) => <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text><Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{offer.status} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"} • expires {new Date(offer.expiresAt).toLocaleDateString()}</Text>{Array.isArray(offer.imageUrls) && offer.imageUrls[0] ? <Image source={{ uri: offer.imageUrls[0] }} style={{ width: 88, height: 88, borderRadius: 10, marginTop: 8 }} /> : null}{(offer.status === "pending_review" || offer.status === "approved") && <TouchableOpacity onPress={() => void closeOffer.mutateAsync({ listingId: offer.id }).then(() => utils.p2p.myCommunityOffers.invalidate())} style={{ marginTop: 8 }}><Text style={{ color: colors.error, fontWeight: "600", fontSize: 12 }}>Close offer</Text></TouchableOpacity>}</View>)}
+        {ownOffers?.map(({ offer, canClose, expiry }) => (
+          <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}>
+            <Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text>
+            <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
+              {canClose && expiry?.expired ? "Expired" : offer.status} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"}
+            </Text>
+            <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
+              {expiry
+                ? `Offer expiry: ${expiry.date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`
+                : "Offer expiry unavailable"}
+            </Text>
+            {Array.isArray(offer.imageUrls) && offer.imageUrls[0] ? (
+              <Image source={{ uri: offer.imageUrls[0] }} style={{ width: 88, height: 88, borderRadius: 10, marginTop: 8 }} />
+            ) : null}
+            {canClose && (
+              <TouchableOpacity onPress={() => void closeOffer.mutateAsync({ listingId: offer.id }).then(() => utils.p2p.myCommunityOffers.invalidate())} style={{ marginTop: 8 }}>
+                <Text style={{ color: colors.error, fontWeight: "600", fontSize: 12 }}>Close offer</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        ))}
 
         <View style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 16, marginTop: 20, borderWidth: 0.5, borderColor: colors.border }}>
           <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground }}>Private parcel</Text>

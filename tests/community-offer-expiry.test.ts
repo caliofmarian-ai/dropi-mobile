@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   communityOfferCalendarWeeks,
   communityOfferExpiryOn,
+  communityOfferHistoryExpiry,
   isFutureCommunityOfferExpiry,
 } from "../lib/community-offer-expiry";
 
@@ -51,6 +52,22 @@ test("the form uses the calendar and rechecks the selected instant after prepari
   assert.match(calendar, /const disabled = !isFutureCommunityOfferExpiry\(expiry, now\)/);
   assert.match(calendar, /disabled=\{disabled\}/);
   assert.match(form, /await Promise\.all\(selectedImages[\s\S]*?!isFutureCommunityOfferExpiry\(expiresAt, new Date\(\)\)[\s\S]*?await createOffer\.mutateAsync\(/);
+});
+
+test("offer history keeps the saved instant and expires at the server boundary", () => {
+  const saved = "2026-11-30T15:59:59.000Z";
+  const instant = new Date(saved);
+  assert.equal(communityOfferHistoryExpiry(saved, new Date(instant.getTime() - 1))?.expired, false);
+  assert.deepEqual(communityOfferHistoryExpiry(saved, instant), { date: instant, expired: true });
+  assert.equal(communityOfferHistoryExpiry("invalid", instant), null);
+});
+
+test("offer history uses the persisted expiry and updates with the screen clock", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  assert.match(form, /expiry: communityOfferHistoryExpiry\(offer.expiresAt, expiryClock\)/);
+  assert.match(form, /ownOffers\?\.some\(\(\{ canClose, expiry \}\) => canClose && expiry !== null && !expiry.expired\)/);
+  assert.match(form, /canClose && expiry\?\.expired \? "Expired" : offer.status/);
+  assert.match(form, /expiry.date.toLocaleString\(undefined, \{ dateStyle: "medium", timeStyle: "short" \}\)/);
 });
 
 test("an offer submission holds the tap guard through photo preparation and expiry validation", () => {
