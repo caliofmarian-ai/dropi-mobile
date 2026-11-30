@@ -1,7 +1,7 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-09-13
+> Updated: 2026-11-30
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
@@ -25,6 +25,10 @@ For a new working session:
 Repository code/contracts remain the implementation source of truth. Canon remains the strategic/governance authority. Conflicts are documented and reconciled rather than silently ignored.
 
 ## 3. Canonical main checkpoint
+
+Verified release baseline on 2026-11-30: `5921203b7d1475bb088b01ca57f34a4bef73d573` is the #508 commit on `main` and the revision of successful Railway deployment `275fcc87-f31c-411f-8abc-7f9828b0a4e9`. The public `/api/health` returned HTTP 200. PR #509 restored `pnpm test` on this baseline.
+
+The standalone owner Android APK from [run 46332749053](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/46332749053) contains the embedded JavaScript bundle for this revision. Its manifest uses the EAS project update URL and does not configure a `development` channel header. The [development OTA run 46332708629](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/46332708629) published EAS update group `3d5d6338-35ff-42d4-8e0c-77deb80865f5` for runtime `1.0.3` on `development`. Owner device acceptance for Logistics remains open in #468.
 
 Passenger Mobility integration checkpoint:
 
@@ -103,11 +107,11 @@ Key state:
 
 ## 6. Current high-priority open gaps
 
-- #362 — Marketplace/Profile localization, currency, saved-address/map capture and related experience gaps.
+- #362 — Community Offer expiry uses a future-only local calendar in this change. It sends the same end-of-day instant through the existing moderation mutation, which still validates expiry on the server. Android delivery and device acceptance, currency and saved-address/map capture remain open.
 - #364 — P2P consumable transaction consumer-side safety disclosure/acknowledgement + remaining live acceptance.
 - #425 — remove synthetic transport authority such as unknown state becoming `auto`.
 - #396 / #426 — map-first live tracking and authoritative private fixed-point/fallback data contract.
-- #468 — Logistics Network unavailable state; verify Android release and device acceptance.
+- #468 — Logistics Network unavailable state; standalone build verified, owner device acceptance pending.
 - #258 / #259 — real multimodal fleet registry and availability/assignment/location.
 - #461 — controlled future Express 5 migration; Express major is not routine dependency maintenance.
 - #475 — repository/public metadata still uses obsolete drone-only / `not a marketplace` identity and must be reconciled to current multimodal canon without rewriting historical archives.

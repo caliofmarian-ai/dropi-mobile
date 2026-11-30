@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-11-30 — Community Offer expiry (#362)
+
+The existing Customer → Marketplace → P2P → Community offer form uses a local date picker. Past dates are disabled, a selected date expires at 23:59:59 in the device timezone at selection, and the client checks the instant again after photo preparation before sending it via `createCommunityOffer`. The server retains its strict future-instant validation. This slice requires no native dependency. Other #362 requirements remain open.
+
+The candidate starts from `5921203`. Local TypeScript passed and `node scripts/run-tests.mjs` passed 526 tests with one existing skip. Run the C1 and full test workflows on the PR head and verify the promotion rules in #476 before merge. For Android acceptance, open **Offer expiry**, check that earlier days are disabled, then pick and change a future date without submitting a real listing. Record the installed channel/runtime or standalone artifact and the owner’s phone result separately.
+
 ### 2026-11-30 — Logistics Network (#468)
 
 The #468 change uses a governed-unavailable state in the existing Logistics tab.

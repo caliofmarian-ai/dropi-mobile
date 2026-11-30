@@ -1,9 +1,11 @@
-import { useState } from "react";
-import { ActivityIndicator, Alert, Image, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Alert, AppState, Image, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
+import { CommunityOfferCalendar } from "@/components/community-offer-calendar";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
+import { isFutureCommunityOfferExpiry } from "@/lib/community-offer-expiry";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
 import {
@@ -57,7 +59,9 @@ export default function P2pScreen() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [fixedPrice, setFixedPrice] = useState("");
-  const [expiryDate, setExpiryDate] = useState("");
+  const [expiryDate, setExpiryDate] = useState<Date | null>(null);
+  const [showExpiryCalendar, setShowExpiryCalendar] = useState(false);
+  const [expiryClock, setExpiryClock] = useState(() => new Date());
   const [category, setCategory] = useState("");
   const [itemCondition, setItemCondition] = useState<(typeof MARKETPLACE_ITEM_CONDITIONS)[number]>("other");
   const [selectedImages, setSelectedImages] = useState<SelectedImage[]>([]);
@@ -86,6 +90,24 @@ export default function P2pScreen() {
   const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation();
   const isFood = category === "Food & Groceries";
   const allAttested = ATTESTATIONS.every(({ key }) => attestation[key]);
+  const hasFutureExpiry = isFutureCommunityOfferExpiry(expiryDate, expiryClock);
+  const offerSubmitDisabled = createOffer.isPending || title.trim().length < 2 || !hasFutureExpiry
+    || !category || selectedImages.length < 1 || !allAttested;
+  const watchExpiry = showExpiryCalendar || expiryDate !== null;
+
+  useEffect(() => {
+    if (!watchExpiry) return;
+
+    const refreshClock = () => setExpiryClock(new Date());
+    const timer = setInterval(refreshClock, 30_000);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refreshClock();
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [watchExpiry]);
 
   async function addPhoto(source: "gallery" | "camera") {
     if (selectedImages.length >= MARKETPLACE_MAX_LISTING_IMAGES) {
@@ -115,7 +137,8 @@ export default function P2pScreen() {
   }
 
   function resetOfferForm() {
-    setTitle(""); setDescription(""); setFixedPrice(""); setExpiryDate(""); setOfferType("donation");
+    setTitle(""); setDescription(""); setFixedPrice(""); setExpiryDate(null); setOfferType("donation");
+    setShowExpiryCalendar(false);
     setCategory(""); setItemCondition("other"); setSelectedImages([]);
     setIngredients(""); setAllergens(""); setStorageInstructions(""); setUseByDate("");
     setAttestation({ rulesAccepted: false, truthfulListing: false, authorizedToOffer: false, notProhibitedRestricted: false, moderationAcknowledged: false });
@@ -132,11 +155,11 @@ export default function P2pScreen() {
     if (isFood && itemCondition === "prepared" && !useByDate.trim()) {
       return Alert.alert("Use-by information required", "Prepared food needs a use-by or consumption date before moderation.");
     }
-    const expiresAt = new Date(`${expiryDate.trim()}T23:59:59`);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(expiryDate.trim()) || Number.isNaN(expiresAt.getTime())) {
-      return Alert.alert("Invalid expiry", "Use YYYY-MM-DD. Community offers must expire.");
+    const expiresAt = expiryDate;
+    if (!isFutureCommunityOfferExpiry(expiresAt, new Date())) {
+      setExpiryClock(new Date());
+      return Alert.alert("Invalid expiry", "Choose a future expiry date.");
     }
-    if (expiresAt <= new Date()) return Alert.alert("Invalid expiry", "Choose a future expiry date.");
     const price = offerType === "fixed_price" ? Number(fixedPrice) : undefined;
     if (offerType === "fixed_price" && (!Number.isFinite(price) || price! <= 0)) {
       return Alert.alert("Price required", "Enter a positive fixed price.");
@@ -147,6 +170,10 @@ export default function P2pScreen() {
         contentType: image.contentType,
         fileName: image.fileName,
       })));
+      if (!isFutureCommunityOfferExpiry(expiresAt, new Date())) {
+        setExpiryClock(new Date());
+        return Alert.alert("Offer expiry passed", "Choose a new expiry date before submitting.");
+      }
       await createOffer.mutateAsync({
         title: title.trim(),
         description: description.trim() || undefined,
@@ -236,7 +263,35 @@ export default function P2pScreen() {
 
           {isFood && <View style={{ marginTop: 14, borderTopWidth: 0.5, borderColor: colors.border, paddingTop: 12 }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>Food / consumption information *</Text><Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>These declarations are shown to moderation and, after approval, to recipients/customers. They are user-provided information, not a DROPi safety certification.</Text><TextInput value={ingredients} onChangeText={setIngredients} placeholder="Ingredients" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 55 }} /><TextInput value={allergens} onChangeText={setAllergens} placeholder="Allergens (write ‘none known’ if applicable)" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 55 }} /><TextInput value={storageInstructions} onChangeText={setStorageInstructions} placeholder="Storage instructions" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 55 }} />{itemCondition === "prepared" && <TextInput value={useByDate} onChangeText={setUseByDate} placeholder="Use-by / consumption date" placeholderTextColor={colors.muted} style={inputStyle} />}</View>}
 
-          <TextInput value={expiryDate} onChangeText={setExpiryDate} placeholder="Offer expiry YYYY-MM-DD" placeholderTextColor={colors.muted} autoCapitalize="none" style={inputStyle} />
+          <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 14 }}>Offer expiry *</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={expiryDate ? `Offer expiry, ${expiryDate.toLocaleString()}` : "Choose offer expiry date"}
+            accessibilityState={{ expanded: showExpiryCalendar }}
+            onPress={() => {
+              setExpiryClock(new Date());
+              setShowExpiryCalendar((visible) => !visible);
+            }}
+            style={inputStyle}
+          >
+            <Text style={{ color: colors.foreground }}>
+              {expiryDate ? expiryDate.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Choose expiry date"}
+            </Text>
+          </TouchableOpacity>
+          <Text style={{ color: expiryDate && !hasFutureExpiry ? colors.error : colors.muted, fontSize: 11, marginTop: 4 }}>
+            {expiryDate && !hasFutureExpiry ? "This date has expired. Choose a new one." : "The offer expires at the end of the selected day in your local time."}
+          </Text>
+          {showExpiryCalendar && (
+            <CommunityOfferCalendar
+              now={expiryClock}
+              selectedExpiry={expiryDate}
+              onSelect={(expiry) => {
+                setExpiryDate(expiry);
+                setExpiryClock(new Date());
+                setShowExpiryCalendar(false);
+              }}
+            />
+          )}
 
           <View style={{ marginTop: 14, borderTopWidth: 0.5, borderColor: colors.border, paddingTop: 12 }}>
             <Text style={{ color: colors.foreground, fontWeight: "700" }}>Marketplace posting declarations *</Text>
@@ -244,7 +299,7 @@ export default function P2pScreen() {
             {ATTESTATIONS.map(({ key, label }) => <TouchableOpacity key={key} onPress={() => setAttestation((current) => ({ ...current, [key]: !current[key] }))} style={{ flexDirection: "row", alignItems: "flex-start", marginTop: 10 }}><View style={{ width: 22, height: 22, borderRadius: 5, borderWidth: 1, borderColor: attestation[key] ? colors.primary : colors.border, backgroundColor: attestation[key] ? colors.primary : colors.background, alignItems: "center", justifyContent: "center", marginRight: 9 }}><Text style={{ color: "#fff", fontWeight: "800" }}>{attestation[key] ? "✓" : ""}</Text></View><Text style={{ color: colors.foreground, fontSize: 12, flex: 1 }}>{label}</Text></TouchableOpacity>)}
           </View>
 
-          <TouchableOpacity disabled={createOffer.isPending || title.trim().length < 2 || !expiryDate.trim() || !category || selectedImages.length < 1 || !allAttested} onPress={() => void submitOffer()} style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 14, opacity: createOffer.isPending || title.trim().length < 2 || !expiryDate.trim() || !category || selectedImages.length < 1 || !allAttested ? 0.5 : 1 }}>{createOffer.isPending ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#fff", fontWeight: "700" }}>Submit complete listing for moderation</Text>}</TouchableOpacity>
+          <TouchableOpacity disabled={offerSubmitDisabled} onPress={() => void submitOffer()} style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 14, opacity: offerSubmitDisabled ? 0.5 : 1 }}>{createOffer.isPending ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#fff", fontWeight: "700" }}>Submit complete listing for moderation</Text>}</TouchableOpacity>
         </View>
 
         <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 18, marginBottom: 6 }}>My community offers</Text>

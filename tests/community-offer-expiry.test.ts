@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import {
+  communityOfferCalendarWeeks,
+  communityOfferExpiryOn,
+  isFutureCommunityOfferExpiry,
+} from "../lib/community-offer-expiry";
+
+test("a Monday-first calendar aligns leap day and keeps adjacent months out", () => {
+  const weeks = communityOfferCalendarWeeks(new Date(2028, 1, 14, 12));
+  assert.deepEqual(weeks[0].map((day) => day?.getDate() ?? null), [null, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(weeks.at(-1)?.map((day) => day?.getDate() ?? null), [28, 29, null, null, null, null, null]);
+});
+
+test("only strictly future end-of-day instants can be used", () => {
+  const yesterday = communityOfferExpiryOn(new Date(2026, 10, 29, 12));
+  const today = communityOfferExpiryOn(new Date(2026, 10, 30, 12));
+  const tomorrow = communityOfferExpiryOn(new Date(2026, 11, 1, 12));
+
+  assert.equal(isFutureCommunityOfferExpiry(null, today), false);
+  assert.equal(isFutureCommunityOfferExpiry(new Date(NaN), today), false);
+  assert.equal(isFutureCommunityOfferExpiry(yesterday, today), false);
+  assert.equal(isFutureCommunityOfferExpiry(today, today), false);
+  assert.equal(isFutureCommunityOfferExpiry(today, new Date(today.getTime() - 1)), true);
+  assert.equal(isFutureCommunityOfferExpiry(tomorrow, today), true);
+});
+
+test("local expiry maps to a stable instant across Manila and a Dublin DST boundary", () => {
+  const previousTimezone = process.env.TZ;
+  try {
+    process.env.TZ = "Asia/Manila";
+    const expiry = communityOfferExpiryOn(new Date(2026, 2, 29, 12));
+    assert.equal(expiry.toISOString(), "2026-03-29T15:59:59.000Z");
+
+    process.env.TZ = "Europe/Dublin";
+    assert.equal(communityOfferExpiryOn(new Date(2026, 2, 28, 12)).toISOString(), "2026-03-28T23:59:59.000Z");
+    assert.equal(communityOfferExpiryOn(new Date(2026, 2, 29, 12)).toISOString(), "2026-03-29T22:59:59.000Z");
+    assert.equal(expiry.toISOString(), "2026-03-29T15:59:59.000Z");
+  } finally {
+    if (previousTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTimezone;
+  }
+});
+
+test("the form uses the calendar and rechecks the selected instant after preparing photos", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  const calendar = readFileSync("components/community-offer-calendar.tsx", "utf8");
+  assert.match(form, /<CommunityOfferCalendar\b/);
+  assert.doesNotMatch(form, /<TextInput[^>]*value=\{expiryDate\}/);
+  assert.match(calendar, /const disabled = !isFutureCommunityOfferExpiry\(expiry, now\)/);
+  assert.match(calendar, /disabled=\{disabled\}/);
+  assert.match(form, /await Promise\.all\(selectedImages[\s\S]*?!isFutureCommunityOfferExpiry\(expiresAt, new Date\(\)\)[\s\S]*?await createOffer\.mutateAsync\(/);
+});
