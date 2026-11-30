@@ -12,14 +12,26 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
 import { usePilotBroadcasting } from "@/hooks/use-pilot-broadcasting";
 import { safeGoBack } from "@/lib/safe-back";
+import { trpc } from "@/lib/trpc";
 
 export default function PilotBroadcastScreen() {
   const router = useRouter();
   const colors = useColors();
-  const params = useLocalSearchParams<{ deliveryId: string; target?: string; vehicleType: string }>();
-  const deliveryId = parseInt(params.deliveryId || "0", 10);
+  const params = useLocalSearchParams<{ deliveryId: string; target?: string; vehicleType?: string }>();
+  const deliveryId = Number(params.deliveryId);
   const target = params.target === "order" ? "order" : "b2b";
-  const vehicleType = params.vehicleType || "drone";
+  const validDeliveryId = Number.isSafeInteger(deliveryId) && deliveryId > 0;
+  const marketplaceOrders = trpc.operations.myMarketplacePilotOrders.useQuery(undefined, {
+    enabled: target === "order" && validDeliveryId,
+    refetchOnMount: "always",
+  });
+  const activeOrder = marketplaceOrders.data?.orders.find(
+    (order) => order.id === deliveryId && order.status === "in_execution",
+  );
+  const marketplaceVehicle = marketplaceOrders.isSuccess ? activeOrder?.vehicleType : null;
+  const vehicleType = target === "order"
+    ? marketplaceVehicle
+    : params.vehicleType;
   const [showConfirmComplete, setShowConfirmComplete] = useState(false);
 
   const {
@@ -34,7 +46,7 @@ export default function PilotBroadcastScreen() {
     completeDelivery,
   } = usePilotBroadcasting({ deliveryId, target, vehicleType });
 
-  if (!Number.isSafeInteger(deliveryId) || deliveryId <= 0) {
+  if (!validDeliveryId) {
     return (
       <ScreenContainer className="p-4" edges={["top", "left", "right", "bottom"]}>
         <View style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: 12 }}>
@@ -42,6 +54,19 @@ export default function PilotBroadcastScreen() {
           <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground }}>Assigned delivery required</Text>
           <Text style={{ fontSize: 13, color: colors.muted, textAlign: "center" }}>Open broadcasting from an active mission. Pilot identity is taken from your authenticated DROPi session.</Text>
         </View>
+      </ScreenContainer>
+    );
+  }
+
+  if (!vehicleType) {
+    return (
+      <ScreenContainer className="items-center justify-center px-6" edges={["top", "left", "right", "bottom"]}>
+        <Text className="text-lg font-semibold text-foreground text-center">
+          {marketplaceOrders.isFetching ? "Checking vehicle assignment…" : "Vehicle assignment unavailable"}
+        </Text>
+        <Pressable accessibilityRole="button" className="mt-4 p-3" onPress={() => safeGoBack(router)}>
+          <Text className="text-primary font-semibold">Go back</Text>
+        </Pressable>
       </ScreenContainer>
     );
   }

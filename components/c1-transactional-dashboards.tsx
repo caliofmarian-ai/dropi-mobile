@@ -208,7 +208,8 @@ function DeliveryPartnerDashboard() {
                           <Text className="text-xs text-primary font-bold mt-1">{(item as any).ownerQaLabel}</Text>
                         ) : null}
                         <Text className="text-xs text-muted mt-1">
-                          {VEHICLE_ICONS[(item as any).vehicleType || "auto"]} {(item as any).vehicleType || "auto"} · {item.status.replace(/_/g, " ").toUpperCase()}
+                          {item.vehicleType ? `${VEHICLE_ICONS[item.vehicleType]} ${item.vehicleType}` : "Vehicle assignment unavailable"}
+                          {" · "}{item.status.replace(/_/g, " ").toUpperCase()}
                         </Text>
                       </View>
                       {(item.status === "accepted" || item.status === "in_execution") && (
@@ -229,7 +230,7 @@ function DeliveryPartnerDashboard() {
                         <Text className="text-white text-sm font-bold">Confirm pickup & start delivery</Text>
                       </TouchableOpacity>
                     )}
-                    {item.status === "in_execution" && (
+                    {item.status === "in_execution" && item.vehicleType && (
                       <TouchableOpacity
                         className="bg-primary/10 border border-primary rounded-lg py-2 items-center mt-3"
                         onPress={() => router.push({
@@ -237,7 +238,6 @@ function DeliveryPartnerDashboard() {
                           params: {
                             deliveryId: String(item.id),
                             target: "order",
-                            vehicleType: (item as any).vehicleType || "auto",
                           },
                         } as any)}
                       >
@@ -276,8 +276,8 @@ function DeliveryPartnerDashboard() {
               <Text className="text-xs text-primary font-bold mt-2">{(item as any).ownerQaLabel}</Text>
             ) : null}
             <Text className="text-xs text-muted mt-1">
-              {VEHICLE_ICONS[(item as any).vehicleType || "auto"]} {(item as any).vehicleType || "auto"}
-              {(item as any).vehicleId ? ` · ${(item as any).vehicleId}` : ""}
+              {item.vehicleType ? `${VEHICLE_ICONS[item.vehicleType]} ${item.vehicleType}` : "Vehicle assignment pending"}
+              {item.vehicleId ? ` · ${item.vehicleId}` : ""}
               {` · ${item.packageWeight} kg · ETA ${item.estimatedTime} min`}
             </Text>
             <Text className="text-xs text-muted mt-1">{item.pickupZone} → {item.deliveryZone}</Text>

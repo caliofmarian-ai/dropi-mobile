@@ -72,12 +72,17 @@ describe("live-tracking client wiring", () => {
 
   it("routes active C1 Marketplace pilots to real order broadcasting with the persisted vehicle type", () => {
     const text = source("components/c1-transactional-dashboards.tsx");
-    expect(text).toContain('item.status === "in_execution"');
+    expect(text).toContain('item.status === "in_execution" && item.vehicleType');
     expect(text).toContain('pathname: "/pilot/broadcast"');
     expect(text).toContain('deliveryId: String(item.id)');
     expect(text).toContain('target: "order"');
-    expect(text).toContain('vehicleType: (item as any).vehicleType || "auto"');
+    expect(text).not.toContain('vehicleType || "auto"');
     expect(text).toContain("📡 Broadcast Position");
+    const screen = source("app/pilot/broadcast.tsx");
+    expect(screen).toContain("trpc.operations.myMarketplacePilotOrders.useQuery");
+    expect(screen).toContain("Vehicle assignment unavailable");
+    const server = source("server/live-tracking.ts");
+    expect(server).toMatch(/authorization.target === "order"\s*\? authorization.marketplaceVehicleType/);
   });
 
   it("keeps C1 Marketplace completion on the proof-backed path while broadcasting", () => {

@@ -12,7 +12,7 @@ import {
   transitionMarketplaceOrder,
 } from "./order-management-service";
 import { RECEPTION_METHODS } from "../shared/operational-trace-policy";
-import { readOwnerQaMissionMetadata } from "../shared/owner-qa-mission-fixtures";
+import { loadLatestCourierDeliveries, readCourierTransport } from "./marketplace-courier-transport";
 import { attestDeliveryProof, getOperationalTrace } from "./operational-trace-service";
 
 const ORDER_STATUS_VALUES = [
@@ -79,13 +79,8 @@ function parseOrderItems(raw: unknown): Array<{ name: string; quantity: number; 
 function toMarketplacePilotCard(
   row: typeof orders.$inferSelect,
   merchantName: string,
+  transport: ReturnType<typeof readCourierTransport>,
 ) {
-  const ownerQaFixture = readOwnerQaMissionMetadata(row.items);
-  const deliveryMode: MobileDeliveryMode = ownerQaFixture
-    ? ownerQaFixture.deliveryMode === "drone" ? "drone" : "van"
-    : "auto";
-  const vehicleType: MobileVehicleType = ownerQaFixture?.vehicleType ?? "auto";
-
   return {
     id: row.id,
     orderId: row.id,
@@ -97,11 +92,11 @@ function toMarketplacePilotCard(
     estimatedTime: row.estimatedTime ?? 0,
     merchantName,
     status: row.status,
-    vehicleType,
-    deliveryMode,
-    vehicleId: ownerQaFixture?.vehicleId ?? null,
-    isOwnerQaFixture: Boolean(ownerQaFixture),
-    ownerQaLabel: ownerQaFixture?.label ?? null,
+    vehicleType: transport?.vehicleType ?? null,
+    deliveryMode: transport?.vehicleType ?? null,
+    vehicleId: transport?.vehicleId ?? null,
+    isOwnerQaFixture: Boolean(transport?.fixture),
+    ownerQaLabel: transport?.fixture?.label ?? null,
   };
 }
 
@@ -158,7 +153,9 @@ export const operationsRouter = router({
     const merchantNames = new Map(merchants.map((merchant) => [merchant.id, merchant.name || merchant.email || `Merchant #${merchant.id}`]));
 
     return {
-      orders: rows.map((row) => toMarketplacePilotCard(row, merchantNames.get(row.merchantId) || `Merchant #${row.merchantId}`)),
+      orders: rows.map((row) => toMarketplacePilotCard(
+        row, merchantNames.get(row.merchantId) || `Merchant #${row.merchantId}`, readCourierTransport(row),
+      )),
     };
   }),
 
@@ -170,11 +167,18 @@ export const operationsRouter = router({
     const db = await getDb();
     if (!db) return { orders: [] };
     const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
-    const merchants = await db.select().from(users).where(inArray(users.id, merchantIds));
+    const [merchants, deliveryByOrderId] = await Promise.all([
+      db.select().from(users).where(inArray(users.id, merchantIds)),
+      loadLatestCourierDeliveries(db, rows.map((row) => row.id)),
+    ]);
     const merchantNames = new Map(merchants.map((merchant) => [merchant.id, merchant.name || merchant.email || `Merchant #${merchant.id}`]));
 
     return {
-      orders: rows.map((row) => toMarketplacePilotCard(row, merchantNames.get(row.merchantId) || `Merchant #${row.merchantId}`)),
+      orders: rows.map((row) => toMarketplacePilotCard(
+        row,
+        merchantNames.get(row.merchantId) || `Merchant #${row.merchantId}`,
+        readCourierTransport(row, deliveryByOrderId.get(row.id)),
+      )),
     };
   }),
 

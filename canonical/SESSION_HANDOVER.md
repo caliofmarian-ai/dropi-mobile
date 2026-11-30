@@ -34,6 +34,21 @@ channel and the standalone owner APK require separate evidence. For Android
 acceptance, use a role that sees **Logistics** and check for **Live network
 unavailable**, with no live station figures or dispatch controls.
 
+### 2026-11-30 — C1 courier transport and GPS broadcasting (#425)
+
+The Mission Radar now reads the recorded C1 courier vehicle. An ordinary order
+without a matching persisted assignment shows an unavailable or pending vehicle.
+The designated #380 fixtures preserve their explicit QA vehicles. The C1 pilot
+WebSocket checks the active order and its recorded vehicle before accepting
+broadcasts, and attributes telemetry to that server-side vehicle.
+
+Local TypeScript and 526 tests passed with one existing skip.
+Verify the Railway revision first, then Android delivery and the owner device.
+Compare a regular unassigned C1 order with the designated QA van and drone.
+Check that the ordinary order offers no vehicle-specific broadcast action, and
+that the QA delivery still broadcasts with its recorded type. The B2B vehicle
+contract and legacy order-view cleanup remain open in #425.
+
 | Câmp | Valoare |
 |------|---------|
 | **Platformă** | ChatGPT Work / Codex |
