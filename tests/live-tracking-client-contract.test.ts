@@ -33,9 +33,11 @@ describe("live-tracking server wiring", () => {
 });
 
 describe("live-tracking client wiring", () => {
-  it("subscriber hook authenticates with the stored DROPi session token", () => {
+  it("subscriber hook authenticates with the current DROPi session token", () => {
     const text = source("hooks/use-live-tracking.ts");
-    expect(text).toContain('AsyncStorage.getItem(TOKEN_KEY)');
+    expect(text).toContain("const { user, token, loading } = useDropiAuth()");
+    expect(text).toContain("const token = sessionToken");
+    expect(text).not.toContain("AsyncStorage");
     expect(text).toContain('type: "authenticate", mode: "subscriber", token');
     expect(text).toContain("target,");
   });
@@ -92,8 +94,21 @@ describe("live-tracking client wiring", () => {
     expect(screen).toMatch(/!connected && !connecting[\s\S]*?onPress=\{retry\}/);
     expect(hook).toMatch(/const retry = useCallback\(\(\) => \{\s*disconnect\(\);[\s\S]*?void connect\(\);/);
     expect(hook).toMatch(/clearTimeout\(reconnectTimer.current\)/);
-    expect(hook).toMatch(/AsyncStorage.getItem\(TOKEN_KEY\)[\s\S]*?generation !== connectionGeneration.current/);
-    expect(hook).toContain("enabled && failure?.stream === stream");
+    expect(hook).toMatch(/const token = sessionToken;\s*if \(!token\)[\s\S]*?return;[\s\S]*?new WebSocket/);
+    expect(hook).toContain("enabled && failure?.scope === scope");
+  });
+
+  it("clears the previous tracking connection and hides its data on a session change", () => {
+    const hook = source("hooks/use-live-tracking.ts");
+    expect(hook).toMatch(/const \{ scope, sessionToken \} = useMemo\([\s\S]*?scope: Symbol\(stream\)[\s\S]*?\[stream, viewerId, token\]\)/);
+    expect(hook).toContain("enabled && sessionToken && sample?.scope === scope");
+    expect(hook).toContain("hasLivePosition && geofence?.scope === scope");
+    expect(hook).toContain("enabled && connectedScope === scope");
+    expect(hook).toContain("enabled && completedScope === scope");
+    expect(hook).toContain("setSample((current) => current?.scope === scope ? current : null)");
+    expect(hook).toMatch(/const socket = wsRef.current;\s*wsRef.current = null;\s*socket\?\.close/);
+    expect(hook).toMatch(/return \(\) => disconnect\(\);\s*\}, \[connect, disconnect, scope\]/);
+    expect(hook).toMatch(/data\.code\)\) \{[\s\S]*?setSample\(null\);[\s\S]*?ws.close\(\)/);
   });
 
   it("uses a separate freshness signal for both order and B2B tracking", () => {
@@ -102,8 +117,8 @@ describe("live-tracking client wiring", () => {
     const mission = source("app/mission/[id].tsx");
     expect(server).toMatch(/subscriberStreamKey = attachSubscriber[\s\S]*?type: "authenticated"/);
     expect(hook).toContain("authenticated ? liveTrackingSampleDeadline(position.timestamp, Date.now()) : null");
-    expect(hook).toContain('data.type === "pilot_disconnected") {\n            markPositionStale(stream);');
-    expect(hook).toContain("sample?.stream === stream");
+    expect(hook).toContain('data.type === "pilot_disconnected") {\n            markPositionStale();');
+    expect(hook).toContain("sample?.scope === scope");
     expect(hook).toContain("position.deliveryId !== deliveryId");
     expect(hook).toContain("eta: hasLivePosition ? currentSample.eta : null");
     expect(mission).toContain('hasLivePosition ? "LIVE" : livePosition ? "LAST KNOWN"');
