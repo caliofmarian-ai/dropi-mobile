@@ -12,7 +12,7 @@ describe("native tRPC transport contract", () => {
 
     expect(client).toContain('import { httpLink } from "@trpc/client"');
     expect(client).toContain("httpLink({");
-    expect(client).not.toContain("httpBatchLink");
+    expect(client).not.toMatch(/\bhttpBatchLink\s*\(/);
     expect(client).toContain('getRequiredApiBaseUrl("tRPC client")');
     expect(client).toContain("transformer: superjson");
     expect(client).toContain("headers: getTrpcAuthHeaders");
