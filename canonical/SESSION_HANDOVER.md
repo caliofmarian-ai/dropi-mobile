@@ -600,7 +600,7 @@ Dacă userul a introdus emailul exact lowercase (`dropi.deliveries@gmail.com`), 
 
 ### 2026-11-30 — Community Offer food declarations (#364)
 
-The candidate adds read-only **View food declarations** to the existing Community Offer discovery on base `5921203`. It uses the authoritative `publicCommunityOffers` payload. Acquisition and acknowledgement remain in #364. After promotion, use an existing approved food QA offer in the configured zone to verify seller attribution, the displayed fields and Android Back. Record the EAS or APK release and the physical phone result separately.
+The candidate adds read-only **View food declarations** to the existing Community Offer discovery on base `5921203`. The list uses the expiry from `publicCommunityOffers`. An offer reaching expiry drops out of the list and an open panel shows that it is unavailable, including on return from the background. Acquisition and acknowledgement remain in #364. After promotion, use an existing approved food QA offer in the configured zone to verify seller attribution, the displayed fields and Android Back. If an existing QA offer is near expiry, leave its panel open through expiry. Record the EAS or APK release and the physical phone result separately.
 
 ---
 

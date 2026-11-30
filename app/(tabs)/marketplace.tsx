@@ -1,11 +1,12 @@
-import { useState } from "react";
-import { ActivityIndicator, FlatList, Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, AppState, FlatList, Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { inferRouterOutputs } from "@trpc/server";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
+import { visibleCommunityOffers } from "@/lib/community-offer-visibility";
 import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
 import { trpc } from "@/lib/trpc";
 import type { AppRouter } from "@/server/routers";
@@ -118,6 +119,7 @@ export default function MarketplaceScreen() {
   const { user } = useDropiAuth();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [openFoodOfferId, setOpenFoodOfferId] = useState<number | null>(null);
+  const [offerClock, setOfferClock] = useState(Date.now);
   const zone = user?.zone?.trim() || "";
 
   const productsQuery = trpc.product.listActive.useQuery(
@@ -130,7 +132,25 @@ export default function MarketplaceScreen() {
   );
 
   const products = (productsQuery.data?.products || []) as MarketplaceProduct[];
-  const communityOffers = communityQuery.data?.offers || [];
+  const { offers: communityOffers, nextExpiry } = visibleCommunityOffers(
+    communityQuery.data?.offers ?? [],
+    Math.max(offerClock, communityQuery.dataUpdatedAt),
+  );
+
+  useEffect(() => {
+    if (nextExpiry === null) return;
+    // Native and web timers use a signed 32-bit millisecond delay.
+    const delay = Math.min(2_147_483_647, Math.max(0, nextExpiry - Date.now()));
+    const timer = setTimeout(() => setOfferClock(Date.now()), delay);
+    return () => clearTimeout(timer);
+  }, [nextExpiry, offerClock]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") setOfferClock(Date.now());
+    });
+    return () => subscription.remove();
+  }, []);
 
   return (
     <ScreenContainer>
@@ -207,7 +227,10 @@ export default function MarketplaceScreen() {
                         <TouchableOpacity
                           accessibilityRole="button"
                           accessibilityLabel={`View food declarations for ${offer.title}`}
-                          onPress={() => setOpenFoodOfferId(offer.id)}
+                          onPress={() => {
+                            setOfferClock(Date.now());
+                            setOpenFoodOfferId(offer.id);
+                          }}
                           className="mt-2 min-h-11 self-start justify-center"
                         >
                           <Text className="text-sm font-semibold text-primary">View food declarations</Text>

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { visibleCommunityOffers } from "../lib/community-offer-visibility";
 
 function source(path: string) {
   return readFileSync(resolve(process.cwd(), path), "utf8");
@@ -36,6 +37,28 @@ test("Marketplace reads seller food declarations from governed community discove
   assert.match(discovery, /eq\(p2pCommunityListings\.status, "approved"\)/);
   assert.match(discovery, /gt\(p2pCommunityListings\.expiresAt, new Date\(\)\)/);
   assert.match(discovery, /foodSafety: p2pCommunityListings\.foodSafety/);
+});
+
+test("cached community offers expire at the stored instant and the next boundary stays current", () => {
+  const now = Date.parse("2026-11-30T13:00:00Z");
+  const long = { id: 1, expiresAt: new Date(now + 1000) };
+  const short = { id: 2, expiresAt: new Date(now + 20).toISOString() };
+  const expired = { id: 3, expiresAt: new Date(now) };
+  const invalid = { id: 4, expiresAt: "unavailable" };
+  const cached = [long, short, expired, invalid];
+
+  assert.deepEqual(visibleCommunityOffers(cached, now), { offers: [long, short], nextExpiry: now + 20 });
+  assert.deepEqual(visibleCommunityOffers(cached, now + 20), { offers: [long], nextExpiry: now + 1000 });
+  assert.deepEqual(visibleCommunityOffers(cached, now + 1000), { offers: [], nextExpiry: null });
+});
+
+test("Marketplace refreshes offer expiry while open and when Android returns to foreground", () => {
+  const file = source("app/(tabs)/marketplace.tsx");
+  assert.match(file, /visibleCommunityOffers\(\s*communityQuery\.data\?\.offers/);
+  assert.match(file, /nextExpiry - Date\.now\(\)/);
+  assert.match(file, /setTimeout\(\(\) => setOfferClock\(Date\.now\(\)\), delay\)/);
+  assert.match(file, /AppState\.addEventListener\("change"[\s\S]*?state === "active"/);
+  assert.match(file, /offer=\{communityOffers\.find\(/);
 });
 
 test("store detail uses the governed zone-scoped store and product APIs", () => {

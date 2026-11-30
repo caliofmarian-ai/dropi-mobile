@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      - lib/community-offer-visibility.ts
       - app/(tabs)/marketplace.tsx
       - app/(tabs)/active.tsx
       - app/cart.tsx

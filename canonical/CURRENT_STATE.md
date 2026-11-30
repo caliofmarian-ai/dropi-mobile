@@ -117,7 +117,7 @@ Key state:
 
 ## 7. Current truthfulness rules
 
-The #364 disclosure slice uses the existing approved Community Offer read in Marketplace. The food panel displays seller-declared ingredients, allergens, storage and any applicable use-by information. Consumer acknowledgement, governed acquisition and owner Android verification remain open in #364.
+The #364 disclosure slice uses the existing approved Community Offer read in Marketplace. The food panel displays seller-declared ingredients, allergens, storage and any applicable use-by information. The list and open panel also respect the stored expiry while the app is open and on foreground return. Consumer acknowledgement, governed acquisition and owner Android verification remain open in #364.
 
 1. `PROTOTYPE`, `MOCK`, `GOVERNED DATA UNAVAILABLE` and `LIVE` are different states and must never be conflated.
 2. UI existence does not equal backend authority.
