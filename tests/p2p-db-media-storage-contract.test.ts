@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { p2pMediaSource } from "../lib/p2p-media-url";
 
 function source(path: string) {
   return readFileSync(resolve(process.cwd(), path), "utf8");
@@ -40,8 +41,39 @@ test("P2P media route is public only for approved unexpired listings", () => {
 
 test("P2P moderation requests protected media with the authenticated session token", () => {
   const moderation = source("app/admin/p2p-moderation.tsx");
-  const mediaUrl = source("lib/p2p-media-url.ts");
   assert.match(moderation, /const \{ user, token \} = useDropiAuth\(\)/);
-  assert.match(moderation, /p2pMediaSource\(url, token\)/);
-  assert.match(mediaUrl, /Authorization: `Bearer \$\{token\}`/);
+  assert.match(moderation, /p2pMediaSource\(url, token, apiBaseUrl\)/);
+  assert.match(moderation, /p2pMediaSource\(preview\.url, token, apiBaseUrl\)/);
+});
+
+test("only the canonical DROPi media route receives the moderator session token", () => {
+  const apiBaseUrl = "https://api.dropi.example";
+  const mediaPath = "/api/p2p-media/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+  const uri = `${apiBaseUrl}${mediaPath}`;
+  const token = "test-session";
+  const authenticated = { uri, headers: { Authorization: "Bearer test-session" } };
+
+  assert.deepEqual(p2pMediaSource(mediaPath, token, `${apiBaseUrl}/`), authenticated);
+  assert.deepEqual(p2pMediaSource(uri, token, apiBaseUrl), authenticated);
+  assert.deepEqual(p2pMediaSource(mediaPath, null, apiBaseUrl), { uri });
+
+  for (const url of [
+    `https://legacy.example${mediaPath}`,
+    `${apiBaseUrl}.example${mediaPath}`,
+    `${apiBaseUrl}/photos/legacy.jpg`,
+  ]) {
+    assert.deepEqual(p2pMediaSource(url, token, apiBaseUrl), { uri: url });
+  }
+
+  assert.equal(p2pMediaSource("file:///private/photo.jpg", token, apiBaseUrl), null);
+  assert.equal(p2pMediaSource(null, token, apiBaseUrl), null);
+});
+
+test("moderators can open complete photo evidence and close it with Android Back", () => {
+  const moderation = source("app/admin/p2p-moderation.tsx");
+  assert.match(moderation, /onOpen=\{\(\) => setPreview/);
+  assert.match(moderation, /<Modal[^>]*onRequestClose=\{onClose\}/);
+  assert.match(moderation, /resizeMode="contain"/);
+  assert.match(moderation, /onError=\{\(\) => setFailed\(true\)\}/);
+  assert.match(moderation, /Photo unavailable/);
 });

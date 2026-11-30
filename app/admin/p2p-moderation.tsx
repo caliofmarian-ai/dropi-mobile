@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Image, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
+import { getApiBaseUrl } from "@/constants/oauth";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
 import { p2pMediaSource } from "@/lib/p2p-media-url";
@@ -10,6 +11,74 @@ import { trpc } from "@/lib/trpc";
 import { communityOfferApprovalBlock } from "@/shared/marketplace-policy";
 
 const MODERATOR_ROLES = ["system_administrator", "security_officer", "audit_manager", "configuration_manager", "analytics_manager"];
+
+type MediaSource = NonNullable<ReturnType<typeof p2pMediaSource>>;
+type PhotoPreview = { url: string; number: number };
+
+function ModerationPhotoThumbnail({ source, number, onOpen }: {
+  source: MediaSource | null;
+  number: number;
+  onOpen: () => void;
+}) {
+  const colors = useColors();
+  const [failed, setFailed] = useState(false);
+  const frame = { width: 130, height: 130, borderRadius: 10 };
+
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={source ? `Open item photo ${number}` : `Item photo ${number} unavailable`}
+      accessibilityState={{ disabled: !source }}
+      disabled={!source}
+      onPress={onOpen}
+      style={{ ...frame, marginRight: 8, backgroundColor: colors.background, justifyContent: "center" }}
+    >
+      {source && !failed ? (
+        <Image source={source} style={frame} onError={() => setFailed(true)} />
+      ) : (
+        <Text style={{ color: colors.muted, textAlign: "center" }}>Photo unavailable</Text>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+function ModerationPhotoPreview({ source, number, onClose }: {
+  source: MediaSource | null;
+  number: number;
+  onClose: () => void;
+}) {
+  const colors = useColors();
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <Modal animationType="fade" onRequestClose={onClose}>
+      <ScreenContainer edges={["top", "bottom", "left", "right"]}>
+        <View accessibilityViewIsModal style={{ flex: 1, padding: 16 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <Text style={{ color: colors.foreground, fontWeight: "700" }}>Item photo {number}</Text>
+            <TouchableOpacity accessibilityRole="button" onPress={onClose} style={{ padding: 12 }}>
+              <Text style={{ color: colors.primary }}>Close</Text>
+            </TouchableOpacity>
+          </View>
+          {source && !failed ? (
+            <Image
+              accessible
+              accessibilityLabel={`Item photo ${number}`}
+              source={source}
+              resizeMode="contain"
+              onError={() => setFailed(true)}
+              style={{ flex: 1, width: "100%" }}
+            />
+          ) : (
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, paddingVertical: 16 }}>
+              Photo unavailable
+            </Text>
+          )}
+        </View>
+      </ScreenContainer>
+    </Modal>
+  );
+}
 
 export default function P2pModerationScreen() {
   const colors = useColors();
@@ -20,9 +89,11 @@ export default function P2pModerationScreen() {
   const moderate = trpc.p2p.moderateCommunityOffer.useMutation();
   const [rejectingId, setRejectingId] = useState<number | null>(null);
   const [rejectNote, setRejectNote] = useState("");
+  const [preview, setPreview] = useState<PhotoPreview | null>(null);
   const [clock, setClock] = useState(Date.now);
   const hasOffers = pending.isSuccess && pending.data.length > 0;
   const reviewTime = new Date(Math.max(clock, pending.dataUpdatedAt));
+  const apiBaseUrl = getApiBaseUrl();
 
   useEffect(() => {
     if (!hasOffers) return;
@@ -82,7 +153,14 @@ export default function P2pModerationScreen() {
               {listing.description ? <Text style={{ color: colors.foreground, marginTop: 8 }}>{listing.description}</Text> : null}
 
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
-                {images.map((url, index) => <Image key={`${url}-${index}`} source={p2pMediaSource(url, token)} style={{ width: 130, height: 130, borderRadius: 10, marginRight: 8 }} />)}
+                {images.map((url, index) => (
+                  <ModerationPhotoThumbnail
+                    key={`${url}-${index}`}
+                    source={p2pMediaSource(url, token, apiBaseUrl)}
+                    number={index + 1}
+                    onOpen={() => setPreview({ url, number: index + 1 })}
+                  />
+                ))}
               </ScrollView>
               <Text style={{ color: approvalBlock ? colors.error : colors.foreground, fontWeight: "700", fontSize: 12, marginTop: 8 }}>
                 {approvalBlock ?? `Policy version: ${listing.policyVersion}`}
@@ -133,6 +211,13 @@ export default function P2pModerationScreen() {
           );
         })}
       </ScrollView>
+      {preview && pending.isSuccess && (
+        <ModerationPhotoPreview
+          source={p2pMediaSource(preview.url, token, apiBaseUrl)}
+          number={preview.number}
+          onClose={() => setPreview(null)}
+        />
+      )}
     </ScreenContainer>
   );
 }

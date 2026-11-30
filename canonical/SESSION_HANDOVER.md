@@ -506,8 +506,10 @@ pending items under the existing workflow. Verify the PR head and #476 before
 promotion, then verify Railway and Android separately. On the owner device,
 open **Marketplace administration → Review P2P Community Offers** with a
 permitted QA account and inspect an existing expired or incomplete QA offer
-without approving or rejecting live data. The consumer path in #513 remains a
-separate candidate.
+without approving or rejecting live data. Open an existing QA photo to check
+that its full frame is visible and that Close and Android Back return to the
+queue. An inaccessible photo shows an unavailable state. The consumer path in
+#513 remains a separate candidate.
 
 **Pasul imediat următor:**
 
