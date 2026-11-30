@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Image, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
+import { TRPCClientError } from "@trpc/client";
 import { ScreenContainer } from "@/components/screen-container";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { useColors } from "@/hooks/use-colors";
@@ -114,6 +115,11 @@ export default function P2pModerationScreen() {
       await utils.p2p.pendingCommunityOffers.invalidate();
       Alert.alert(action === "approve" ? "Offer approved" : "Offer rejected");
     } catch (error) {
+      if (error instanceof TRPCClientError && error.data?.code === "CONFLICT") {
+        setRejectingId(null);
+        setRejectNote("");
+        void utils.p2p.pendingCommunityOffers.invalidate();
+      }
       Alert.alert("Moderation blocked", error instanceof Error ? error.message : "Request failed.");
     }
   }

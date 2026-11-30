@@ -1,0 +1,77 @@
+import { MySqlDialect } from "drizzle-orm/mysql-core";
+import type { SQL } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { TrpcContext } from "../server/_core/context";
+import { p2pRouter } from "../server/p2p-router";
+
+const dbMock = vi.hoisted(() => ({
+  getDb: vi.fn(),
+  createAuditLog: vi.fn(),
+}));
+
+vi.mock("../server/db", () => dbMock);
+vi.mock("../server/_core/sdk", () => ({ sdk: {} }));
+vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockResolvedValue(undefined) }));
+
+const listing = {
+  id: 11,
+  status: "pending_review",
+  category: "Other",
+  itemCondition: "used",
+  policyVersion: "test-policy",
+  attestedAt: new Date("2026-01-01T00:00:00Z"),
+  imageUrls: ["/test.jpg"],
+  foodSafety: null,
+  expiresAt: new Date("2100-01-01T00:00:00Z"),
+};
+
+function moderator(id: number) {
+  return p2pRouter.createCaller({
+    user: { id, role: "admin", dropiRole: "system_administrator", channel: "ADMIN", isActive: true },
+    req: { headers: {}, ip: "127.0.0.1" },
+    res: {},
+  } as TrpcContext);
+}
+
+function mockListingStore() {
+  const where = vi.fn<(condition: SQL) => Promise<[{ affectedRows: number }]>>();
+  const set = vi.fn(() => ({ where }));
+  dbMock.getDb.mockResolvedValue({
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [listing] }) }) }),
+    update: () => ({ set }),
+  });
+  return where;
+}
+
+describe("Community Offer moderation consistency", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("records one decision and one audit event when two pending snapshots are reviewed", async () => {
+    const where = mockListingStore()
+      .mockResolvedValueOnce([{ affectedRows: 1 }])
+      .mockResolvedValueOnce([{ affectedRows: 0 }]);
+
+    const outcomes = await Promise.allSettled([
+      moderator(1).moderateCommunityOffer({ listingId: 11, action: "reject", note: "QA reason" }),
+      moderator(2).moderateCommunityOffer({ listingId: 11, action: "approve" }),
+    ]);
+
+    const accepted = outcomes.filter((result) => result.status === "fulfilled");
+    expect(accepted).toHaveLength(1);
+    expect(outcomes.find((result) => result.status === "rejected")).toMatchObject({
+      reason: { code: "CONFLICT" },
+    });
+    expect(dbMock.createAuditLog).toHaveBeenCalledTimes(1);
+    expect(dbMock.createAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+      action: `p2p.community_offer.${accepted[0]?.value.status}`,
+    }));
+
+    const queries = where.mock.calls.map(([condition]) => new MySqlDialect().sqlToQuery(condition));
+    expect(queries).toHaveLength(2);
+    for (const query of queries) {
+      expect(query.sql).toMatch(/`id` = \?[\s\S]*`status` = \?/);
+      expect(query.params).toEqual([11, "pending_review"]);
+    }
+    expect(queries.filter(({ sql }) => /`expiresAt` > CURRENT_TIMESTAMP/.test(sql))).toHaveLength(1);
+  });
+});

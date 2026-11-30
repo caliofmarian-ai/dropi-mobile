@@ -502,7 +502,9 @@ Dacă userul a introdus emailul exact lowercase (`dropi.deliveries@gmail.com`), 
 The moderation candidate on base `5921203` distinguishes an unavailable queue
 from an empty result. It shows offer expiry and the server policy's blocking
 reason for missing evidence or expired listings. Reviewers can still reject
-pending items under the existing workflow. Verify the PR head and #476 before
+pending items under the existing workflow. A decision changes only a still-pending
+listing, and approval also checks expiry at the write. If the decision loses that
+check, the Android screen refreshes the queue. Verify the PR head and #476 before
 promotion, then verify Railway and Android separately. On the owner device,
 open **Marketplace administration → Review P2P Community Offers** with a
 permitted QA account and inspect an existing expired or incomplete QA offer
