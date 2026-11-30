@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { trpc } from "@/lib/trpc";
+import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
 
 function StatusPill({ label, color }: { label: string; color: string }) {
   return (
@@ -156,10 +157,8 @@ export default function ActiveMissionScreen() {
                     <Text className="text-xs text-muted">Package</Text>
                     <Text className="text-xs text-foreground font-medium">{mission.packageWeight} kg</Text>
                   </View>
+                  <Text className="text-xs text-muted mt-2">{b2bDeliveryModeLabel(mission.recordedDeliveryMode)}</Text>
                   <Text className="text-primary text-sm font-semibold mt-3">Open mission →</Text>
-                  <Text className="text-[10px] text-muted mt-2">
-                    Vehicle-specific checks and controls are resolved inside the governed mission flow.
-                  </Text>
                 </TouchableOpacity>
               );
             })}

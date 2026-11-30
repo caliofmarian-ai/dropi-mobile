@@ -479,6 +479,7 @@ export const operationsRouter = router({
           estimatedTime: 0,
           merchantName: storeNameById.get(row.storeId) || `Store #${row.storeId}`,
           status,
+          recordedDeliveryMode: row.deliveryMode,
           vehicleType,
           deliveryMode: mode,
         };

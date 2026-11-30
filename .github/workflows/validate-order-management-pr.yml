@@ -10,6 +10,10 @@ on:
       - server/order-transition-notifications.ts
       - server/operations-router.ts
       - app/merchant-order/[id].tsx
+      - app/(tabs)/active.tsx
+      - app/merchant/orders.tsx
+      - shared/b2b-delivery-mode.ts
+      - tests/b2b-delivery-mode.test.ts
       - app/order/[id].tsx
       - app/(tabs)/index.tsx
       - tests/order-state-machine.test.ts
@@ -57,6 +61,7 @@ jobs:
           tests/live-tracking-security.test.ts
           tests/live-tracking-client-contract.test.ts
           tests/operational-safety-certification.test.ts
+          tests/b2b-delivery-mode.test.ts
 
       - name: TypeScript check
         run: pnpm check

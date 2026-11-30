@@ -553,6 +553,15 @@ Dacă userul a introdus emailul exact lowercase (`dropi.deliveries@gmail.com`), 
 
 ## 5. Contexte Importante
 
+### 2026-11-30 — B2B delivery mode in role lists (#425)
+
+The merchant B2B Orders list and the delivery-partner Active Deliveries list
+show the stored transport mode or an unavailable state. The active list reads
+`recordedDeliveryMode` from the existing pilot missions query. Execution,
+vehicle assignment and the older detail contract remain in #425. After
+promotion, confirm the Railway revision, then check both lists on Android using
+existing QA records with a missing mode and a recorded terrestrial mode.
+
 ### GitHub Actions Workflows
 | Workflow | Fișier | Trigger | Scop |
 |----------|--------|---------|------|
