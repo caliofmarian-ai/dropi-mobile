@@ -28,3 +28,23 @@ Deployment-ul curent este cloud-first:
 - `canonical/SESSION_HANDOVER.md`
 - `04.zip` → `04/DROPI_CANONICAL/09_DEPLOYMENT/DEPLOYMENT_GUIDE.md`
 
+## 5. Protecția promovării în `main` (#476)
+
+Configurația propusă este în [main-promotion-ruleset.json](docs/security/main-promotion-ruleset.json). Activarea se confirmă din GitHub. Prezența fișierului în repository nu activează regula.
+
+Regula vizează `refs/heads/main` și păstrează pull request-ul ca singura cale de promovare. Cere o aprobare în GitHub, invalidează aprobările vechi când apar schimbări evaluabile și verifică ramura la zi cu `main`. Verificarea obligatorie `Run DROPi test suites` vine de la aplicația GitHub Actions (`15368`) și rulează pentru toate PR-urile către `main`, inclusiv cele de documentație. Regula blochează ștergerea și force push-ul pe `main`, cu lista de excepții goală.
+
+Verificările specifice fișierelor modificate, inclusiv C1, Operational Safety, audit și securitate, se verifică pe ultima revizie a PR-ului când sunt aplicabile. Controalele Privacy rulează la fiecare PR și rămân parte din validarea înainte de merge. Ambele raportează numele generic `validate`, așa că identifică-le după workflow și run. O verificare specifică unei căi nu intră în lista globală dacă PR-urile fără acea cale ar aștepta un rezultat care nu vine.
+
+### Activare și dovadă
+
+1. Confirmă că PR-urile scrise din contul curent au un reviewer eligibil cu drept de scriere și identitate diferită de autor. Confirmă venirea verificării `Run DROPi test suites` pe un PR de documentație și pe un PR de cod care țintesc `main`. Revizuiește eventualele reguli GitHub deja active.
+2. Administratorul poate configura setările din **Settings → Rules → Rulesets**, folosind valorile din JSON. Pentru API, fișierul este corpul cererii GitHub **Create a repository ruleset**, care cere permisiunea `Administration: write`. Verifică publicarea regulii și păstrează linkul către configurația activă în [#476](https://github.com/caliofmarian-ai/dropi-mobile/issues/476).
+3. Citește regulile aplicabile cu `gh api repos/caliofmarian-ai/dropi-mobile/rules/branches/main`. Folosește ID-ul returnat pentru a deschide configurația din `repos/caliofmarian-ai/dropi-mobile/rulesets/{ruleset_id}`. Confirmă domeniul `refs/heads/main`, `enforcement: active`, aprobarea, verificarea cu sursa GitHub Actions și protecția împotriva ștergerii sau rescrierii. Verifică lista de excepții din setările regulii și confirmă din pagina PR-ului că GitHub afișează cerințele. Atașează în #476 exemplele de CI și dovada setărilor. Folosește aceste citiri pentru verificare, fără un push de probă către `main`.
+
+### Recuperare după incident
+
+Ownerul consemnează incidentul și decide revizia de revenire sau remedierea înainte. O revenire de cod folosește un PR de revert cu aprobare și CI. Dacă platforma de CI nu este disponibilă, păstrează promovarea în așteptare și reia la revenirea acesteia. Pentru recuperarea runtime-ului, folosește numai procedura aprobată pentru serviciul afectat. Înregistrează motivul, ownerul, commiturile și reviziile live, verificările de după recuperare și PR-ul care reconciliază `main`. Protecția ramurii rămâne activă pe durata incidentului.
+
+Referințe GitHub pentru [reguli disponibile](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) și [API-ul de reguli](https://docs.github.com/en/rest/repos/rules).
+

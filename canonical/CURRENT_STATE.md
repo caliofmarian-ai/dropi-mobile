@@ -144,7 +144,7 @@ No replacement product-completion percentage is canonical yet; use phase/capabil
 
 ## 9. Repository governance state
 
-- `main` was observed as unprotected during the audit; #476 owns branch/ruleset enforcement.
+- GitHub reported `main` unprotected with no active branch rules on 2026-11-30. The proposed #476 ruleset and verification steps are in [Deployment](../DEPLOYMENT.md#5-protecția-promovării-în-main-476). Activation and effective GitHub evidence are pending.
 - The repository description still reflects obsolete drone-only / `not a marketplace` wording; #475 owns current public repository identity.
 - Historical recovered packages may retain their original wording for provenance; they are not current product truth.
 - Issue/PR status must not substitute for source evidence when the two have drifted; reconcile explicitly (as done for Marketplace #71).
