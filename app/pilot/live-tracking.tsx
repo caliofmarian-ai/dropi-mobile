@@ -9,7 +9,7 @@
  * state when the tracking source does not provide it.
  */
 import { useState, useEffect } from "react";
-import { Text, View, Pressable, Platform, StyleSheet } from "react-native";
+import { Text, View, Pressable } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
@@ -34,22 +34,14 @@ export default function LiveTrackingScreen() {
   const params = useLocalSearchParams<{ deliveryId: string; target?: string }>();
   const deliveryId = parseInt(params.deliveryId || "0", 10);
   const target = params.target === "b2b" ? "b2b" : "order";
+  const hasTrackingTarget = Number.isSafeInteger(deliveryId) && deliveryId > 0;
   const [trail, setTrail] = useState<{ latitude: number; longitude: number }[]>([]);
 
-  const { position, eta, geofenceAlert, connected, error } = useLiveTracking({
+  const { position, eta, geofenceAlert, connected, hasLivePosition, error } = useLiveTracking({
     deliveryId,
     target,
-    enabled: deliveryId > 0,
+    enabled: hasTrackingTarget,
   });
-
-  if (!Number.isSafeInteger(deliveryId) || deliveryId <= 0) {
-    return (
-      <ScreenContainer edges={["top", "left", "right", "bottom"]} className="items-center justify-center px-6">
-        <Text className="text-base font-semibold text-foreground">Tracking target not selected</Text>
-        <Text className="text-sm text-muted text-center mt-2">Open live tracking from an order or an assigned mission.</Text>
-      </ScreenContainer>
-    );
-  }
 
   // Update trail when position changes
   useEffect(() => {
@@ -61,6 +53,18 @@ export default function LiveTrackingScreen() {
       });
     }
   }, [position]);
+
+  if (!hasTrackingTarget) {
+    return (
+      <ScreenContainer edges={["top", "left", "right", "bottom"]} className="items-center justify-center px-6">
+        <Text className="text-base font-semibold text-foreground">Tracking target not selected</Text>
+        <Text className="text-sm text-muted text-center mt-2">Open live tracking from an order or an assigned mission.</Text>
+      </ScreenContainer>
+    );
+  }
+
+  const status = hasLivePosition ? "LIVE" : position ? "LAST KNOWN" : connected ? "WAITING" : "Offline";
+  const statusColor = hasLivePosition ? colors.success : colors.muted;
 
   return (
     <ScreenContainer edges={["top", "left", "right"]}>
@@ -80,9 +84,9 @@ export default function LiveTrackingScreen() {
         </View>
         {/* Connection indicator */}
         <View className="flex-row items-center gap-2">
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: connected ? colors.success : colors.error }} />
-          <Text style={{ fontSize: 11, color: connected ? colors.success : colors.muted }}>
-            {connected ? "LIVE" : "Offline"}
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: statusColor }} />
+          <Text accessibilityLiveRegion="polite" style={{ fontSize: 11, color: statusColor }}>
+            {status}
           </Text>
         </View>
       </View>
@@ -93,11 +97,11 @@ export default function LiveTrackingScreen() {
           <View style={{ alignItems: "center", gap: 16 }}>
             <Text style={{ fontSize: 56 }}>📍</Text>
             <Text className="text-lg font-bold text-foreground">
-              {connected ? "Active Delivery Position" : "Last Known Delivery Position"}
+              {hasLivePosition ? "Active Delivery Position" : "Last Known Delivery Position"}
             </Text>
-            {!connected && (
-              <Text style={{ fontSize: 11, color: colors.error, textAlign: "center" }}>
-                Offline — this is the last received position, not live telemetry.
+            {!hasLivePosition && (
+              <Text style={{ fontSize: 11, color: colors.muted, textAlign: "center" }}>
+                {connected ? "Waiting for a new position update." : "Tracking connection offline."}
               </Text>
             )}
 
@@ -136,7 +140,7 @@ export default function LiveTrackingScreen() {
                 </View>
                 <View style={{ alignItems: "flex-end" }}>
                   <Text style={{ fontSize: 10, color: colors.muted }}>LAST UPDATE</Text>
-                  <Text style={{ fontSize: 12, color: colors.foreground }}>{new Date(position.timestamp).toLocaleTimeString()}</Text>
+                  <Text style={{ fontSize: 12, color: colors.foreground }}>{new Date(position.timestamp).toLocaleString()}</Text>
                 </View>
               </View>
             </View>
@@ -173,7 +177,7 @@ export default function LiveTrackingScreen() {
       )}
 
       {/* Bottom Info Panel with ETA */}
-      {position && (
+      {position && hasLivePosition && (
         <View className="px-4 py-3 bg-surface border-t border-border">
           {/* ETA Row */}
           {eta && (

@@ -126,6 +126,8 @@ Key state:
 7. DROPi Cooperative Hub is an approved product direction, not a currently implemented formation, payment, B2B or export service; its capabilities must remain `PLANNING ONLY / NOT IMPLEMENTED` until the gates in `canonical/DROPI_COOPERATIVE_HUB.md` are satisfied.
 8. Passenger Mobility catalog visibility is not operational authority. Company/market/service and partner/person/operator/vehicle gates remain independent, and parcel-delivery authority never unlocks passenger rides.
 
+The #396 telemetry slice distinguishes an authenticated connection from a recent broadcast in Live Tracking and the B2B mission view. A replayed, interrupted or aging sample remains last known, with its timestamp. The map, recorded mission endpoints and fallback eligibility remain open in #396/#426.
+
 ## 8. Audit status
 
 **MERGED / VERIFIED.**

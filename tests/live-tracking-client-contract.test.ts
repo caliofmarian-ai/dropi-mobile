@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { liveTrackingSampleDeadline } from "../shared/live-tracking-freshness";
 
 function source(path: string): string {
   return readFileSync(resolve(process.cwd(), path), "utf8");
@@ -58,10 +59,34 @@ describe("live-tracking client wiring", () => {
     const text = source("app/pilot/live-tracking.tsx");
     expect(text).toContain("Active Delivery Position");
     expect(text).toContain("Last Known Delivery Position");
-    expect(text).toContain("not live telemetry");
+    expect(text).toContain('hasLivePosition ? "LIVE" : position ? "LAST KNOWN"');
+    expect(text).toContain("Waiting for a new position update.");
     expect(text).toContain('position.vehicleType || "Unavailable"');
     expect(text).not.toContain("Pilot in Flight");
     expect(text).not.toContain('position.vehicleType || "Drone"');
+  });
+
+  it("expires a live sample after 30 seconds and bounds server-clock skew", () => {
+    const now = Date.parse("2026-11-30T05:00:00Z");
+    const sampleAt = (offset: number) => new Date(now + offset).toISOString();
+    expect(liveTrackingSampleDeadline(sampleAt(-29_999), now)).toBe(now + 1);
+    expect(liveTrackingSampleDeadline(sampleAt(-30_000), now)).toBeNull();
+    expect(liveTrackingSampleDeadline(sampleAt(5_000), now)).toBe(now + 30_000);
+    expect(liveTrackingSampleDeadline(sampleAt(5_001), now)).toBeNull();
+    expect(liveTrackingSampleDeadline("invalid sample time", now)).toBeNull();
+  });
+
+  it("uses a separate freshness signal for both order and B2B tracking", () => {
+    const server = source("server/live-tracking.ts");
+    const hook = source("hooks/use-live-tracking.ts");
+    const mission = source("app/mission/[id].tsx");
+    expect(server).toMatch(/subscriberStreamKey = attachSubscriber[\s\S]*?type: "authenticated"/);
+    expect(hook).toContain("authenticated ? liveTrackingSampleDeadline(position.timestamp, Date.now()) : null");
+    expect(hook).toContain('data.type === "pilot_disconnected") {\n            markPositionStale(stream);');
+    expect(hook).toContain("sample?.stream === stream");
+    expect(hook).toContain("position.deliveryId !== deliveryId");
+    expect(hook).toContain("eta: hasLivePosition ? currentSample.eta : null");
+    expect(mission).toContain('hasLivePosition ? "LIVE" : livePosition ? "LAST KNOWN"');
   });
 
   it("delivery-partner dashboard no longer contains debug tracking IDs", () => {

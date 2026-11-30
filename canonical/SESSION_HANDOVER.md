@@ -611,6 +611,14 @@ Nu reporni proiectul de la zero. Continuă ce există.
 
 ---
 
+### 2026-11-30 — Tracking sample freshness (#396)
+
+The candidate from `5921203` uses the existing authenticated stream in Live Tracking and B2B mission supervision. It marks fresh broadcasts live for up to 30 seconds, ages observations using their server timestamps, and retains the last known position after the pilot stops or the connection closes. Cached subscription positions and stale ETA are handled separately. No map provider or fixed-point data contract was added.
+
+After publication, verify with an authorized QA tracking fixture. Open **Live Tracking**, let a running broadcast deliver a position, then pause the updates. Verify **LAST KNOWN**, the timestamp, and removal of the live ETA. Check recovery when updates resume. Phones and the map work in #396/#426 still need separate evidence.
+
+---
+
 ## 7. Instrucțiuni pentru GitHub Copilot Agent (la reluarea sesiunii aici)
 
 Când deschizi o sesiune nouă în GitHub Copilot Agent, agentul primește automat contextul din repository. Asigură-te că prima instrucțiune menționează:

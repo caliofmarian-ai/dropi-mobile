@@ -79,6 +79,7 @@ export default function MissionDetailScreen() {
     position: livePosition,
     eta: liveEta,
     connected: liveConnected,
+    hasLivePosition,
     error: liveTrackingError,
   } = useLiveTracking({
     deliveryId: liveDeliveryId,
@@ -425,8 +426,8 @@ export default function MissionDetailScreen() {
 
   // IN-FLIGHT / IN-TRANSIT PHASE
   if (phase === "inflight") {
-    const telemetryState = liveConnected ? (livePosition ? "LIVE" : "WAITING") : "OFFLINE";
-    const telemetryColor = liveConnected ? colors.success : colors.error;
+    const telemetryState = hasLivePosition ? "LIVE" : livePosition ? "LAST KNOWN" : liveConnected ? "WAITING" : "OFFLINE";
+    const telemetryColor = hasLivePosition ? colors.success : colors.muted;
 
     return (
       <ScreenContainer edges={["top", "bottom", "left", "right"]}>
@@ -474,7 +475,7 @@ export default function MissionDetailScreen() {
 
                   <View className="flex-row justify-between">
                     <View>
-                      <Text className="text-muted text-xs">{vehicleInfo.inTransitLabel}</Text>
+                      <Text className="text-muted text-xs">{hasLivePosition ? vehicleInfo.inTransitLabel : "Mission route"}</Text>
                       <Text className="text-foreground text-xs mt-1">{mission.merchantName} → {mission.deliveryZone}</Text>
                     </View>
                     <View style={{ alignItems: "flex-end" }}>
@@ -486,7 +487,7 @@ export default function MissionDetailScreen() {
                   </View>
 
                   <Text className="text-muted text-xs mt-3">
-                    {liveConnected ? "Last live update" : "Last received telemetry (connection offline)"}: {new Date(livePosition.timestamp).toLocaleTimeString()}
+                    {hasLivePosition ? "Last live update" : "Last received telemetry"}: {new Date(livePosition.timestamp).toLocaleString()}
                   </Text>
                 </>
               ) : (
