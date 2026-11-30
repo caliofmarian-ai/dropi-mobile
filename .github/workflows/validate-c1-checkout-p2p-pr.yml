@@ -12,6 +12,8 @@ on:
       - app/product/[id].tsx
       - app/store/[id].tsx
       - app/register.tsx
+      - lib/community-offer-pricing.ts
+      - tests/community-offer-pricing.test.ts
       - drizzle.config.ts
       - drizzle/0014_c1_p2p.sql
       - drizzle/p2p-schema.ts
@@ -58,6 +60,7 @@ jobs:
           tests/c1-checkout-p2p-contract.test.ts
           tests/marketplace-review-policy.test.ts
           tests/marketplace-experience-contract.test.ts
+          tests/community-offer-pricing.test.ts
 
       - name: Run C1 and M1 regression certification
         run: >-

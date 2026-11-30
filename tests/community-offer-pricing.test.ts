@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { COMMUNITY_OFFER_CURRENCIES, parseCommunityOfferPrice } from "../lib/community-offer-pricing";
+import { normalizeP2pCommunityOffer } from "../server/p2p-policy";
+
+test("fixed-price entry accepts either decimal separator without changing the amount", () => {
+  assert.equal(parseCommunityOfferPrice("250.75"), 250.75);
+  assert.equal(parseCommunityOfferPrice(" 250,75 "), 250.75);
+  assert.equal(parseCommunityOfferPrice(",50"), 0.5);
+  assert.equal(parseCommunityOfferPrice("99999999.99"), 99999999.99);
+  for (const invalid of ["", "0", "0,00", "-2", "1e3", "12.345", "1,200.00", "1 200", "100000000"]) {
+    assert.equal(parseCommunityOfferPrice(invalid), undefined, invalid);
+  }
+});
+
+test("the existing P2P server preserves the original amount and each offered currency choice", () => {
+  assert.deepEqual(COMMUNITY_OFFER_CURRENCIES.map(({ code }) => code), ["PHP", "EUR", "USD", "RON"]);
+  for (const { code } of COMMUNITY_OFFER_CURRENCIES) {
+    const pricing = normalizeP2pCommunityOffer({
+      offerType: "fixed_price",
+      fixedPrice: parseCommunityOfferPrice("125,50"),
+      currency: code,
+      now: new Date("2026-11-30T00:00:00Z"),
+      expiresAt: new Date("2026-12-01T00:00:00Z"),
+    });
+    assert.equal(pricing.currency, code);
+    assert.equal(pricing.fixedPrice, "125.50");
+  }
+});
+
+test("the seller selects currency before submission and sees the persisted price", () => {
+  const screen = readFileSync("app/p2p.tsx", "utf8");
+  const submit = screen.slice(screen.indexOf("async function submitOffer()"), screen.indexOf("async function submitParcel()"));
+  assert.match(screen, /useState<CommunityOfferCurrency>\(\)/);
+  assert.match(screen, /onPress=\{\(\) => setPriceCurrency\(code\)\}/);
+  assert.match(submit, /const currency = offerType === "fixed_price" \? priceCurrency : undefined/);
+  assert.match(submit, /if \(!currency\) return Alert.alert\("Currency required"[\s\S]*?createOffer\.mutateAsync\(\{[\s\S]*?currency,[\s\S]*?fixedPrice: price/);
+  assert.match(screen, /offer\.offerType === "fixed_price" && offer\.fixedPrice != null[\s\S]*?\{offer.currency\} \{offer.fixedPrice\}/);
+});

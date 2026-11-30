@@ -71,6 +71,7 @@ Key state:
 
 - Auth & Accounts — substantial real implementation, still `in-progress` at epic level;
 - Data Persistence & Sync — partial; offline strategy and some persisted preferences/addresses remain open;
+- Community Offer pricing (#362) — the seller candidate requires an explicit fiat currency for each fixed price and shows the stored amount and currency in My community offers. Account preference, conversion and enforcement for legacy clients remain open;
 - Order Management — partial/in-progress;
 - Marketplace C1 — **reconciled on 2026-09-12 from `completed` back to `in-progress`** because #362/#364 and current source prove remaining canonical gaps;
 - Passenger Mobility (C1 extension) — **PLANNING CANON / NOT LIVE / FAIL-CLOSED**; merged through PR #478, with execution governed by epic #460 and #453–#459; no delivery verification, driving licence or catalog visibility grants passenger authority;

@@ -6,6 +6,7 @@ import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
+import { COMMUNITY_OFFER_CURRENCIES, parseCommunityOfferPrice, type CommunityOfferCurrency } from "@/lib/community-offer-pricing";
 import {
   MARKETPLACE_CATEGORY_POLICIES,
   MARKETPLACE_ITEM_CONDITIONS,
@@ -59,6 +60,7 @@ export default function P2pScreen() {
   const [fixedPrice, setFixedPrice] = useState("");
   const [expiryDate, setExpiryDate] = useState("");
   const [category, setCategory] = useState("");
+  const [priceCurrency, setPriceCurrency] = useState<CommunityOfferCurrency>();
   const [itemCondition, setItemCondition] = useState<(typeof MARKETPLACE_ITEM_CONDITIONS)[number]>("other");
   const [selectedImages, setSelectedImages] = useState<SelectedImage[]>([]);
   const [ingredients, setIngredients] = useState("");
@@ -117,6 +119,7 @@ export default function P2pScreen() {
   function resetOfferForm() {
     setTitle(""); setDescription(""); setFixedPrice(""); setExpiryDate(""); setOfferType("donation");
     setCategory(""); setItemCondition("other"); setSelectedImages([]);
+    setPriceCurrency(undefined);
     setIngredients(""); setAllergens(""); setStorageInstructions(""); setUseByDate("");
     setAttestation({ rulesAccepted: false, truthfulListing: false, authorizedToOffer: false, notProhibitedRestricted: false, moderationAcknowledged: false });
   }
@@ -124,6 +127,12 @@ export default function P2pScreen() {
   async function submitOffer() {
     if (!zone) return Alert.alert("Operating zone required");
     if (!category) return Alert.alert("Category required", "Choose the Marketplace category before submission.");
+    const price = offerType === "fixed_price" ? parseCommunityOfferPrice(fixedPrice) : undefined;
+    const currency = offerType === "fixed_price" ? priceCurrency : undefined;
+    if (offerType === "fixed_price") {
+      if (!currency) return Alert.alert("Currency required", "Choose the currency for this offer.");
+      if (price === undefined) return Alert.alert("Invalid price", "Enter a positive price with up to eight digits before the decimal separator and two after it.");
+    }
     if (selectedImages.length < 1) return Alert.alert("Photo required", "Attach at least one real photo of the item before moderation.");
     if (!allAttested) return Alert.alert("Marketplace declarations required", "Confirm every posting declaration before submission.");
     if (isFood && (!ingredients.trim() || !allergens.trim() || !storageInstructions.trim())) {
@@ -137,10 +146,6 @@ export default function P2pScreen() {
       return Alert.alert("Invalid expiry", "Use YYYY-MM-DD. Community offers must expire.");
     }
     if (expiresAt <= new Date()) return Alert.alert("Invalid expiry", "Choose a future expiry date.");
-    const price = offerType === "fixed_price" ? Number(fixedPrice) : undefined;
-    if (offerType === "fixed_price" && (!Number.isFinite(price) || price! <= 0)) {
-      return Alert.alert("Price required", "Enter a positive fixed price.");
-    }
     try {
       const images = await Promise.all(selectedImages.map(async (image) => ({
         fileBase64: await imageToBase64(image),
@@ -151,6 +156,7 @@ export default function P2pScreen() {
         title: title.trim(),
         description: description.trim() || undefined,
         offerType,
+        currency,
         fixedPrice: price,
         expiresAt,
         zone,
@@ -215,7 +221,39 @@ export default function P2pScreen() {
           </View>
           <TextInput value={title} onChangeText={setTitle} placeholder="Offer title" placeholderTextColor={colors.muted} style={inputStyle} />
           <TextInput value={description} onChangeText={setDescription} placeholder="Description (optional)" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 70, textAlignVertical: "top" }} />
-          {offerType === "fixed_price" && <TextInput value={fixedPrice} onChangeText={setFixedPrice} placeholder="Fixed price" placeholderTextColor={colors.muted} keyboardType="decimal-pad" style={inputStyle} />}
+          {offerType === "fixed_price" && (
+            <View>
+              <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 14 }}>Price currency *</Text>
+              <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 7 }}>
+                {COMMUNITY_OFFER_CURRENCIES.map(({ code, name }) => {
+                  const selected = priceCurrency === code;
+                  return (
+                    <TouchableOpacity
+                      key={code}
+                      accessibilityRole="radio"
+                      accessibilityLabel={`${name} (${code})`}
+                      accessibilityState={{ checked: selected }}
+                      onPress={() => setPriceCurrency(code)}
+                      style={{ minWidth: 54, minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.primary : colors.background, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }}
+                    >
+                      <Text style={{ color: selected ? "#fff" : colors.foreground, fontWeight: "700" }}>
+                        {selected ? `✓ ${code}` : code}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <TextInput
+                accessibilityLabel={priceCurrency ? `Fixed price in ${priceCurrency}` : "Fixed price"}
+                value={fixedPrice}
+                onChangeText={setFixedPrice}
+                placeholder={priceCurrency ? `Fixed price (${priceCurrency})` : "Fixed price"}
+                placeholderTextColor={colors.muted}
+                keyboardType="decimal-pad"
+                style={inputStyle}
+              />
+            </View>
+          )}
 
           <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 14 }}>Category *</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
@@ -248,7 +286,27 @@ export default function P2pScreen() {
         </View>
 
         <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 18, marginBottom: 6 }}>My community offers</Text>
-        {offersQuery.data?.map((offer) => <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text><Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{offer.status} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"} • expires {new Date(offer.expiresAt).toLocaleDateString()}</Text>{Array.isArray(offer.imageUrls) && offer.imageUrls[0] ? <Image source={{ uri: offer.imageUrls[0] }} style={{ width: 88, height: 88, borderRadius: 10, marginTop: 8 }} /> : null}{(offer.status === "pending_review" || offer.status === "approved") && <TouchableOpacity onPress={() => void closeOffer.mutateAsync({ listingId: offer.id }).then(() => utils.p2p.myCommunityOffers.invalidate())} style={{ marginTop: 8 }}><Text style={{ color: colors.error, fontWeight: "600", fontSize: 12 }}>Close offer</Text></TouchableOpacity>}</View>)}
+        {offersQuery.data?.map((offer) => (
+          <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}>
+            <Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text>
+            <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
+              {offer.status} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"} • expires {new Date(offer.expiresAt).toLocaleDateString()}
+            </Text>
+            {offer.offerType === "fixed_price" && offer.fixedPrice != null && (
+              <Text style={{ color: colors.foreground, fontWeight: "600", marginTop: 4 }}>
+                {offer.currency} {offer.fixedPrice}
+              </Text>
+            )}
+            {Array.isArray(offer.imageUrls) && offer.imageUrls[0] ? (
+              <Image source={{ uri: offer.imageUrls[0] }} style={{ width: 88, height: 88, borderRadius: 10, marginTop: 8 }} />
+            ) : null}
+            {(offer.status === "pending_review" || offer.status === "approved") && (
+              <TouchableOpacity onPress={() => void closeOffer.mutateAsync({ listingId: offer.id }).then(() => utils.p2p.myCommunityOffers.invalidate())} style={{ marginTop: 8 }}>
+                <Text style={{ color: colors.error, fontWeight: "600", fontSize: 12 }}>Close offer</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        ))}
 
         <View style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 16, marginTop: 20, borderWidth: 0.5, borderColor: colors.border }}>
           <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground }}>Private parcel</Text>

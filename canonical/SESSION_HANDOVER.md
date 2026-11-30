@@ -509,6 +509,19 @@ Dacă userul a introdus emailul exact lowercase (`dropi.deliveries@gmail.com`), 
 
 ## 4. Decizii Importante Luate
 
+### 2026-11-30 — Community Offer original price (#362)
+
+The fixed-price offer form requires the seller to select PHP, EUR, USD or RON and
+checks that the amount fits the existing two-decimal price column. It uses the
+existing currency field and displays the stored price in My community offers.
+Account preference, conversion and legacy-client server enforcement require
+separate work. Promote the calendar in #510 first. When updating the currency
+candidate against that baseline, keep the calendar checks and submit lock along
+with the new currency and amount validation. After Android publication, open **Marketplace → P2P → Community
+offer → fixed price**. Verify that no currency is selected initially, select PHP,
+enter a decimal amount, and check the currency label without submitting a real
+listing. An existing QA offer can verify the owner-list display.
+
 > Aceste decizii NU se rediscută fără justificare puternică.
 
 | Data | Decizie | Justificare | Luat de |
