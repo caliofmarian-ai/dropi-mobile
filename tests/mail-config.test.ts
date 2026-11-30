@@ -1,58 +1,36 @@
-import { describe, expect, it, vi, afterEach } from "vitest";
+import { describe, expect, it } from "vitest";
 import { maskEmail, resolveMailTransportConfig } from "../server/_core/mail";
 
 describe("resolveMailTransportConfig", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("prefers explicit SMTP settings when provided", () => {
+  it("uses the configured Resend key and sender", () => {
     const config = resolveMailTransportConfig({
-      SMTP_HOST: "smtp.example.com",
-      SMTP_PORT: "465",
-      SMTP_USER: "ops@example.com",
-      SMTP_PASS: "smtp-secret",
-      SMTP_FROM: "DROPi <noreply@example.com>",
-      GMAIL_APP_PASSWORD: "gmail-secret",
+      RESEND_API_KEY: " test-resend-key ",
+      RESEND_FROM: " DROPi <noreply@example.com> ",
     });
 
     expect(config).toEqual({
-      mode: "smtp",
-      host: "smtp.example.com",
-      port: 465,
-      secure: true,
-      user: "ops@example.com",
-      pass: "smtp-secret",
+      mode: "resend",
       from: "DROPi <noreply@example.com>",
+      apiKey: "test-resend-key",
     });
   });
 
-  it("falls back to Gmail app password when SMTP host is absent and SMTP_USER is set", () => {
-    const config = resolveMailTransportConfig({
-      GMAIL_APP_PASSWORD: "gmail-secret",
-      SMTP_USER: "dropi@gmail.com",
-    });
-
-    expect(config).toEqual({
-      mode: "gmail",
-      user: "dropi@gmail.com",
-      pass: "gmail-secret",
-      from: '"DROPi Platform" <dropi@gmail.com>',
-    });
+  it.each([
+    { RESEND_API_KEY: "test-resend-key" },
+    { RESEND_FROM: "DROPi <noreply@example.com>" },
+    { RESEND_API_KEY: " ", RESEND_FROM: "DROPi <noreply@example.com>" },
+    {},
+  ])("requires both a non-blank key and an explicit sender (%j)", (env) => {
+    expect(resolveMailTransportConfig(env)).toBeNull();
   });
 
-  it("returns null and logs an error when GMAIL_APP_PASSWORD is set but SMTP_USER is missing", () => {
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const config = resolveMailTransportConfig({ GMAIL_APP_PASSWORD: "gmail-secret" });
-
-    expect(config).toBeNull();
-    expect(consoleSpy).toHaveBeenCalledWith(
-      expect.stringContaining("SMTP_USER"),
-    );
-  });
-
-  it("returns null when no supported credentials are configured", () => {
-    expect(resolveMailTransportConfig({})).toBeNull();
+  it("ignores retired SMTP and Gmail credentials", () => {
+    expect(resolveMailTransportConfig({
+      SMTP_HOST: "smtp.example.com",
+      SMTP_USER: "noreply@example.com",
+      SMTP_PASS: "test-smtp-secret",
+      GMAIL_APP_PASSWORD: "test-gmail-secret",
+    })).toBeNull();
   });
 });
 

@@ -13,7 +13,7 @@
     "check": "tsc --noEmit",
     "lint": "expo lint",
     "format": "prettier --write .",
-    "test": "vitest run",
+    "test": "node scripts/run-tests.mjs",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit generate && drizzle-kit migrate",
     "db:provision-admin": "node dist/provision-admin.mjs",
