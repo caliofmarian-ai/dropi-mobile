@@ -48,6 +48,8 @@ function toNumber(value: unknown, fallback = 0): number {
   return fallback;
 }
 
+// Legacy response fields are retained for installed clients that require a mode.
+// Current order views use transportAssignment, which only reflects persisted evidence.
 function inferDeliveryMode(orderStatus: string, deliveryRow?: { droneId: string | null } | null): MobileDeliveryMode {
   if (deliveryRow?.droneId) return "drone";
   if (orderStatus === "fallback") return "multimodal";
@@ -58,6 +60,13 @@ function inferVehicleType(orderStatus: string, deliveryRow?: { droneId: string |
   if (deliveryRow?.droneId) return "drone";
   if (["accepted", "in_execution", "completed", "fallback"].includes(orderStatus)) return "auto";
   return null;
+}
+
+function readMarketplaceTransportAssignment(delivery?: { droneId: string | null } | null) {
+  const droneId = delivery?.droneId;
+  if (!droneId?.trim()) return null;
+
+  return { deliveryMode: "drone", vehicleType: "drone", vehicleId: droneId } as const;
 }
 
 function parseOrderItems(raw: unknown): Array<{ name: string; quantity: number; weight?: number }> {
@@ -365,6 +374,7 @@ export const operationsRouter = router({
             estimatedTime: row.estimatedTime ?? 0,
             packageWeight: toNumber(row.packageWeight, 0),
             createdAt: row.createdAt.toISOString(),
+            transportAssignment: readMarketplaceTransportAssignment(deliveryRow),
             deliveryMode,
             fallbackMode: row.status === "fallback" ? "auto" : null,
             receptionType: null as string | null,
@@ -424,6 +434,7 @@ export const operationsRouter = router({
         estimatedTime: orderRow.estimatedTime ?? 0,
         packageWeight: toNumber(orderRow.packageWeight, 0),
         createdAt: orderRow.createdAt.toISOString(),
+        transportAssignment: readMarketplaceTransportAssignment(delivery),
         deliveryMode,
         fallbackMode: orderRow.status === "fallback" ? "auto" : null,
         receptionType: null as string | null,

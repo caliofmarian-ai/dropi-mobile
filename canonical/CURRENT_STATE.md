@@ -115,6 +115,10 @@ Key state:
 - #165 — source/live test-role infrastructure exists; owner Android/Phantom acceptance remains explicit.
 - #460 / #453–#459 — Passenger Mobility Phase 0 legal/entity/jurisdiction-pack decisions remain open; runtime and public exposure stay disabled.
 
+### #425 — Marketplace order transport display
+
+The customer delivery list and customer/merchant order details use the nullable `transportAssignment` in the `myOrders` and `myOrderById` responses. A persisted `deliveries.droneId` supplies the historical drone assignment. Missing assignments and unrecorded fallback vehicles show as unavailable. Older standalone clients still read the legacy fields during the compatibility window. Partner and B2B vehicle authority, the retirement of legacy fields and owner Android acceptance remain open in #425.
+
 ## 7. Current truthfulness rules
 
 1. `PROTOTYPE`, `MOCK`, `GOVERNED DATA UNAVAILABLE` and `LIVE` are different states and must never be conflated.

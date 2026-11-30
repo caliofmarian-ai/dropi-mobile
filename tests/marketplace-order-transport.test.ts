@@ -1,0 +1,80 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { deliveries, orders, users } from "../drizzle/schema";
+import type { TrpcContext } from "../server/_core/context";
+import { operationsRouter } from "../server/operations-router";
+
+const { getDb } = vi.hoisted(() => ({ getDb: vi.fn() }));
+vi.mock("../server/db", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../server/db")>(),
+  getDb,
+}));
+vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockResolvedValue(undefined) }));
+
+function caller(id = 11, dropiRole: "customer" | "merchant" = "customer") {
+  return operationsRouter.createCaller({
+    user: { id, role: "user", dropiRole, channel: "C1", isActive: true } as TrpcContext["user"],
+    req: {} as TrpcContext["req"],
+    res: {} as TrpcContext["res"],
+  });
+}
+
+function useOrder(status: string, droneId?: string | null) {
+  const rowsByTable = new Map<object, object[]>([
+    [orders, [{ id: 7, orderUid: "ORDER-7", status, customerId: 11, merchantId: 12, createdAt: new Date(0) }]],
+    [users, [{ id: 12, name: "Test merchant" }]],
+    [deliveries, droneId === undefined ? [] : [{ orderId: 7, droneId }]],
+  ]);
+  getDb.mockResolvedValue({
+    select: () => ({
+      from: (table: object) => ({
+        where: () => {
+          const rows = rowsByTable.get(table) ?? [];
+          const orderBy = () => Object.assign(Promise.resolve(rows), { limit });
+          const limit = (count: number) => Promise.resolve(rows.slice(0, count));
+          return Object.assign(Promise.resolve(rows), { orderBy, limit });
+        },
+      }),
+    }),
+  });
+}
+
+describe("Marketplace order transport authority", () => {
+  it.each([
+    { status: "ready", droneId: undefined, legacyMode: "auto" },
+    { status: "accepted", droneId: null, legacyMode: "auto" },
+    { status: "in_execution", droneId: " ", legacyMode: "drone" },
+    { status: "fallback", droneId: null, legacyMode: "multimodal" },
+  ])("keeps $status unassigned without persisted vehicle evidence", async ({ status, droneId, legacyMode }) => {
+    useOrder(status, droneId);
+    const api = caller();
+    const listed = await api.myOrders();
+    const detail = await api.myOrderById({ id: 7 });
+    expect(listed.orders[0]).toMatchObject({ deliveryMode: legacyMode, transportAssignment: null });
+    expect(detail).toMatchObject({ deliveryMode: legacyMode, transportAssignment: null });
+  });
+
+  it("preserves persisted drone evidence for the customer and merchant", async () => {
+    useOrder("completed", "DRONE-7");
+    const expected = { deliveryMode: "drone", vehicleType: "drone", vehicleId: "DRONE-7" };
+    for (const api of [caller(), caller(12, "merchant")]) {
+      expect((await api.myOrders()).orders[0].transportAssignment).toEqual(expected);
+      expect((await api.myOrderById({ id: 7 }))?.transportAssignment).toEqual(expected);
+    }
+  });
+
+  it("keeps transport evidence inside the existing order access boundary", async () => {
+    useOrder("completed", "DRONE-7");
+    await expect(caller(99).myOrderById({ id: 7 })).rejects.toThrow("Order not accessible for current user");
+  });
+
+  it("uses only the persisted assignment in the affected Android views", () => {
+    const customerList = readFileSync("components/c1-transactional-dashboards.tsx", "utf8").split("function MerchantDashboard")[0];
+    const views = [customerList, ...["app/order/[id].tsx", "app/merchant-order/[id].tsx"].map((path) => readFileSync(path, "utf8"))];
+    for (const source of views) {
+      expect(source).toContain("transportAssignment");
+      expect(source).toContain("Transport assignment unavailable");
+      expect(source).not.toMatch(/\b(?:order|item)\.(?:deliveryMode|fallbackMode|vehicleType|vehicleId)\b/);
+    }
+  });
+});

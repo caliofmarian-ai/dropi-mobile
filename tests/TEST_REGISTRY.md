@@ -287,3 +287,8 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 #### Manual Verification (QA)
 - [ ] On Android, sign in with an operations role and open **Logistics**. Verify the unavailable message is readable and there are no station totals or request, transfer or maintenance buttons.
+
+### Tests for: Marketplace order transport display (#425)
+
+- `tests/marketplace-order-transport.test.ts` exercises both order reads with absent, blank and persisted drone evidence, tests the existing access boundary and guards the three order views against reading legacy fabricated values.
+- [ ] Android acceptance with an authorized QA order. In **My Deliveries** and the customer or merchant order detail, an unassigned order shows **Transport assignment unavailable**.

@@ -41,6 +41,12 @@ unavailable**, with no live station figures or dispatch controls.
 | **Branch activ** | `main` (canonical base) — no active Passenger Mobility implementation branch |
 | **Agent** | Codex |
 
+### 2026-11-30 — Marketplace order transport display (#425)
+
+The candidate from `5921203` adds a nullable recorded transport assignment to the existing C1 order reads and uses it in customer and merchant views. The older standalone response shape still works. Missing assignment, including a fallback without a vehicle contract, uses neutral UI copy. Partner execution and B2B are outside this slice.
+
+Local TypeScript and the full regression suite passed with 529 passing tests and one existing skip. Recheck the exact PR head and #476 before promotion. After release, open **My Deliveries** and an existing authorized test order as Customer, or open the order from **Order Queue** as Merchant. Verify the unavailable message for an unassigned order without submitting a test operation against real data.
+
 ### Sesiune curentă (C1 Passenger Mobility + corpus juridic canonic) — reconciliere post-merge 2026-09-13
 
 **Scop acceptat de Project Owner:** planificare pentru România și Filipine, cu model juridic hibrid per jurisdicție; documentație canonică + UX + plan tehnic/backlog, fără implementare runtime. Legile, ordonanțele, regulamentele, procedurile și sursele oficiale folosite pentru produs trebuie păstrate, versionate și trasate în repository, iar lipsurile trebuie să blocheze explicit designul dependent de lege și operarea.

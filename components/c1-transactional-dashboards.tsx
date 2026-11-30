@@ -19,7 +19,9 @@ const VEHICLE_ICONS: Record<string, string> = {
   ebike: "🚲",
 };
 
-function DeliveryModeBadge({ mode }: { mode: DeliveryMode }) {
+function DeliveryModeBadge({ mode }: { mode: DeliveryMode | null }) {
+  if (!mode) return <Text className="text-xs text-muted">Transport assignment unavailable</Text>;
+
   const info = DELIVERY_MODE_INFO[mode];
   return (
     <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: info.color + "15", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, marginRight: 6 }}>
@@ -70,9 +72,9 @@ function CustomerDashboard() {
               <Text className="text-sm font-medium text-foreground ml-2">₱{item.totalAmount}</Text>
             </View>
             <View className="flex-row items-center mt-2">
-              <DeliveryModeBadge mode={item.deliveryMode} />
-              {item.vehicleType && (
-                <Text style={{ fontSize: 10, color: "#6B7280" }}>{VEHICLE_ICONS[item.vehicleType]} {item.vehicleId}</Text>
+              <DeliveryModeBadge mode={item.transportAssignment?.deliveryMode ?? null} />
+              {item.transportAssignment && (
+                <Text style={{ fontSize: 10, color: "#6B7280" }}>{item.transportAssignment.vehicleId}</Text>
               )}
             </View>
             {item.status === "in_execution" && (
@@ -82,7 +84,7 @@ function CustomerDashboard() {
                 onPress={() => router.push({ pathname: "/pilot/live-tracking", params: { deliveryId: String(item.id), target: "order" } } as any)}
               >
                 <Text className="text-primary text-sm font-medium">
-                  {VEHICLE_ICONS[item.vehicleType || "drone"]} Live Tracking — ETA {item.estimatedTime} min →
+                  Live Tracking — ETA {item.estimatedTime} min →
                 </Text>
               </TouchableOpacity>
             )}

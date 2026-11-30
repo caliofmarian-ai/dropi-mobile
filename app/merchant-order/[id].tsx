@@ -47,7 +47,8 @@ export default function MerchantOrderDetailScreen() {
   }
 
   const currentStatus = order.status;
-  const modeInfo = DELIVERY_MODE_INFO[order.deliveryMode];
+  const assignment = order.transportAssignment;
+  const modeInfo = assignment ? DELIVERY_MODE_INFO[assignment.deliveryMode] : null;
 
   const handleValidateOrder = async () => {
     try {
@@ -104,20 +105,18 @@ export default function MerchantOrderDetailScreen() {
           <Text className="text-sm text-muted">Delivery to: {order.deliveryAddress}</Text>
         </View>
 
-        {/* Delivery Mode Info */}
-        <View className="mx-4 mb-4" style={{ backgroundColor: modeInfo.color + "10", borderRadius: 14, padding: 14, borderWidth: 1, borderColor: modeInfo.color + "30" }}>
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <Text style={{ fontSize: 22 }}>{modeInfo.icon}</Text>
-            <View style={{ marginLeft: 10, flex: 1 }}>
-              <Text style={{ fontSize: 14, fontWeight: "700", color: modeInfo.color }}>Delivery Mode: {modeInfo.label}</Text>
-              <Text style={{ fontSize: 11, color: colors.muted }}>{modeInfo.description}</Text>
+        <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
+          <Text className="text-sm font-semibold text-foreground mb-2">Delivery mode</Text>
+          {assignment && modeInfo ? (
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <Text style={{ fontSize: 22 }}>{VEHICLE_ICONS[assignment.vehicleType]}</Text>
+              <View style={{ marginLeft: 10, flex: 1 }}>
+                <Text style={{ fontSize: 14, fontWeight: "700", color: modeInfo.color }}>{modeInfo.label}</Text>
+                <Text style={{ fontSize: 11, color: colors.muted }}>Recorded vehicle: {assignment.vehicleId}</Text>
+              </View>
             </View>
-          </View>
-          {order.vehicleType && (
-            <View style={{ flexDirection: "row", alignItems: "center", marginTop: 8, paddingTop: 8, borderTopWidth: 0.5, borderTopColor: colors.border }}>
-              <Text style={{ fontSize: 16 }}>{VEHICLE_ICONS[order.vehicleType]}</Text>
-              <Text style={{ fontSize: 11, color: colors.foreground, marginLeft: 6 }}>Assigned Vehicle: {order.vehicleType.toUpperCase()}</Text>
-            </View>
+          ) : (
+            <Text className="text-sm text-muted">Transport assignment unavailable</Text>
           )}
         </View>
 
@@ -139,25 +138,14 @@ export default function MerchantOrderDetailScreen() {
         {/* Packaging Instructions based on delivery mode */}
         <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
           <Text className="text-sm font-semibold text-foreground mb-2">Instructions Packaging</Text>
-          {order.deliveryMode === "drone" ? (
+          {assignment?.deliveryMode === "drone" ? (
             <View className="gap-1.5">
               <Text className="text-xs text-muted">• Package must be secured for flight (vibrations)</Text>
-              <Text className="text-xs text-muted">• Max weight: {order.packageWeight} kg</Text>
-              <Text className="text-xs text-muted">• Dimensiuni compatibile cu compartimentul dronei</Text>
+              <Text className="text-xs text-muted">• Package must fit the drone compartment</Text>
               <Text className="text-xs text-muted">• QR label mandatory on package</Text>
             </View>
-          ) : order.deliveryMode === "multimodal" ? (
-            <View className="gap-1.5">
-              <Text className="text-xs text-muted">• Coletul va trece prin DronePort (transfer)</Text>
-              <Text className="text-xs text-muted">• Packaging resistant to multiple handling</Text>
-              <Text className="text-xs text-muted">• QR label + transfer code mandatory</Text>
-            </View>
           ) : (
-            <View className="gap-1.5">
-              <Text className="text-xs text-muted">• Packaging standard pentru transport terestru</Text>
-              <Text className="text-xs text-muted">• Label with visible delivery address</Text>
-              <Text className="text-xs text-muted">• Adequate protection for product type</Text>
-            </View>
+            <Text className="text-xs text-muted">Protect the item with suitable packaging. Transport-specific instructions require a recorded delivery mode.</Text>
           )}
         </View>
 
@@ -199,7 +187,7 @@ export default function MerchantOrderDetailScreen() {
           {currentStatus === "ready" && (
             <View className="bg-success/10 border border-success/30 rounded-xl p-4 items-center">
               <Text className="text-success font-semibold">
-                {order.deliveryMode === "drone" ? "Waiting for Drone Pilot" : "Waiting for Driver/Courier"}
+                Waiting for delivery partner
               </Text>
             </View>
           )}

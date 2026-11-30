@@ -91,8 +91,9 @@ export default function OrderDetailScreen() {
   }
 
   const currentStep = getStepIndex(order.status);
-  const modeInfo = DELIVERY_MODE_INFO[order.deliveryMode as keyof typeof DELIVERY_MODE_INFO];
-  const fallbackInfo = order.fallbackMode ? DELIVERY_MODE_INFO[order.fallbackMode as keyof typeof DELIVERY_MODE_INFO] : null;
+  const assignment = order.transportAssignment;
+  const modeInfo = assignment ? DELIVERY_MODE_INFO[assignment.deliveryMode] : null;
+  const routeColor = modeInfo?.color ?? colors.border;
   const canCancel = ["initiated", "validated", "preparing", "ready"].includes(order.status);
   const auditEvents = timelineQuery.data?.events ?? [];
   const operationalTrace = traceQuery.data;
@@ -151,7 +152,7 @@ export default function OrderDetailScreen() {
                 Live — ETA {order.estimatedTime} min
               </Text>
               <Text className="text-primary/70 text-xs mt-0.5">
-                {getActiveDeliveryMessage(order.vehicleType)}
+                {getActiveDeliveryMessage(assignment?.vehicleType)}
               </Text>
             </View>
           )}
@@ -164,71 +165,32 @@ export default function OrderDetailScreen() {
         <View className="mx-4 mb-4">
           <View
             style={{
-              backgroundColor: modeInfo.color + "10",
+              backgroundColor: modeInfo ? routeColor + "10" : colors.surface,
               borderRadius: 16,
               padding: 16,
               borderWidth: 1.5,
-              borderColor: modeInfo.color + "40",
+              borderColor: modeInfo ? routeColor + "40" : colors.border,
             }}
           >
             <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground, marginBottom: 10 }}>
               Delivery Route
             </Text>
 
-            <View style={{ alignSelf: "flex-start", backgroundColor: modeInfo.color + "18", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, marginBottom: 8 }}>
-              <Text style={{ fontSize: 10, color: modeInfo.color, fontWeight: "700" }}>PRIMARY</Text>
-            </View>
-
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <Text style={{ fontSize: 28 }}>{modeInfo.icon}</Text>
-              <View style={{ marginLeft: 12, flex: 1 }}>
-                <Text style={{ fontSize: 15, fontWeight: "700", color: modeInfo.color }}>
-                  {modeInfo.label}
-                </Text>
-                <Text style={{ fontSize: 12, color: colors.muted }}>{modeInfo.description}</Text>
-              </View>
-            </View>
-
-            {order.deliveryMode === "multimodal" && (
-              <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 0.5, borderTopColor: colors.border }}>
-                <Text style={{ fontSize: 11, color: modeInfo.color, fontWeight: "700" }}>MULTIMODAL / STAGED</Text>
-                <Text style={{ fontSize: 11, color: colors.muted, marginTop: 4, lineHeight: 16 }}>
-                  This delivery may use a DronePort or transfer hub between transport legs. Actual operational legs appear only when persisted evidence exists.
-                </Text>
-              </View>
-            )}
-
-            {/* Vehicle info */}
-            {order.vehicleId && (
-              <View style={{ flexDirection: "row", alignItems: "center", marginTop: 10, paddingTop: 10, borderTopWidth: 0.5, borderTopColor: colors.border }}>
-                <Text style={{ fontSize: 16 }}>{VEHICLE_ICONS[order.vehicleType || ""] || "🚚"}</Text>
-                <Text style={{ fontSize: 12, color: colors.foreground, fontWeight: "600", marginLeft: 8 }}>
-                  Vehicle: {order.vehicleId}
-                </Text>
-                {order.pilotName && (
-                  <Text style={{ fontSize: 12, color: colors.muted, marginLeft: 12 }}>
-                    Pilot: {order.pilotName}
-                  </Text>
-                )}
-              </View>
-            )}
-
-            {/* Fallback mode */}
-            {fallbackInfo && (
-              <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 0.5, borderTopColor: colors.border }}>
-                <Text style={{ fontSize: 11, color: colors.muted, fontWeight: "700" }}>
-                  FALLBACK
-                </Text>
-                <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4 }}>
-                  <Text style={{ fontSize: 14 }}>{fallbackInfo.icon}</Text>
-                  <Text style={{ fontSize: 12, color: fallbackInfo.color, fontWeight: "600", marginLeft: 6 }}>
-                    {fallbackInfo.label}
-                  </Text>
+            {assignment && modeInfo ? (
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <Text style={{ fontSize: 28 }}>{VEHICLE_ICONS[assignment.vehicleType]}</Text>
+                <View style={{ marginLeft: 12, flex: 1 }}>
+                  <Text style={{ fontSize: 15, fontWeight: "700", color: routeColor }}>{modeInfo.label}</Text>
+                  <Text style={{ fontSize: 12, color: colors.muted }}>Recorded vehicle: {assignment.vehicleId}</Text>
+                  {order.pilotName && <Text style={{ fontSize: 12, color: colors.muted }}>Pilot: {order.pilotName}</Text>}
                 </View>
-                <Text style={{ fontSize: 10, color: colors.muted, marginTop: 4 }}>
-                  Used only if platform orchestration switches from the primary method.
-                </Text>
               </View>
+            ) : (
+              <Text style={{ fontSize: 13, color: colors.muted }}>Transport assignment unavailable</Text>
+            )}
+
+            {order.status === "fallback" && (
+              <Text style={{ fontSize: 12, color: colors.muted, marginTop: 8 }}>Fallback transport unavailable</Text>
             )}
 
             {latestProof && (
@@ -382,8 +344,7 @@ export default function OrderDetailScreen() {
             }}
           >
             <Text style={{ fontSize: 10, color: colors.muted, lineHeight: 16 }}>
-              ℹ️ The delivery method shown is selected by the platform. Marketplace badges are informational.
-              The platform may change the method at any time (weather, capacity, emergency). Fallback activates automatically.
+              Marketplace badges describe possible transport modes. This screen shows the transport assignment recorded for the order.
             </Text>
           </View>
         </View>
