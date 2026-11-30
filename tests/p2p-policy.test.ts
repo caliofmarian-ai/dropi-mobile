@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   assertP2pActiveListingLimit,
@@ -11,6 +12,7 @@ import {
   MARKETPLACE_LISTING_POLICY_VERSION,
   MARKETPLACE_MAX_LISTING_IMAGES,
   assertMarketplaceListingAttestation,
+  communityOfferApprovalBlock,
   isFoodMarketplaceCategory,
 } from "../shared/marketplace-policy";
 
@@ -70,4 +72,40 @@ test("food category activates consumption safeguards", () => {
   assert.equal(isFoodMarketplaceCategory("Food & Groceries"), true);
   assert.equal(isFoodMarketplaceCategory("food-groceries"), true);
   assert.equal(isFoodMarketplaceCategory("Electronics"), false);
+});
+
+test("community offer approval requires submission evidence, food declarations and a future expiry", () => {
+  const now = new Date("2026-11-30T08:00:00Z");
+  const listing = {
+    category: "Electronics",
+    itemCondition: "used",
+    policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
+    attestedAt: new Date("2026-11-29T08:00:00Z"),
+    imageUrls: ["/api/p2p/media/test"],
+    foodSafety: null,
+    expiresAt: "2026-11-30T08:00:01Z",
+  };
+
+  assert.equal(communityOfferApprovalBlock(listing, now), null);
+  assert.match(communityOfferApprovalBlock({ ...listing, policyVersion: null }, now) ?? "", /missing.*metadata/i);
+  assert.match(communityOfferApprovalBlock({ ...listing, imageUrls: [] }, now) ?? "", /image/i);
+  assert.match(communityOfferApprovalBlock({ ...listing, category: "Legacy category" }, now) ?? "", /not eligible/i);
+  assert.match(communityOfferApprovalBlock({ ...listing, category: "Food & Groceries" }, now) ?? "", /consumption/i);
+  assert.equal(communityOfferApprovalBlock({
+    ...listing, category: "Food & Groceries", foodSafety: { ingredients: "Rice" },
+  }, now), null);
+  assert.match(communityOfferApprovalBlock({ ...listing, expiresAt: now }, now) ?? "", /expired/i);
+  assert.match(communityOfferApprovalBlock({ ...listing, expiresAt: new Date(NaN) }, now) ?? "", /expiry.*unavailable/i);
+});
+
+test("moderation reads distinguish an unavailable queue and share the approval rules", () => {
+  const router = readFileSync("server/p2p-router.ts", "utf8");
+  const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
+  assert.match(router, /pendingCommunityOffers: adminProcedure\.query[\s\S]*?if \(!db\) throw new TRPCError/);
+  assert.match(router, /input\.action === "approve"[\s\S]*?communityOfferApprovalBlock\(listing\)/);
+  assert.match(screen, /pending\.isError[\s\S]*?Moderation queue unavailable[\s\S]*?pending\.refetch/);
+  assert.match(screen, /pending\.isSuccess && !hasOffers[\s\S]*?Queue empty/);
+  assert.match(screen, /const approvalBlock = communityOfferApprovalBlock\(listing, reviewTime\)/);
+  assert.match(screen, /const approveDisabled = moderate\.isPending \|\| approvalBlock !== null/);
+  assert.match(screen, /disabled=\{approveDisabled\}/);
 });

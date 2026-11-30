@@ -8,6 +8,7 @@ import {
   MARKETPLACE_MAX_IMAGE_BYTES,
   MARKETPLACE_MAX_LISTING_IMAGES,
   assertMarketplaceListingAttestation,
+  communityOfferApprovalBlock,
   isFoodMarketplaceCategory,
   normalizeMarketplaceCategory,
   normalizeMarketplaceZone,
@@ -99,18 +100,6 @@ function prepareListingImages(images: z.infer<typeof listingImageSchema>[]): Pre
       dataBase64: buffer.toString("base64"),
     };
   });
-}
-
-function assertListingReadyForApproval(listing: typeof p2pCommunityListings.$inferSelect): void {
-  if (!listing.category || !listing.itemCondition || !listing.policyVersion || !listing.attestedAt) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "Listing is missing governed submission metadata and cannot be approved." });
-  }
-  if (!Array.isArray(listing.imageUrls) || listing.imageUrls.length < 1) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "Listing must include at least one item image before approval." });
-  }
-  if (isFoodMarketplaceCategory(listing.category) && !listing.foodSafety) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "Food listings require safety and consumption information before approval." });
-  }
 }
 
 export const p2pRouter = router({
@@ -358,7 +347,7 @@ export const p2pRouter = router({
 
   pendingCommunityOffers: adminProcedure.query(async () => {
     const db = await getDb();
-    if (!db) return [];
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Moderation queue unavailable" });
     return db.select().from(p2pCommunityListings)
       .where(eq(p2pCommunityListings.status, "pending_review"))
       .orderBy(p2pCommunityListings.createdAt);
@@ -373,10 +362,8 @@ export const p2pRouter = router({
       if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
       if (listing.status !== "pending_review") throw new TRPCError({ code: "BAD_REQUEST", message: "Only pending community offers can be moderated" });
       if (input.action === "approve") {
-        assertListingReadyForApproval(listing);
-        if (listing.expiresAt <= new Date()) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "Expired community offers cannot be approved" });
-        }
+        const approvalBlock = communityOfferApprovalBlock(listing);
+        if (approvalBlock) throw new TRPCError({ code: "BAD_REQUEST", message: approvalBlock });
       }
       const status = input.action === "approve" ? "approved" : "rejected";
       await db.update(p2pCommunityListings).set({

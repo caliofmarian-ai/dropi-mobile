@@ -497,6 +497,18 @@ Dacă userul a introdus emailul exact lowercase (`dropi.deliveries@gmail.com`), 
 
 ## 3. Pasul Următor Concret
 
+### 2026-11-30 — Community Offer moderation readiness (#364)
+
+The moderation candidate on base `5921203` distinguishes an unavailable queue
+from an empty result. It shows offer expiry and the server policy's blocking
+reason for missing evidence or expired listings. Reviewers can still reject
+pending items under the existing workflow. Verify the PR head and #476 before
+promotion, then verify Railway and Android separately. On the owner device,
+open **Marketplace administration → Review P2P Community Offers** with a
+permitted QA account and inspect an existing expired or incomplete QA offer
+without approving or rejecting live data. The consumer path in #513 remains a
+separate candidate.
+
 **Pasul imediat următor:**
 
 1. Pornește [PM-001 #453](https://github.com/caliofmarian-ai/dropi-mobile/issues/453) pentru primul scope selectat și fixează entitatea/platforma/operatorul, autoritatea, contractele, asigurarea, fiscalitatea, plățile, retenția și geografia.

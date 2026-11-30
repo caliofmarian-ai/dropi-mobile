@@ -109,3 +109,29 @@ export function assertMarketplaceListingAttestation(attestation: MarketplaceList
 export function isFoodMarketplaceCategory(category: string): boolean {
   return normalizeMarketplaceCategory(category) === "Food & Groceries";
 }
+
+export function communityOfferApprovalBlock(listing: {
+  category: string | null;
+  itemCondition: string | null;
+  policyVersion: string | null;
+  attestedAt: Date | string | null;
+  imageUrls: unknown;
+  foodSafety: unknown;
+  expiresAt: Date | string;
+}, now: Date = new Date()): string | null {
+  if (!listing.category || !listing.itemCondition || !listing.policyVersion || !listing.attestedAt) {
+    return "Listing is missing governed submission metadata and cannot be approved.";
+  }
+  if (!Array.isArray(listing.imageUrls) || listing.imageUrls.length < 1) {
+    return "Listing must include at least one item image before approval.";
+  }
+  const categoryPolicy = getMarketplaceCategoryPolicy(listing.category);
+  if (!categoryPolicy) return "Category is not eligible for the controlled DROPi Marketplace.";
+  if (categoryPolicy.label === "Food & Groceries" && !listing.foodSafety) {
+    return "Food listings require safety and consumption information before approval.";
+  }
+  const expiry = new Date(listing.expiresAt).getTime();
+  if (!Number.isFinite(expiry)) return "Listing expiry is unavailable.";
+  if (expiry <= now.getTime()) return "Expired community offers cannot be approved";
+  return null;
+}

@@ -7,6 +7,7 @@ on:
     paths:
       - app/(tabs)/marketplace.tsx
       - app/(tabs)/active.tsx
+      - app/admin/p2p-moderation.tsx
       - app/cart.tsx
       - app/p2p.tsx
       - app/product/[id].tsx
@@ -21,6 +22,7 @@ on:
       - server/p2p-policy.ts
       - server/p2p-router.ts
       - server/routers.ts
+      - shared/marketplace-policy.ts
       - tests/c1-checkout-p2p-contract.test.ts
       - tests/p2p-policy.test.ts
       - .github/workflows/validate-c1-checkout-p2p-pr.yml
