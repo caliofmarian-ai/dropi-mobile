@@ -101,3 +101,15 @@ test("private parcel addresses are disclosed only in the owner's parcel history"
   assert.match(screen, /filter\(\(parcel\) => parcel.ownerId === user\?\.id\)/);
   assert.match(screen, /expanded && \([\s\S]*?\{parcel.pickupAddress\}[\s\S]*?\{parcel.deliveryAddress\}/);
 });
+
+test("reusing private parcel addresses only fills the current owner's draft", () => {
+  const screen = source("app/p2p.tsx");
+  const reuse = screen.split("function reuseParcelAddresses(")[1].split("async function submitParcel(")[0];
+  assert.match(screen, /parcelAddresses && parcelAddresses.ownerId === user\?\.id/);
+  assert.match(reuse, /if \(parcel.ownerId !== user\?\.id\) return/);
+  assert.match(reuse, /setParcelAddresses\(\{[\s\S]*?ownerId: parcel.ownerId,[\s\S]*?pickupAddress: parcel.pickupAddress,[\s\S]*?deliveryAddress: parcel.deliveryAddress/);
+  assert.match(reuse, /"Keep entered addresses"[\s\S]*?"Replace addresses", onPress: applyAddresses/);
+  assert.doesNotMatch(reuse, /mutate|submitParcel|AsyncStorage/);
+  assert.match(screen, /onPress=\{\(\) => reuseParcelAddresses\(parcel\)\}/);
+  assert.match(screen, /pickupAddress: pickupAddress.trim\(\), deliveryAddress: deliveryAddress.trim\(\)/);
+});

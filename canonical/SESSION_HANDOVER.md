@@ -468,7 +468,10 @@ the audit stream without the submitted parcel body. Existing historical audit
 records follow the current retention policy. Verify the Railway revision first.
 After Android publication, open **Marketplace → P2P → My private parcels** and
 expand an existing authorized QA request. Check the stored addresses and
-collapse the card without creating or cancelling a live request.
+choose **Use these addresses** to return to the editable parcel form. If the
+form has different addresses, confirm replacing them or keep the entered
+values. This action only fills the form. Leave the request unsubmitted during
+device verification.
 
 ### ✅ Funcții terminate
 - Planificarea canonică Passenger Mobility pentru România și Filipine, corpusul juridic versionat, matricea de trasabilitate, registrul de blocaje, specificația UX și backlogul #460/#453–#459 — documentație only, runtime not live, merged prin PR #478 la `0147e9e1d79d8e33b9b1fd55003877f426eda6e2` ✅

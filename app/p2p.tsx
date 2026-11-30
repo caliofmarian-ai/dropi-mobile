@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Image, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
@@ -14,6 +14,9 @@ import {
 } from "@/shared/marketplace-policy";
 
 type OfferType = "donation" | "free_transfer" | "fixed_price";
+type ParcelAddresses = { pickupAddress: string; deliveryAddress: string };
+type OwnedParcelAddresses = ParcelAddresses & { ownerId: number };
+const EMPTY_PARCEL_ADDRESSES: ParcelAddresses = { pickupAddress: "", deliveryAddress: "" };
 type SelectedImage = { uri: string; fileName: string; contentType: "image/jpeg" | "image/png" | "image/webp" };
 type AttestationKey = "rulesAccepted" | "truthfulListing" | "authorizedToOffer" | "notProhibitedRestricted" | "moderationAcknowledged";
 
@@ -73,11 +76,22 @@ export default function P2pScreen() {
     moderationAcknowledged: false,
   });
 
-  const [pickupAddress, setPickupAddress] = useState("");
-  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [parcelAddresses, setParcelAddresses] = useState<OwnedParcelAddresses | null>(null);
+  const { pickupAddress, deliveryAddress } = parcelAddresses && parcelAddresses.ownerId === user?.id
+    ? parcelAddresses
+    : EMPTY_PARCEL_ADDRESSES;
   const [packageDescription, setPackageDescription] = useState("");
   const [weightGrams, setWeightGrams] = useState("");
   const [expandedParcelId, setExpandedParcelId] = useState<number | null>(null);
+  const screenScroll = useRef<ScrollView>(null);
+  const parcelFormTop = useRef(0);
+
+  useEffect(() => {
+    setParcelAddresses(null);
+    setPackageDescription("");
+    setWeightGrams("");
+    setExpandedParcelId(null);
+  }, [user?.id]);
 
   const offersQuery = trpc.p2p.myCommunityOffers.useQuery(undefined, { enabled: user?.dropiRole === "customer" });
   const parcelsQuery = trpc.p2p.myPrivateParcels.useQuery(undefined, { enabled: user?.dropiRole === "customer" });
@@ -181,13 +195,47 @@ export default function P2pScreen() {
     }
   }
 
+  function editParcelAddress(field: keyof ParcelAddresses, value: string) {
+    if (!user) return;
+    setParcelAddresses((current) => ({
+      ...(current?.ownerId === user.id ? current : EMPTY_PARCEL_ADDRESSES),
+      ownerId: user.id,
+      [field]: value,
+    }));
+  }
+
+  function reuseParcelAddresses(parcel: OwnedParcelAddresses) {
+    if (parcel.ownerId !== user?.id) return;
+    const applyAddresses = () => {
+      setParcelAddresses({
+        ownerId: parcel.ownerId,
+        pickupAddress: parcel.pickupAddress,
+        deliveryAddress: parcel.deliveryAddress,
+      });
+      screenScroll.current?.scrollTo({ y: parcelFormTop.current, animated: true });
+    };
+
+    if (
+      (pickupAddress.trim() && pickupAddress !== parcel.pickupAddress) ||
+      (deliveryAddress.trim() && deliveryAddress !== parcel.deliveryAddress)
+    ) {
+      Alert.alert("Replace entered addresses?", "Both fields will use the addresses from this request.", [
+        { text: "Keep entered addresses", style: "cancel" },
+        { text: "Replace addresses", onPress: applyAddresses },
+      ]);
+    } else {
+      applyAddresses();
+    }
+  }
+
   async function submitParcel() {
     if (!zone) return Alert.alert("Operating zone required");
     const weight = Number(weightGrams);
     if (!Number.isSafeInteger(weight) || weight <= 0) return Alert.alert("Invalid weight", "Enter package weight in whole grams.");
     try {
       await createParcel.mutateAsync({ pickupAddress: pickupAddress.trim(), deliveryAddress: deliveryAddress.trim(), packageDescription: packageDescription.trim(), weightGrams: weight, zone });
-      setPickupAddress(""); setDeliveryAddress(""); setPackageDescription(""); setWeightGrams("");
+      setParcelAddresses((current) => current?.ownerId === user?.id ? null : current);
+      setPackageDescription(""); setWeightGrams("");
       await utils.p2p.myPrivateParcels.invalidate();
       Alert.alert("Private parcel initiated", "This request is private and is not published in Marketplace discovery.");
     } catch (error) {
@@ -203,7 +251,7 @@ export default function P2pScreen() {
 
   return (
     <ScreenContainer edges={["top", "left", "right"]}>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 50 }}>
+      <ScrollView ref={screenScroll} contentContainerStyle={{ padding: 20, paddingBottom: 50 }}>
         <TouchableOpacity onPress={() => safeGoBack(router)}><Text style={{ color: colors.primary, fontWeight: "600" }}>← Marketplace</Text></TouchableOpacity>
         <Text style={{ fontSize: 26, fontWeight: "800", color: colors.foreground, marginTop: 14 }}>P2P — Channel 1</Text>
         <Text style={{ color: colors.muted, marginTop: 5 }}>Private parcels and occasional non-commercial community offers are separate from merchant commerce.</Text>
@@ -252,11 +300,14 @@ export default function P2pScreen() {
         <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 18, marginBottom: 6 }}>My community offers</Text>
         {offersQuery.data?.map((offer) => <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text><Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{offer.status} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"} • expires {new Date(offer.expiresAt).toLocaleDateString()}</Text>{Array.isArray(offer.imageUrls) && offer.imageUrls[0] ? <Image source={{ uri: offer.imageUrls[0] }} style={{ width: 88, height: 88, borderRadius: 10, marginTop: 8 }} /> : null}{(offer.status === "pending_review" || offer.status === "approved") && <TouchableOpacity onPress={() => void closeOffer.mutateAsync({ listingId: offer.id }).then(() => utils.p2p.myCommunityOffers.invalidate())} style={{ marginTop: 8 }}><Text style={{ color: colors.error, fontWeight: "600", fontSize: 12 }}>Close offer</Text></TouchableOpacity>}</View>)}
 
-        <View style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 16, marginTop: 20, borderWidth: 0.5, borderColor: colors.border }}>
+        <View
+          onLayout={(event) => { parcelFormTop.current = event.nativeEvent.layout.y; }}
+          style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 16, marginTop: 20, borderWidth: 0.5, borderColor: colors.border }}
+        >
           <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground }}>Private parcel</Text>
           <Text style={{ fontSize: 11, color: colors.muted, marginTop: 4 }}>Addresses stay private. This request never appears in public Marketplace discovery.</Text>
-          <TextInput value={pickupAddress} onChangeText={setPickupAddress} placeholder="Pickup address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
-          <TextInput value={deliveryAddress} onChangeText={setDeliveryAddress} placeholder="Delivery address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
+          <TextInput value={pickupAddress} onChangeText={(value) => editParcelAddress("pickupAddress", value)} placeholder="Pickup address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
+          <TextInput value={deliveryAddress} onChangeText={(value) => editParcelAddress("deliveryAddress", value)} placeholder="Delivery address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
           <TextInput value={packageDescription} onChangeText={setPackageDescription} placeholder="Package description" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
           <TextInput value={weightGrams} onChangeText={setWeightGrams} placeholder="Weight in grams" placeholderTextColor={colors.muted} keyboardType="number-pad" style={inputStyle} />
           <TouchableOpacity disabled={createParcel.isPending} onPress={() => void submitParcel()} style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 12, opacity: createParcel.isPending ? 0.5 : 1 }}>{createParcel.isPending ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#fff", fontWeight: "700" }}>Initiate private parcel</Text>}</TouchableOpacity>
@@ -297,6 +348,14 @@ export default function P2pScreen() {
                   <Text style={{ color: colors.foreground }}>{parcel.pickupAddress}</Text>
                   <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>Delivery address</Text>
                   <Text style={{ color: colors.foreground }}>{parcel.deliveryAddress}</Text>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    disabled={createParcel.isPending}
+                    onPress={() => reuseParcelAddresses(parcel)}
+                    style={{ minHeight: 44, justifyContent: "center", opacity: createParcel.isPending ? 0.5 : 1 }}
+                  >
+                    <Text style={{ color: colors.primary, fontWeight: "600" }}>Use these addresses</Text>
+                  </TouchableOpacity>
                 </View>
               )}
               {parcel.status === "initiated" && (
