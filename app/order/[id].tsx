@@ -149,11 +149,18 @@ export default function OrderDetailScreen() {
           {order.status === "in_execution" && (
             <View className="bg-primary/10 rounded-xl p-3 mb-3">
               <Text className="text-primary font-semibold text-sm">
-                Live — ETA {order.estimatedTime} min
-              </Text>
-              <Text className="text-primary/70 text-xs mt-0.5">
                 {getActiveDeliveryMessage(assignment?.vehicleType)}
               </Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                className="min-h-11 justify-center self-start"
+                onPress={() => router.push({
+                  pathname: "/pilot/live-tracking",
+                  params: { deliveryId: String(order.id), target: "order" },
+                })}
+              >
+                <Text className="text-primary text-sm font-semibold">Open live tracking →</Text>
+              </TouchableOpacity>
             </View>
           )}
 

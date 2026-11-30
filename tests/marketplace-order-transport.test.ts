@@ -77,4 +77,17 @@ describe("Marketplace order transport authority", () => {
       expect(source).not.toMatch(/\b(?:order|item)\.(?:deliveryMode|fallbackMode|vehicleType|vehicleId)\b/);
     }
   });
+
+  it("links both customer order views to authorized tracking without labeling a stored estimate live", () => {
+    const list = readFileSync("components/c1-transactional-dashboards.tsx", "utf8").split("function MerchantDashboard")[0];
+    const detail = readFileSync("app/order/[id].tsx", "utf8");
+    for (const view of [list, detail]) {
+      expect(view).toMatch(/status === "in_execution"[\s\S]*?pathname: "\/pilot\/live-tracking"[\s\S]*?target: "order"/);
+      expect(view).toContain("Open live tracking");
+      expect(view).not.toContain("estimatedTime");
+    }
+    expect(list).toContain("deliveryId: String(item.id)");
+    expect(detail).toContain("deliveryId: String(order.id)");
+    expect(detail).toContain("getActiveDeliveryMessage(assignment?.vehicleType)");
+  });
 });

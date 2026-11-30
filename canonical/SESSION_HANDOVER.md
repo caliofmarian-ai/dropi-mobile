@@ -45,7 +45,7 @@ unavailable**, with no live station figures or dispatch controls.
 
 The candidate from `5921203` adds a nullable recorded transport assignment to the existing C1 order reads and uses it in customer and merchant views. The older standalone response shape still works. Missing assignment, including a fallback without a vehicle contract, uses neutral UI copy. Partner execution and B2B are outside this slice.
 
-Local TypeScript and the full regression suite passed with 529 passing tests and one existing skip. Recheck the exact PR head and #476 before promotion. After release, open **My Deliveries** and an existing authorized test order as Customer, or open the order from **Order Queue** as Merchant. Verify the unavailable message for an unassigned order without submitting a test operation against real data.
+Recheck the exact PR head and #476 before promotion. After release, open **My Deliveries** and an existing authorized test order as Customer, or open the order from **Order Queue** as Merchant. Verify the unavailable message for an unassigned order without submitting a test operation against real data. For an active customer QA order, open **Open live tracking** from the list and order detail. The status card reports that delivery is in progress. The tracking screen shows current ETA only when available from its stream.
 
 ### Sesiune curentă (C1 Passenger Mobility + corpus juridic canonic) — reconciliere post-merge 2026-09-13
 

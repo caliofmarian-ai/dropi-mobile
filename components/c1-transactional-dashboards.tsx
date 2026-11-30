@@ -79,12 +79,13 @@ function CustomerDashboard() {
             </View>
             {item.status === "in_execution" && (
               <TouchableOpacity
-                className="mt-3 bg-primary/10 rounded-lg px-3 py-2"
+                accessibilityRole="button"
+                className="mt-3 min-h-11 justify-center bg-primary/10 rounded-lg px-3 py-2"
                 activeOpacity={0.7}
                 onPress={() => router.push({ pathname: "/pilot/live-tracking", params: { deliveryId: String(item.id), target: "order" } } as any)}
               >
                 <Text className="text-primary text-sm font-medium">
-                  Live Tracking — ETA {item.estimatedTime} min →
+                  Open live tracking →
                 </Text>
               </TouchableOpacity>
             )}
