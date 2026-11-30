@@ -507,8 +507,6 @@ export const operationsRouter = router({
 
       const storeRows = await db.select().from(stores).where(eq(stores.id, row.storeId)).limit(1);
 
-      const mode: MobileDeliveryMode = row.deliveryMode === "drone" || row.preferredMode === "drone" ? "drone" : "auto";
-      const vehicleType: Exclude<MobileVehicleType, null> = mode === "drone" ? "drone" : "auto";
       const status =
         row.status === "pending"
           ? "available"
@@ -526,8 +524,10 @@ export const operationsRouter = router({
         estimatedTime: 0,
         merchantName: storeRows[0]?.name || `Store #${row.storeId}`,
         status,
-        vehicleType,
-        deliveryMode: mode,
+        recordedDeliveryMode: row.deliveryMode,
+        deliveryMode: row.deliveryMode === "drone" ? ("drone" as const) : null,
+        // The B2B delivery row stores a pilot and a mode, but no concrete vehicle assignment.
+        vehicleType: null as MobileVehicleType,
       };
     }),
 

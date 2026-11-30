@@ -10,6 +10,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
+import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
 
 type MissionPhase = "detail" | "preflight" | "inflight" | "complete";
 
@@ -74,6 +75,10 @@ export default function MissionDetailScreen() {
     },
   });
 
+  const vehicleType: SupportedVehicleType | null = isSupportedVehicleType(mission?.vehicleType)
+    ? mission.vehicleType
+    : null;
+  const isDrone = vehicleType === "drone";
   const liveDeliveryId = Number(mission?.orderId || 0);
   const {
     position: livePosition,
@@ -83,13 +88,8 @@ export default function MissionDetailScreen() {
   } = useLiveTracking({
     deliveryId: liveDeliveryId,
     target: "b2b",
-    enabled: phase === "inflight" && Number.isSafeInteger(liveDeliveryId) && liveDeliveryId > 0,
+    enabled: phase === "inflight" && vehicleType !== null && Number.isSafeInteger(liveDeliveryId) && liveDeliveryId > 0,
   });
-
-  const vehicleType: SupportedVehicleType | null = isSupportedVehicleType(mission?.vehicleType)
-    ? mission.vehicleType
-    : null;
-  const isDrone = vehicleType === "drone";
 
   useEffect(() => {
     if (!vehicleType) {
@@ -137,26 +137,36 @@ export default function MissionDetailScreen() {
   }
 
   const vehicleInfo = vehicleType ? VEHICLE_INFO[vehicleType] : null;
-  const modeInfo = DELIVERY_MODE_INFO[mission.deliveryMode];
+  const modeInfo = vehicleType ? DELIVERY_MODE_INFO[vehicleType] : null;
+  const recordedMode = b2bDeliveryModeLabel(mission.recordedDeliveryMode);
 
-  if (!vehicleType || !vehicleInfo) {
+  if (!vehicleType || !vehicleInfo || !modeInfo) {
     return (
-      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center px-6">
-        <View className="w-16 h-16 rounded-full bg-warning/10 border border-warning/30 items-center justify-center mb-4">
-          <Text className="text-2xl">⚠️</Text>
-        </View>
-        <Text className="text-lg font-semibold text-foreground text-center mb-2">Vehicle assignment unavailable</Text>
-        <Text className="text-sm text-muted text-center mb-2">
-          This mission cannot be accepted until DROPi provides a supported vehicle type from the server.
-        </Text>
-        <Text className="text-xs text-muted text-center mb-6">Supported types: drone, auto, van, e-bike.</Text>
+      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="px-6 pt-4">
         <TouchableOpacity
-          className="bg-primary rounded-xl px-6 py-3"
-          activeOpacity={0.8}
-          onPress={() => void missionQuery.refetch()}
+          accessibilityRole="button"
+          className="min-h-11 justify-center self-start"
+          onPress={() => safeGoBack(router)}
         >
-          <Text className="text-white font-semibold">Retry Mission Data</Text>
+          <Text className="text-primary text-base">← Back</Text>
         </TouchableOpacity>
+        <Text className="text-lg font-bold text-foreground mb-4">Mission Details</Text>
+        <View className="bg-surface border border-border rounded-2xl p-4">
+          <Text className="text-base font-semibold text-foreground">{mission.merchantName}</Text>
+          <Text className="text-sm text-muted mt-1">{recordedMode}</Text>
+          <Text className="text-base font-semibold text-foreground mt-4">Vehicle assignment unavailable</Text>
+          <Text className="text-sm text-muted mt-1">
+            Accepting or starting this mission requires an assigned, supported vehicle type from the server.
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            disabled={missionQuery.isFetching}
+            className="min-h-11 justify-center self-start mt-3"
+            onPress={() => void missionQuery.refetch()}
+          >
+            <Text className="text-primary font-semibold">{missionQuery.isFetching ? "Refreshing…" : "Retry Mission Data"}</Text>
+          </TouchableOpacity>
+        </View>
       </ScreenContainer>
     );
   }
@@ -306,7 +316,7 @@ export default function MissionDetailScreen() {
                 <Text style={{ fontSize: 11, color: colors.foreground, fontWeight: "600" }}>Vehicle: {vehicleInfo.label}</Text>
               </View>
               <View style={{ backgroundColor: colors.surface, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}>
-                <Text style={{ fontSize: 11, color: colors.foreground, fontWeight: "600" }}>Mod: {mission.deliveryMode.toUpperCase()}</Text>
+                <Text style={{ fontSize: 11, color: colors.foreground, fontWeight: "600" }}>{recordedMode}</Text>
               </View>
             </View>
           </View>
