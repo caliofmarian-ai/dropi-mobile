@@ -87,7 +87,9 @@ export async function logProcedureCall(opts: {
   if (path.includes("phantom") || path.includes("changeRole") || path.includes("toggle")) severity = "critical";
 
   const attribution = buildAuditAttribution(channelOverride ?? (ctx.user as any).channel, ctx.session);
-  const sanitizedInput = sanitizeAuditInput(input);
+  // Parcel creation records its own parcel ID and safe metadata in the domain audit.
+  const auditInput = path === "p2p.createPrivateParcel" ? null : input;
+  const sanitizedInput = sanitizeAuditInput(auditInput);
   const isAIAction = Boolean((ctx.user as any).isAIAgent);
   const privacySafeErasureLog = path === "privacy.eraseAccount" && success;
   const deviceInfo = privacySafeErasureLog ? null : (ctx.session?.deviceInfo || getUserAgent(ctx.req));
@@ -98,7 +100,7 @@ export async function logProcedureCall(opts: {
     userRole: ctx.user.dropiRole || "user",
     action: path,
     resourceType: extractResourceType(path),
-    resourceId: extractResourceId(input),
+    resourceId: extractResourceId(auditInput),
     severity,
     channel: attribution.channel,
     isAIAction,

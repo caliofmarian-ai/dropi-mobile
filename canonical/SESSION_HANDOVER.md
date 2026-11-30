@@ -459,6 +459,17 @@ Dacă userul a introdus emailul exact lowercase (`dropi.deliveries@gmail.com`), 
 
 ## 2. Starea Curentă a Proiectului
 
+### 2026-11-30 — Private parcel address review (#362)
+
+The candidate adds **View private addresses** to the owner's existing parcel
+history. The address fields already exist in the private request table. The C1
+creation audit keeps its domain metadata and the generic tRPC event goes into
+the audit stream without the submitted parcel body. Existing historical audit
+records follow the current retention policy. Verify the Railway revision first.
+After Android publication, open **Marketplace → P2P → My private parcels** and
+expand an existing authorized QA request. Check the stored addresses and
+collapse the card without creating or cancelling a live request.
+
 ### ✅ Funcții terminate
 - Planificarea canonică Passenger Mobility pentru România și Filipine, corpusul juridic versionat, matricea de trasabilitate, registrul de blocaje, specificația UX și backlogul #460/#453–#459 — documentație only, runtime not live, merged prin PR #478 la `0147e9e1d79d8e33b9b1fd55003877f426eda6e2` ✅
 - Implementare sistem AI Agent Orchestrator

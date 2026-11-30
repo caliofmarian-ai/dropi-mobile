@@ -88,3 +88,16 @@ test("registration no longer creates a P2P merchant subtype or default geographi
   assert.match(file, /P2P is included as a non-commercial C1 customer capability/);
   assert.match(file, /C1 Operating Zone/);
 });
+
+test("private parcel addresses are disclosed only in the owner's parcel history", () => {
+  const screen = source("app/p2p.tsx");
+  const router = source("server/p2p-router.ts");
+  const history = router.split("myPrivateParcels:")[1].split("cancelPrivateParcel:")[0];
+  const discovery = router.split("publicCommunityOffers:")[1].split("createPrivateParcel:")[0];
+
+  assert.match(history, /protectedProcedure\.query/);
+  assert.match(history, /eq\(p2pParcelRequests.ownerId, actor.id\)/);
+  assert.doesNotMatch(discovery, /pickupAddress|deliveryAddress|p2pParcelRequests/);
+  assert.match(screen, /filter\(\(parcel\) => parcel.ownerId === user\?\.id\)/);
+  assert.match(screen, /expanded && \([\s\S]*?\{parcel.pickupAddress\}[\s\S]*?\{parcel.deliveryAddress\}/);
+});

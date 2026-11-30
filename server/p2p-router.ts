@@ -331,7 +331,7 @@ export const p2pRouter = router({
 
   myPrivateParcels: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
-    if (!db) return [];
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Private parcels unavailable" });
     const actor = actorFromContext(ctx.user);
     assertP2pActor(actor);
     return db.select().from(p2pParcelRequests)
