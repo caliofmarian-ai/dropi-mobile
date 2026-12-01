@@ -10,6 +10,8 @@ import { getRequiredApiBaseUrl } from "@/constants/oauth";
 import { useDropiAuth } from "@/lib/auth-context";
 import { liveTrackingSampleDeadline } from "@/shared/live-tracking-freshness";
 
+const TRACKING_HANDSHAKE_TIMEOUT_MS = 15_000;
+
 export type LiveTrackingTarget = "order" | "b2b";
 
 export interface PilotPosition {
@@ -71,9 +73,16 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
   const [completedScope, setCompletedScope] = useState<TrackingScope | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handshakeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attemptRef = useRef(0);
   const authFailedRef = useRef(false);
   const allowReconnectRef = useRef(true);
+
+  const clearHandshakeTimer = useCallback(() => {
+    if (handshakeTimer.current === null) return;
+    clearTimeout(handshakeTimer.current);
+    handshakeTimer.current = null;
+  }, []);
 
   const markPositionStale = useCallback(() => {
     setSample((current) => current?.scope === scope && current.liveUntil !== null
@@ -111,6 +120,28 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
       wsRef.current = ws;
       let authenticated = false;
 
+      const finishConnection = () => {
+        if (wsRef.current !== ws) return;
+        clearHandshakeTimer();
+        wsRef.current = null;
+        setConnectedScope(null);
+        setConnectingScope(null);
+        markPositionStale();
+        if (enabled && allowReconnectRef.current && !authFailedRef.current) {
+          const delay = Math.min(1000 * Math.pow(2, attemptRef.current), 30000);
+          attemptRef.current++;
+          reconnectTimer.current = setTimeout(() => void connect(), delay);
+        }
+      };
+
+      handshakeTimer.current = setTimeout(() => {
+        if (wsRef.current !== ws || authenticated) return;
+        allowReconnectRef.current = false;
+        setFailure({ scope, message: "Live tracking connection timed out. Check your connection and try again." });
+        finishConnection();
+        ws.close();
+      }, TRACKING_HANDSHAKE_TIMEOUT_MS);
+
       ws.onopen = () => {
         if (wsRef.current === ws) {
           ws.send(JSON.stringify({ type: "authenticate", mode: "subscriber", token }));
@@ -124,6 +155,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
 
           if (data.type === "authenticated") {
             authenticated = true;
+            clearHandshakeTimer();
             setConnectedScope(scope);
             setConnectingScope(null);
             setCompletedScope(null);
@@ -165,10 +197,9 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
             if (!authenticated || ["AUTH_REQUIRED", "AUTH_INVALID", "ACCOUNT_INACTIVE", "FORBIDDEN", "TARGET_NOT_FOUND"].includes(data.code)) {
               authFailedRef.current = true;
               allowReconnectRef.current = false;
-              setConnectedScope(null);
-              setConnectingScope(null);
               setSample(null);
               setGeofence(null);
+              finishConnection();
               ws.close();
             }
           }
@@ -177,32 +208,23 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
         }
       };
 
-      ws.onclose = () => {
-        if (wsRef.current !== ws) return;
-        setConnectedScope(null);
-        setConnectingScope(null);
-        markPositionStale();
-        wsRef.current = null;
-        if (enabled && allowReconnectRef.current && !authFailedRef.current) {
-          const delay = Math.min(1000 * Math.pow(2, attemptRef.current), 30000);
-          attemptRef.current++;
-          reconnectTimer.current = setTimeout(() => void connect(), delay);
-        }
-      };
+      ws.onclose = finishConnection;
 
       ws.onerror = () => {
         if (wsRef.current !== ws) return;
         setFailure({ scope, message: "Connection error" });
+        finishConnection();
         ws.close();
       };
     } catch (e: any) {
       setConnectingScope(null);
       setFailure({ scope, message: e.message || "Failed to connect" });
     }
-  }, [deliveryId, enabled, loading, markPositionStale, scope, sessionToken, target]);
+  }, [clearHandshakeTimer, deliveryId, enabled, loading, markPositionStale, scope, sessionToken, target]);
 
   const disconnect = useCallback(() => {
     allowReconnectRef.current = false;
+    clearHandshakeTimer();
     if (reconnectTimer.current) {
       clearTimeout(reconnectTimer.current);
       reconnectTimer.current = null;
@@ -213,7 +235,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
     setConnectedScope(null);
     setConnectingScope(null);
     markPositionStale();
-  }, [markPositionStale]);
+  }, [clearHandshakeTimer, markPositionStale]);
 
   const retry = useCallback(() => {
     disconnect();

@@ -98,6 +98,19 @@ describe("live-tracking client wiring", () => {
     expect(hook).toContain("enabled && failure?.scope === scope");
   });
 
+  it("bounds a stalled subscriber handshake and exposes manual recovery", () => {
+    const hook = source("hooks/use-live-tracking.ts");
+    const screen = source("app/pilot/live-tracking.tsx");
+    expect(hook).toContain("TRACKING_HANDSHAKE_TIMEOUT_MS = 15_000");
+    expect(hook).toMatch(/handshakeTimer\.current = setTimeout\(\(\) => \{\s*if \(wsRef\.current !== ws \|\| authenticated\) return;\s*allowReconnectRef\.current = false;[\s\S]*?connection timed out[\s\S]*?finishConnection\(\);\s*ws\.close\(\);\s*\}, TRACKING_HANDSHAKE_TIMEOUT_MS\)/);
+    expect(hook).toMatch(/const finishConnection = \(\) => \{\s*if \(wsRef\.current !== ws\) return;\s*clearHandshakeTimer\(\);\s*wsRef\.current = null;\s*setConnectedScope\(null\);\s*setConnectingScope\(null\);\s*markPositionStale\(\);/);
+    expect(hook).toMatch(/data\.type === "authenticated"\) \{\s*authenticated = true;\s*clearHandshakeTimer\(\);/);
+    expect(hook).toMatch(/const disconnect = useCallback\(\(\) => \{\s*allowReconnectRef\.current = false;\s*clearHandshakeTimer\(\);/);
+    expect(hook).toContain("ws.onclose = finishConnection;");
+    expect(screen).toContain('error ?? "Tracking connection offline."');
+    expect(screen).toMatch(/!connected && !connecting[\s\S]*?onPress=\{retry\}/);
+  });
+
   it("clears the previous tracking connection and hides its data on a session change", () => {
     const hook = source("hooks/use-live-tracking.ts");
     expect(hook).toMatch(/const \{ scope, sessionToken \} = useMemo\([\s\S]*?scope: Symbol\(stream\)[\s\S]*?\[stream, viewerId, token\]\)/);

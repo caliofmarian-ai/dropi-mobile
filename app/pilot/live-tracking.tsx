@@ -100,8 +100,8 @@ export default function LiveTrackingScreen() {
               {hasLivePosition ? "Active Delivery Position" : "Last Known Delivery Position"}
             </Text>
             {!hasLivePosition && (
-              <Text style={{ fontSize: 11, color: colors.muted, textAlign: "center" }}>
-                {connected ? "Waiting for a new position update." : connecting ? "Reconnecting…" : "Tracking connection offline."}
+              <Text accessibilityLiveRegion="polite" style={{ fontSize: 11, color: colors.muted, textAlign: "center" }}>
+                {connected ? "Waiting for a new position update." : connecting ? "Reconnecting…" : error ?? "Tracking connection offline."}
               </Text>
             )}
 
@@ -163,8 +163,8 @@ export default function LiveTrackingScreen() {
             <Text className="text-base font-semibold text-foreground">
               {connecting ? "Connecting to live tracking…" : connected ? "Waiting for pilot position…" : "Tracking connection offline"}
             </Text>
-            <Text className="text-sm text-muted text-center" style={{ maxWidth: 280 }}>
-              {connected ? "Position will appear when the pilot starts transmitting." : error}
+            <Text accessibilityLiveRegion="polite" className="text-sm text-muted text-center" style={{ maxWidth: 280 }}>
+              {connected ? "Position will appear when the pilot starts transmitting." : !connecting && error}
             </Text>
           </View>
         )}
