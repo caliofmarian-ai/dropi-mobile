@@ -36,6 +36,8 @@ failed read, restore connectivity and use **Retry offer history**. An
 empty, successfully loaded history has a separate message.
 Closed and rejected offers retain their recorded status.
 
+On 2026-12-01 PR #510 added a final expiry check inside the existing offer and photo transaction. When saving reaches the deadline, the transaction aborts and the draft stays on screen. Exercise the boundary with the synthetic clock regression. On Android, verify that an expiry error leaves the fields available for editing only in an authorized QA flow.
+
 ### 2026-11-30 — Logistics Network (#468)
 
 The #468 change uses a governed-unavailable state in the existing Logistics tab.

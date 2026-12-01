@@ -202,6 +202,10 @@ export const p2pRouter = router({
           dataBase64: image.dataBase64,
         })));
 
+        if (normalized.expiresAt <= new Date()) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "The offer expiry passed while saving. Choose a future date and try again." });
+        }
+
         return createdListingId;
       });
 

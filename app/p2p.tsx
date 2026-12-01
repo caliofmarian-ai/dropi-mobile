@@ -218,6 +218,7 @@ export default function P2pScreen() {
       await utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
       Alert.alert("Submitted for moderation", "The item, photos and declarations are now available to moderation. The offer is not public until approved.");
     } catch (error) {
+      setExpiryClock(new Date());
       Alert.alert("Offer could not be created", error instanceof Error ? error.message : "Request failed.");
     } finally {
       offerSubmission.current = false;
