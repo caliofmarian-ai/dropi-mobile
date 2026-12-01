@@ -111,6 +111,16 @@ describe("live-tracking client wiring", () => {
     expect(screen).toMatch(/!connected && !connecting[\s\S]*?onPress=\{retry\}/);
   });
 
+  it("only keeps a subscriber connection on the focused tracking screen", () => {
+    const hook = source("hooks/use-live-tracking.ts");
+    expect(hook).toContain("const isFocused = useIsFocused()");
+    expect(hook).toMatch(/const connect = useCallback\(\(\) => \{\s*if \(!enabled \|\| !isFocused[\s\S]*?AppState\.currentState === "background"\) return;/);
+    expect(hook).toMatch(/\[clearHandshakeTimer, deliveryId, enabled, isFocused,[^\]]+\]/);
+    expect(hook).toMatch(/void connect\(\);\s*return \(\) => disconnect\(\);\s*\}, \[connect, disconnect, scope\]/);
+    expect(hook).toMatch(/if \(!isFocused\) return;\s*const sub = AppState\.addEventListener\("change"/);
+    expect(hook).toContain("enabled && connectedScope === scope && isFocused");
+  });
+
   it("clears the previous tracking connection and hides its data on a session change", () => {
     const hook = source("hooks/use-live-tracking.ts");
     expect(hook).toMatch(/const \{ scope, sessionToken \} = useMemo\([\s\S]*?scope: Symbol\(stream\)[\s\S]*?\[stream, viewerId, token\]\)/);

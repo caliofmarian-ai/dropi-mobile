@@ -6,6 +6,7 @@
  */
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { AppState } from "react-native";
+import { useIsFocused } from "@react-navigation/native";
 import { getRequiredApiBaseUrl } from "@/constants/oauth";
 import { useDropiAuth } from "@/lib/auth-context";
 import { liveTrackingSampleDeadline } from "@/shared/live-tracking-freshness";
@@ -58,6 +59,7 @@ type PositionSample = {
 
 export function useLiveTracking({ deliveryId, target = "order", enabled = true }: UseLiveTrackingOptions) {
   const { user, token, loading } = useDropiAuth();
+  const isFocused = useIsFocused();
   const viewerId = user?.id;
   const stream = `${target}:${deliveryId}`;
   // Identity changes when the target or current session changes, even for the same delivery.
@@ -92,7 +94,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
   }, [scope]);
 
   const connect = useCallback(() => {
-    if (!enabled || !deliveryId || loading || wsRef.current) return;
+    if (!enabled || !isFocused || !deliveryId || loading || wsRef.current || AppState.currentState === "background") return;
 
     if (reconnectTimer.current) {
       clearTimeout(reconnectTimer.current);
@@ -220,7 +222,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
       setConnectingScope(null);
       setFailure({ scope, message: e.message || "Failed to connect" });
     }
-  }, [clearHandshakeTimer, deliveryId, enabled, loading, markPositionStale, scope, sessionToken, target]);
+  }, [clearHandshakeTimer, deliveryId, enabled, isFocused, loading, markPositionStale, scope, sessionToken, target]);
 
   const disconnect = useCallback(() => {
     allowReconnectRef.current = false;
@@ -251,6 +253,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
   }, [connect, disconnect, scope]);
 
   useEffect(() => {
+    if (!isFocused) return;
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active" && enabled && !wsRef.current) {
         void connect();
@@ -259,11 +262,11 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
       }
     });
     return () => sub.remove();
-  }, [connect, disconnect, enabled]);
+  }, [connect, disconnect, enabled, isFocused]);
 
   const currentSample = enabled && sessionToken && sample?.scope === scope ? sample : null;
-  const connected = enabled && connectedScope === scope;
-  const connecting = enabled && (loading || connectingScope === scope);
+  const connected = enabled && connectedScope === scope && isFocused;
+  const connecting = enabled && isFocused && (loading || connectingScope === scope);
   const hasLivePosition = connected && currentSample?.liveUntil != null;
 
   useEffect(() => {

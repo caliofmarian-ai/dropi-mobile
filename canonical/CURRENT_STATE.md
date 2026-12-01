@@ -130,6 +130,8 @@ The #396 telemetry slice distinguishes an authenticated connection from a recent
 
 PR #514 bounds a connection attempt that receives no authentication acknowledgement. After 15 seconds, Live Tracking returns to a retryable state and reports the timeout. The last known position stays labelled within the current session.
 
+The subscriber closes its connection when its route loses focus or the app goes to the background. Returning to the focused route reauthenticates and requires a fresh broadcast before marking a position live.
+
 ## 8. Audit status
 
 **MERGED / VERIFIED.**
