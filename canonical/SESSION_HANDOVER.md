@@ -604,6 +604,8 @@ The candidate adds read-only **View food declarations** to the existing Communit
 
 On 2026-12-01 PR #513 added a fresh discovery read when the declaration panel opens or returns to the foreground. After a read is paused or fails, restore connectivity and tap **Retry community offers** in the open panel. Verify declarations appear only for an offer still present in the current discovery result.
 
+For list acceptance, leave **Marketplace** or background the app and then return. With an authorized QA offer withdrawn during the absence, the Community Offers list should refresh automatically and omit it. Product browsing remains available while Community Offers recheck their zone.
+
 ---
 
 ## 6. Instrucțiuni pentru Manus (la reluarea sesiunii acolo)

@@ -121,6 +121,8 @@ The #364 disclosure slice uses the existing approved Community Offer read in Mar
 
 PR #513 rechecks the zone-scoped discovery result when a food panel opens or comes back to the foreground. The panel hides the previous declarations while checking. A paused or failed read can be retried directly in the panel.
 
+The Community Offers list also rechecks the current zone on Marketplace focus and when the focused app returns to the foreground. It shows a loading state during refresh so withdrawn offers disappear from the list as soon as the refreshed result arrives.
+
 1. `PROTOTYPE`, `MOCK`, `GOVERNED DATA UNAVAILABLE` and `LIVE` are different states and must never be conflated.
 2. UI existence does not equal backend authority.
 3. Static station/fleet/alert fixtures must not be presented as live operations.

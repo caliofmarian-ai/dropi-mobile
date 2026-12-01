@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, AppState, FlatList, Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { inferRouterOutputs } from "@trpc/server";
 import { ScreenContainer } from "@/components/screen-container";
@@ -149,6 +149,7 @@ export default function MarketplaceScreen() {
   const { refetch: refetchCommunityOffers } = communityQuery;
   const openFoodOfferId = foodOfferSelection?.zone === zone ? foodOfferSelection.id : null;
   const communityUnavailable = communityQuery.isError || communityQuery.isPaused;
+  const communityRefreshing = communityQuery.isFetching;
   const refreshFoodOffer = useCallback(async () => {
     setCheckingFoodOffer(true);
     setOfferClock(Date.now());
@@ -174,14 +175,25 @@ export default function MarketplaceScreen() {
     return () => clearTimeout(timer);
   }, [nextExpiry, offerClock]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
+    if (!zone) return;
+    setOfferClock(Date.now());
+    void refetchCommunityOffers({ cancelRefetch: false });
+  }, [zone, refetchCommunityOffers]));
+
+  useFocusEffect(useCallback(() => {
+    if (!zone) return;
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "active") return;
-      if (openFoodOfferId === null) setOfferClock(Date.now());
-      else void refreshFoodOffer();
+      if (openFoodOfferId !== null) {
+        void refreshFoodOffer();
+      } else {
+        setOfferClock(Date.now());
+        void refetchCommunityOffers({ cancelRefetch: false });
+      }
     });
     return () => subscription.remove();
-  }, [openFoodOfferId, refreshFoodOffer]);
+  }, [zone, openFoodOfferId, refetchCommunityOffers, refreshFoodOffer]));
 
   return (
     <ScreenContainer>
@@ -262,12 +274,12 @@ export default function MarketplaceScreen() {
                         </Text>
                       </TouchableOpacity>
                     </View>
-                  ) : communityQuery.isPending ? (
+                  ) : communityQuery.isPending || communityRefreshing ? (
                     <ActivityIndicator accessibilityLabel="Loading community offers" color={colors.primary} />
                   ) : communityOffers.length === 0 ? (
                     <Text className="text-sm text-muted">No current community offers to show.</Text>
                   ) : null}
-                  {communityOffers.map((offer) => (
+                  {!communityRefreshing && communityOffers.map((offer) => (
                     <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 0.5, borderColor: colors.border }}>
                       <Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text>
                       <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{offer.offerType.replace("_", " ")} • expires {new Date(offer.expiresAt).toLocaleDateString()}</Text>

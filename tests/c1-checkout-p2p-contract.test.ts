@@ -77,12 +77,21 @@ test("open food declarations recheck the selected zone and can retry a paused or
   const panel = file.slice(file.indexOf("function CommunityFoodDisclosure("), file.indexOf("function ProductCard("));
   assert.match(file, /foodOfferSelection\?\.zone === zone \? foodOfferSelection\.id : null/);
   assert.match(file, /setFoodOfferSelection\(\{ id: offer\.id, zone \}\);\s*void refreshFoodOffer\(\)/);
-  assert.match(file, /state !== "active"\) return;\s*if \(openFoodOfferId === null\) setOfferClock\(Date\.now\(\)\);\s*else void refreshFoodOffer\(\)/);
+  assert.match(file, /state !== "active"\) return;\s*if \(openFoodOfferId !== null\) \{\s*void refreshFoodOffer\(\)/);
   assert.match(file, /await refetchCommunityOffers\(\{ cancelRefetch: false \}\)/);
   assert.match(file, /checking=\{!communityQuery\.isPaused && \(communityQuery\.isFetching \|\| checkingFoodOffer\)\}/);
   assert.match(file, /onRetry=\{communityUnavailable \? \(\) => void refreshFoodOffer\(\) : undefined\}/);
   assert.match(panel, /checking \? \([\s\S]*?Checking offer availability[\s\S]*?\) : offer \?/);
   assert.match(panel, /onPress=\{onRetry\}[\s\S]*?Retry community offers/);
+});
+
+test("returning to Marketplace rechecks the zone before showing cached Community Offers", () => {
+  const file = source("app/(tabs)/marketplace.tsx");
+  assert.match(file, /useFocusEffect\(useCallback\(\(\) => \{\s*if \(!zone\) return;\s*setOfferClock\(Date\.now\(\)\);\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);\s*\}, \[zone, refetchCommunityOffers\]\)\)/);
+  assert.match(file, /AppState\.addEventListener\("change"[\s\S]*?else \{\s*setOfferClock\(Date\.now\(\)\);\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);[\s\S]*?return \(\) => subscription\.remove\(\)/);
+  assert.match(file, /communityRefreshing = communityQuery\.isFetching/);
+  assert.match(file, /communityQuery\.isPending \|\| communityRefreshing \? \([\s\S]*?Loading community offers/);
+  assert.match(file, /!communityRefreshing && communityOffers\.map/);
 });
 
 test("store detail uses the governed zone-scoped store and product APIs", () => {
