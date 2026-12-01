@@ -107,7 +107,7 @@ Key state:
 
 ## 6. Current high-priority open gaps
 
-- #362 — PR #510 adds a future-only local calendar for Community Offer expiry and shows the stored expiry date and time in the current owner's history. Pending and approved offers display Expired once the deadline passes. The history distinguishes an empty result from a failed read and offers a retry. The server still validates expiry. Android delivery and device acceptance, currency and saved-address/map capture remain open.
+- #362 — PR #510 adds a future-only local calendar for Community Offer expiry and shows the stored expiry date and time in the current owner's history. Pending and approved offers display Expired once the deadline passes. Owners can refresh moderation status in place. The history distinguishes an empty result from a failed or paused read and offers a retry. The server still validates expiry. Android delivery and device acceptance, currency and saved-address/map capture remain open.
   The offer and its photos are rolled back if expiry is reached during the save. The form keeps the draft and refreshes the expiry state so the seller can choose a new date.
 - #364 — P2P consumable transaction consumer-side safety disclosure/acknowledgement + remaining live acceptance.
 - #425 — remove synthetic transport authority such as unknown state becoming `auto`.

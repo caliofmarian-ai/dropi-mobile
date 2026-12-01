@@ -75,9 +75,17 @@ test("offer history uses an account-specific query and distinguishes errors from
   assert.match(form, /offerHistoryInput = user \? \{ viewerId: user.id \} : undefined/);
   assert.match(form, /myCommunityOffers\.useQuery\(offerHistoryInput/);
   assert.match(form, /offerHistory\.filter\(\(offer\) => offer.ownerId === user\?\.id\)/);
-  assert.match(form, /offersQuery.isError \? \([\s\S]*?Offer history could not be loaded/);
-  assert.match(form, /onPress=\{\(\) => void offersQuery\.refetch\(\)\}/);
+  assert.match(form, /offerHistoryUnavailable = offersQuery\.isError \|\| offersQuery\.isPaused/);
+  assert.match(form, /offerHistory = offersQuery\.isSuccess && !offerHistoryUnavailable \? offersQuery\.data : \[\]/);
+  assert.match(form, /offerHistoryUnavailable \? \([\s\S]*?Offer history could not be loaded/);
   assert.match(form, /offersQuery.isPending[\s\S]*?ownOffers.length === 0[\s\S]*?No community offers yet/);
+});
+
+test("the owner can refresh moderation status and expiry without leaving the offer form", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  assert.match(form, /function refreshOfferHistory\(\) \{\s*setExpiryClock\(new Date\(\)\);\s*void offersQuery\.refetch\(\{ cancelRefetch: false \}\);/);
+  assert.match(form, /disabled=\{offersQuery\.isFetching\}\s*onPress=\{refreshOfferHistory\}/);
+  assert.match(form, /offerHistoryUnavailable \? "Retry offer history" : "Refresh offer history"/);
 });
 
 test("an offer submission holds the tap guard through photo preparation and expiry validation", () => {

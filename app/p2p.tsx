@@ -96,7 +96,8 @@ export default function P2pScreen() {
   const hasFutureExpiry = isFutureCommunityOfferExpiry(expiryDate, expiryClock);
   const offerSubmitDisabled = isSubmittingOffer || title.trim().length < 2 || !hasFutureExpiry
     || !category || selectedImages.length < 1 || !allAttested;
-  const offerHistory = offersQuery.isSuccess ? offersQuery.data : [];
+  const offerHistoryUnavailable = offersQuery.isError || offersQuery.isPaused;
+  const offerHistory = offersQuery.isSuccess && !offerHistoryUnavailable ? offersQuery.data : [];
   const ownOffers = offerHistory.filter((offer) => offer.ownerId === user?.id).map((offer) => ({
     offer,
     canClose: offer.status === "pending_review" || offer.status === "approved",
@@ -119,6 +120,11 @@ export default function P2pScreen() {
       subscription.remove();
     };
   }, [watchExpiry]);
+
+  function refreshOfferHistory() {
+    setExpiryClock(new Date());
+    void offersQuery.refetch({ cancelRefetch: false });
+  }
 
   async function addPhoto(source: "gallery" | "camera") {
     if (selectedImages.length >= MARKETPLACE_MAX_LISTING_IMAGES) {
@@ -336,22 +342,26 @@ export default function P2pScreen() {
           </TouchableOpacity>
         </View>
 
-        <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700", marginTop: 18, marginBottom: 6 }}>My community offers</Text>
-        {offersQuery.isError ? (
-          <View style={{ marginBottom: 8 }}>
-            <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>Offer history could not be loaded.</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, marginTop: 18, marginBottom: 6 }}>
+          <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700" }}>My community offers</Text>
+          {(!offersQuery.isPending || offerHistoryUnavailable) && (
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityState={{ disabled: offersQuery.isFetching }}
+              accessibilityState={{ busy: offersQuery.isFetching, disabled: offersQuery.isFetching }}
               disabled={offersQuery.isFetching}
-              onPress={() => void offersQuery.refetch()}
-              style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
+              onPress={refreshOfferHistory}
+              style={{ minHeight: 44, justifyContent: "center" }}
             >
               <Text style={{ color: colors.primary, fontWeight: "600" }}>
-                {offersQuery.isFetching ? "Retrying…" : "Retry offer history"}
+                {offersQuery.isFetching ? "Refreshing…" : offerHistoryUnavailable ? "Retry offer history" : "Refresh offer history"}
               </Text>
             </TouchableOpacity>
-          </View>
+          )}
+        </View>
+        {offerHistoryUnavailable ? (
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, marginBottom: 8 }}>
+            Offer history could not be loaded.
+          </Text>
         ) : offersQuery.isPending ? (
           <ActivityIndicator accessibilityLabel="Loading offer history" color={colors.primary} />
         ) : ownOffers.length === 0 ? (
