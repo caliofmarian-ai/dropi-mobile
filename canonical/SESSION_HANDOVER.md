@@ -602,6 +602,8 @@ Dacă userul a introdus emailul exact lowercase (`dropi.deliveries@gmail.com`), 
 
 The candidate adds read-only **View food declarations** to the existing Community Offer discovery on base `5921203`. The list uses the expiry from `publicCommunityOffers`. An offer reaching expiry drops out of the list and an open panel shows that it is unavailable, including on return from the background. A failed discovery read displays **Retry community offers** and hides any stale disclosure. A successful empty result has its own message. Acquisition and acknowledgement remain in #364. After Railway and Android publication, use an existing approved food QA offer in the configured zone to verify seller attribution, the displayed fields and Android Back. If an existing QA offer is near expiry, leave its panel open through expiry. Verify retry by restoring the test device's connection. Record the EAS or APK release and the physical phone result separately.
 
+On 2026-12-01 PR #513 added a fresh discovery read when the declaration panel opens or returns to the foreground. After a read is paused or fails, restore connectivity and tap **Retry community offers** in the open panel. Verify declarations appear only for an offer still present in the current discovery result.
+
 ---
 
 ## 6. Instrucțiuni pentru Manus (la reluarea sesiunii acolo)

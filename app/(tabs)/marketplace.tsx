@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, AppState, FlatList, Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -26,9 +26,11 @@ type MarketplaceProduct = {
 
 type CommunityOffer = inferRouterOutputs<AppRouter>["p2p"]["publicCommunityOffers"]["offers"][number];
 
-function CommunityFoodDisclosure({ offer, unavailableMessage, onClose }: {
+function CommunityFoodDisclosure({ offer, checking, unavailableMessage, onRetry, onClose }: {
   offer: CommunityOffer | undefined;
+  checking: boolean;
   unavailableMessage: string;
+  onRetry?: () => void;
   onClose: () => void;
 }) {
   const colors = useColors();
@@ -52,7 +54,9 @@ function CommunityFoodDisclosure({ offer, unavailableMessage, onClose }: {
           </TouchableOpacity>
         </View>
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 36 }}>
-          {offer ? (
+          {checking ? (
+            <Text accessibilityLiveRegion="polite" className="text-sm text-muted">Checking offer availability…</Text>
+          ) : offer ? (
             <>
               <Text accessibilityRole="header" className="text-xl font-bold text-foreground">{offer.title}</Text>
               <Text className="mt-2 text-sm text-muted">Food safety information provided by the seller.</Text>
@@ -64,7 +68,14 @@ function CommunityFoodDisclosure({ offer, unavailableMessage, onClose }: {
               ))}
             </>
           ) : (
-            <Text accessibilityLiveRegion="polite" className="text-sm text-muted">{unavailableMessage}</Text>
+            <View>
+              <Text accessibilityLiveRegion="polite" className="text-sm text-muted">{unavailableMessage}</Text>
+              {onRetry && (
+                <TouchableOpacity accessibilityRole="button" className="mt-2 min-h-11 self-start justify-center" onPress={onRetry}>
+                  <Text className="font-semibold text-primary">Retry community offers</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           )}
         </ScrollView>
       </SafeAreaView>
@@ -122,7 +133,8 @@ export default function MarketplaceScreen() {
   const router = useRouter();
   const { user } = useDropiAuth();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [openFoodOfferId, setOpenFoodOfferId] = useState<number | null>(null);
+  const [foodOfferSelection, setFoodOfferSelection] = useState<{ id: number; zone: string } | null>(null);
+  const [checkingFoodOffer, setCheckingFoodOffer] = useState(false);
   const [offerClock, setOfferClock] = useState(Date.now);
   const zone = user?.zone?.trim() || "";
 
@@ -134,10 +146,23 @@ export default function MarketplaceScreen() {
     { zone, limit: 10, offset: 0 },
     { enabled: Boolean(zone) },
   );
+  const { refetch: refetchCommunityOffers } = communityQuery;
+  const openFoodOfferId = foodOfferSelection?.zone === zone ? foodOfferSelection.id : null;
+  const communityUnavailable = communityQuery.isError || communityQuery.isPaused;
+  const refreshFoodOffer = useCallback(async () => {
+    setCheckingFoodOffer(true);
+    setOfferClock(Date.now());
+    try {
+      await refetchCommunityOffers({ cancelRefetch: false });
+    } finally {
+      setOfferClock(Date.now());
+      setCheckingFoodOffer(false);
+    }
+  }, [refetchCommunityOffers]);
 
   const products = (productsQuery.data?.products || []) as MarketplaceProduct[];
   const { offers: communityOffers, nextExpiry } = visibleCommunityOffers(
-    communityQuery.isSuccess ? communityQuery.data.offers : [],
+    communityQuery.isSuccess && !communityUnavailable ? communityQuery.data.offers : [],
     Math.max(offerClock, communityQuery.dataUpdatedAt),
   );
 
@@ -151,10 +176,12 @@ export default function MarketplaceScreen() {
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") setOfferClock(Date.now());
+      if (state !== "active") return;
+      if (openFoodOfferId === null) setOfferClock(Date.now());
+      else void refreshFoodOffer();
     });
     return () => subscription.remove();
-  }, []);
+  }, [openFoodOfferId, refreshFoodOffer]);
 
   return (
     <ScreenContainer>
@@ -220,7 +247,7 @@ export default function MarketplaceScreen() {
               ListHeaderComponent={(
                 <View style={{ marginBottom: 14 }}>
                   <Text accessibilityRole="header" style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, marginBottom: 8 }}>Community offers</Text>
-                  {communityQuery.isError ? (
+                  {communityUnavailable ? (
                     <View className="bg-surface border border-border rounded-xl px-3 py-2">
                       <Text accessibilityLiveRegion="polite" className="text-sm text-muted">Community offers could not be loaded.</Text>
                       <TouchableOpacity
@@ -252,8 +279,8 @@ export default function MarketplaceScreen() {
                           accessibilityRole="button"
                           accessibilityLabel={`View food declarations for ${offer.title}`}
                           onPress={() => {
-                            setOfferClock(Date.now());
-                            setOpenFoodOfferId(offer.id);
+                            setFoodOfferSelection({ id: offer.id, zone });
+                            void refreshFoodOffer();
                           }}
                           className="mt-2 min-h-11 self-start justify-center"
                         >
@@ -279,8 +306,10 @@ export default function MarketplaceScreen() {
       {zone && openFoodOfferId !== null && (
         <CommunityFoodDisclosure
           offer={communityOffers.find((offer) => offer.id === openFoodOfferId)}
-          unavailableMessage={communityQuery.isError ? "Community offers could not be loaded." : "This offer is no longer available."}
-          onClose={() => setOpenFoodOfferId(null)}
+          checking={!communityQuery.isPaused && (communityQuery.isFetching || checkingFoodOffer)}
+          unavailableMessage={communityUnavailable ? "Community offers could not be loaded." : "This offer is no longer in the current list."}
+          onRetry={communityUnavailable ? () => void refreshFoodOffer() : undefined}
+          onClose={() => setFoodOfferSelection(null)}
         />
       )}
     </ScreenContainer>
