@@ -635,6 +635,11 @@ Actualizat de: Codex — corpus juridic canonic versionat, trasabilitate sursă�
 
 The proposed GitHub rule targets `main` with a reviewed PR and `Run DROPi test suites` from GitHub Actions for all PRs to `main`. The deployment guide records how to verify the rule and recover through the reviewed PR path. At `5921203`, GitHub still returned no active rules. Recent PR review histories did not identify an independent approver. Confirm an eligible reviewer and record active ruleset evidence before promoting #510, then revalidate #511 against the resulting `main`.
 
+On 2026-12-01 PR #512 added local checks for the proposed main rules, the
+always-running required job and both distinct Privacy check names. The checks
+do not apply repository settings. Verify the effective rules in GitHub before
+promotion.
+
 PR #512 also names `DROPi Privacy controls` and `DROPi Privacy rights reporting`
 so each always-running check can be identified on the current PR head. Existing
 heads can still show `validate` until refreshed on the updated workflow files.

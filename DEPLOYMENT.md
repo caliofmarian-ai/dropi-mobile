@@ -32,6 +32,8 @@ Deployment-ul curent este cloud-first:
 
 Configurația propusă este în [main-promotion-ruleset.json](docs/security/main-promotion-ruleset.json). Activarea se confirmă din GitHub. Prezența fișierului în repository nu activează regula.
 
+Suita `pnpm test` verifică asocierea dintre configurația propusă și jobul obligatoriu, declanșarea pe toate PR-urile către `main` și numele distincte ale celor două verificări Privacy. Verificarea locală acoperă configurația din repository. Dovada activării rămâne starea regulii din GitHub.
+
 Regula vizează `refs/heads/main` și păstrează pull request-ul ca singura cale de promovare. Cere o aprobare în GitHub, invalidează aprobările vechi când apar schimbări evaluabile și verifică ramura la zi cu `main`. Verificarea obligatorie `Run DROPi test suites` vine de la aplicația GitHub Actions (`15368`) și rulează pentru toate PR-urile către `main`, inclusiv cele de documentație. Regula blochează ștergerea și force push-ul pe `main`, cu lista de excepții goală.
 
 Verificările specifice fișierelor modificate, inclusiv C1, Operational Safety, audit și securitate, se verifică pe ultima revizie a PR-ului când sunt aplicabile. `DROPi Privacy controls` și `DROPi Privacy rights reporting` rulează la fiecare PR și se verifică separat înainte de merge. Pe ramurile bazate pe versiunea anterioară a workflow-urilor, identifică rezultatele denumite `validate` după workflow și run până la actualizarea ramurii. O verificare specifică unei căi nu intră în lista globală dacă PR-urile fără acea cale ar aștepta un rezultat care nu vine.
