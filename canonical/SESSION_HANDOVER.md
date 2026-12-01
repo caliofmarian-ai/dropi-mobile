@@ -56,6 +56,11 @@ Also cancel a pending startup and verify it stays off. Leave the screen during
 an authorized QA broadcast and verify that the subscriber stops receiving
 fresh positions.
 
+On 2026-12-01 PR #515 bounded the socket and location-watch startup to 15
+seconds. If either stalls, the screen shows the timeout and makes Start
+available again. A watch that resolves after timeout is removed. Verify this
+in the authorized QA flow after Android publication.
+
 | Câmp | Valoare |
 |------|---------|
 | **Platformă** | ChatGPT Work / Codex |

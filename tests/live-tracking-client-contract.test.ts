@@ -62,6 +62,17 @@ describe("live-tracking client wiring", () => {
     expect(screen).toContain("onPress={canStopBroadcasting ? stopBroadcasting : startBroadcasting}");
   });
 
+  it("releases a stalled broadcast start and removes a late location watch", () => {
+    const hook = source("hooks/use-pilot-broadcasting.ts");
+    const screen = source("app/pilot/broadcast.tsx");
+    expect(hook).toContain("BROADCAST_START_TIMEOUT_MS = 15_000");
+    expect(hook).toMatch(/attempt\.timeout = setTimeout\(\(\) => \{\s*if \(currentSocket\(\)\) failAttempt\("GPS startup timed out/);
+    expect(hook).toMatch(/const failAttempt = \(error: string\) => \{\s*if \(attemptRef\.current !== attempt\) return;\s*stopBroadcasting\(\)/);
+    expect(hook).toMatch(/const timeout = attemptRef\.current\?\.timeout;\s*if \(timeout != null\) clearTimeout\(timeout\);\s*attemptRef\.current = null/);
+    expect(hook).toMatch(/if \(!currentSocket\(\)\) \{\s*subscriber\.remove\(\);\s*return;\s*\}\s*if \(attempt\.timeout != null\) clearTimeout\(attempt\.timeout\);\s*attempt\.timeout = null;\s*locationSubRef\.current = subscriber/);
+    expect(screen).toMatch(/accessibilityLiveRegion="polite"[^>]*>\{error\}/);
+  });
+
   it("pilot broadcast route has no fallback deliveryId=1 or pilotId route parameter", () => {
     const text = source("app/pilot/broadcast.tsx");
     expect(text).not.toContain('params.deliveryId || "1"');

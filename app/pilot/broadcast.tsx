@@ -327,7 +327,7 @@ export default function PilotBroadcastScreen() {
       {/* Error Display */}
       {error && (
         <View style={{ backgroundColor: colors.error + "15", borderWidth: 1, borderColor: colors.error, borderRadius: 12, padding: 12 }}>
-          <Text style={{ color: colors.error, fontSize: 12, fontWeight: "600" }}>{error}</Text>
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontSize: 12, fontWeight: "600" }}>{error}</Text>
         </View>
       )}
 

@@ -46,6 +46,7 @@ const INITIAL_BROADCAST_STATE: BroadcastState = {
   updateCount: 0,
   deliveryCompleted: false,
 };
+const BROADCAST_START_TIMEOUT_MS = 15_000;
 
 export function usePilotBroadcasting({
   deliveryId,
@@ -61,7 +62,8 @@ export function usePilotBroadcasting({
   }), [deliveryId, target, vehicleType, dropoffLat, dropoffLng, token, viewerId]);
   const [state, setState] = useState(INITIAL_BROADCAST_STATE);
 
-  const attemptRef = useRef<{ scope: typeof scope } | null>(null);
+  type BroadcastAttempt = { scope: typeof scope; timeout: ReturnType<typeof setTimeout> | null };
+  const attemptRef = useRef<BroadcastAttempt | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const locationSubRef = useRef<{ remove: () => void } | null>(null);
 
@@ -73,6 +75,8 @@ export function usePilotBroadcasting({
   }, []);
 
   const stopBroadcasting = useCallback(() => {
+    const timeout = attemptRef.current?.timeout;
+    if (timeout != null) clearTimeout(timeout);
     attemptRef.current = null;
     stopLocationWatch();
     const socket = wsRef.current;
@@ -106,7 +110,7 @@ export function usePilotBroadcasting({
     }
 
     const locationApi = Location;
-    const attempt = { scope };
+    const attempt: BroadcastAttempt = { scope, timeout: null };
     attemptRef.current = attempt;
     setState({ ...INITIAL_BROADCAST_STATE, isStarting: true });
 
@@ -147,6 +151,10 @@ export function usePilotBroadcasting({
       const currentSocket = () => attemptRef.current === attempt && wsRef.current === ws;
       let authenticated = false;
 
+      attempt.timeout = setTimeout(() => {
+        if (currentSocket()) failAttempt("GPS startup timed out. Check your connection and try again.");
+      }, BROADCAST_START_TIMEOUT_MS);
+
       ws.onopen = () => {
         if (currentSocket()) ws.send(JSON.stringify({ type: "authenticate", mode: "pilot", token }));
       };
@@ -181,11 +189,13 @@ export function usePilotBroadcasting({
               subscriber.remove();
               return;
             }
+            if (attempt.timeout != null) clearTimeout(attempt.timeout);
+            attempt.timeout = null;
             locationSubRef.current = subscriber;
             setState((s) => ({ ...s, isStarting: false, isBroadcasting: true, error: null }));
           } else if (data.type === "error") {
             const error = data.message || "Live tracking authorization failed.";
-            if (["AUTH_REQUIRED", "AUTH_INVALID", "ACCOUNT_INACTIVE", "FORBIDDEN", "PILOT_NOT_VERIFIED", "TARGET_NOT_FOUND"].includes(data.code)) {
+            if (["AUTH_REQUIRED", "AUTH_INVALID", "AUTH_TIMEOUT", "ACCOUNT_INACTIVE", "FORBIDDEN", "PILOT_NOT_VERIFIED", "TARGET_NOT_FOUND"].includes(data.code)) {
               failAttempt(error);
             } else {
               setState((s) => ({ ...s, error }));
