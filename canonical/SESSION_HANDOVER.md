@@ -525,6 +525,11 @@ offer → fixed price**. Verify that no currency is selected initially, select P
 enter a decimal amount, and check the currency label without submitting a real
 listing. An existing QA offer can verify the owner-list display.
 
+On 2026-12-01 PR #517 added a price preview and disabled submission for incomplete
+fixed-price inputs. In a dry run, select PHP and enter `125,50`. The form
+should show **Offer price PHP 125.50**. Enter more than two decimal places to
+verify that the form keeps submission disabled. Leave the offer unsubmitted.
+
 > Aceste decizii NU se rediscută fără justificare puternică.
 
 | Data | Decizie | Justificare | Luat de |

@@ -88,6 +88,11 @@ export default function P2pScreen() {
   const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation();
   const isFood = category === "Food & Groceries";
   const allAttested = ATTESTATIONS.every(({ key }) => attestation[key]);
+  const price = offerType === "fixed_price" ? parseCommunityOfferPrice(fixedPrice) : undefined;
+  const currency = offerType === "fixed_price" ? priceCurrency : undefined;
+  const priceIncomplete = offerType === "fixed_price" && (price === undefined || !currency);
+  const offerSubmitDisabled = createOffer.isPending || title.trim().length < 2 || !expiryDate.trim()
+    || !category || selectedImages.length < 1 || !allAttested || priceIncomplete;
 
   async function addPhoto(source: "gallery" | "camera") {
     if (selectedImages.length >= MARKETPLACE_MAX_LISTING_IMAGES) {
@@ -127,8 +132,6 @@ export default function P2pScreen() {
   async function submitOffer() {
     if (!zone) return Alert.alert("Operating zone required");
     if (!category) return Alert.alert("Category required", "Choose the Marketplace category before submission.");
-    const price = offerType === "fixed_price" ? parseCommunityOfferPrice(fixedPrice) : undefined;
-    const currency = offerType === "fixed_price" ? priceCurrency : undefined;
     if (offerType === "fixed_price") {
       if (!currency) return Alert.alert("Currency required", "Choose the currency for this offer.");
       if (price === undefined) return Alert.alert("Invalid price", "Enter a positive price with up to eight digits before the decimal separator and two after it.");
@@ -252,6 +255,13 @@ export default function P2pScreen() {
                 keyboardType="decimal-pad"
                 style={inputStyle}
               />
+              <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, marginTop: 6 }}>
+                {!currency
+                  ? "Choose a currency."
+                  : price === undefined
+                    ? "Enter a positive price with up to eight whole digits and two decimal places."
+                    : `Offer price ${currency} ${price.toFixed(2)}`}
+              </Text>
             </View>
           )}
 
@@ -282,7 +292,18 @@ export default function P2pScreen() {
             {ATTESTATIONS.map(({ key, label }) => <TouchableOpacity key={key} onPress={() => setAttestation((current) => ({ ...current, [key]: !current[key] }))} style={{ flexDirection: "row", alignItems: "flex-start", marginTop: 10 }}><View style={{ width: 22, height: 22, borderRadius: 5, borderWidth: 1, borderColor: attestation[key] ? colors.primary : colors.border, backgroundColor: attestation[key] ? colors.primary : colors.background, alignItems: "center", justifyContent: "center", marginRight: 9 }}><Text style={{ color: "#fff", fontWeight: "800" }}>{attestation[key] ? "✓" : ""}</Text></View><Text style={{ color: colors.foreground, fontSize: 12, flex: 1 }}>{label}</Text></TouchableOpacity>)}
           </View>
 
-          <TouchableOpacity disabled={createOffer.isPending || title.trim().length < 2 || !expiryDate.trim() || !category || selectedImages.length < 1 || !allAttested} onPress={() => void submitOffer()} style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 14, opacity: createOffer.isPending || title.trim().length < 2 || !expiryDate.trim() || !category || selectedImages.length < 1 || !allAttested ? 0.5 : 1 }}>{createOffer.isPending ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#fff", fontWeight: "700" }}>Submit complete listing for moderation</Text>}</TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Submit complete listing for moderation"
+            accessibilityState={{ busy: createOffer.isPending, disabled: offerSubmitDisabled }}
+            disabled={offerSubmitDisabled}
+            onPress={() => void submitOffer()}
+            style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 14, opacity: offerSubmitDisabled ? 0.5 : 1 }}
+          >
+            {createOffer.isPending
+              ? <ActivityIndicator color="#fff" />
+              : <Text style={{ color: "#fff", fontWeight: "700" }}>Submit complete listing for moderation</Text>}
+          </TouchableOpacity>
         </View>
 
         <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 18, marginBottom: 6 }}>My community offers</Text>
