@@ -35,6 +35,7 @@ export default function PilotBroadcastScreen() {
   const [showConfirmComplete, setShowConfirmComplete] = useState(false);
 
   const {
+    isStarting,
     isBroadcasting,
     lastPosition,
     error,
@@ -45,6 +46,7 @@ export default function PilotBroadcastScreen() {
     stopBroadcasting,
     completeDelivery,
   } = usePilotBroadcasting({ deliveryId, target, vehicleType });
+  const canStopBroadcasting = isStarting || isBroadcasting;
 
   if (!validDeliveryId) {
     return (
@@ -145,7 +147,7 @@ export default function PilotBroadcastScreen() {
         <View className="flex-row items-center gap-2">
           <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: isBroadcasting ? colors.success : colors.muted }} />
           <Text style={{ fontSize: 11, color: isBroadcasting ? colors.success : colors.muted, fontWeight: "600" }}>
-            {isBroadcasting ? "LIVE" : "OFF"}
+            {isBroadcasting ? "LIVE" : isStarting ? "STARTING" : "OFF"}
           </Text>
         </View>
       </View>
@@ -153,25 +155,27 @@ export default function PilotBroadcastScreen() {
       {/* Main Control Button */}
       <View className="items-center mb-6">
         <Pressable
-          onPress={isBroadcasting ? stopBroadcasting : startBroadcasting}
+          accessibilityRole="button"
+          accessibilityLabel={isStarting ? "Cancel GPS startup" : isBroadcasting ? "Stop GPS broadcasting" : "Start GPS broadcasting"}
+          onPress={canStopBroadcasting ? stopBroadcasting : startBroadcasting}
           style={({ pressed }) => [{
             width: 140,
             height: 140,
             borderRadius: 70,
-            backgroundColor: isBroadcasting ? colors.error : colors.success,
+            backgroundColor: canStopBroadcasting ? colors.error : colors.success,
             justifyContent: "center",
             alignItems: "center",
             opacity: pressed ? 0.85 : 1,
-            shadowColor: isBroadcasting ? colors.error : colors.success,
+            shadowColor: canStopBroadcasting ? colors.error : colors.success,
             shadowOffset: { width: 0, height: 4 },
             shadowOpacity: 0.4,
             shadowRadius: 12,
             elevation: 8,
           }]}
         >
-          <Text style={{ fontSize: 36 }}>{isBroadcasting ? "⏹" : "📡"}</Text>
+          <Text style={{ fontSize: 36 }}>{canStopBroadcasting ? "⏹" : "📡"}</Text>
           <Text style={{ color: "#fff", fontWeight: "700", fontSize: 13, marginTop: 6 }}>
-            {isBroadcasting ? "STOP" : "START"}
+            {isStarting ? "CANCEL" : isBroadcasting ? "STOP" : "START"}
           </Text>
           <Text style={{ color: "#ffffffCC", fontSize: 10, marginTop: 2 }}>
             Broadcasting

@@ -41,10 +41,25 @@ describe("live-tracking client wiring", () => {
 
   it("pilot broadcasting authenticates without accepting a pilotId option", () => {
     const text = source("hooks/use-pilot-broadcasting.ts");
+    expect(text).toContain("const { token, user } = useDropiAuth()");
     expect(text).toContain('type: "authenticate", mode: "pilot", token');
     expect(text).not.toContain("pilotId: number;");
     expect(text).not.toContain("customerId?: number;");
     expect(text).not.toContain("customerId }));");
+  });
+
+  it("cancels pending GPS startup and only sends updates from the current socket", () => {
+    const hook = source("hooks/use-pilot-broadcasting.ts");
+    const screen = source("app/pilot/broadcast.tsx");
+    expect(hook).toMatch(/if \(attemptRef.current\) return;[\s\S]*?attemptRef.current = attempt/);
+    expect(hook).toMatch(/requestForegroundPermissionsAsync\(\);\s*if \(attemptRef.current !== attempt\) return/);
+    expect(hook).toMatch(/hasServicesEnabledAsync\(\);\s*if \(attemptRef.current !== attempt\) return/);
+    expect(hook).toMatch(/const currentSocket = \(\) => attemptRef.current === attempt && wsRef.current === ws/);
+    expect(hook).toMatch(/if \(!currentSocket\(\) \|\| ws.readyState !== WebSocket.OPEN\) return;[\s\S]*?ws.send/);
+    expect(hook).toMatch(/if \(!currentSocket\(\)\) \{\s*subscriber.remove\(\);\s*return;/);
+    expect(hook).toMatch(/const scope = useMemo\([\s\S]*?\[deliveryId, target, vehicleType, dropoffLat, dropoffLng, token, viewerId\]/);
+    expect(hook).toMatch(/useFocusEffect\(useCallback\(\(\) => \(\) => \{\s*if \(attemptRef.current\?\.scope === scope\) stopBroadcasting\(\)/);
+    expect(screen).toContain("onPress={canStopBroadcasting ? stopBroadcasting : startBroadcasting}");
   });
 
   it("pilot broadcast route has no fallback deliveryId=1 or pilotId route parameter", () => {

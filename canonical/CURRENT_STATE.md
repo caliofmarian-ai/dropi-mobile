@@ -105,7 +105,7 @@ Key state:
 
 - #362 — Marketplace/Profile localization, currency, saved-address/map capture and related experience gaps.
 - #364 — P2P consumable transaction consumer-side safety disclosure/acknowledgement + remaining live acceptance.
-- #425 — remove synthetic transport authority such as unknown state becoming `auto`.
+- #425 — remove synthetic transport authority such as unknown state becoming `auto`. The C1 broadcasting candidate stops GPS and closes its socket when the screen or authenticated session changes. Android acceptance remains open.
 - #396 / #426 — map-first live tracking and authoritative private fixed-point/fallback data contract.
 - #468 — Logistics Network unavailable state; verify Android release and device acceptance.
 - #258 / #259 — real multimodal fleet registry and availability/assignment/location.

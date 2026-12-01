@@ -41,6 +41,10 @@ without a matching persisted assignment shows an unavailable or pending vehicle.
 The designated #380 fixtures preserve their explicit QA vehicles. The C1 pilot
 WebSocket checks the active order and its recorded vehicle before accepting
 broadcasts, and attributes telemetry to that server-side vehicle.
+GPS startup can be cancelled while the app waits for permission, socket
+authorization or the location watch. Leaving the broadcaster or changing
+session stops the socket and location watch. A cancelled watch that resolves
+later is removed before it can transmit.
 
 Local TypeScript and 526 tests passed with one existing skip.
 Verify the Railway revision first, then Android delivery and the owner device.
@@ -48,6 +52,9 @@ Compare a regular unassigned C1 order with the designated QA van and drone.
 Check that the ordinary order offers no vehicle-specific broadcast action, and
 that the QA delivery still broadcasts with its recorded type. The B2B vehicle
 contract and legacy order-view cleanup remain open in #425.
+Also cancel a pending startup and verify it stays off. Leave the screen during
+an authorized QA broadcast and verify that the subscriber stops receiving
+fresh positions.
 
 | Câmp | Valoare |
 |------|---------|
