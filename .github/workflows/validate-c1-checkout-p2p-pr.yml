@@ -25,6 +25,7 @@ on:
       - server/routers.ts
       - tests/c1-checkout-p2p-contract.test.ts
       - tests/community-offer-expiry.test.ts
+      - tests/community-offer-history.test.ts
       - tests/p2p-policy.test.ts
       - .github/workflows/validate-c1-checkout-p2p-pr.yml
   workflow_dispatch:
@@ -69,6 +70,7 @@ jobs:
           tests/order-state-machine.test.ts
           tests/order-transition-notifications.test.ts
           tests/order-management-integration-contract.test.ts
+          tests/community-offer-history.test.ts
           tests/marketplace-controls-policy.test.ts
           tests/marketplace-controls-integration-contract.test.ts
           tests/push-state-notifications.test.ts

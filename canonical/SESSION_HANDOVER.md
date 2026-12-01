@@ -31,6 +31,9 @@ PR #510 also locks expiry selection and repeated submit taps from the start of p
 In **My community offers**, use an existing QA offer to verify the local date
 and time of its saved expiry. A pending or approved offer shows **Expired**
 once its deadline passes, including when the app returns to the foreground.
+Verify that each authorized QA account sees only its own history. After a
+failed read, restore connectivity and use **Retry offer history**. An
+empty, successfully loaded history has a separate message.
 Closed and rejected offers retain their recorded status.
 
 ### 2026-11-30 — Logistics Network (#468)

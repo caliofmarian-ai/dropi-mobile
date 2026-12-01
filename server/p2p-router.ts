@@ -226,15 +226,22 @@ export const p2pRouter = router({
       return { listingId, status: "pending_review" as const };
     }),
 
-  myCommunityOffers: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
-    if (!db) return [];
-    const actor = actorFromContext(ctx.user);
-    assertP2pActor(actor);
-    return db.select().from(p2pCommunityListings)
-      .where(eq(p2pCommunityListings.ownerId, actor.id))
-      .orderBy(desc(p2pCommunityListings.createdAt));
-  }),
+  myCommunityOffers: protectedProcedure
+    .input(z.object({ viewerId: z.number().int().positive() }).optional())
+    .query(async ({ ctx, input }) => {
+      const actor = actorFromContext(ctx.user);
+      assertP2pActor(actor);
+      if (input && input.viewerId !== actor.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Offer history belongs to the signed-in account." });
+      }
+      const db = await getDb();
+      if (!db) {
+        throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Offer history is unavailable." });
+      }
+      return db.select().from(p2pCommunityListings)
+        .where(eq(p2pCommunityListings.ownerId, actor.id))
+        .orderBy(desc(p2pCommunityListings.createdAt));
+    }),
 
   closeCommunityOffer: protectedProcedure
     .input(z.object({ listingId: z.number().int().positive() }))

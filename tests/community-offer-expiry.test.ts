@@ -65,9 +65,19 @@ test("offer history keeps the saved instant and expires at the server boundary",
 test("offer history uses the persisted expiry and updates with the screen clock", () => {
   const form = readFileSync("app/p2p.tsx", "utf8");
   assert.match(form, /expiry: communityOfferHistoryExpiry\(offer.expiresAt, expiryClock\)/);
-  assert.match(form, /ownOffers\?\.some\(\(\{ canClose, expiry \}\) => canClose && expiry !== null && !expiry.expired\)/);
+  assert.match(form, /ownOffers\.some\(\(\{ canClose, expiry \}\) => canClose && expiry !== null && !expiry.expired\)/);
   assert.match(form, /canClose && expiry\?\.expired \? "Expired" : offer.status/);
   assert.match(form, /expiry.date.toLocaleString\(undefined, \{ dateStyle: "medium", timeStyle: "short" \}\)/);
+});
+
+test("offer history uses an account-specific query and distinguishes errors from empty results", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  assert.match(form, /offerHistoryInput = user \? \{ viewerId: user.id \} : undefined/);
+  assert.match(form, /myCommunityOffers\.useQuery\(offerHistoryInput/);
+  assert.match(form, /offerHistory\.filter\(\(offer\) => offer.ownerId === user\?\.id\)/);
+  assert.match(form, /offersQuery.isError \? \([\s\S]*?Offer history could not be loaded/);
+  assert.match(form, /onPress=\{\(\) => void offersQuery\.refetch\(\)\}/);
+  assert.match(form, /offersQuery.isPending[\s\S]*?ownOffers.length === 0[\s\S]*?No community offers yet/);
 });
 
 test("an offer submission holds the tap guard through photo preparation and expiry validation", () => {

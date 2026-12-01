@@ -84,7 +84,8 @@ export default function P2pScreen() {
   const [packageDescription, setPackageDescription] = useState("");
   const [weightGrams, setWeightGrams] = useState("");
 
-  const offersQuery = trpc.p2p.myCommunityOffers.useQuery(undefined, { enabled: user?.dropiRole === "customer" });
+  const offerHistoryInput = user ? { viewerId: user.id } : undefined;
+  const offersQuery = trpc.p2p.myCommunityOffers.useQuery(offerHistoryInput, { enabled: user?.dropiRole === "customer" });
   const parcelsQuery = trpc.p2p.myPrivateParcels.useQuery(undefined, { enabled: user?.dropiRole === "customer" });
   const createOffer = trpc.p2p.createCommunityOffer.useMutation();
   const closeOffer = trpc.p2p.closeCommunityOffer.useMutation();
@@ -95,13 +96,14 @@ export default function P2pScreen() {
   const hasFutureExpiry = isFutureCommunityOfferExpiry(expiryDate, expiryClock);
   const offerSubmitDisabled = isSubmittingOffer || title.trim().length < 2 || !hasFutureExpiry
     || !category || selectedImages.length < 1 || !allAttested;
-  const ownOffers = offersQuery.data?.map((offer) => ({
+  const offerHistory = offersQuery.isSuccess ? offersQuery.data : [];
+  const ownOffers = offerHistory.filter((offer) => offer.ownerId === user?.id).map((offer) => ({
     offer,
     canClose: offer.status === "pending_review" || offer.status === "approved",
     expiry: communityOfferHistoryExpiry(offer.expiresAt, expiryClock),
   }));
   const watchExpiry = showExpiryCalendar || expiryDate !== null
-    || ownOffers?.some(({ canClose, expiry }) => canClose && expiry !== null && !expiry.expired);
+    || ownOffers.some(({ canClose, expiry }) => canClose && expiry !== null && !expiry.expired);
 
   useEffect(() => {
     if (!watchExpiry) return;
@@ -213,7 +215,7 @@ export default function P2pScreen() {
         },
       });
       resetOfferForm();
-      await utils.p2p.myCommunityOffers.invalidate();
+      await utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
       Alert.alert("Submitted for moderation", "The item, photos and declarations are now available to moderation. The offer is not public until approved.");
     } catch (error) {
       Alert.alert("Offer could not be created", error instanceof Error ? error.message : "Request failed.");
@@ -333,8 +335,28 @@ export default function P2pScreen() {
           </TouchableOpacity>
         </View>
 
-        <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 18, marginBottom: 6 }}>My community offers</Text>
-        {ownOffers?.map(({ offer, canClose, expiry }) => (
+        <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700", marginTop: 18, marginBottom: 6 }}>My community offers</Text>
+        {offersQuery.isError ? (
+          <View style={{ marginBottom: 8 }}>
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>Offer history could not be loaded.</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ disabled: offersQuery.isFetching }}
+              disabled={offersQuery.isFetching}
+              onPress={() => void offersQuery.refetch()}
+              style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
+            >
+              <Text style={{ color: colors.primary, fontWeight: "600" }}>
+                {offersQuery.isFetching ? "Retrying…" : "Retry offer history"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : offersQuery.isPending ? (
+          <ActivityIndicator accessibilityLabel="Loading offer history" color={colors.primary} />
+        ) : ownOffers.length === 0 ? (
+          <Text style={{ color: colors.muted }}>No community offers yet.</Text>
+        ) : null}
+        {ownOffers.map(({ offer, canClose, expiry }) => (
           <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}>
             <Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text>
             <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
@@ -349,7 +371,7 @@ export default function P2pScreen() {
               <Image source={{ uri: offer.imageUrls[0] }} style={{ width: 88, height: 88, borderRadius: 10, marginTop: 8 }} />
             ) : null}
             {canClose && (
-              <TouchableOpacity onPress={() => void closeOffer.mutateAsync({ listingId: offer.id }).then(() => utils.p2p.myCommunityOffers.invalidate())} style={{ marginTop: 8 }}>
+              <TouchableOpacity onPress={() => void closeOffer.mutateAsync({ listingId: offer.id }).then(() => utils.p2p.myCommunityOffers.invalidate(offerHistoryInput))} style={{ marginTop: 8 }}>
                 <Text style={{ color: colors.error, fontWeight: "600", fontSize: 12 }}>Close offer</Text>
               </TouchableOpacity>
             )}
