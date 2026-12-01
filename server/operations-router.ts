@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, not, or } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { b2bDeliveries, deliveries, orders, stores, users } from "../drizzle/schema";
 import { deliveryProofAttestations, deliveryProofs } from "../drizzle/operational-trace-schema";
@@ -301,9 +302,6 @@ export const operationsRouter = router({
         .optional(),
     )
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) return { orders: [] };
-
       const user = ctx.user as any;
       const includeCompleted = input?.includeCompleted ?? true;
 
@@ -315,6 +313,9 @@ export const operationsRouter = router({
       } else {
         return { orders: [] };
       }
+
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Orders unavailable" });
 
       const filters: any[] = [roleFilter];
       if (!includeCompleted) {
@@ -389,7 +390,7 @@ export const operationsRouter = router({
     .input(z.object({ id: z.number() }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
-      if (!db) return null;
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Order details unavailable" });
 
       const row = await db.select().from(orders).where(eq(orders.id, input.id)).limit(1);
       if (row.length === 0) return null;

@@ -119,6 +119,8 @@ Key state:
 
 The customer delivery list and customer/merchant order details use the nullable `transportAssignment` in the `myOrders` and `myOrderById` responses. A persisted `deliveries.droneId` supplies the historical drone assignment. Missing assignments and unrecorded fallback vehicles show as unavailable. Active customer orders link to the authenticated tracking screen for live position and ETA. Older standalone clients still read the legacy fields during the compatibility window. Partner and B2B vehicle authority, the retirement of legacy fields and owner Android acceptance remain open in #425.
 
+PR #511 also distinguishes unavailable Marketplace order reads from successful empty or missing results in My Deliveries, Order Queue, History and customer/merchant order details. The Android screens offer a retry and hide stale counts and order actions when a read fails. The order endpoints report a database outage as unavailable. This candidate awaits promotion through #476 and Android acceptance.
+
 ## 7. Current truthfulness rules
 
 1. `PROTOTYPE`, `MOCK`, `GOVERNED DATA UNAVAILABLE` and `LIVE` are different states and must never be conflated.

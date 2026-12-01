@@ -1,6 +1,7 @@
 import { Text, View, ScrollView, TouchableOpacity, Alert } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
+import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { useColors } from "@/hooks/use-colors";
 import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/shared/types";
@@ -19,9 +20,10 @@ export default function MerchantOrderDetailScreen() {
   const router = useRouter();
   const colors = useColors();
   const orderId = Number(id);
+  const validOrderId = Number.isSafeInteger(orderId) && orderId > 0;
   const orderQuery = trpc.operations.myOrderById.useQuery(
     { id: orderId },
-    { enabled: Number.isFinite(orderId) },
+    { enabled: validOrderId },
   );
   const order = orderQuery.data;
   const transitionOrder = trpc.operations.transitionOrder.useMutation({
@@ -30,18 +32,24 @@ export default function MerchantOrderDetailScreen() {
     },
   });
 
-  if (orderQuery.isLoading) {
-    return (
-      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center">
-        <Text className="text-muted">Loading order...</Text>
-      </ScreenContainer>
-    );
-  }
+  const unavailable = orderQuery.isError || orderQuery.isPaused;
+  const showOrderFeedback = validOrderId && (unavailable || orderQuery.isPending);
 
-  if (!order) {
+  if (showOrderFeedback || !order) {
     return (
       <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center">
-        <Text className="text-muted">Order not found</Text>
+        {showOrderFeedback ? (
+          <MarketplaceOrderReadFeedback
+            loading={!unavailable || orderQuery.isFetching}
+            unavailableMessage="Order details unavailable"
+            onRetry={() => { void orderQuery.refetch(); }}
+          />
+        ) : (
+          <Text className="text-muted">Order not found</Text>
+        )}
+        <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center px-4" onPress={() => safeGoBack(router)}>
+          <Text className="text-primary">Back</Text>
+        </TouchableOpacity>
       </ScreenContainer>
     );
   }

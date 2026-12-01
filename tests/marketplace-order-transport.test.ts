@@ -19,9 +19,9 @@ function caller(id = 11, dropiRole: "customer" | "merchant" = "customer") {
   });
 }
 
-function useOrder(status: string, droneId?: string | null) {
+function useOrder(status: string | null, droneId?: string | null) {
   const rowsByTable = new Map<object, object[]>([
-    [orders, [{ id: 7, orderUid: "ORDER-7", status, customerId: 11, merchantId: 12, createdAt: new Date(0) }]],
+    [orders, status ? [{ id: 7, orderUid: "ORDER-7", status, customerId: 11, merchantId: 12, createdAt: new Date(0) }] : []],
     [users, [{ id: 12, name: "Test merchant" }]],
     [deliveries, droneId === undefined ? [] : [{ orderId: 7, droneId }]],
   ]);
@@ -66,6 +66,33 @@ describe("Marketplace order transport authority", () => {
   it("keeps transport evidence inside the existing order access boundary", async () => {
     useOrder("completed", "DRONE-7");
     await expect(caller(99).myOrderById({ id: 7 })).rejects.toThrow("Order not accessible for current user");
+  });
+
+  it("only returns empty or missing orders when the database read succeeded", async () => {
+    getDb.mockResolvedValue(null);
+    for (const api of [caller(), caller(12, "merchant")]) {
+      await expect(api.myOrders()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+      await expect(api.myOrderById({ id: 7 })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    }
+
+    useOrder(null);
+    for (const api of [caller(), caller(12, "merchant")]) {
+      await expect(api.myOrders()).resolves.toEqual({ orders: [] });
+      await expect(api.myOrderById({ id: 7 })).resolves.toBeNull();
+    }
+  });
+
+  it.each([
+    ["components/c1-transactional-dashboards.tsx", "Deliveries unavailable", "Order queue unavailable"],
+    ["app/(tabs)/history.tsx", "Order history unavailable"],
+    ["app/order/[id].tsx", "Order details unavailable"],
+    ["app/merchant-order/[id].tsx", "Order details unavailable"],
+  ])("routes failed reads in %s to retry feedback", (path, ...messages) => {
+    const source = readFileSync(path, "utf8");
+    expect(source).toMatch(/(?:orders|order)Query\.isError \|\| (?:orders|order)Query\.isPaused/);
+    expect(source).toContain("MarketplaceOrderReadFeedback");
+    for (const message of messages) expect(source).toContain(message);
+    expect(source).toMatch(/(?:orders|order)Query\.refetch\(\)/);
   });
 
   it("uses only the persisted assignment in the affected Android views", () => {

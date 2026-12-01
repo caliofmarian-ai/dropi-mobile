@@ -47,6 +47,8 @@ The candidate from `5921203` adds a nullable recorded transport assignment to th
 
 Recheck the exact PR head and #476 before promotion. After release, open **My Deliveries** and an existing authorized test order as Customer, or open the order from **Order Queue** as Merchant. Verify the unavailable message for an unassigned order without submitting a test operation against real data. For an active customer QA order, open **Open live tracking** from the list and order detail. The status card reports that delivery is in progress. The tracking screen shows current ETA only when available from its stream.
 
+On 2026-12-01 PR #511 added order read recovery for those screens and **History**. Verify an existing authorized synthetic account or order with a healthy connection, then reopen or refresh offline and check the unavailable message with **Try again**. Restore connectivity and confirm that retry restores the authorized records. A successful empty list still shows its empty state. Use the PR checkpoint for exact checks and publication status.
+
 ### Sesiune curentă (C1 Passenger Mobility + corpus juridic canonic) — reconciliere post-merge 2026-09-13
 
 **Scop acceptat de Project Owner:** planificare pentru România și Filipine, cu model juridic hibrid per jurisdicție; documentație canonică + UX + plan tehnic/backlog, fără implementare runtime. Legile, ordonanțele, regulamentele, procedurile și sursele oficiale folosite pentru produs trebuie păstrate, versionate și trasate în repository, iar lipsurile trebuie să blocheze explicit designul dependent de lege și operarea.

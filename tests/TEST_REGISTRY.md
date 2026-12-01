@@ -291,4 +291,5 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 ### Tests for: Marketplace order transport display (#425)
 
 - `tests/marketplace-order-transport.test.ts` exercises both order reads with absent, blank and persisted drone evidence, tests the existing access boundary and guards the three order views against reading legacy fabricated values.
+- The same suite verifies unavailable database reads separately from successful empty and missing results, and checks retry feedback wiring across Marketplace order lists and details.
 - [ ] Android acceptance with an authorized QA order. In **My Deliveries** and the customer or merchant order detail, an unassigned order shows **Transport assignment unavailable**.

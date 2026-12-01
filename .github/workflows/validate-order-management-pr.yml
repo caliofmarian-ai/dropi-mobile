@@ -11,6 +11,8 @@ on:
       - server/operations-router.ts
       - app/merchant-order/[id].tsx
       - app/order/[id].tsx
+      - 'app/(tabs)/history.tsx'
+      - components/marketplace-order-read-feedback.tsx
       - app/(tabs)/index.tsx
       - components/c1-transactional-dashboards.tsx
       - tests/order-state-machine.test.ts
