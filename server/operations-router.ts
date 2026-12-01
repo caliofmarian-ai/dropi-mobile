@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, not, or } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { b2bDeliveries, deliveries, orders, stores, users } from "../drizzle/schema";
 import { deliveryProofAttestations, deliveryProofs } from "../drizzle/operational-trace-schema";
@@ -490,12 +491,12 @@ export const operationsRouter = router({
   myPilotMissionById: protectedProcedure
     .input(z.object({ id: z.number() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) return null;
-
       const user = ctx.user as any;
       const isAdmin = user.role === "admin" || user.dropiRole === "system_administrator";
       if (!isAdmin && user.dropiRole !== "delivery_partner") return null;
+
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Mission data unavailable" });
 
       const rows = await db.select().from(b2bDeliveries).where(eq(b2bDeliveries.id, input.id)).limit(1);
       if (rows.length === 0) return null;

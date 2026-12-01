@@ -564,6 +564,11 @@ revision, then check both lists and **Open mission** on Android using existing Q
 records with a missing mode and a recorded terrestrial mode. Verify the mode
 label and the absence of acceptance or start controls without changing a mission.
 
+On 2026-12-01 PR #518 added a retry for an unavailable mission read. After
+publication, open an existing authorized QA mission with the test device
+offline. Restore connectivity and tap **Retry Mission Data**. Check that the
+recorded mode and assignment state return after a successful read.
+
 ### GitHub Actions Workflows
 | Workflow | Fișier | Trigger | Scop |
 |----------|--------|---------|------|

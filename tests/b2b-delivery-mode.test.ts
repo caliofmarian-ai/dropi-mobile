@@ -12,6 +12,14 @@ vi.mock("../server/db", async (importOriginal) => ({
 }));
 vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockResolvedValue(undefined) }));
 
+function missionReader(id = 11) {
+  return operationsRouter.createCaller({
+    user: { id, role: "user", dropiRole: "delivery_partner", channel: "C1", isActive: true } as TrpcContext["user"],
+    req: {} as TrpcContext["req"],
+    res: {} as TrpcContext["res"],
+  });
+}
+
 describe("B2B delivery mode display", () => {
   it("shows a recorded category without turning it into a concrete vehicle", () => {
     expect(b2bDeliveryModeLabel("drone")).toBe("Mode: Drone");
@@ -49,16 +57,38 @@ describe("B2B delivery mode display", () => {
         }),
       }),
     });
-    const api = operationsRouter.createCaller({
-      user: { id: 11, role: "user", dropiRole: "delivery_partner", channel: "C1", isActive: true } as TrpcContext["user"],
-      req: {} as TrpcContext["req"],
-      res: {} as TrpcContext["res"],
-    });
-    expect(await api.myPilotMissionById({ id: 7 })).toMatchObject({
+    expect(await missionReader().myPilotMissionById({ id: 7 })).toMatchObject({
       recordedDeliveryMode: deliveryMode,
       deliveryMode: deliveryMode === "drone" ? "drone" : null,
       vehicleType: null,
     });
+  });
+
+  it("distinguishes an unavailable mission read from a genuinely missing mission", async () => {
+    getDb.mockResolvedValueOnce(null);
+    await expect(missionReader().myPilotMissionById({ id: 7 })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+
+    getDb.mockResolvedValueOnce({
+      select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
+    });
+    await expect(missionReader().myPilotMissionById({ id: 7 })).resolves.toBeNull();
+  });
+
+  it("preserves the assigned pilot's access boundary", async () => {
+    getDb.mockResolvedValueOnce({
+      select: () => ({ from: () => ({ where: () => ({ limit: async () => [{ assignedPilotId: 11 }] }) }) }),
+    });
+    await expect(missionReader(12).myPilotMissionById({ id: 7 })).rejects.toThrow("Mission not accessible for current user");
+  });
+
+  it("offers a retry without exposing cached mission controls after an unavailable read", () => {
+    const mission = readFileSync("app/mission/[id].tsx", "utf8");
+    const fallback = mission.slice(mission.indexOf("if (!mission)"), mission.indexOf("const syncStatusToServer"));
+    expect(mission).toContain("missionReadUnavailable = missionQuery.isError || missionQuery.isPaused");
+    expect(mission).toContain("validMissionId && !missionReadUnavailable ? missionQuery.data : null");
+    expect(fallback).toContain('showRetry ? "Mission data unavailable" : "Mission not found"');
+    expect(fallback).toContain("missionQuery.refetch({ cancelRefetch: false })");
+    expect(fallback).not.toContain("pilotUpdateStatus");
   });
 
   it("uses the recorded mode and exits before rendering execution controls without an assigned vehicle", () => {

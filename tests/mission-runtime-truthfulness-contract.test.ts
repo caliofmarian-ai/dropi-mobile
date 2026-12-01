@@ -25,13 +25,16 @@ test("mission hooks remain stable across loading and resolved renders", () => {
   const mission = missionSource();
   const mutationHook = mission.indexOf("trpc.b2bDelivery.pilotUpdateStatus.useMutation");
   const trackingHook = mission.indexOf("useLiveTracking({");
-  const loadingReturn = mission.indexOf("if (missionQuery.isLoading)");
+  const checklistEffect = mission.indexOf("useEffect(() => {");
+  const unavailableMissionReturn = mission.indexOf("if (!mission)");
 
   assert.ok(mutationHook >= 0, "pilot status mutation hook must exist");
   assert.ok(trackingHook >= 0, "live tracking hook must exist");
-  assert.ok(loadingReturn >= 0, "loading guard must exist");
-  assert.ok(mutationHook < loadingReturn, "mutation hook must be declared before loading return");
-  assert.ok(trackingHook < loadingReturn, "tracking hook must be declared before loading return");
+  assert.ok(checklistEffect >= 0, "checklist effect must exist");
+  assert.ok(unavailableMissionReturn >= 0, "mission read guard must exist");
+  assert.ok(mutationHook < unavailableMissionReturn, "mutation hook must be declared before the mission read return");
+  assert.ok(trackingHook < unavailableMissionReturn, "tracking hook must be declared before the mission read return");
+  assert.ok(checklistEffect < unavailableMissionReturn, "checklist effect must be declared before the mission read return");
 });
 
 test("preflight checklist resets from the resolved mission vehicle", () => {

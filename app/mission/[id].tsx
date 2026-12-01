@@ -56,11 +56,13 @@ export default function MissionDetailScreen() {
   const colors = useColors();
   const { user } = useDropiAuth();
   const missionId = Number(id);
+  const validMissionId = Number.isSafeInteger(missionId) && missionId > 0;
   const missionQuery = trpc.operations.myPilotMissionById.useQuery(
     { id: missionId },
-    { enabled: Number.isFinite(missionId) },
+    { enabled: validMissionId },
   );
-  const mission = missionQuery.data;
+  const missionReadUnavailable = missionQuery.isError || missionQuery.isPaused;
+  const mission = validMissionId && !missionReadUnavailable ? missionQuery.data : null;
   const [phase, setPhase] = useState<MissionPhase>("detail");
   const [verificationStatus, setVerificationStatus] = useState<string | null>(null);
   const [checkingVerification, setCheckingVerification] = useState(false);
@@ -100,10 +102,26 @@ export default function MissionDetailScreen() {
     setChecks(template.map((check) => ({ ...check, checked: false })));
   }, [missionId, vehicleType]);
 
-  if (missionQuery.isLoading) {
+  if (!mission) {
+    const awaitingMission = validMissionId && (missionQuery.isFetching || (missionQuery.isPending && !missionReadUnavailable));
+    const showRetry = validMissionId && missionReadUnavailable && !missionQuery.isFetching;
     return (
-      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center">
-        <Text className="text-muted">Loading mission...</Text>
+      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center px-6">
+        <Text accessibilityLiveRegion="polite" className="text-muted">
+          {awaitingMission ? "Loading mission…" : showRetry ? "Mission data unavailable" : "Mission not found"}
+        </Text>
+        {showRetry && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            className="min-h-11 justify-center px-4"
+            onPress={() => void missionQuery.refetch({ cancelRefetch: false })}
+          >
+            <Text className="text-primary font-semibold">Retry Mission Data</Text>
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center px-4" onPress={() => safeGoBack(router)}>
+          <Text className="text-primary">Back</Text>
+        </TouchableOpacity>
       </ScreenContainer>
     );
   }
@@ -111,7 +129,7 @@ export default function MissionDetailScreen() {
   // Helper to sync status to server. Operational transitions fail closed when
   // the mission is missing its persisted B2B delivery identifier.
   const syncStatusToServer = async (newStatus: string, extras?: { failureReason?: string; incidentType?: "stop" | "fallback" | "failure" }) => {
-    const deliveryId = Number(mission?.orderId);
+    const deliveryId = Number(mission.orderId);
     if (!Number.isSafeInteger(deliveryId) || deliveryId <= 0) {
       throw new Error("Mission is missing a persisted B2B delivery identifier.");
     }
@@ -127,14 +145,6 @@ export default function MissionDetailScreen() {
       setStatusUpdating(false);
     }
   };
-
-  if (!mission) {
-    return (
-      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center">
-        <Text className="text-muted">Mission not found</Text>
-      </ScreenContainer>
-    );
-  }
 
   const vehicleInfo = vehicleType ? VEHICLE_INFO[vehicleType] : null;
   const modeInfo = vehicleType ? DELIVERY_MODE_INFO[vehicleType] : null;
