@@ -105,6 +105,16 @@ describe("Marketplace order transport authority", () => {
     }
   });
 
+  it("shows merchant reporting as unavailable while keeping order actions available", () => {
+    const detail = readFileSync("app/merchant-order/[id].tsx", "utf8");
+    expect(detail).toContain("Order issue reporting is unavailable in the app.");
+    expect(detail).not.toContain("handleReportIssue");
+    expect(detail).not.toContain("Issue has been reported");
+    expect(detail).toContain("onPress={handleValidateOrder}");
+    expect(detail).toContain("onPress={handleStartPreparing}");
+    expect(detail).toContain("onPress={handleMarkReady}");
+  });
+
   it("links both customer order views to authorized tracking without labeling a stored estimate live", () => {
     const list = readFileSync("components/c1-transactional-dashboards.tsx", "utf8").split("function MerchantDashboard")[0];
     const detail = readFileSync("app/order/[id].tsx", "utf8");

@@ -85,10 +85,6 @@ export default function MerchantOrderDetailScreen() {
     }
   };
 
-  const handleReportIssue = () => {
-    Alert.alert("Report Issue", "Issue has been reported to the operations team.");
-  };
-
   return (
     <ScreenContainer edges={["top", "bottom", "left", "right"]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
@@ -200,13 +196,7 @@ export default function MerchantOrderDetailScreen() {
             </View>
           )}
 
-          <TouchableOpacity
-            className="bg-surface border border-error rounded-xl py-3 items-center"
-            activeOpacity={0.8}
-            onPress={handleReportIssue}
-          >
-            <Text className="text-error font-medium text-sm">Report Issue</Text>
-          </TouchableOpacity>
+          <Text className="text-sm text-muted px-1">Order issue reporting is unavailable in the app.</Text>
         </View>
       </ScrollView>
     </ScreenContainer>
