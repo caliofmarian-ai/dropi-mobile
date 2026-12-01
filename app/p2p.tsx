@@ -99,8 +99,11 @@ export default function P2pScreen() {
   }, [user?.id]);
 
   const offersQuery = trpc.p2p.myCommunityOffers.useQuery(undefined, { enabled: user?.dropiRole === "customer" });
-  const parcelsQuery = trpc.p2p.myPrivateParcels.useQuery(undefined, { enabled: user?.dropiRole === "customer" });
-  const ownParcels = parcelsQuery.data?.filter((parcel) => parcel.ownerId === user?.id) ?? [];
+  const parcelHistoryInput = user ? { viewerId: user.id } : undefined;
+  const parcelsQuery = trpc.p2p.myPrivateParcels.useQuery(parcelHistoryInput, { enabled: user?.dropiRole === "customer" });
+  const parcelHistoryUnavailable = parcelsQuery.isError || parcelsQuery.isPaused;
+  const parcelHistoryReady = parcelsQuery.isSuccess && !parcelHistoryUnavailable;
+  const ownParcels = parcelHistoryReady ? parcelsQuery.data.filter((parcel) => parcel.ownerId === user?.id) : [];
   const createOffer = trpc.p2p.createCommunityOffer.useMutation();
   const closeOffer = trpc.p2p.closeCommunityOffer.useMutation();
   const createParcel = trpc.p2p.createPrivateParcel.useMutation();
@@ -246,7 +249,7 @@ export default function P2pScreen() {
       await createParcel.mutateAsync({ pickupAddress: pickupAddress.trim(), deliveryAddress: deliveryAddress.trim(), packageDescription: packageDescription.trim(), weightGrams: weight, zone });
       setParcelAddresses((current) => current?.ownerId === user?.id ? null : current);
       setPackageDescription(""); setWeightGrams("");
-      await utils.p2p.myPrivateParcels.invalidate();
+      await utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput);
       Alert.alert("Private parcel initiated", "This request is private and is not published in Marketplace discovery.");
     } catch (error) {
       Alert.alert("Parcel could not be initiated", error instanceof Error ? error.message : "Request failed.");
@@ -324,19 +327,29 @@ export default function P2pScreen() {
         </View>
 
         <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 18, marginBottom: 6 }}>My private parcels</Text>
-        {parcelsQuery.isLoading && <ActivityIndicator color={colors.primary} />}
-        {parcelsQuery.isError && (
+        {parcelsQuery.isPending && !parcelHistoryUnavailable && (
+          <ActivityIndicator accessibilityLabel="Loading private parcels" color={colors.primary} />
+        )}
+        {parcelHistoryUnavailable && (
           <View>
-            <Text style={{ color: colors.error }}>Private parcels could not be loaded.</Text>
-            <TouchableOpacity accessibilityRole="button" onPress={() => void parcelsQuery.refetch()} style={{ minHeight: 44, justifyContent: "center" }}>
-              <Text style={{ color: colors.primary, fontWeight: "600" }}>Retry</Text>
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>Private parcels could not be loaded.</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ disabled: parcelsQuery.isFetching }}
+              disabled={parcelsQuery.isFetching}
+              onPress={() => void parcelsQuery.refetch({ cancelRefetch: false })}
+              style={{ minHeight: 44, justifyContent: "center" }}
+            >
+              <Text style={{ color: colors.primary, fontWeight: "600" }}>
+                {parcelsQuery.isFetching ? "Retrying…" : "Retry private parcels"}
+              </Text>
             </TouchableOpacity>
           </View>
         )}
-        {parcelsQuery.isSuccess && ownParcels.length === 0 && (
+        {parcelHistoryReady && ownParcels.length === 0 && (
           <Text style={{ color: colors.muted }}>No private parcels yet.</Text>
         )}
-        {parcelsQuery.isSuccess && ownParcels.map((parcel) => {
+        {ownParcels.map((parcel) => {
           const expanded = expandedParcelId === parcel.id;
           return (
             <View key={parcel.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}>
@@ -372,7 +385,7 @@ export default function P2pScreen() {
                 </View>
               )}
               {parcel.status === "initiated" && (
-                <TouchableOpacity onPress={() => void cancelParcel.mutateAsync({ requestId: parcel.id }).then(() => utils.p2p.myPrivateParcels.invalidate())} style={{ marginTop: 8 }}>
+                <TouchableOpacity onPress={() => void cancelParcel.mutateAsync({ requestId: parcel.id }).then(() => utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput))} style={{ marginTop: 8 }}>
                   <Text style={{ color: colors.error, fontWeight: "600", fontSize: 12 }}>Cancel request</Text>
                 </TouchableOpacity>
               )}

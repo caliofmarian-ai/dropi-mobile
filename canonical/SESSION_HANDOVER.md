@@ -473,6 +473,11 @@ value. **Use both addresses** fills the pair. If a selected field contains a
 different address, confirm its replacement or keep the entered details. The
 form remains editable. Leave the request unsubmitted during device verification.
 
+On 2026-12-01 PR #519 gave private parcel history an account-specific query key.
+The server validates the optional viewer ID and uses the authenticated owner for
+the read. A paused or failed read offers **Retry private parcels**. After
+publication, verify this with two authorized QA accounts and synthetic history.
+
 ### ✅ Funcții terminate
 - Planificarea canonică Passenger Mobility pentru România și Filipine, corpusul juridic versionat, matricea de trasabilitate, registrul de blocaje, specificația UX și backlogul #460/#453–#459 — documentație only, runtime not live, merged prin PR #478 la `0147e9e1d79d8e33b9b1fd55003877f426eda6e2` ✅
 - Implementare sistem AI Agent Orchestrator

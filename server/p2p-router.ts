@@ -329,15 +329,20 @@ export const p2pRouter = router({
       return { requestId, requestUid, status: "initiated" as const };
     }),
 
-  myPrivateParcels: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
-    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Private parcels unavailable" });
-    const actor = actorFromContext(ctx.user);
-    assertP2pActor(actor);
-    return db.select().from(p2pParcelRequests)
-      .where(eq(p2pParcelRequests.ownerId, actor.id))
-      .orderBy(desc(p2pParcelRequests.createdAt));
-  }),
+  myPrivateParcels: protectedProcedure
+    .input(z.object({ viewerId: z.number().int().positive() }).optional())
+    .query(async ({ ctx, input }) => {
+      const actor = actorFromContext(ctx.user);
+      assertP2pActor(actor);
+      if (input && input.viewerId !== actor.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Private parcel history belongs to the signed-in account." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Private parcels unavailable" });
+      return db.select().from(p2pParcelRequests)
+        .where(eq(p2pParcelRequests.ownerId, actor.id))
+        .orderBy(desc(p2pParcelRequests.createdAt));
+    }),
 
   cancelPrivateParcel: protectedProcedure
     .input(z.object({ requestId: z.number().int().positive() }))

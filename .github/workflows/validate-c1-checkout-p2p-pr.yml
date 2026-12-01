@@ -15,6 +15,7 @@ on:
       - drizzle.config.ts
       - drizzle/0014_c1_p2p.sql
       - tests/private-parcel-audit.test.ts
+      - tests/private-parcel-history.test.ts
       - drizzle/p2p-schema.ts
       - drizzle/meta/_journal.json
       - lib/marketplace-cart.ts
@@ -65,6 +66,7 @@ jobs:
         run: >-
           pnpm exec vitest run
           tests/private-parcel-audit.test.ts
+          tests/private-parcel-history.test.ts
           tests/order-state-machine.test.ts
           tests/order-transition-notifications.test.ts
           tests/order-management-integration-contract.test.ts
