@@ -73,7 +73,7 @@ Key state:
 - Data Persistence & Sync — partial; offline strategy and some persisted preferences/addresses remain open;
 - Order Management — partial/in-progress;
 - Marketplace C1 — **reconciled on 2026-09-12 from `completed` back to `in-progress`** because #362/#364 and current source prove remaining canonical gaps;
-- Community Offer moderation (#364) — the candidate shares approval rules between the admin screen and the server, shows saved seller declarations and expiry, and blocks approval when declarations are missing or incomplete. Moderators can inspect protected photos and refresh the queue if another decision or expiry invalidates their review. Android and Railway verification follow promotion;
+- Community Offer moderation (#364) — the candidate shares approval rules between the admin screen and the server, shows saved seller declarations and expiry, and blocks approval when declarations are missing or incomplete. Moderators can pull to refresh the queue. An open photo closes if the listing or image disappears from the current queue or if the queue becomes unavailable. Android and Railway verification follow promotion;
 - Passenger Mobility (C1 extension) — **PLANNING CANON / NOT LIVE / FAIL-CLOSED**; merged through PR #478, with execution governed by epic #460 and #453–#459; no delivery verification, driving licence or catalog visibility grants passenger authority;
 - Cooperative Hub (C1 extension) — **CANONICAL PRODUCT DIRECTION / PLANNING ONLY / NOT IMPLEMENTED**; owner-approved through PR #479, with legal, accounting, PSP, seller-of-record, product-category and organization/RBAC gates still required before implementation;
 - COS/C2 — ready/planned; user-facing governed-unavailable scaffolding is not operational completion;

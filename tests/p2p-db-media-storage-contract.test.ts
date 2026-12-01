@@ -77,3 +77,13 @@ test("moderators can open complete photo evidence and close it with Android Back
   assert.match(moderation, /onError=\{\(\) => setFailed\(true\)\}/);
   assert.match(moderation, /Photo unavailable/);
 });
+
+test("the enlarged moderation photo must still belong to an item in the current queue", () => {
+  const moderation = source("app/admin/p2p-moderation.tsx");
+  assert.match(moderation, /const offers = queueReady \? pending\.data : \[\]/);
+  assert.match(moderation, /previewAvailable = preview !== null && offers\.some/);
+  assert.match(moderation, /listing\.id === preview\.listingId && listing\.imageUrls\?\.\[preview\.number - 1\] === preview\.url/);
+  assert.match(moderation, /setPreview\(\{ listingId: listing\.id, url, number: index \+ 1 \}\)/);
+  assert.match(moderation, /if \(!previewAvailable\) setPreview\(null\)/);
+  assert.match(moderation, /preview && previewAvailable && \([\s\S]*?<ModerationPhotoPreview/);
+});

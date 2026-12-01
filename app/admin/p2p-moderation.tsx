@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Image, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Modal, RefreshControl, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { TRPCClientError } from "@trpc/client";
 import { ScreenContainer } from "@/components/screen-container";
@@ -14,7 +14,7 @@ import { MARKETPLACE_LISTING_DECLARATIONS, communityOfferApprovalBlock } from "@
 const MODERATOR_ROLES = ["system_administrator", "security_officer", "audit_manager", "configuration_manager", "analytics_manager"];
 
 type MediaSource = NonNullable<ReturnType<typeof p2pMediaSource>>;
-type PhotoPreview = { url: string; number: number };
+type PhotoPreview = { listingId: number; url: string; number: number };
 
 function ModerationPhotoThumbnail({ source, number, onOpen }: {
   source: MediaSource | null;
@@ -93,7 +93,13 @@ export default function P2pModerationScreen() {
   const [preview, setPreview] = useState<PhotoPreview | null>(null);
   const [expandedDeclarationsId, setExpandedDeclarationsId] = useState<number | null>(null);
   const [clock, setClock] = useState(Date.now);
-  const hasOffers = pending.isSuccess && pending.data.length > 0;
+  const queueUnavailable = pending.isError || pending.isPaused;
+  const queueReady = pending.isSuccess && !queueUnavailable;
+  const offers = queueReady ? pending.data : [];
+  const hasOffers = offers.length > 0;
+  const previewAvailable = preview !== null && offers.some((listing) =>
+    listing.id === preview.listingId && listing.imageUrls?.[preview.number - 1] === preview.url,
+  );
   const reviewTime = new Date(Math.max(clock, pending.dataUpdatedAt));
   const apiBaseUrl = getApiBaseUrl();
 
@@ -103,8 +109,17 @@ export default function P2pModerationScreen() {
     return () => clearInterval(timer);
   }, [hasOffers]);
 
+  useEffect(() => {
+    if (!previewAvailable) setPreview(null);
+  }, [previewAvailable]);
+
   if (!MODERATOR_ROLES.includes(user?.dropiRole || "")) {
     return <ScreenContainer className="p-6"><TouchableOpacity onPress={() => safeGoBack(router)}><Text style={{ color: colors.primary }}>← Back</Text></TouchableOpacity><Text style={{ color: colors.error, fontWeight: "800", fontSize: 20, marginTop: 24 }}>Access denied</Text><Text style={{ color: colors.muted, marginTop: 8 }}>P2P Marketplace moderation is restricted to authorized administration roles.</Text></ScreenContainer>;
+  }
+
+  function refreshQueue() {
+    setClock(Date.now());
+    void pending.refetch({ cancelRefetch: false });
   }
 
   async function moderateListing(listingId: number, action: "approve" | "reject") {
@@ -127,28 +142,32 @@ export default function P2pModerationScreen() {
 
   return (
     <ScreenContainer edges={["top", "left", "right"]}>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60 }}>
+      <ScrollView
+        contentContainerStyle={{ padding: 20, paddingBottom: 60, flexGrow: 1 }}
+        refreshControl={<RefreshControl refreshing={pending.isFetching} onRefresh={refreshQueue} />}
+      >
         <TouchableOpacity onPress={() => safeGoBack(router)}><Text style={{ color: colors.primary, fontWeight: "600" }}>← Marketplace moderation</Text></TouchableOpacity>
         <Text style={{ color: colors.foreground, fontSize: 25, fontWeight: "800", marginTop: 14 }}>P2P Community Moderation</Text>
         <Text style={{ color: colors.muted, marginTop: 5 }}>Review item evidence, classification, declarations and category-specific safety information before approval.</Text>
 
-        {pending.isLoading ? <ActivityIndicator color={colors.primary} style={{ marginTop: 30 }} /> : null}
-        {pending.isError && (
+        {pending.isPending && !queueUnavailable ? <ActivityIndicator accessibilityLabel="Loading moderation queue" color={colors.primary} style={{ marginTop: 30 }} /> : null}
+        {queueUnavailable && (
           <View style={{ marginTop: 28, alignItems: "center" }}>
-            <Text style={{ color: colors.error, fontWeight: "700" }}>Moderation queue unavailable</Text>
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontWeight: "700" }}>Moderation queue unavailable</Text>
             <TouchableOpacity
               accessibilityRole="button"
+              accessibilityState={{ disabled: pending.isFetching }}
               disabled={pending.isFetching}
-              onPress={() => void pending.refetch()}
+              onPress={refreshQueue}
               style={{ padding: 12 }}
             >
               <Text style={{ color: colors.primary }}>{pending.isFetching ? "Retrying…" : "Retry"}</Text>
             </TouchableOpacity>
           </View>
         )}
-        {pending.isSuccess && !hasOffers ? <View style={{ marginTop: 28, alignItems: "center" }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>Queue empty</Text><Text style={{ color: colors.muted, marginTop: 4 }}>No P2P community offers are waiting for review.</Text></View> : null}
+        {queueReady && !hasOffers ? <View style={{ marginTop: 28, alignItems: "center" }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>Queue empty</Text><Text style={{ color: colors.muted, marginTop: 4 }}>No P2P community offers are waiting for review.</Text></View> : null}
 
-        {pending.isSuccess && pending.data.map((listing) => {
+        {offers.map((listing) => {
           const images = Array.isArray(listing.imageUrls) ? listing.imageUrls : [];
           const approvalBlock = communityOfferApprovalBlock(listing, reviewTime);
           const approveDisabled = moderate.isPending || approvalBlock !== null;
@@ -166,7 +185,7 @@ export default function P2pModerationScreen() {
                     key={`${url}-${index}`}
                     source={p2pMediaSource(url, token, apiBaseUrl)}
                     number={index + 1}
-                    onOpen={() => setPreview({ url, number: index + 1 })}
+                    onOpen={() => setPreview({ listingId: listing.id, url, number: index + 1 })}
                   />
                 ))}
               </ScrollView>
@@ -250,7 +269,7 @@ export default function P2pModerationScreen() {
           );
         })}
       </ScrollView>
-      {preview && pending.isSuccess && (
+      {preview && previewAvailable && (
         <ModerationPhotoPreview
           source={p2pMediaSource(preview.url, token, apiBaseUrl)}
           number={preview.number}

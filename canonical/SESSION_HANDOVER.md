@@ -515,6 +515,11 @@ that its full frame is visible and that Close and Android Back return to the
 queue. An inaccessible photo shows an unavailable state. The consumer path in
 #513 remains a separate candidate.
 
+On 2026-12-01 PR #516 added pull-to-refresh and retry for a paused or failed queue
+read. The expanded photo closes when it no longer matches an image in a current
+pending listing. After publication, use the authorized QA queue to check a
+refresh and retry after restoring connectivity. Leave the listings unchanged.
+
 **Pasul imediat următor:**
 
 1. Pornește [PM-001 #453](https://github.com/caliofmarian-ai/dropi-mobile/issues/453) pentru primul scope selectat și fixează entitatea/platforma/operatorul, autoritatea, contractele, asigurarea, fiscalitatea, plățile, retenția și geografia.

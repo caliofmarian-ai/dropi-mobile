@@ -115,8 +115,12 @@ test("moderation reads distinguish an unavailable queue and share the approval r
   const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
   assert.match(router, /pendingCommunityOffers: adminProcedure\.query[\s\S]*?if \(!db\) throw new TRPCError/);
   assert.match(router, /input\.action === "approve"[\s\S]*?communityOfferApprovalBlock\(listing\)/);
-  assert.match(screen, /pending\.isError[\s\S]*?Moderation queue unavailable[\s\S]*?pending\.refetch/);
-  assert.match(screen, /pending\.isSuccess && !hasOffers[\s\S]*?Queue empty/);
+  assert.match(screen, /queueUnavailable = pending\.isError \|\| pending\.isPaused/);
+  assert.match(screen, /queueReady = pending\.isSuccess && !queueUnavailable/);
+  assert.match(screen, /queueUnavailable && \([\s\S]*?Moderation queue unavailable[\s\S]*?onPress=\{refreshQueue\}/);
+  assert.match(screen, /queueReady && !hasOffers[\s\S]*?Queue empty/);
+  assert.match(screen, /<RefreshControl refreshing=\{pending\.isFetching\} onRefresh=\{refreshQueue\}/);
+  assert.match(screen, /pending\.refetch\(\{ cancelRefetch: false \}\)/);
   assert.match(screen, /const approvalBlock = communityOfferApprovalBlock\(listing, reviewTime\)/);
   assert.match(screen, /const approveDisabled = moderate\.isPending \|\| approvalBlock !== null/);
   assert.match(screen, /disabled=\{approveDisabled\}/);
