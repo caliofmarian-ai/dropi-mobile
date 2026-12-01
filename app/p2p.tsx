@@ -63,6 +63,7 @@ export default function P2pScreen() {
   const [showExpiryCalendar, setShowExpiryCalendar] = useState(false);
   const [expiryClock, setExpiryClock] = useState(() => new Date());
   const offerSubmission = useRef(false);
+  const offerCloseInFlight = useRef(false);
   const [isSubmittingOffer, setIsSubmittingOffer] = useState(false);
   const [category, setCategory] = useState("");
   const [itemCondition, setItemCondition] = useState<(typeof MARKETPLACE_ITEM_CONDITIONS)[number]>("other");
@@ -88,7 +89,7 @@ export default function P2pScreen() {
   const offersQuery = trpc.p2p.myCommunityOffers.useQuery(offerHistoryInput, { enabled: user?.dropiRole === "customer" });
   const parcelsQuery = trpc.p2p.myPrivateParcels.useQuery(undefined, { enabled: user?.dropiRole === "customer" });
   const createOffer = trpc.p2p.createCommunityOffer.useMutation();
-  const closeOffer = trpc.p2p.closeCommunityOffer.useMutation();
+  const closeOffer = trpc.p2p.closeCommunityOffer.useMutation({ networkMode: "always", retry: false });
   const createParcel = trpc.p2p.createPrivateParcel.useMutation();
   const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation();
   const isFood = category === "Food & Groceries";
@@ -124,6 +125,23 @@ export default function P2pScreen() {
   function refreshOfferHistory() {
     setExpiryClock(new Date());
     void offersQuery.refetch({ cancelRefetch: false });
+  }
+
+  async function closeCommunityOffer(listingId: number) {
+    if (!offerHistoryInput || offerCloseInFlight.current) return;
+    offerCloseInFlight.current = true;
+    try {
+      await closeOffer.mutateAsync({ listingId });
+      utils.p2p.myCommunityOffers.setData(offerHistoryInput, (offers) =>
+        offers?.map((offer) => offer.id === listingId ? { ...offer, status: "closed" } : offer),
+      );
+      void utils.p2p.publicCommunityOffers.invalidate();
+    } catch {
+      Alert.alert("Offer closure could not be confirmed", "Check the offer status in My community offers before trying again.");
+    } finally {
+      void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput, { exact: true });
+      offerCloseInFlight.current = false;
+    }
   }
 
   async function addPhoto(source: "gallery" | "camera") {
@@ -382,8 +400,16 @@ export default function P2pScreen() {
               <Image source={{ uri: offer.imageUrls[0] }} style={{ width: 88, height: 88, borderRadius: 10, marginTop: 8 }} />
             ) : null}
             {canClose && (
-              <TouchableOpacity onPress={() => void closeOffer.mutateAsync({ listingId: offer.id }).then(() => utils.p2p.myCommunityOffers.invalidate(offerHistoryInput))} style={{ marginTop: 8 }}>
-                <Text style={{ color: colors.error, fontWeight: "600", fontSize: 12 }}>Close offer</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ disabled: closeOffer.isPending, busy: closeOffer.isPending && closeOffer.variables?.listingId === offer.id }}
+                disabled={closeOffer.isPending}
+                onPress={() => void closeCommunityOffer(offer.id)}
+                style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
+              >
+                <Text style={{ color: closeOffer.isPending ? colors.muted : colors.error, fontWeight: "600", fontSize: 12 }}>
+                  {closeOffer.isPending && closeOffer.variables?.listingId === offer.id ? "Closing…" : "Close offer"}
+                </Text>
               </TouchableOpacity>
             )}
           </View>
