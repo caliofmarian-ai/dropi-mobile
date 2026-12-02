@@ -73,6 +73,7 @@ Key state:
 - Data Persistence & Sync — partial; offline strategy and some persisted preferences/addresses remain open;
 - Order Management — partial/in-progress;
 - B2B delivery mode (#425) — the candidate shows the persisted delivery mode in merchant orders, delivery-partner active missions and mission details. Missing modes display as unavailable. Mission details distinguish an unavailable read from a missing mission and allow a retry. Acceptance and start require a recorded concrete vehicle assignment;
+  STOP and fallback actions describe incident recording. The acknowledgement screen shows that the mission was marked failed after the server saves the incident.
 - Marketplace C1 — **reconciled on 2026-09-12 from `completed` back to `in-progress`** because #362/#364 and current source prove remaining canonical gaps;
 - Passenger Mobility (C1 extension) — **PLANNING CANON / NOT LIVE / FAIL-CLOSED**; merged through PR #478, with execution governed by epic #460 and #453–#459; no delivery verification, driving licence or catalog visibility grants passenger authority;
 - Cooperative Hub (C1 extension) — **CANONICAL PRODUCT DIRECTION / PLANNING ONLY / NOT IMPLEMENTED**; owner-approved through PR #479, with legal, accounting, PSP, seller-of-record, product-category and organization/RBAC gates still required before implementation;

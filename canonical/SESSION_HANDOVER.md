@@ -569,6 +569,12 @@ publication, open an existing authorized QA mission with the test device
 offline. Restore connectivity and tap **Retry Mission Data**. Check that the
 recorded mode and assignment state return after a successful read.
 
+On 2026-12-02 PR #518 aligned incident feedback with the persisted failed
+status. In an authorized synthetic mission, open the STOP and fallback dialogs
+and check that both describe incident reporting. Cancel to leave the record
+unchanged. Verify the acknowledged failed state only in a QA environment
+authorized for writes.
+
 ### GitHub Actions Workflows
 | Workflow | Fișier | Trigger | Scop |
 |----------|--------|---------|------|

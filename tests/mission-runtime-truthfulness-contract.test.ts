@@ -66,3 +66,12 @@ test("mission state transitions fail closed without a persisted B2B delivery id"
   assert.match(mission, /Mission is missing a persisted B2B delivery identifier/);
   assert.doesNotMatch(mission, /if \(!mission\?\.orderId\) return/);
 });
+
+test("mission incident feedback reflects the recorded failed status", () => {
+  const mission = missionSource();
+  assert.match(mission, /await syncStatusToServer\("failed", \{ failureReason: "Emergency stop reported by pilot", incidentType: "stop" \}\);\s*setPhase\("incidentRecorded"\);/);
+  assert.match(mission, /await syncStatusToServer\("failed", \{\s*failureReason: "Fallback reported by pilot",\s*incidentType: "fallback",\s*\}\);\s*setPhase\("incidentRecorded"\);/);
+  assert.match(mission, /Mission marked failed[\s\S]*?The incident was recorded for this mission/);
+  assert.match(mission, /pathname: "\/pilot\/complete-mission"/);
+  assert.doesNotMatch(mission, /Vehicle Stopped|immediately stop the|will return to|Mission Complete|Post-mission report/);
+});
