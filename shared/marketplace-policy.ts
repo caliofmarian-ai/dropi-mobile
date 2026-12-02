@@ -90,6 +90,20 @@ export const MARKETPLACE_MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 export const MARKETPLACE_ITEM_CONDITIONS = ["new", "used", "prepared", "other"] as const;
 export type MarketplaceItemCondition = (typeof MARKETPLACE_ITEM_CONDITIONS)[number];
 
+export const MARKETPLACE_FOOD_DECLARATION_LIMITS = {
+  minRequiredLength: 2,
+  ingredients: 3000,
+  allergens: 2000,
+  storageInstructions: 2000,
+  useByDate: 40,
+} as const;
+
+function isValidRequiredFoodText(value: unknown, maxLength: number): boolean {
+  if (typeof value !== "string") return false;
+  const length = value.trim().length;
+  return length >= MARKETPLACE_FOOD_DECLARATION_LIMITS.minRequiredLength && length <= maxLength;
+}
+
 export type MarketplaceListingAttestation = {
   rulesAccepted: boolean;
   truthfulListing: boolean;
@@ -137,8 +151,21 @@ export function communityOfferApprovalBlock(listing: {
   }
   const categoryPolicy = getMarketplaceCategoryPolicy(listing.category);
   if (!categoryPolicy) return "Category is not eligible for the controlled DROPi Marketplace.";
-  if (categoryPolicy.label === "Food & Groceries" && !listing.foodSafety) {
-    return "Food listings require safety and consumption information before approval.";
+  if (categoryPolicy.id === "food-groceries") {
+    const declarations = typeof listing.foodSafety === "object" ? listing.foodSafety as Record<string, unknown> | null : null;
+    const limits = MARKETPLACE_FOOD_DECLARATION_LIMITS;
+    if (!declarations || !isValidRequiredFoodText(declarations.ingredients, limits.ingredients)
+      || !isValidRequiredFoodText(declarations.allergens, limits.allergens)
+      || !isValidRequiredFoodText(declarations.storageInstructions, limits.storageInstructions)) {
+      return "Food listings require complete ingredients, allergen and storage information before approval.";
+    }
+    const useByDate = declarations.useByDate;
+    if (useByDate != null && (typeof useByDate !== "string" || useByDate.trim().length > limits.useByDate)) {
+      return "The use-by or consumption date is invalid.";
+    }
+    if (listing.itemCondition === "prepared" && (typeof useByDate !== "string" || !useByDate.trim())) {
+      return "Prepared food listings require a use-by or consumption date before approval.";
+    }
   }
   const expiry = new Date(listing.expiresAt).getTime();
   if (!Number.isFinite(expiry)) return "Listing expiry is unavailable.";

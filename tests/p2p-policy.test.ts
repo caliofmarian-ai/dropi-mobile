@@ -102,9 +102,18 @@ test("community offer approval requires submission evidence, food declarations a
   }, now) ?? "", /complete seller declarations/i);
   assert.match(communityOfferApprovalBlock({ ...listing, imageUrls: [] }, now) ?? "", /image/i);
   assert.match(communityOfferApprovalBlock({ ...listing, category: "Legacy category" }, now) ?? "", /not eligible/i);
-  assert.match(communityOfferApprovalBlock({ ...listing, category: "Food & Groceries" }, now) ?? "", /consumption/i);
+  const foodListing = { ...listing, category: "Food & Groceries" };
+  const foodSafety = { ingredients: "Rice", allergens: "None declared", storageInstructions: "Keep chilled" };
+  for (const incomplete of [null, {}, { ingredients: "Rice" }, { ...foodSafety, allergens: "  " }]) {
+    assert.match(communityOfferApprovalBlock({ ...foodListing, foodSafety: incomplete }, now) ?? "", /ingredients, allergen and storage/i);
+  }
+  assert.equal(communityOfferApprovalBlock({ ...foodListing, foodSafety }, now), null);
+  assert.equal(communityOfferApprovalBlock({ ...foodListing, foodSafety: { ...foodSafety, useByDate: null } }, now), null);
+  assert.match(communityOfferApprovalBlock({
+    ...foodListing, itemCondition: "prepared", foodSafety: { ...foodSafety, useByDate: " " },
+  }, now) ?? "", /use-by or consumption date/i);
   assert.equal(communityOfferApprovalBlock({
-    ...listing, category: "Food & Groceries", foodSafety: { ingredients: "Rice" },
+    ...foodListing, itemCondition: "prepared", foodSafety: { ...foodSafety, useByDate: "2026-12-01" },
   }, now), null);
   assert.match(communityOfferApprovalBlock({ ...listing, expiresAt: now }, now) ?? "", /expired/i);
   assert.match(communityOfferApprovalBlock({ ...listing, expiresAt: new Date(NaN) }, now) ?? "", /expiry.*unavailable/i);

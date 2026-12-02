@@ -40,8 +40,9 @@ function moderator(id: number) {
   } as TrpcContext);
 }
 
-function mockListingStore(row: Omit<typeof listing, "attestationData"> & {
+function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSafety"> & {
   attestationData: Partial<typeof listing.attestationData> | null;
+  foodSafety: unknown;
 } = listing) {
   const where = vi.fn<(condition: SQL) => Promise<[{ affectedRows: number }]>>();
   const set = vi.fn(() => ({ where }));
@@ -73,6 +74,21 @@ describe("Community Offer moderation consistency", () => {
     await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" })).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "Complete seller declarations are required before approval.",
+    });
+    expect(where).not.toHaveBeenCalled();
+    expect(dbMock.createAuditLog).not.toHaveBeenCalled();
+  });
+
+  it("blocks approval of prepared food that has no stored use-by declaration", async () => {
+    const where = mockListingStore({
+      ...listing,
+      category: "Food & Groceries",
+      itemCondition: "prepared",
+      foodSafety: { ingredients: "Rice", allergens: "None declared", storageInstructions: "Keep chilled" },
+    });
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Prepared food listings require a use-by or consumption date before approval.",
     });
     expect(where).not.toHaveBeenCalled();
     expect(dbMock.createAuditLog).not.toHaveBeenCalled();

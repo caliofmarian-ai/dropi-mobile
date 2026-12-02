@@ -5,6 +5,7 @@ import { z } from "zod";
 import { p2pCommunityListings, p2pListingMedia, p2pParcelRequests } from "../drizzle/p2p-schema";
 import {
   MARKETPLACE_LISTING_POLICY_VERSION,
+  MARKETPLACE_FOOD_DECLARATION_LIMITS,
   MARKETPLACE_MAX_IMAGE_BYTES,
   MARKETPLACE_MAX_LISTING_IMAGES,
   assertMarketplaceListingAttestation,
@@ -39,10 +40,10 @@ const listingAttestationSchema = z.object({
 });
 
 const foodSafetySchema = z.object({
-  ingredients: z.string().trim().min(2).max(3000),
-  allergens: z.string().trim().min(2).max(2000),
-  storageInstructions: z.string().trim().min(2).max(2000),
-  useByDate: z.string().trim().max(40).optional(),
+  ingredients: z.string().trim().min(MARKETPLACE_FOOD_DECLARATION_LIMITS.minRequiredLength).max(MARKETPLACE_FOOD_DECLARATION_LIMITS.ingredients),
+  allergens: z.string().trim().min(MARKETPLACE_FOOD_DECLARATION_LIMITS.minRequiredLength).max(MARKETPLACE_FOOD_DECLARATION_LIMITS.allergens),
+  storageInstructions: z.string().trim().min(MARKETPLACE_FOOD_DECLARATION_LIMITS.minRequiredLength).max(MARKETPLACE_FOOD_DECLARATION_LIMITS.storageInstructions),
+  useByDate: z.string().trim().max(MARKETPLACE_FOOD_DECLARATION_LIMITS.useByDate).optional(),
 });
 
 type PreparedListingImage = {

@@ -526,6 +526,11 @@ photo or rejection form open. After the switch, the queue loads for the current
 account and the previous preview and draft are gone. Marketplace administration
 shows **Unavailable** when the pending count cannot be read.
 
+The same candidate validates saved food declarations before approval. In the
+authorized QA moderation queue, inspect an existing synthetic listing with
+incomplete declarations and a prepared listing missing its use-by date. Check
+that the reason appears and **Approve** is disabled in both cases.
+
 **Pasul imediat următor:**
 
 1. Pornește [PM-001 #453](https://github.com/caliofmarian-ai/dropi-mobile/issues/453) pentru primul scope selectat și fixează entitatea/platforma/operatorul, autoritatea, contractele, asigurarea, fiscalitatea, plățile, retenția și geografia.
