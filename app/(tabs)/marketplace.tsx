@@ -134,7 +134,6 @@ export default function MarketplaceScreen() {
   const { user } = useDropiAuth();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [foodOfferSelection, setFoodOfferSelection] = useState<{ id: number; zone: string } | null>(null);
-  const [checkingFoodOffer, setCheckingFoodOffer] = useState(false);
   const [offerClock, setOfferClock] = useState(Date.now);
   const zone = user?.zone?.trim() || "";
 
@@ -148,27 +147,30 @@ export default function MarketplaceScreen() {
   );
   const { refetch: refetchCommunityOffers } = communityQuery;
   const openFoodOfferId = foodOfferSelection?.zone === zone ? foodOfferSelection.id : null;
+  const foodOfferQuery = trpc.p2p.publicCommunityOffers.useQuery(
+    { zone, listingId: openFoodOfferId ?? undefined, limit: 1, offset: 0 },
+    { enabled: Boolean(zone) && openFoodOfferId !== null, refetchOnMount: "always", staleTime: 0 },
+  );
+  const { refetch: refetchFoodOffer } = foodOfferQuery;
   const communityUnavailable = communityQuery.isError || communityQuery.isPaused;
   const communityRefreshing = communityQuery.isFetching;
-  const refreshFoodOffer = useCallback(async () => {
-    setCheckingFoodOffer(true);
-    setOfferClock(Date.now());
-    try {
-      await refetchCommunityOffers({ cancelRefetch: false });
-    } finally {
-      setOfferClock(Date.now());
-      setCheckingFoodOffer(false);
-    }
-  }, [refetchCommunityOffers]);
+  const foodOfferUnavailable = foodOfferQuery.isError || foodOfferQuery.isPaused;
 
   const products = (productsQuery.data?.products || []) as MarketplaceProduct[];
-  const { offers: communityOffers, nextExpiry } = visibleCommunityOffers(
+  const { offers: communityOffers, nextExpiry: listExpiry } = visibleCommunityOffers(
     communityQuery.isSuccess && !communityUnavailable ? communityQuery.data.offers : [],
     Math.max(offerClock, communityQuery.dataUpdatedAt),
   );
+  const { offers: [selectedFoodOffer], nextExpiry: panelExpiry } = visibleCommunityOffers(
+    foodOfferQuery.isSuccess && !foodOfferUnavailable
+      ? foodOfferQuery.data.offers.filter((offer) => offer.id === openFoodOfferId)
+      : [],
+    Math.max(offerClock, foodOfferQuery.dataUpdatedAt),
+  );
+  const nextExpiry = Math.min(listExpiry ?? Infinity, panelExpiry ?? Infinity);
 
   useEffect(() => {
-    if (nextExpiry === null) return;
+    if (!Number.isFinite(nextExpiry)) return;
     // Native and web timers use a signed 32-bit millisecond delay.
     const delay = Math.min(2_147_483_647, Math.max(0, nextExpiry - Date.now()));
     const timer = setTimeout(() => setOfferClock(Date.now()), delay);
@@ -185,15 +187,15 @@ export default function MarketplaceScreen() {
     if (!zone) return;
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "active") return;
+      setOfferClock(Date.now());
       if (openFoodOfferId !== null) {
-        void refreshFoodOffer();
+        void refetchFoodOffer({ cancelRefetch: false });
       } else {
-        setOfferClock(Date.now());
         void refetchCommunityOffers({ cancelRefetch: false });
       }
     });
     return () => subscription.remove();
-  }, [zone, openFoodOfferId, refetchCommunityOffers, refreshFoodOffer]));
+  }, [zone, openFoodOfferId, refetchCommunityOffers, refetchFoodOffer]));
 
   return (
     <ScreenContainer>
@@ -291,8 +293,8 @@ export default function MarketplaceScreen() {
                           accessibilityRole="button"
                           accessibilityLabel={`View food declarations for ${offer.title}`}
                           onPress={() => {
+                            setOfferClock(Date.now());
                             setFoodOfferSelection({ id: offer.id, zone });
-                            void refreshFoodOffer();
                           }}
                           className="mt-2 min-h-11 self-start justify-center"
                         >
@@ -317,10 +319,10 @@ export default function MarketplaceScreen() {
       </View>
       {zone && openFoodOfferId !== null && (
         <CommunityFoodDisclosure
-          offer={communityOffers.find((offer) => offer.id === openFoodOfferId)}
-          checking={!communityQuery.isPaused && (communityQuery.isFetching || checkingFoodOffer)}
-          unavailableMessage={communityUnavailable ? "Community offers could not be loaded." : "This offer is no longer in the current list."}
-          onRetry={communityUnavailable ? () => void refreshFoodOffer() : undefined}
+          offer={selectedFoodOffer}
+          checking={!foodOfferQuery.isPaused && (foodOfferQuery.isPending || foodOfferQuery.isFetching)}
+          unavailableMessage={foodOfferUnavailable ? "This offer could not be checked." : "This offer is no longer available."}
+          onRetry={foodOfferUnavailable ? () => void refetchFoodOffer({ cancelRefetch: false }) : undefined}
           onClose={() => setFoodOfferSelection(null)}
         />
       )}
