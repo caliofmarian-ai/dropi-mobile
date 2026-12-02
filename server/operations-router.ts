@@ -192,11 +192,11 @@ export const operationsRouter = router({
     .input(z.object({ orderId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
-      if (!db) return { events: [] };
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Order history unavailable" });
 
       const rows = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
       const order = rows[0];
-      if (!order) return { events: [] };
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
 
       const user = ctx.user as any;
       const authorized =
@@ -207,7 +207,7 @@ export const operationsRouter = router({
         user.dropiRole === "system_administrator";
       if (!authorized) throw new Error("Order timeline not accessible for current user");
 
-      const events = await getMarketplaceOrderTimeline(order.id);
+      const events = await getMarketplaceOrderTimeline(order.id, db);
       return {
         events: events.map((event) => ({
           id: event.id,
@@ -224,14 +224,14 @@ export const operationsRouter = router({
     .input(z.object({ orderId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
-      if (!db) return { events: [], telemetry: [], proofs: [] };
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Operational evidence unavailable" });
       const rows = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
       const order = rows[0];
-      if (!order) throw new Error("Order not found.");
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
       const user = ctx.user as any;
       const authorized = order.customerId === user.id || order.merchantId === user.id || order.pilotId === user.id || user.role === "admin" || user.dropiRole === "system_administrator" || user.dropiRole === "audit_manager";
       if (!authorized) throw new Error("Operational trace not accessible for current user");
-      const trace = await getOperationalTrace("C1", "order", order.id);
+      const trace = await getOperationalTrace("C1", "order", order.id, db);
       return {
         events: trace.events.map((event) => ({ ...event, occurredAt: event.occurredAt.toISOString(), createdAt: event.createdAt.toISOString() })),
         telemetry: trace.telemetry.map((sample) => ({

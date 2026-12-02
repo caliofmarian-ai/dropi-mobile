@@ -121,6 +121,8 @@ The customer delivery list and customer/merchant order details use the nullable 
 
 PR #511 also distinguishes unavailable Marketplace order reads from successful empty or missing results in My Deliveries, Order Queue, History and customer/merchant order details. The Android screens offer a retry and hide stale counts and order actions when a read fails. The order endpoints report a database outage as unavailable. This candidate awaits promotion through #476 and Android acceptance.
 
+Customer order details in the same candidate show loading, unavailable and retry states independently for Verified History and Operational Evidence. Successful reads can show empty evidence. A failed or paused trace hides the proof and its receipt action until the trace can be read again.
+
 Merchant order details show that in-app issue reporting is unavailable. The previous action displayed a confirmation without creating a report. A merchant reporting workflow requires an authorized channel that records the report and confirms receipt.
 
 ## 7. Current truthfulness rules

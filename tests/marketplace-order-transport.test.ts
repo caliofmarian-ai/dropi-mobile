@@ -82,6 +82,34 @@ describe("Marketplace order transport authority", () => {
     }
   });
 
+  it("reports evidence reads as unavailable when the database is down", async () => {
+    getDb.mockResolvedValue(null);
+    const api = caller();
+    await expect(api.myOrderTimeline({ orderId: 7 })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    await expect(api.myOrderTrace({ orderId: 7 })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  });
+
+  it("returns empty evidence only after reading an accessible order and its evidence", async () => {
+    useOrder("completed");
+    const api = caller();
+    await expect(api.myOrderTimeline({ orderId: 7 })).resolves.toEqual({ events: [] });
+    await expect(api.myOrderTrace({ orderId: 7 })).resolves.toEqual({ events: [], telemetry: [], proofs: [] });
+    await expect(caller(99).myOrderTimeline({ orderId: 7 })).rejects.toThrow("Order timeline not accessible");
+    await expect(caller(99).myOrderTrace({ orderId: 7 })).rejects.toThrow("Operational trace not accessible");
+
+    useOrder(null);
+    await expect(api.myOrderTimeline({ orderId: 7 })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.myOrderTrace({ orderId: 7 })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("shows loading and retry feedback separately from empty evidence in customer order details", () => {
+    const detail = readFileSync("app/order/[id].tsx", "utf8");
+    expect(detail).toContain("timelineQuery.isSuccess && !timelineQuery.isPaused");
+    expect(detail).toContain("traceQuery.isSuccess && !traceQuery.isPaused");
+    expect(detail).toMatch(/!auditEvents \? \([\s\S]*?Order history unavailable[\s\S]*?timelineQuery\.refetch\(\)[\s\S]*?auditEvents.length === 0/);
+    expect(detail).toMatch(/!operationalTrace \? \([\s\S]*?Operational evidence unavailable[\s\S]*?traceQuery\.refetch\(\)[\s\S]*?operationalTrace.telemetry.length/);
+  });
+
   it.each([
     ["components/c1-transactional-dashboards.tsx", "Deliveries unavailable", "Order queue unavailable"],
     ["app/(tabs)/history.tsx", "Order history unavailable"],

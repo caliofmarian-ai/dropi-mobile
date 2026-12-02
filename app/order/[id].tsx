@@ -105,8 +105,8 @@ export default function OrderDetailScreen() {
   const modeInfo = assignment ? DELIVERY_MODE_INFO[assignment.deliveryMode] : null;
   const routeColor = modeInfo?.color ?? colors.border;
   const canCancel = ["initiated", "validated", "preparing", "ready"].includes(order.status);
-  const auditEvents = timelineQuery.data?.events ?? [];
-  const operationalTrace = traceQuery.data;
+  const auditEvents = timelineQuery.isSuccess && !timelineQuery.isPaused ? timelineQuery.data.events : undefined;
+  const operationalTrace = traceQuery.isSuccess && !traceQuery.isPaused ? traceQuery.data : undefined;
   const latestProof = operationalTrace?.proofs?.[operationalTrace.proofs.length - 1] ?? null;
   const recipientConfirmed = latestProof?.attestations?.some((attestation) => attestation.attestationKind === "recipient_confirmed") ?? false;
 
@@ -263,7 +263,14 @@ export default function OrderDetailScreen() {
         {/* Verified audit history */}
         <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
           <Text className="text-base font-semibold text-foreground mb-2">Verified History</Text>
-          {auditEvents.length === 0 ? (
+          {!auditEvents ? (
+            <MarketplaceOrderReadFeedback
+              loading={!timelineQuery.isPaused && (timelineQuery.isPending || timelineQuery.isFetching)}
+              loadingMessage="Loading order history…"
+              unavailableMessage="Order history unavailable"
+              onRetry={() => { void timelineQuery.refetch(); }}
+            />
+          ) : auditEvents.length === 0 ? (
             <Text className="text-xs text-muted">No audit events recorded yet.</Text>
           ) : (
             auditEvents.slice(0, 12).map((event) => (
@@ -301,38 +308,49 @@ export default function OrderDetailScreen() {
         {/* Persisted operational trace — never a simulated route */}
         <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
           <Text className="text-base font-semibold text-foreground mb-2">Operational Evidence</Text>
-          <Text className="text-xs text-muted">
-            {operationalTrace?.telemetry?.length ?? 0} persisted telemetry samples • {operationalTrace?.events?.length ?? 0} custody/lifecycle events
-          </Text>
-          {operationalTrace?.telemetry?.length ? (() => {
-            const latest = operationalTrace.telemetry[operationalTrace.telemetry.length - 1];
-            return (
-              <View className="mt-3">
-                <Text className="text-sm text-foreground">Latest verified position</Text>
-                <Text className="text-xs text-muted mt-1">{latest.latitude.toFixed(6)}, {latest.longitude.toFixed(6)}</Text>
-                <Text className="text-xs text-muted">Speed {latest.speed.toFixed(1)} m/s • Heading {latest.heading.toFixed(0)}°{latest.altitude == null ? "" : ` • Alt ${latest.altitude.toFixed(0)}m`}</Text>
-                <Text className="text-[10px] text-muted mt-1">Evidence {latest.evidenceHash.slice(0, 16)}…</Text>
-              </View>
-            );
-          })() : (
-            <Text className="text-xs text-muted mt-2">No persisted trajectory samples yet.</Text>
-          )}
-          {latestProof && (
-            <View className="mt-3 pt-3 border-t border-border">
-              <Text className="text-sm font-semibold text-foreground">Proof of delivery</Text>
-              <Text className="text-xs text-muted mt-1">{latestProof.receptionMethod.replace(/_/g, " ")} • {new Date(latestProof.completedAt).toLocaleString()}</Text>
-              <Text className="text-[10px] text-muted mt-1">Proof {latestProof.evidenceHash.slice(0, 16)}…</Text>
-              {user?.id === order.customerId && !recipientConfirmed && (
-                <TouchableOpacity
-                  className="bg-primary rounded-lg py-2 items-center mt-3"
-                  disabled={confirmReceipt.isPending}
-                  onPress={() => confirmReceipt.mutate({ orderId, proofId: latestProof.id })}
-                >
-                  <Text className="text-white text-sm font-semibold">Confirm receipt</Text>
-                </TouchableOpacity>
+          {!operationalTrace ? (
+            <MarketplaceOrderReadFeedback
+              loading={!traceQuery.isPaused && (traceQuery.isPending || traceQuery.isFetching)}
+              loadingMessage="Loading delivery evidence…"
+              unavailableMessage="Operational evidence unavailable"
+              onRetry={() => { void traceQuery.refetch(); }}
+            />
+          ) : (
+            <>
+              <Text className="text-xs text-muted">
+                {operationalTrace.telemetry.length} persisted telemetry samples • {operationalTrace.events.length} custody/lifecycle events
+              </Text>
+              {operationalTrace.telemetry.length ? (() => {
+                const latest = operationalTrace.telemetry[operationalTrace.telemetry.length - 1];
+                return (
+                  <View className="mt-3">
+                    <Text className="text-sm text-foreground">Latest verified position</Text>
+                    <Text className="text-xs text-muted mt-1">{latest.latitude.toFixed(6)}, {latest.longitude.toFixed(6)}</Text>
+                    <Text className="text-xs text-muted">Speed {latest.speed.toFixed(1)} m/s • Heading {latest.heading.toFixed(0)}°{latest.altitude == null ? "" : ` • Alt ${latest.altitude.toFixed(0)}m`}</Text>
+                    <Text className="text-[10px] text-muted mt-1">Evidence {latest.evidenceHash.slice(0, 16)}…</Text>
+                  </View>
+                );
+              })() : (
+                <Text className="text-xs text-muted mt-2">No persisted trajectory samples yet.</Text>
               )}
-              {recipientConfirmed && <Text className="text-xs text-success mt-2">Recipient confirmation recorded.</Text>}
-            </View>
+              {latestProof && (
+                <View className="mt-3 pt-3 border-t border-border">
+                  <Text className="text-sm font-semibold text-foreground">Proof of delivery</Text>
+                  <Text className="text-xs text-muted mt-1">{latestProof.receptionMethod.replace(/_/g, " ")} • {new Date(latestProof.completedAt).toLocaleString()}</Text>
+                  <Text className="text-[10px] text-muted mt-1">Proof {latestProof.evidenceHash.slice(0, 16)}…</Text>
+                  {user?.id === order.customerId && !recipientConfirmed && (
+                    <TouchableOpacity
+                      className="bg-primary rounded-lg py-2 items-center mt-3"
+                      disabled={confirmReceipt.isPending}
+                      onPress={() => confirmReceipt.mutate({ orderId, proofId: latestProof.id })}
+                    >
+                      <Text className="text-white text-sm font-semibold">Confirm receipt</Text>
+                    </TouchableOpacity>
+                  )}
+                  {recipientConfirmed && <Text className="text-xs text-success mt-2">Recipient confirmation recorded.</Text>}
+                </View>
+              )}
+            </>
           )}
         </View>
 
