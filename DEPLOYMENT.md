@@ -54,6 +54,16 @@ gh api "repos/caliofmarian-ai/dropi-mobile/commits/$pr_head/check-runs?filter=la
   --paginate --jq '.check_runs[] | [.head_sha, .name, .status, .conclusion, .app.id, .details_url] | @tsv'
 ```
 
+### PR-uri care se suprapun
+
+Promovează mai întâi #510 după ce trece porțile de mai sus. La actualizarea
+#517 și #519 pe noul `main`, rezolvă explicit suprapunerea din `app/p2p.tsx`.
+Păstrează selectorul de expirare și blocarea trimiterilor repetate din #510,
+validarea sumei și monedei din #517 și istoricul per cont din #519. Dacă #513
+a intrat între timp, păstrează și revalidarea ofertelor publice când integrezi
+afișarea prețului din #517. Rulează suita completă și verificările C1/P2P pe
+head-ul rezultat înainte de următoarea promovare.
+
 ### Recuperare după incident
 
 Ownerul consemnează incidentul și decide revizia de revenire sau remedierea înainte. O revenire de cod folosește un PR de revert cu aprobare și CI. Dacă platforma de CI nu este disponibilă, păstrează promovarea în așteptare și reia la revenirea acesteia. Pentru recuperarea runtime-ului, folosește numai procedura aprobată pentru serviciul afectat. Înregistrează motivul, ownerul, commiturile și reviziile live, verificările de după recuperare și PR-ul care reconciliază `main`. Protecția ramurii rămâne activă pe durata incidentului.

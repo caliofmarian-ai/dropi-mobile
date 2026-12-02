@@ -643,3 +643,8 @@ promotion.
 PR #512 also names `DROPi Privacy controls` and `DROPi Privacy rights reporting`
 so each always-running check can be identified on the current PR head. Existing
 heads can still show `validate` until refreshed on the updated workflow files.
+
+On 2026-12-02 a local rehearsal confirmed that #510 conflicts with both #517
+and #519 in `app/p2p.tsx`. Follow the overlapping-PR instructions in Deployment
+after #510 lands. The PR #512 checkpoint records the tested revisions and
+local results. Rebuild the evidence from the updated PR heads before promotion.
