@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-02 — Active Deliveries partial availability (#425, PR #518)
+
+The courier Active tab distinguishes unavailable reads from a confirmed empty list. A failed or paused feed hides its own cached cards and offers a targeted retry. The other feed can continue to show its results.
+
+After publication, verify with a courier test account and synthetic assignments. Open Active, make one test feed unavailable, and check that its retry appears while the other feed still shows assignments. Restore it and retry. With both feeds working and empty, confirm that No Active Delivery is shown.
+
 ### 2026-11-30 — Logistics Network (#468)
 
 The #468 change uses a governed-unavailable state in the existing Logistics tab.

@@ -74,6 +74,7 @@ Key state:
 - Order Management — partial/in-progress;
 - B2B delivery mode (#425) — the candidate shows the persisted delivery mode in merchant orders, delivery-partner active missions and mission details. Missing modes display as unavailable. Mission details distinguish an unavailable read from a missing mission and allow a retry. Acceptance and start require a recorded concrete vehicle assignment;
   Mission details also display the recorded B2B delivery status, including when a concrete vehicle is unavailable. The legacy mission status category remains in the API for installed clients.
+  Active Deliveries reports unavailable Marketplace orders and B2B missions separately. Each feed can be retried on its own. The combined count and empty state require successful reads from both feeds.
   STOP and fallback actions describe incident recording. The acknowledgement screen shows that the mission was marked failed after the server saves the incident.
 - Marketplace C1 — **reconciled on 2026-09-12 from `completed` back to `in-progress`** because #362/#364 and current source prove remaining canonical gaps;
 - Passenger Mobility (C1 extension) — **PLANNING CANON / NOT LIVE / FAIL-CLOSED**; merged through PR #478, with execution governed by epic #460 and #453–#459; no delivery verification, driving licence or catalog visibility grants passenger authority;

@@ -4,6 +4,21 @@ import { readFileSync } from "node:fs";
 
 const missionSource = () => readFileSync("app/mission/[id].tsx", "utf8");
 
+test("Active shows independent read errors and requires both feeds to confirm an empty list", () => {
+  const active = readFileSync("app/(tabs)/active.tsx", "utf8");
+
+  assert.match(active, /marketplaceUnavailable = marketplaceQuery\.isError \|\| marketplaceQuery\.isPaused/);
+  assert.match(active, /b2bUnavailable = b2bQuery\.isError \|\| b2bQuery\.isPaused/);
+  assert.match(active, /hasMarketplaceResult = marketplaceQuery\.isSuccess && !marketplaceUnavailable/);
+  assert.match(active, /hasB2bResult = b2bQuery\.isSuccess && !b2bUnavailable/);
+  assert.match(active, /marketplaceDeliveries = hasMarketplaceResult \? marketplaceQuery\.data\.orders : \[\]/);
+  assert.match(active, /b2bMissions = hasB2bResult\s*\? b2bQuery\.data\.missions\.filter[\s\S]*?: \[\]/);
+  assert.match(active, /hasCompleteResult = hasMarketplaceResult && hasB2bResult/);
+  assert.match(active, /hasCompleteResult && assignedCount === 0[\s\S]*?No Active Delivery/);
+  assert.match(active, /label="Marketplace deliveries"[\s\S]*?onRetry=\{\(\) => void marketplaceQuery\.refetch/);
+  assert.match(active, /label="B2B missions"[\s\S]*?onRetry=\{\(\) => void b2bQuery\.refetch/);
+});
+
 test("mission supervision cannot present demo telemetry as LIVE operational state", () => {
   const mission = missionSource();
 

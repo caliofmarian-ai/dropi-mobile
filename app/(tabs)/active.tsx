@@ -1,4 +1,4 @@
-import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
@@ -13,43 +13,56 @@ function StatusPill({ label, color }: { label: string; color: string }) {
   );
 }
 
+function AssignedDeliveriesReadState({ label, unavailable, retrying, onRetry }: {
+  label: string;
+  unavailable: boolean;
+  retrying: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <View className="mb-4 rounded-2xl border border-border bg-surface px-4 py-3">
+      <Text accessibilityLiveRegion="polite" className="text-sm text-muted">
+        {unavailable && !retrying ? `${label} unavailable` : `Loading ${label}…`}
+      </Text>
+      {unavailable && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={`Retry ${label}`}
+          disabled={retrying}
+          className="min-h-11 self-start justify-center"
+          onPress={onRetry}
+        >
+          <Text className="font-semibold text-primary">{retrying ? "Retrying…" : "Retry"}</Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}
+
 export default function ActiveMissionScreen() {
   const router = useRouter();
   const colors = useColors();
   const marketplaceQuery = trpc.operations.myMarketplacePilotOrders.useQuery();
   const b2bQuery = trpc.operations.myPilotMissions.useQuery();
 
-  const marketplaceDeliveries = marketplaceQuery.data?.orders ?? [];
-  const b2bMissions = (b2bQuery.data?.missions ?? []).filter((mission) => mission.status !== "available");
-  const hasActiveWork = marketplaceDeliveries.length > 0 || b2bMissions.length > 0;
+  const marketplaceUnavailable = marketplaceQuery.isError || marketplaceQuery.isPaused;
+  const b2bUnavailable = b2bQuery.isError || b2bQuery.isPaused;
+  const hasMarketplaceResult = marketplaceQuery.isSuccess && !marketplaceUnavailable;
+  const hasB2bResult = b2bQuery.isSuccess && !b2bUnavailable;
+  const marketplaceDeliveries = hasMarketplaceResult ? marketplaceQuery.data.orders : [];
+  const b2bMissions = hasB2bResult
+    ? b2bQuery.data.missions.filter((mission) => mission.status !== "available")
+    : [];
+  const hasCompleteResult = hasMarketplaceResult && hasB2bResult;
+  const assignedCount = marketplaceDeliveries.length + b2bMissions.length;
   const isRefreshing = marketplaceQuery.isFetching || b2bQuery.isFetching;
 
   const refresh = async () => {
-    await Promise.all([marketplaceQuery.refetch(), b2bQuery.refetch()]);
+    await Promise.all([
+      marketplaceQuery.refetch({ cancelRefetch: false }),
+      b2bQuery.refetch({ cancelRefetch: false }),
+    ]);
   };
-
-  if (marketplaceQuery.isLoading || b2bQuery.isLoading) {
-    return (
-      <ScreenContainer className="items-center justify-center px-6">
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text className="text-sm text-muted mt-3">Loading assigned deliveries…</Text>
-      </ScreenContainer>
-    );
-  }
-
-  if (marketplaceQuery.error && b2bQuery.error) {
-    return (
-      <ScreenContainer className="items-center justify-center px-6">
-        <Text className="text-lg font-semibold text-foreground mb-2">Active deliveries unavailable</Text>
-        <Text className="text-sm text-muted text-center mb-5">
-          DROPi could not load your assigned Marketplace orders or B2B missions.
-        </Text>
-        <TouchableOpacity className="bg-primary rounded-xl px-6 py-3" onPress={() => void refresh()}>
-          <Text className="text-white font-semibold">Retry</Text>
-        </TouchableOpacity>
-      </ScreenContainer>
-    );
-  }
 
   return (
     <ScreenContainer>
@@ -58,11 +71,30 @@ export default function ActiveMissionScreen() {
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void refresh()} />}
       >
         <Text className="text-2xl font-bold text-foreground mb-1">Active Deliveries</Text>
-        <Text className="text-sm text-muted mb-5">
-          {marketplaceDeliveries.length + b2bMissions.length} assigned delivery item{marketplaceDeliveries.length + b2bMissions.length === 1 ? "" : "s"}
-        </Text>
+        {hasCompleteResult && (
+          <Text className="text-sm text-muted mb-5">
+            {assignedCount} assigned delivery item{assignedCount === 1 ? "" : "s"}
+          </Text>
+        )}
 
-        {!hasActiveWork && (
+        {!hasMarketplaceResult && (
+          <AssignedDeliveriesReadState
+            label="Marketplace deliveries"
+            unavailable={marketplaceUnavailable}
+            retrying={marketplaceQuery.isFetching}
+            onRetry={() => void marketplaceQuery.refetch({ cancelRefetch: false })}
+          />
+        )}
+        {!hasB2bResult && (
+          <AssignedDeliveriesReadState
+            label="B2B missions"
+            unavailable={b2bUnavailable}
+            retrying={b2bQuery.isFetching}
+            onRetry={() => void b2bQuery.refetch({ cancelRefetch: false })}
+          />
+        )}
+
+        {hasCompleteResult && assignedCount === 0 && (
           <View className="items-center justify-center py-14 px-6 bg-surface border border-border rounded-2xl">
             <View className="w-16 h-16 rounded-full bg-background border border-border items-center justify-center mb-4">
               <Text className="text-2xl">📦</Text>
