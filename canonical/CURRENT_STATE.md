@@ -110,6 +110,7 @@ Key state:
 - #362 — PR #510 adds a future-only local calendar for Community Offer expiry and shows the stored expiry date and time in the current owner's history. Pending and approved offers display Expired once the deadline passes. Owners can refresh moderation status in place. The history distinguishes an empty result from a failed or paused read and offers a retry. The server still validates expiry. Android delivery and device acceptance, currency and saved-address/map capture remain open.
   The offer and its photos are rolled back if expiry is reached during the save. The form keeps the draft and refreshes the expiry state so the seller can choose a new date.
   The existing Close offer action reports when closure cannot be confirmed and refreshes owner history. The row changes to closed after the server acknowledges the request.
+  The server only closes pending or approved offers belonging to the authenticated owner. If moderation has already rejected the offer, history shows the changed status after refresh. A repeated request for an already closed offer acknowledges the saved state without a second closure audit event.
   The open form and owner history schedule the next clock refresh for the closest visible expiry when it falls before the regular periodic recheck.
 - #364 — P2P consumable transaction consumer-side safety disclosure/acknowledgement + remaining live acceptance.
 - #425 — remove synthetic transport authority such as unknown state becoming `auto`.

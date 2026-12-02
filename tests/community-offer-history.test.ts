@@ -43,3 +43,59 @@ describe("Community Offer history", () => {
     expect(where).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("Community Offer closure from owner history", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  function mockClosure(affectedRows: number, storedStatus?: "closed" | "rejected") {
+    const write = vi.fn(async (_condition: SQL) => [{ affectedRows }]);
+    const set = vi.fn((_values: { status: "closed" }) => ({ where: write }));
+    const read = vi.fn((_condition: SQL) => ({
+      limit: async () => storedStatus ? [{ status: storedStatus }] : [],
+    }));
+    db.getDb.mockResolvedValueOnce({
+      update: () => ({ set }),
+      select: () => ({ from: () => ({ where: read }) }),
+    });
+    return { write, set, read };
+  }
+
+  it("writes only an eligible offer belonging to the caller and records the transition", async () => {
+    const { write, set, read } = mockClosure(1);
+    await expect(api.closeCommunityOffer({ listingId: 7 })).resolves.toEqual({ success: true });
+    expect(set).toHaveBeenCalledWith({ status: "closed" });
+    expect(new MySqlDialect().sqlToQuery(write.mock.calls[0][0])).toMatchObject({
+      sql: expect.stringContaining("`status` in (?, ?)"),
+      params: [7, 11, "pending_review", "approved"],
+    });
+    expect(read).not.toHaveBeenCalled();
+    expect(db.createAuditLog).toHaveBeenCalledTimes(1);
+    expect(db.createAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+      action: "p2p.community_offer.closed",
+      resourceId: "7",
+      userId: 11,
+    }));
+  });
+
+  it("preserves a rejection that was recorded since the owner loaded history", async () => {
+    const { read } = mockClosure(0, "rejected");
+    await expect(api.closeCommunityOffer({ listingId: 7 })).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(new MySqlDialect().sqlToQuery(read.mock.calls[0][0])).toMatchObject({
+      sql: expect.stringContaining("`ownerId` = ?"),
+      params: [7, 11],
+    });
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
+  it("acknowledges an already closed offer without recording a second transition", async () => {
+    mockClosure(0, "closed");
+    await expect(api.closeCommunityOffer({ listingId: 7 })).resolves.toEqual({ success: true });
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
+  it("keeps a missing or foreign offer outside the caller's history", async () => {
+    mockClosure(0);
+    await expect(api.closeCommunityOffer({ listingId: 7 })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+});

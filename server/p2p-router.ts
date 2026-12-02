@@ -254,12 +254,20 @@ export const p2pRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const actor = actorFromContext(ctx.user);
       assertP2pActor(actor);
-      const [listing] = await db.select().from(p2pCommunityListings)
-        .where(and(eq(p2pCommunityListings.id, input.listingId), eq(p2pCommunityListings.ownerId, actor.id)))
-        .limit(1);
-      if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
-      await db.update(p2pCommunityListings).set({ status: "closed" }).where(eq(p2pCommunityListings.id, listing.id));
-      await audit({ user: ctx.user, session: ctx.session, action: "p2p.community_offer.closed", resourceType: "p2p_community_offer", resourceId: String(listing.id) });
+      const ownerFilter = and(eq(p2pCommunityListings.id, input.listingId), eq(p2pCommunityListings.ownerId, actor.id));
+      const [result] = await db.update(p2pCommunityListings).set({ status: "closed" }).where(and(
+        ownerFilter,
+        inArray(p2pCommunityListings.status, ["pending_review", "approved"]),
+      ));
+      if (result.affectedRows !== 1) {
+        const [listing] = await db.select({ status: p2pCommunityListings.status }).from(p2pCommunityListings)
+          .where(ownerFilter)
+          .limit(1);
+        if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
+        if (listing.status === "closed") return { success: true };
+        throw new TRPCError({ code: "CONFLICT", message: "This offer has changed and can no longer be closed." });
+      }
+      await audit({ user: ctx.user, session: ctx.session, action: "p2p.community_offer.closed", resourceType: "p2p_community_offer", resourceId: String(input.listingId) });
       return { success: true };
     }),
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { TRPCClientError } from "@trpc/client";
 import { ActivityIndicator, Alert, AppState, Image, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { CommunityOfferCalendar } from "@/components/community-offer-calendar";
@@ -152,8 +153,12 @@ export default function P2pScreen() {
         offers?.map((offer) => offer.id === listingId ? { ...offer, status: "closed" } : offer),
       );
       void utils.p2p.publicCommunityOffers.invalidate();
-    } catch {
-      Alert.alert("Offer closure could not be confirmed", "Check the offer status in My community offers before trying again.");
+    } catch (error) {
+      if (error instanceof TRPCClientError && error.data?.code === "CONFLICT") {
+        Alert.alert("Offer status changed", "Check the refreshed status in My community offers.");
+      } else {
+        Alert.alert("Offer closure could not be confirmed", "Check the offer status in My community offers before trying again.");
+      }
     } finally {
       void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput, { exact: true });
       offerCloseInFlight.current = false;

@@ -116,7 +116,7 @@ test("closing an offer shows the recorded result or asks the owner to check the 
   assert.match(form, /closeCommunityOffer\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
   assert.match(handler, /if \(!offerHistoryInput \|\| offerCloseInFlight\.current\) return;/);
   assert.match(handler, /offerCloseInFlight\.current = true;[\s\S]*?await closeOffer\.mutateAsync\(\{ listingId \}\);[\s\S]*?setData\(offerHistoryInput,[\s\S]*?offer\.id === listingId \? \{ \.\.\.offer, status: "closed" \}/);
-  assert.match(handler, /catch \{\s*Alert\.alert\("Offer closure could not be confirmed"/);
+  assert.match(handler, /catch \(error\) \{[\s\S]*?error.data\?\.code === "CONFLICT"[\s\S]*?Alert\.alert\("Offer status changed"[\s\S]*?Alert\.alert\("Offer closure could not be confirmed"/);
   assert.match(handler, /finally \{\s*void utils\.p2p\.myCommunityOffers\.invalidate\(offerHistoryInput, \{ exact: true \}\);\s*offerCloseInFlight\.current = false;/);
   assert.match(form, /disabled=\{closeOffer\.isPending\}\s*onPress=\{\(\) => void closeCommunityOffer\(offer\.id\)\}/);
   assert.match(form, /closeOffer\.variables\?\.listingId === offer\.id \? "Closing…" : "Close offer"/);

@@ -48,6 +48,11 @@ On 2026-12-02 PR #510 scheduled refresh at the closest displayed expiry.
 With an existing authorized QA offer close to expiry, leave the form open
 and check that the saved offer changes to **Expired** at its deadline.
 
+On the same candidate, use an authorized synthetic listing to verify a stale
+owner history after moderation rejects the listing. **Close offer** should show
+**Offer status changed**, then the refreshed history should show the rejection.
+A repeated close for an already closed listing acknowledges the stored closure.
+
 ### 2026-11-30 — Logistics Network (#468)
 
 The #468 change uses a governed-unavailable state in the existing Logistics tab.
