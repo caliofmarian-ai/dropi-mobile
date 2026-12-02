@@ -66,6 +66,12 @@ to **Record delivery proof**. After publication, open the proof form from an
 authorized synthetic broadcast, verify the existing reception-method options,
 then go back without submitting a completion.
 
+On the same candidate, use an authorized synthetic broadcast with a delayed
+first GPS fix. Verify **WAITING FOR GPS**, then **GPS ON** and **Last position
+queued**. When the test connection closes unexpectedly, verify **OFF** and
+the reconnect message. A manual stop closes the socket without showing a
+connection error.
+
 | Câmp | Valoare |
 |------|---------|
 | **Platformă** | ChatGPT Work / Codex |

@@ -2,7 +2,7 @@
  * Pilot Broadcasting Screen — Sprint 7+
  *
  * Allows pilots to start/stop GPS position broadcasting during an active delivery.
- * Shows real-time position data, connection status, and update counter.
+ * Shows the last position queued by the device, connection status, and update counter.
  * Opens the existing proof form for B2B delivery completion.
  */
 import { Text, View, Pressable, Platform } from "react-native";
@@ -85,9 +85,9 @@ export default function PilotBroadcastScreen() {
         </View>
         {/* Status dot */}
         <View className="flex-row items-center gap-2">
-          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: isBroadcasting ? colors.success : colors.muted }} />
-          <Text style={{ fontSize: 11, color: isBroadcasting ? colors.success : colors.muted, fontWeight: "600" }}>
-            {isBroadcasting ? "LIVE" : isStarting ? "STARTING" : "OFF"}
+          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: isBroadcasting && lastPosition ? colors.success : colors.muted }} />
+          <Text accessibilityLiveRegion="polite" style={{ fontSize: 11, color: isBroadcasting && lastPosition ? colors.success : colors.muted, fontWeight: "600" }}>
+            {isStarting ? "STARTING" : isBroadcasting ? lastPosition ? "GPS ON" : "WAITING FOR GPS" : "OFF"}
           </Text>
         </View>
       </View>
@@ -163,7 +163,7 @@ export default function PilotBroadcastScreen() {
           </Text>
         </View>
         <View className="flex-row justify-between items-center mb-3">
-          <Text className="text-sm text-muted">Updates Sent</Text>
+          <Text className="text-sm text-muted">Updates queued</Text>
           <Text className="text-sm font-semibold text-foreground">{updateCount}</Text>
         </View>
         <View className="flex-row justify-between items-center">
@@ -175,7 +175,7 @@ export default function PilotBroadcastScreen() {
       {/* Position Data */}
       {lastPosition && (
         <View className="bg-surface rounded-2xl p-4 mb-4 border border-border">
-          <Text className="text-sm font-semibold text-foreground mb-3">Current Position</Text>
+          <Text className="text-sm font-semibold text-foreground mb-3">Last position queued</Text>
           <View className="flex-row justify-between mb-2">
             <View>
               <Text style={{ fontSize: 10, color: colors.muted }}>LAT</Text>

@@ -32,6 +32,18 @@ describe("live-tracking server wiring", () => {
 });
 
 describe("live-tracking client wiring", () => {
+  it("distinguishes GPS startup, the first queued sample, and unexpected closure", () => {
+    const hook = source("hooks/use-pilot-broadcasting.ts");
+    const screen = source("app/pilot/broadcast.tsx");
+    expect(screen).toContain('isStarting ? "STARTING" : isBroadcasting ? lastPosition ? "GPS ON" : "WAITING FOR GPS" : "OFF"');
+    expect(screen).toContain("Updates queued");
+    expect(screen).toContain("Last position queued");
+    expect(screen).not.toContain('"LIVE"');
+    expect(screen).not.toContain("Current Position");
+    expect(hook).toMatch(/ws\.onclose = \(\) => \{\s*if \(currentSocket\(\)\) failAttempt\("Tracking connection closed/);
+    expect(hook).toMatch(/wsRef\.current = null;\s*socket\?\.close\(\)/);
+  });
+
   it("subscriber hook authenticates with the stored DROPi session token", () => {
     const text = source("hooks/use-live-tracking.ts");
     expect(text).toContain('AsyncStorage.getItem(TOKEN_KEY)');

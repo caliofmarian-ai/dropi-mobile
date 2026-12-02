@@ -209,7 +209,7 @@ export function usePilotBroadcasting({
       };
 
       ws.onclose = () => {
-        if (currentSocket()) stopBroadcasting();
+        if (currentSocket()) failAttempt("Tracking connection closed. Start broadcasting again to reconnect.");
       };
     } catch (error) {
       failAttempt(error instanceof Error ? error.message : "Failed to start broadcasting.");
