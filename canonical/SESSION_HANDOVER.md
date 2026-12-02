@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-02 — Marketplace return from food declarations (#364, PR #513)
+
+The listing detail must still resolve to an approved, unexpired food offer in the current zone. Dismissing the panel refreshes the Marketplace Community Offers page so an offer removed while the panel was open is also removed from discovery. Regression coverage includes the Close button, Android Back and suppression of the cached cards during refresh.
+
+After promotion and Android delivery, verify on a test account and synthetic fixtures. Open Marketplace → Community offers → View food declarations, withdraw the fixture through test moderation, return to the foreground and check that the panel reports the offer unavailable. Close the panel and verify that the withdrawn offer also disappears from the list. Record Android acceptance in #364.
+
 ### 2026-11-30 — Logistics Network (#468)
 
 The #468 change uses a governed-unavailable state in the existing Logistics tab.

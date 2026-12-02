@@ -78,12 +78,21 @@ test("open food declarations recheck the selected zone and can retry a paused or
   assert.match(file, /foodOfferSelection\?\.zone === zone \? foodOfferSelection\.id : null/);
   assert.match(file, /setFoodOfferSelection\(\{ id: offer\.id, zone \}\)/);
   assert.match(file, /foodOfferQuery = trpc\.p2p\.publicCommunityOffers\.useQuery\(\s*\{ zone, listingId: openFoodOfferId \?\? undefined, limit: 1, offset: 0 \},\s*\{ enabled: Boolean\(zone\) && openFoodOfferId !== null, refetchOnMount: "always", staleTime: 0 \}/);
-  assert.match(file, /foodOfferQuery\.data\.offers\.filter\(\(offer\) => offer\.id === openFoodOfferId\)/);
+  assert.match(file, /foodOfferQuery\.data\.offers\.filter\(\(offer\) =>\s*offer\.id === openFoodOfferId &&\s*offer\.category &&\s*getMarketplaceCategoryPolicy\(offer\.category\)\?\.id === "food-groceries"/);
   assert.match(file, /state !== "active"\) return;\s*setOfferClock\(Date\.now\(\)\);\s*if \(openFoodOfferId !== null\) \{\s*void refetchFoodOffer\(\{ cancelRefetch: false \}\)/);
   assert.match(file, /checking=\{!foodOfferQuery\.isPaused && \(foodOfferQuery\.isPending \|\| foodOfferQuery\.isFetching\)\}/);
   assert.match(file, /onRetry=\{foodOfferUnavailable \? \(\) => void refetchFoodOffer\(\{ cancelRefetch: false \}\) : undefined\}/);
   assert.match(panel, /checking \? \([\s\S]*?Checking offer availability[\s\S]*?\) : offer \?/);
   assert.match(panel, /onPress=\{onRetry\}[\s\S]*?Retry community offers/);
+});
+
+test("closing food declarations refreshes the Marketplace page before showing cached cards", () => {
+  const file = source("app/(tabs)/marketplace.tsx");
+  assert.match(file, /function closeFoodDisclosure\(\) \{\s*setOfferClock\(Date\.now\(\)\);\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);\s*setFoodOfferSelection\(null\);\s*\}/);
+  assert.match(file, /<CommunityFoodDisclosure[\s\S]*?onClose=\{closeFoodDisclosure\}/);
+  assert.match(file, /<Modal[^>]*onRequestClose=\{onClose\}/);
+  assert.match(file, /onPress=\{onClose\}[\s\S]*?>Close<\/Text>/);
+  assert.match(file, /!communityRefreshing && communityOffers\.map/);
 });
 
 test("returning to Marketplace rechecks the zone before showing cached Community Offers", () => {

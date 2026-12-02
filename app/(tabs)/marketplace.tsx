@@ -163,7 +163,11 @@ export default function MarketplaceScreen() {
   );
   const { offers: [selectedFoodOffer], nextExpiry: panelExpiry } = visibleCommunityOffers(
     foodOfferQuery.isSuccess && !foodOfferUnavailable
-      ? foodOfferQuery.data.offers.filter((offer) => offer.id === openFoodOfferId)
+      ? foodOfferQuery.data.offers.filter((offer) =>
+        offer.id === openFoodOfferId &&
+        offer.category &&
+        getMarketplaceCategoryPolicy(offer.category)?.id === "food-groceries",
+      )
       : [],
     Math.max(offerClock, foodOfferQuery.dataUpdatedAt),
   );
@@ -196,6 +200,12 @@ export default function MarketplaceScreen() {
     });
     return () => subscription.remove();
   }, [zone, openFoodOfferId, refetchCommunityOffers, refetchFoodOffer]));
+
+  function closeFoodDisclosure() {
+    setOfferClock(Date.now());
+    void refetchCommunityOffers({ cancelRefetch: false });
+    setFoodOfferSelection(null);
+  }
 
   return (
     <ScreenContainer>
@@ -323,7 +333,7 @@ export default function MarketplaceScreen() {
           checking={!foodOfferQuery.isPaused && (foodOfferQuery.isPending || foodOfferQuery.isFetching)}
           unavailableMessage={foodOfferUnavailable ? "This offer could not be checked." : "This offer is no longer available."}
           onRetry={foodOfferUnavailable ? () => void refetchFoodOffer({ cancelRefetch: false }) : undefined}
-          onClose={() => setFoodOfferSelection(null)}
+          onClose={closeFoodDisclosure}
         />
       )}
     </ScreenContainer>
