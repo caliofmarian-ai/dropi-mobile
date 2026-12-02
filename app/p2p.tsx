@@ -6,7 +6,7 @@ import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
-import { COMMUNITY_OFFER_CURRENCIES, parseCommunityOfferPrice, type CommunityOfferCurrency } from "@/lib/community-offer-pricing";
+import { COMMUNITY_OFFER_CURRENCIES, formatStoredCommunityOfferPrice, parseCommunityOfferPrice, type CommunityOfferCurrency } from "@/lib/community-offer-pricing";
 import {
   MARKETPLACE_CATEGORY_POLICIES,
   MARKETPLACE_ITEM_CONDITIONS,
@@ -313,9 +313,9 @@ export default function P2pScreen() {
             <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
               {offer.status} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"} • expires {new Date(offer.expiresAt).toLocaleDateString()}
             </Text>
-            {offer.offerType === "fixed_price" && offer.fixedPrice != null && (
+            {offer.offerType === "fixed_price" && (
               <Text style={{ color: colors.foreground, fontWeight: "600", marginTop: 4 }}>
-                {offer.currency} {offer.fixedPrice}
+                {formatStoredCommunityOfferPrice(offer.fixedPrice, offer.currency) ?? "Offer price unavailable"}
               </Text>
             )}
             {Array.isArray(offer.imageUrls) && offer.imageUrls[0] ? (

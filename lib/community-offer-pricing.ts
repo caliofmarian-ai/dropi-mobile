@@ -15,3 +15,11 @@ export function parseCommunityOfferPrice(input: string): number | undefined {
   // The existing fixedPrice column stores DECIMAL(10, 2).
   return amount > 0 && amount < 100_000_000 ? amount : undefined;
 }
+
+export function formatStoredCommunityOfferPrice(amount: string | null, currency: string | null): string | undefined {
+  const code = currency?.trim().toUpperCase();
+  if (!code || !/^[A-Z]{3}$/.test(code) || !amount || !/^\d{1,8}(?:\.\d{1,2})?$/.test(amount)) return undefined;
+
+  const price = parseCommunityOfferPrice(amount);
+  return price === undefined ? undefined : `${code} ${price.toFixed(2)}`;
+}

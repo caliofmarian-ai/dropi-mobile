@@ -530,6 +530,11 @@ fixed-price inputs. In a dry run, select PHP and enter `125,50`. The form
 should show **Offer price PHP 125.50**. Enter more than two decimal places to
 verify that the form keeps submission disabled. Leave the offer unsubmitted.
 
+On 2026-12-02 PR #517 aligned fixed-price readback in owner history and
+Marketplace. Use an existing approved QA listing with a recorded price and
+verify the same amount and currency in both views. A fixed-price QA fixture
+without usable stored pricing should show **Offer price unavailable**.
+
 > Aceste decizii NU se rediscută fără justificare puternică.
 
 | Data | Decizie | Justificare | Luat de |
