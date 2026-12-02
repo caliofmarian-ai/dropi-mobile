@@ -11,18 +11,19 @@ import { ScreenContainer } from "@/components/screen-container";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
 import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
+import { B2B_DELIVERY_STATUS_LABELS } from "@/shared/b2b-delivery-status";
 
-type DeliveryStatus = "pending" | "assigned" | "pickup_enroute" | "picked_up" | "in_transit" | "delivered" | "cancelled" | "failed";
+type DeliveryStatus = keyof typeof B2B_DELIVERY_STATUS_LABELS;
 
 const STATUS_CONFIG: Record<DeliveryStatus, { label: string; color: string; icon: string }> = {
-  pending: { label: "Pending", color: "#F59E0B", icon: "⏳" },
-  assigned: { label: "Assigned", color: "#3B82F6", icon: "👤" },
-  pickup_enroute: { label: "En Route to Pickup", color: "#8B5CF6", icon: "↗" },
-  picked_up: { label: "Picked Up", color: "#6366F1", icon: "📦" },
-  in_transit: { label: "In Transit", color: "#0a7ea4", icon: "→" },
-  delivered: { label: "Delivered", color: "#22C55E", icon: "✓" },
-  cancelled: { label: "Cancelled", color: "#6B7280", icon: "✗" },
-  failed: { label: "Failed", color: "#EF4444", icon: "⚠" },
+  pending: { label: B2B_DELIVERY_STATUS_LABELS.pending, color: "#F59E0B", icon: "⏳" },
+  assigned: { label: B2B_DELIVERY_STATUS_LABELS.assigned, color: "#3B82F6", icon: "👤" },
+  pickup_enroute: { label: B2B_DELIVERY_STATUS_LABELS.pickup_enroute, color: "#8B5CF6", icon: "↗" },
+  picked_up: { label: B2B_DELIVERY_STATUS_LABELS.picked_up, color: "#6366F1", icon: "📦" },
+  in_transit: { label: B2B_DELIVERY_STATUS_LABELS.in_transit, color: "#0a7ea4", icon: "→" },
+  delivered: { label: B2B_DELIVERY_STATUS_LABELS.delivered, color: "#22C55E", icon: "✓" },
+  cancelled: { label: B2B_DELIVERY_STATUS_LABELS.cancelled, color: "#6B7280", icon: "✗" },
+  failed: { label: B2B_DELIVERY_STATUS_LABELS.failed, color: "#EF4444", icon: "⚠" },
 };
 
 const FILTER_OPTIONS: { value: DeliveryStatus | "all"; label: string }[] = [

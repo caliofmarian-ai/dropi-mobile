@@ -575,6 +575,11 @@ and check that both describe incident reporting. Cancel to leave the record
 unchanged. Verify the acknowledged failed state only in a QA environment
 authorized for writes.
 
+The same PR displays the saved delivery status under **Mission Details**.
+Open existing authorized synthetic missions with recorded transit, delivered,
+cancelled and failed states. Verify the status label even when vehicle
+assignment is unavailable.
+
 ### GitHub Actions Workflows
 | Workflow | Fișier | Trigger | Scop |
 |----------|--------|---------|------|

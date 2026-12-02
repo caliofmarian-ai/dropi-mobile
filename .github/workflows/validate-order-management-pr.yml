@@ -14,6 +14,7 @@ on:
       - app/merchant/orders.tsx
       - app/mission/[id].tsx
       - shared/b2b-delivery-mode.ts
+      - shared/b2b-delivery-status.ts
       - tests/b2b-delivery-mode.test.ts
       - app/order/[id].tsx
       - app/(tabs)/index.tsx

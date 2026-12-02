@@ -4,6 +4,7 @@ import { b2bDeliveries } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
 import { operationsRouter } from "../server/operations-router";
 import { b2bDeliveryModeLabel } from "../shared/b2b-delivery-mode";
+import { b2bDeliveryStatusLabel } from "../shared/b2b-delivery-status";
 
 const { getDb } = vi.hoisted(() => ({ getDb: vi.fn() }));
 vi.mock("../server/db", async (importOriginal) => ({
@@ -74,6 +75,26 @@ describe("B2B delivery mode display", () => {
     await expect(missionReader().myPilotMissionById({ id: 7 })).resolves.toBeNull();
   });
 
+  it.each([
+    ["pickup_enroute", "in_progress", "En Route to Pickup"],
+    ["delivered", "accepted", "Delivered"],
+    ["cancelled", "accepted", "Cancelled"],
+    ["failed", "accepted", "Failed"],
+  ] as const)("preserves recorded %s for mission details alongside the legacy category", async (status, legacyStatus, label) => {
+    const row = { id: 7, storeId: 3, assignedPilotId: 11, status, deliveryMode: "terrestrial" };
+    getDb.mockResolvedValueOnce({
+      select: () => ({
+        from: (table: object) => ({
+          where: () => ({ limit: async () => table === b2bDeliveries ? [row] : [{ name: "QA store" }] }),
+        }),
+      }),
+    });
+    const mission = await missionReader().myPilotMissionById({ id: 7 });
+    expect(mission).toMatchObject({ status: legacyStatus, recordedDeliveryStatus: status, vehicleType: null });
+    expect(b2bDeliveryStatusLabel(mission?.recordedDeliveryStatus)).toBe(label);
+    expect(b2bDeliveryStatusLabel(undefined)).toBe("Status unavailable");
+  });
+
   it("preserves the assigned pilot's access boundary", async () => {
     getDb.mockResolvedValueOnce({
       select: () => ({ from: () => ({ where: () => ({ limit: async () => [{ assignedPilotId: 11 }] }) }) }),
@@ -96,6 +117,8 @@ describe("B2B delivery mode display", () => {
     const blockedView = mission.slice(mission.indexOf("if (!vehicleType || !vehicleInfo || !modeInfo)"), mission.indexOf("const allChecked"));
     expect(mission).toContain("b2bDeliveryModeLabel(mission.recordedDeliveryMode)");
     expect(blockedView).toContain("{recordedMode}");
+    expect(mission).toContain("b2bDeliveryStatusLabel(mission.recordedDeliveryStatus)");
+    expect(blockedView).toContain("Mission status: {recordedStatus}");
     expect(blockedView).toContain("Vehicle assignment unavailable");
     expect(blockedView).not.toMatch(/handleAcceptMission|handleLaunch/);
     expect(mission).not.toContain("mission.deliveryMode");

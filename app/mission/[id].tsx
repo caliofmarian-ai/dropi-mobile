@@ -11,6 +11,7 @@ import { getApiBaseUrl } from "@/constants/oauth";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
 import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
+import { b2bDeliveryStatusLabel } from "@/shared/b2b-delivery-status";
 
 type MissionPhase = "detail" | "preflight" | "inflight" | "incidentRecorded";
 
@@ -149,6 +150,7 @@ export default function MissionDetailScreen() {
   const vehicleInfo = vehicleType ? VEHICLE_INFO[vehicleType] : null;
   const modeInfo = vehicleType ? DELIVERY_MODE_INFO[vehicleType] : null;
   const recordedMode = b2bDeliveryModeLabel(mission.recordedDeliveryMode);
+  const recordedStatus = b2bDeliveryStatusLabel(mission.recordedDeliveryStatus);
 
   if (!vehicleType || !vehicleInfo || !modeInfo) {
     return (
@@ -164,6 +166,7 @@ export default function MissionDetailScreen() {
         <View className="bg-surface border border-border rounded-2xl p-4">
           <Text className="text-base font-semibold text-foreground">{mission.merchantName}</Text>
           <Text className="text-sm text-muted mt-1">{recordedMode}</Text>
+          <Text className="text-sm text-foreground mt-1">Mission status: {recordedStatus}</Text>
           <Text className="text-base font-semibold text-foreground mt-4">Vehicle assignment unavailable</Text>
           <Text className="text-sm text-muted mt-1">
             Accepting or starting this mission requires an assigned, supported vehicle type from the server.
@@ -335,6 +338,10 @@ export default function MissionDetailScreen() {
 
           <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
             <Text className="text-sm font-medium text-foreground mb-2">Mission Info</Text>
+            <View className="flex-row justify-between py-1.5">
+              <Text className="text-sm text-muted">Mission status</Text>
+              <Text className="text-sm text-foreground">{recordedStatus}</Text>
+            </View>
             <View className="flex-row justify-between py-1.5">
               <Text className="text-sm text-muted">Package Weight</Text>
               <Text className="text-sm text-foreground">{mission.packageWeight} kg</Text>

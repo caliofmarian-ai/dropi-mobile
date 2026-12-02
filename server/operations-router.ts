@@ -525,6 +525,7 @@ export const operationsRouter = router({
         estimatedTime: 0,
         merchantName: storeRows[0]?.name || `Store #${row.storeId}`,
         status,
+        recordedDeliveryStatus: row.status,
         recordedDeliveryMode: row.deliveryMode,
         deliveryMode: row.deliveryMode === "drone" ? ("drone" as const) : null,
         // The B2B delivery row stores a pilot and a mode, but no concrete vehicle assignment.
