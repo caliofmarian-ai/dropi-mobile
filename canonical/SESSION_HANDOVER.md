@@ -61,6 +61,11 @@ seconds. If either stalls, the screen shows the timeout and makes Start
 available again. A watch that resolves after timeout is removed. Verify this
 in the authorized QA flow after Android publication.
 
+On 2026-12-02 PR #515 redirected the B2B broadcaster's completion action
+to **Record delivery proof**. After publication, open the proof form from an
+authorized synthetic broadcast, verify the existing reception-method options,
+then go back without submitting a completion.
+
 | Câmp | Valoare |
 |------|---------|
 | **Platformă** | ChatGPT Work / Codex |

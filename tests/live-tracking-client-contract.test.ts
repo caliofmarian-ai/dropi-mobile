@@ -111,12 +111,17 @@ describe("live-tracking client wiring", () => {
     expect(server).toMatch(/authorization.target === "order"\s*\? authorization.marketplaceVehicleType/);
   });
 
-  it("keeps C1 Marketplace completion on the proof-backed path while broadcasting", () => {
+  it("routes Marketplace and B2B delivery completion through their proof forms", () => {
     const dashboard = source("components/c1-transactional-dashboards.tsx");
     const broadcaster = source("app/pilot/broadcast.tsx");
     expect(dashboard).toContain("Record proof & complete");
     expect(dashboard).toContain('pathname: "/pilot/complete-order"');
     expect(broadcaster).toContain('isBroadcasting && target === "b2b"');
+    expect(broadcaster).toContain("Record delivery proof");
+    expect(broadcaster).toMatch(/pathname: "\/pilot\/complete-mission", params: \{ deliveryId: String\(deliveryId\) \}/);
+    expect(broadcaster).not.toContain("Delivery Completed!");
+    expect(broadcaster).not.toContain("notifies the customer");
+    expect(source("hooks/use-pilot-broadcasting.ts")).not.toMatch(/completion_confirmed|delivery_complete/);
   });
 
   it("mission inflight actions route using the real B2B mission identifier", () => {

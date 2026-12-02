@@ -26,7 +26,6 @@ export interface BroadcastState {
   error: string | null;
   connected: boolean;
   updateCount: number;
-  deliveryCompleted: boolean;
 }
 
 interface UsePilotBroadcastingOptions {
@@ -44,7 +43,6 @@ const INITIAL_BROADCAST_STATE: BroadcastState = {
   error: null,
   connected: false,
   updateCount: 0,
-  deliveryCompleted: false,
 };
 const BROADCAST_START_TIMEOUT_MS = 15_000;
 
@@ -200,9 +198,6 @@ export function usePilotBroadcasting({
             } else {
               setState((s) => ({ ...s, error }));
             }
-          } else if (data.type === "completion_confirmed") {
-            stopBroadcasting();
-            setState((s) => ({ ...s, deliveryCompleted: true }));
           }
         } catch (error) {
           failAttempt(error instanceof Error ? error.message : "Broadcasting stopped.");
@@ -226,17 +221,9 @@ export function usePilotBroadcasting({
     if (!attemptRef.current) setState(INITIAL_BROADCAST_STATE);
   }, [scope, stopBroadcasting]));
 
-  const completeDelivery = useCallback(() => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: "delivery_complete" }));
-    }
-    stopLocationWatch();
-  }, [stopLocationWatch]);
-
   return {
     ...state,
     startBroadcasting,
     stopBroadcasting,
-    completeDelivery,
   };
 }

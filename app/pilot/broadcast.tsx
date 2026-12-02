@@ -3,10 +3,9 @@
  *
  * Allows pilots to start/stop GPS position broadcasting during an active delivery.
  * Shows real-time position data, connection status, and update counter.
- * Includes "Complete Delivery" button that stops broadcasting and notifies customer.
+ * Opens the existing proof form for B2B delivery completion.
  */
-import { useState } from "react";
-import { Text, View, Pressable, Platform, Alert } from "react-native";
+import { Text, View, Pressable, Platform } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
@@ -32,7 +31,6 @@ export default function PilotBroadcastScreen() {
   const vehicleType = target === "order"
     ? marketplaceVehicle
     : params.vehicleType;
-  const [showConfirmComplete, setShowConfirmComplete] = useState(false);
 
   const {
     isStarting,
@@ -41,10 +39,8 @@ export default function PilotBroadcastScreen() {
     error,
     connected,
     updateCount,
-    deliveryCompleted,
     startBroadcasting,
     stopBroadcasting,
-    completeDelivery,
   } = usePilotBroadcasting({ deliveryId, target, vehicleType });
   const canStopBroadcasting = isStarting || isBroadcasting;
 
@@ -69,62 +65,6 @@ export default function PilotBroadcastScreen() {
         <Pressable accessibilityRole="button" className="mt-4 p-3" onPress={() => safeGoBack(router)}>
           <Text className="text-primary font-semibold">Go back</Text>
         </Pressable>
-      </ScreenContainer>
-    );
-  }
-
-  const handleCompleteDelivery = () => {
-    if (Platform.OS === "web") {
-      // On web, use simple confirmation
-      setShowConfirmComplete(true);
-    } else {
-      Alert.alert(
-        "Complete Delivery",
-        "Are you sure you want to mark this delivery as completed? This will stop position broadcasting and notify the customer.",
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Complete",
-            style: "default",
-            onPress: () => completeDelivery(),
-          },
-        ]
-      );
-    }
-  };
-
-  const confirmComplete = () => {
-    setShowConfirmComplete(false);
-    completeDelivery();
-  };
-
-  // Delivery completed success screen
-  if (deliveryCompleted) {
-    return (
-      <ScreenContainer className="p-4" edges={["top", "left", "right", "bottom"]}>
-        <View style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: 16 }}>
-          <Text style={{ fontSize: 72 }}>✅</Text>
-          <Text style={{ fontSize: 22, fontWeight: "800", color: colors.success }}>
-            Delivery Completed!
-          </Text>
-          <Text style={{ fontSize: 14, color: colors.muted, textAlign: "center", maxWidth: 280 }}>
-            Delivery #{deliveryId} has been marked as completed. The customer has been notified.
-          </Text>
-          <View style={{ marginTop: 24 }}>
-            <Pressable
-              onPress={() => safeGoBack(router)}
-              style={({ pressed }) => [{
-                backgroundColor: colors.primary,
-                paddingHorizontal: 32,
-                paddingVertical: 14,
-                borderRadius: 12,
-                opacity: pressed ? 0.85 : 1,
-              }]}
-            >
-              <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>Back to Dashboard</Text>
-            </Pressable>
-          </View>
-        </View>
       </ScreenContainer>
     );
   }
@@ -183,12 +123,12 @@ export default function PilotBroadcastScreen() {
         </Pressable>
       </View>
 
-      {/* Legacy B2B completion control is intentionally hidden for C1.
-          Marketplace completion remains proof-backed from Mission Radar. */}
+      {/* Marketplace completion uses the existing proof action in Mission Radar. */}
       {isBroadcasting && target === "b2b" && (
         <View className="items-center mb-6">
           <Pressable
-            onPress={handleCompleteDelivery}
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: "/pilot/complete-mission", params: { deliveryId: String(deliveryId) } })}
             style={({ pressed }) => [{
               backgroundColor: colors.success,
               paddingHorizontal: 28,
@@ -206,70 +146,11 @@ export default function PilotBroadcastScreen() {
             }]}
           >
             <Text style={{ fontSize: 18 }}>🏁</Text>
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>Complete Delivery</Text>
+            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>Record delivery proof</Text>
           </Pressable>
           <Text style={{ fontSize: 10, color: colors.muted, marginTop: 6, textAlign: "center" }}>
-            Stops broadcasting and notifies the customer
+            Opens the B2B delivery proof form
           </Text>
-        </View>
-      )}
-
-      {/* Web Confirmation Modal */}
-      {showConfirmComplete && (
-        <View style={{
-          position: "absolute",
-          top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: "rgba(0,0,0,0.5)",
-          justifyContent: "center",
-          alignItems: "center",
-          zIndex: 100,
-          padding: 20,
-        }}>
-          <View style={{
-            backgroundColor: colors.background,
-            borderRadius: 16,
-            padding: 24,
-            maxWidth: 320,
-            width: "100%",
-            borderWidth: 1,
-            borderColor: colors.border,
-          }}>
-            <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground, marginBottom: 8 }}>
-              Complete Delivery?
-            </Text>
-            <Text style={{ fontSize: 13, color: colors.muted, marginBottom: 20 }}>
-              This will stop position broadcasting and notify the customer that their delivery has arrived.
-            </Text>
-            <View style={{ flexDirection: "row", gap: 12 }}>
-              <Pressable
-                onPress={() => setShowConfirmComplete(false)}
-                style={({ pressed }) => [{
-                  flex: 1,
-                  paddingVertical: 12,
-                  borderRadius: 10,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  alignItems: "center",
-                  opacity: pressed ? 0.7 : 1,
-                }]}
-              >
-                <Text style={{ color: colors.muted, fontWeight: "600" }}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                onPress={confirmComplete}
-                style={({ pressed }) => [{
-                  flex: 1,
-                  paddingVertical: 12,
-                  borderRadius: 10,
-                  backgroundColor: colors.success,
-                  alignItems: "center",
-                  opacity: pressed ? 0.85 : 1,
-                }]}
-              >
-                <Text style={{ color: "#fff", fontWeight: "700" }}>Complete</Text>
-              </Pressable>
-            </View>
-          </View>
         </View>
       )}
 
