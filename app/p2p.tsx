@@ -107,7 +107,8 @@ export default function P2pScreen() {
   const createOffer = trpc.p2p.createCommunityOffer.useMutation();
   const closeOffer = trpc.p2p.closeCommunityOffer.useMutation();
   const createParcel = trpc.p2p.createPrivateParcel.useMutation();
-  const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation();
+  const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation({ networkMode: "always", retry: false });
+  const parcelCancellationInFlight = useRef(false);
   const isFood = category === "Food & Groceries";
   const allAttested = ATTESTATIONS.every(({ key }) => attestation[key]);
 
@@ -256,6 +257,22 @@ export default function P2pScreen() {
     }
   }
 
+  async function cancelPrivateParcel(requestId: number) {
+    if (!parcelHistoryInput || parcelCancellationInFlight.current) return;
+    parcelCancellationInFlight.current = true;
+    try {
+      await cancelParcel.mutateAsync({ requestId });
+      utils.p2p.myPrivateParcels.setData(parcelHistoryInput, (parcels) =>
+        parcels?.map((parcel) => parcel.id === requestId ? { ...parcel, status: "cancelled" } : parcel),
+      );
+    } catch {
+      Alert.alert("Parcel cancellation could not be confirmed", "Check the request status in My private parcels before trying again.");
+    } finally {
+      void utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput, { exact: true });
+      parcelCancellationInFlight.current = false;
+    }
+  }
+
   if (user?.dropiRole !== "customer") {
     return <ScreenContainer className="p-6"><TouchableOpacity onPress={() => safeGoBack(router)}><Text style={{ color: colors.primary }}>← Back</Text></TouchableOpacity><Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 18, marginTop: 20 }}>P2P is a customer capability</Text><Text style={{ color: colors.muted, marginTop: 8 }}>It is intentionally separate from merchant storefronts.</Text></ScreenContainer>;
   }
@@ -385,8 +402,16 @@ export default function P2pScreen() {
                 </View>
               )}
               {parcel.status === "initiated" && (
-                <TouchableOpacity onPress={() => void cancelParcel.mutateAsync({ requestId: parcel.id }).then(() => utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput))} style={{ marginTop: 8 }}>
-                  <Text style={{ color: colors.error, fontWeight: "600", fontSize: 12 }}>Cancel request</Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: cancelParcel.isPending, busy: cancelParcel.isPending && cancelParcel.variables?.requestId === parcel.id }}
+                  disabled={cancelParcel.isPending}
+                  onPress={() => void cancelPrivateParcel(parcel.id)}
+                  style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
+                >
+                  <Text style={{ color: cancelParcel.isPending ? colors.muted : colors.error, fontWeight: "600", fontSize: 12 }}>
+                    {cancelParcel.isPending && cancelParcel.variables?.requestId === parcel.id ? "Cancelling…" : "Cancel request"}
+                  </Text>
                 </TouchableOpacity>
               )}
             </View>

@@ -20,6 +20,7 @@ function customer(id: number) {
 describe("Private parcel history", () => {
   beforeEach(() => {
     db.getDb.mockReset();
+    db.createAuditLog.mockClear();
   });
 
   it("rejects a history key that belongs to a different account before querying", async () => {
@@ -45,5 +46,28 @@ describe("Private parcel history", () => {
   it("reports an unavailable store without treating the history as empty", async () => {
     db.getDb.mockResolvedValueOnce(null);
     await expect(customer(11).myPrivateParcels({ viewerId: 11 })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  });
+
+  it("only updates and audits cancellation while the owner's request is still initiated", async () => {
+    const request = { id: 21, ownerId: 11, status: "initiated" };
+    const where = vi.fn<(condition: SQL) => Promise<[{ affectedRows: number }]>>()
+      .mockResolvedValueOnce([{ affectedRows: 0 }])
+      .mockResolvedValueOnce([{ affectedRows: 1 }]);
+    db.getDb.mockResolvedValue({
+      select: () => ({ from: () => ({ where: () => ({ limit: async () => [request] }) }) }),
+      update: () => ({ set: () => ({ where }) }),
+    });
+
+    await expect(customer(11).cancelPrivateParcel({ requestId: 21 })).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+    await expect(customer(11).cancelPrivateParcel({ requestId: 21 })).resolves.toEqual({ success: true });
+    expect(db.createAuditLog).toHaveBeenCalledTimes(1);
+
+    for (const [condition] of where.mock.calls) {
+      expect(new MySqlDialect().sqlToQuery(condition)).toMatchObject({
+        sql: expect.stringMatching(/id.*ownerId.*status/),
+        params: [21, 11, "initiated"],
+      });
+    }
   });
 });

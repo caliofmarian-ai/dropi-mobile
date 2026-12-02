@@ -356,7 +356,14 @@ export const p2pRouter = router({
         .limit(1);
       if (!request) throw new TRPCError({ code: "NOT_FOUND", message: "Private parcel request not found" });
       if (request.status !== "initiated") throw new TRPCError({ code: "BAD_REQUEST", message: "Only initiated private parcels can be cancelled" });
-      await db.update(p2pParcelRequests).set({ status: "cancelled" }).where(eq(p2pParcelRequests.id, request.id));
+      const [result] = await db.update(p2pParcelRequests).set({ status: "cancelled" }).where(and(
+        eq(p2pParcelRequests.id, request.id),
+        eq(p2pParcelRequests.ownerId, actor.id),
+        eq(p2pParcelRequests.status, "initiated"),
+      ));
+      if (result.affectedRows !== 1) {
+        throw new TRPCError({ code: "CONFLICT", message: "This private parcel changed. Check the refreshed history." });
+      }
       await audit({ user: ctx.user, session: ctx.session, action: "p2p.private_parcel.cancelled", resourceType: "p2p_private_parcel", resourceId: String(request.id), severity: "warning" });
       return { success: true };
     }),

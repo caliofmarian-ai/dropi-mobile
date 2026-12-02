@@ -111,7 +111,7 @@ test("private parcel history uses an account-specific query and allows retry aft
   assert.match(screen, /parcelHistoryReady = parcelsQuery\.isSuccess && !parcelHistoryUnavailable/);
   assert.match(screen, /ownParcels = parcelHistoryReady \? parcelsQuery\.data\.filter/);
   assert.match(screen, /onPress=\{\(\) => void parcelsQuery\.refetch\(\{ cancelRefetch: false \}\)\}/);
-  assert.equal((screen.match(/myPrivateParcels\.invalidate\(parcelHistoryInput\)/g) ?? []).length, 2);
+  assert.equal((screen.match(/myPrivateParcels\.invalidate\(parcelHistoryInput(?:, \{ exact: true \})?\)/g) ?? []).length, 2);
 });
 
 test("reusing private parcel addresses only fills the current owner's draft", () => {
@@ -144,4 +144,12 @@ test("reusing one saved parcel address leaves the other field intact", () => {
   });
   assert.deepEqual(planParcelAddressReuse(draft, saved), { changes: saved, replacesEnteredAddress: true });
   assert.equal(planParcelAddressReuse({ ...draft, deliveryAddress: " Saved destination " }, saved, "deliveryAddress").replacesEnteredAddress, false);
+});
+
+test("private parcel cancellation confirms the server result and refreshes owner history", () => {
+  const file = source("app/p2p.tsx");
+  assert.match(file, /cancelPrivateParcel\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
+  assert.match(file, /await cancelParcel\.mutateAsync\(\{ requestId \}\);[\s\S]*?myPrivateParcels\.setData\(parcelHistoryInput,[\s\S]*?status: "cancelled"/);
+  assert.match(file, /catch \{\s*Alert\.alert\("Parcel cancellation could not be confirmed"[\s\S]*?myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\)/);
+  assert.match(file, /disabled=\{cancelParcel\.isPending\}\s*onPress=\{\(\) => void cancelPrivateParcel\(parcel.id\)\}/);
 });

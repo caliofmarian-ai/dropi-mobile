@@ -478,6 +478,11 @@ The server validates the optional viewer ID and uses the authenticated owner for
 the read. A paused or failed read offers **Retry private parcels**. After
 publication, verify this with two authorized QA accounts and synthetic history.
 
+On 2026-12-02 PR #519 added cancellation feedback. On an authorized writable QA
+fixture, verify that **Cancel request** shows progress and displays the saved
+cancelled status after acknowledgement. If acknowledgement cannot be verified,
+check the refreshed status before retrying. Keep real requests unchanged.
+
 ### ✅ Funcții terminate
 - Planificarea canonică Passenger Mobility pentru România și Filipine, corpusul juridic versionat, matricea de trasabilitate, registrul de blocaje, specificația UX și backlogul #460/#453–#459 — documentație only, runtime not live, merged prin PR #478 la `0147e9e1d79d8e33b9b1fd55003877f426eda6e2` ✅
 - Implementare sistem AI Agent Orchestrator
