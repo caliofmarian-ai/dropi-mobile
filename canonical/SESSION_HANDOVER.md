@@ -44,6 +44,10 @@ On 2026-12-01 PR #510 added a final expiry check inside the existing offer and p
 
 The same PR gives feedback for **Close offer** in owner history. With an authorized synthetic listing, verify the in-progress label and recorded closed status after acknowledgement. If the response cannot be confirmed, check the refreshed status or use **Retry offer history** after reconnecting.
 
+On 2026-12-02 PR #510 scheduled refresh at the closest displayed expiry.
+With an existing authorized QA offer close to expiry, leave the form open
+and check that the saved offer changes to **Expired** at its deadline.
+
 ### 2026-11-30 — Logistics Network (#468)
 
 The #468 change uses a governed-unavailable state in the existing Logistics tab.

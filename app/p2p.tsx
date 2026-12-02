@@ -5,7 +5,12 @@ import { CommunityOfferCalendar } from "@/components/community-offer-calendar";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
-import { communityOfferHistoryExpiry, isFutureCommunityOfferExpiry } from "@/lib/community-offer-expiry";
+import {
+  communityOfferExpiryOn,
+  communityOfferExpiryRefreshDelay,
+  communityOfferHistoryExpiry,
+  isFutureCommunityOfferExpiry,
+} from "@/lib/community-offer-expiry";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
 import {
@@ -104,23 +109,34 @@ export default function P2pScreen() {
     canClose: offer.status === "pending_review" || offer.status === "approved",
     expiry: communityOfferHistoryExpiry(offer.expiresAt, expiryClock),
   }));
-  const watchExpiry = showExpiryCalendar || expiryDate !== null
-    || ownOffers.some(({ canClose, expiry }) => canClose && expiry !== null && !expiry.expired);
+  const nextOfferExpiry = ownOffers.reduce(
+    (earliest, { canClose, expiry }) =>
+      canClose && expiry && !expiry.expired ? Math.min(earliest, expiry.date.getTime()) : earliest,
+    hasFutureExpiry ? expiryDate.getTime() : Infinity,
+  );
+  const todayExpiry = communityOfferExpiryOn(expiryClock);
+  const nextExpiry = showExpiryCalendar && isFutureCommunityOfferExpiry(todayExpiry, expiryClock)
+    ? Math.min(nextOfferExpiry, todayExpiry.getTime())
+    : nextOfferExpiry;
+  const watchExpiry = showExpiryCalendar || Number.isFinite(nextOfferExpiry);
 
   useEffect(() => {
     if (!watchExpiry) return;
 
     const refreshClock = () => setExpiryClock(new Date());
     refreshClock();
-    const timer = setInterval(refreshClock, 30_000);
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") refreshClock();
     });
-    return () => {
-      clearInterval(timer);
-      subscription.remove();
-    };
+    return () => subscription.remove();
   }, [watchExpiry]);
+
+  useEffect(() => {
+    if (!watchExpiry) return;
+
+    const timer = setTimeout(() => setExpiryClock(new Date()), communityOfferExpiryRefreshDelay(nextExpiry, Date.now()));
+    return () => clearTimeout(timer);
+  }, [expiryClock, nextExpiry, watchExpiry]);
 
   function refreshOfferHistory() {
     setExpiryClock(new Date());

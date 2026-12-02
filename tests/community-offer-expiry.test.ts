@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   communityOfferCalendarWeeks,
   communityOfferExpiryOn,
+  communityOfferExpiryRefreshDelay,
   communityOfferHistoryExpiry,
   isFutureCommunityOfferExpiry,
 } from "../lib/community-offer-expiry";
@@ -65,9 +66,21 @@ test("offer history keeps the saved instant and expires at the server boundary",
 test("offer history uses the persisted expiry and updates with the screen clock", () => {
   const form = readFileSync("app/p2p.tsx", "utf8");
   assert.match(form, /expiry: communityOfferHistoryExpiry\(offer.expiresAt, expiryClock\)/);
-  assert.match(form, /ownOffers\.some\(\(\{ canClose, expiry \}\) => canClose && expiry !== null && !expiry.expired\)/);
+  assert.match(form, /ownOffers\.reduce\(\s*\(earliest, \{ canClose, expiry \}\) =>\s*canClose && expiry && !expiry.expired \? Math.min\(earliest, expiry.date.getTime\(\)\)/);
+  assert.match(form, /hasFutureExpiry \? expiryDate.getTime\(\) : Infinity/);
+  assert.match(form, /showExpiryCalendar && isFutureCommunityOfferExpiry\(todayExpiry, expiryClock\)\s*\? Math.min\(nextOfferExpiry, todayExpiry.getTime\(\)\)/);
+  assert.match(form, /setTimeout\(\(\) => setExpiryClock\(new Date\(\)\), communityOfferExpiryRefreshDelay\(nextExpiry, Date.now\(\)\)\)/);
   assert.match(form, /canClose && expiry\?\.expired \? "Expired" : offer.status/);
   assert.match(form, /expiry.date.toLocaleString\(undefined, \{ dateStyle: "medium", timeStyle: "short" \}\)/);
+});
+
+test("the expiry clock waits at most until the next deadline or periodic recheck", () => {
+  const now = Date.parse("2026-12-02T11:00:00Z");
+  assert.equal(communityOfferExpiryRefreshDelay(now + 4_000, now), 4_000);
+  assert.equal(communityOfferExpiryRefreshDelay(now, now), 0);
+  assert.equal(communityOfferExpiryRefreshDelay(now - 1, now), 0);
+  assert.equal(communityOfferExpiryRefreshDelay(now + 90_000, now), 30_000);
+  assert.equal(communityOfferExpiryRefreshDelay(Infinity, now), 30_000);
 });
 
 test("offer history uses an account-specific query and distinguishes errors from empty results", () => {
