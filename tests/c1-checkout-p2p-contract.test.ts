@@ -128,6 +128,19 @@ test("reusing private parcel addresses only fills the current owner's draft", ()
   assert.match(screen, /pickupAddress: pickupAddress.trim\(\), deliveryAddress: deliveryAddress.trim\(\)/);
 });
 
+test("private parcel submission protects the draft during one outstanding request and refreshes owner history", () => {
+  const screen = source("app/p2p.tsx");
+  const submit = screen.split("async function submitParcel(")[1].split("async function cancelPrivateParcel(")[0];
+  assert.match(screen, /createPrivateParcel\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
+  assert.match(submit, /!parcelHistoryInput \|\| parcelSubmissionInFlight\.current/);
+  assert.match(submit, /!pickupAddress\.trim\(\) \|\| !deliveryAddress\.trim\(\)[\s\S]*?!packageDescription\.trim\(\)/);
+  assert.match(submit, /parcelSubmissionInFlight.current = true;\s*try \{\s*await createParcel\.mutateAsync\(\{\s*\.\.\.parcelHistoryInput/);
+  assert.match(submit, /catch \{\s*Alert\.alert\("Parcel submission could not be confirmed"[\s\S]*?Check My private parcels before sending it again/);
+  assert.match(submit, /finally \{\s*void utils\.p2p\.myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\);\s*parcelSubmissionInFlight.current = false/);
+  assert.match(screen, /editable=\{!createParcel\.isPending\} value=\{pickupAddress\}/);
+  assert.match(screen, /createParcel\.isPending \? "Sending request…" : "Initiate private parcel"/);
+});
+
 test("reusing one saved parcel address leaves the other field intact", () => {
   const draft = { pickupAddress: "", deliveryAddress: "Entered destination" };
   const saved = { pickupAddress: "Saved pickup", deliveryAddress: "Saved destination" };

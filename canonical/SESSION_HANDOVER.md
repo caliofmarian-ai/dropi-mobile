@@ -483,6 +483,12 @@ fixture, verify that **Cancel request** shows progress and displays the saved
 cancelled status after acknowledgement. If acknowledgement cannot be verified,
 check the refreshed status before retrying. Keep real requests unchanged.
 
+On the same candidate, use a synthetic parcel in authorized QA to verify
+that a repeated tap makes a single submission, **Sending request…** is
+visible during the request, and the draft clears after acknowledgement.
+With an unconfirmed response, verify that the draft remains editable and that
+the screen directs the customer to refreshed private history before retrying.
+
 ### ✅ Funcții terminate
 - Planificarea canonică Passenger Mobility pentru România și Filipine, corpusul juridic versionat, matricea de trasabilitate, registrul de blocaje, specificația UX și backlogul #460/#453–#459 — documentație only, runtime not live, merged prin PR #478 la `0147e9e1d79d8e33b9b1fd55003877f426eda6e2` ✅
 - Implementare sistem AI Agent Orchestrator

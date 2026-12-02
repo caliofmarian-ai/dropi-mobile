@@ -289,6 +289,7 @@ export const p2pRouter = router({
 
   createPrivateParcel: protectedProcedure
     .input(z.object({
+      viewerId: z.number().int().positive().optional(),
       pickupAddress: z.string().trim().min(1).max(1000),
       deliveryAddress: z.string().trim().min(1).max(1000),
       packageDescription: z.string().trim().min(1).max(2000),
@@ -296,10 +297,13 @@ export const p2pRouter = router({
       zone: z.string().trim().min(1).max(100),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const actor = actorFromContext(ctx.user);
       assertP2pActor(actor);
+      if (input.viewerId !== undefined && input.viewerId !== actor.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "The parcel draft belongs to a different account." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       assertPrivateParcel(input);
       const zone = normalizeMarketplaceZone(input.zone);
       if (actor.zone && normalizeMarketplaceZone(actor.zone).toLowerCase() !== zone.toLowerCase()) {

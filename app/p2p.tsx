@@ -106,8 +106,9 @@ export default function P2pScreen() {
   const ownParcels = parcelHistoryReady ? parcelsQuery.data.filter((parcel) => parcel.ownerId === user?.id) : [];
   const createOffer = trpc.p2p.createCommunityOffer.useMutation();
   const closeOffer = trpc.p2p.closeCommunityOffer.useMutation();
-  const createParcel = trpc.p2p.createPrivateParcel.useMutation();
+  const createParcel = trpc.p2p.createPrivateParcel.useMutation({ networkMode: "always", retry: false });
   const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation({ networkMode: "always", retry: false });
+  const parcelSubmissionInFlight = useRef(false);
   const parcelCancellationInFlight = useRef(false);
   const isFood = category === "Food & Groceries";
   const allAttested = ATTESTATIONS.every(({ key }) => attestation[key]);
@@ -205,7 +206,7 @@ export default function P2pScreen() {
   }
 
   function editParcelAddress(field: keyof ParcelAddresses, value: string) {
-    if (!user) return;
+    if (!user || parcelSubmissionInFlight.current) return;
     setParcelAddresses((current) => ({
       ...(current?.ownerId === user.id ? current : EMPTY_PARCEL_ADDRESSES),
       ownerId: user.id,
@@ -221,6 +222,7 @@ export default function P2pScreen() {
       field,
     );
     const applyAddresses = () => {
+      if (parcelSubmissionInFlight.current) return;
       setParcelAddresses((current) => {
         if (current && current.ownerId !== parcel.ownerId) return current;
         return { ...(current ?? EMPTY_PARCEL_ADDRESSES), ...changes, ownerId: parcel.ownerId };
@@ -243,17 +245,31 @@ export default function P2pScreen() {
   }
 
   async function submitParcel() {
+    if (!parcelHistoryInput || parcelSubmissionInFlight.current) return;
     if (!zone) return Alert.alert("Operating zone required");
+    if (!pickupAddress.trim() || !deliveryAddress.trim()) {
+      return Alert.alert("Addresses required", "Enter both the pickup and delivery addresses.");
+    }
+    if (!packageDescription.trim()) {
+      return Alert.alert("Package description required", "Describe the contents of the parcel.");
+    }
     const weight = Number(weightGrams);
     if (!Number.isSafeInteger(weight) || weight <= 0) return Alert.alert("Invalid weight", "Enter package weight in whole grams.");
+    parcelSubmissionInFlight.current = true;
     try {
-      await createParcel.mutateAsync({ pickupAddress: pickupAddress.trim(), deliveryAddress: deliveryAddress.trim(), packageDescription: packageDescription.trim(), weightGrams: weight, zone });
-      setParcelAddresses((current) => current?.ownerId === user?.id ? null : current);
+      await createParcel.mutateAsync({
+        ...parcelHistoryInput,
+        pickupAddress: pickupAddress.trim(), deliveryAddress: deliveryAddress.trim(),
+        packageDescription: packageDescription.trim(), weightGrams: weight, zone,
+      });
+      setParcelAddresses((current) => current?.ownerId === parcelHistoryInput.viewerId ? null : current);
       setPackageDescription(""); setWeightGrams("");
-      await utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput);
       Alert.alert("Private parcel initiated", "This request is private and is not published in Marketplace discovery.");
-    } catch (error) {
-      Alert.alert("Parcel could not be initiated", error instanceof Error ? error.message : "Request failed.");
+    } catch {
+      Alert.alert("Parcel submission could not be confirmed", "Your draft has been kept. Check My private parcels before sending it again.");
+    } finally {
+      void utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput, { exact: true });
+      parcelSubmissionInFlight.current = false;
     }
   }
 
@@ -336,11 +352,19 @@ export default function P2pScreen() {
         >
           <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground }}>Private parcel</Text>
           <Text style={{ fontSize: 11, color: colors.muted, marginTop: 4 }}>Addresses stay private. This request never appears in public Marketplace discovery.</Text>
-          <TextInput value={pickupAddress} onChangeText={(value) => editParcelAddress("pickupAddress", value)} placeholder="Pickup address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
-          <TextInput value={deliveryAddress} onChangeText={(value) => editParcelAddress("deliveryAddress", value)} placeholder="Delivery address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
-          <TextInput value={packageDescription} onChangeText={setPackageDescription} placeholder="Package description" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
-          <TextInput value={weightGrams} onChangeText={setWeightGrams} placeholder="Weight in grams" placeholderTextColor={colors.muted} keyboardType="number-pad" style={inputStyle} />
-          <TouchableOpacity disabled={createParcel.isPending} onPress={() => void submitParcel()} style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 12, opacity: createParcel.isPending ? 0.5 : 1 }}>{createParcel.isPending ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#fff", fontWeight: "700" }}>Initiate private parcel</Text>}</TouchableOpacity>
+          <TextInput editable={!createParcel.isPending} value={pickupAddress} onChangeText={(value) => editParcelAddress("pickupAddress", value)} placeholder="Pickup address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
+          <TextInput editable={!createParcel.isPending} value={deliveryAddress} onChangeText={(value) => editParcelAddress("deliveryAddress", value)} placeholder="Delivery address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
+          <TextInput editable={!createParcel.isPending} value={packageDescription} onChangeText={setPackageDescription} placeholder="Package description" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
+          <TextInput editable={!createParcel.isPending} value={weightGrams} onChangeText={setWeightGrams} placeholder="Weight in grams" placeholderTextColor={colors.muted} keyboardType="number-pad" style={inputStyle} />
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ busy: createParcel.isPending, disabled: createParcel.isPending }}
+            disabled={createParcel.isPending}
+            onPress={() => void submitParcel()}
+            style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 12, opacity: createParcel.isPending ? 0.5 : 1 }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "700" }}>{createParcel.isPending ? "Sending request…" : "Initiate private parcel"}</Text>
+          </TouchableOpacity>
         </View>
 
         <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 18, marginBottom: 6 }}>My private parcels</Text>

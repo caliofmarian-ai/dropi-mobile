@@ -28,6 +28,19 @@ describe("Private parcel history", () => {
     expect(db.getDb).not.toHaveBeenCalled();
   });
 
+  it("rejects submission from a draft belonging to another account before any write", async () => {
+    await expect(customer(11).createPrivateParcel({
+      viewerId: 12,
+      pickupAddress: "Synthetic pickup",
+      deliveryAddress: "Synthetic destination",
+      packageDescription: "Synthetic parcel",
+      weightGrams: 250,
+      zone: "QA zone",
+    })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(db.getDb).not.toHaveBeenCalled();
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
   it("queries by the authenticated owner for both keyed and legacy reads", async () => {
     const where = vi.fn((_condition: SQL) => ({ orderBy: async () => [] }));
     db.getDb.mockResolvedValue({ select: () => ({ from: () => ({ where }) }) });

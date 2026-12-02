@@ -34,7 +34,7 @@ describe("native tRPC transport contract", () => {
     const p2p = source("app/p2p.tsx");
 
     expect(p2p).toContain("trpc.p2p.createCommunityOffer.useMutation()");
-    expect(p2p).toContain("trpc.p2p.createPrivateParcel.useMutation()");
+    expect(p2p).toContain("trpc.p2p.createPrivateParcel.useMutation(");
     expect(p2p).not.toContain('/api/trpc/p2p.createCommunityOffer');
     expect(p2p).not.toContain('/api/trpc/p2p.createPrivateParcel');
   });
