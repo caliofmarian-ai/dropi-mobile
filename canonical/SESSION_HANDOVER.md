@@ -53,6 +53,8 @@ On the same candidate, open **Merchant → Order Queue → Order details** with 
 
 On 2026-12-02 PR #511 added independent retry states for the two evidence sections in **Customer → My Deliveries → Order details**. With an authorized synthetic order, verify a successful empty history, then have the QA environment fail each evidence read while the order details remain available. Verify that only the affected section offers **Try again** and that retry restores its recorded evidence after recovery.
 
+In the same view, verify existing authorized QA orders in cancelled, fallback and completed states. Order Progress shows the saved status and Verified History shows available records. A terrestrial order in execution shows **In Delivery**.
+
 ### Sesiune curentă (C1 Passenger Mobility + corpus juridic canonic) — reconciliere post-merge 2026-09-13
 
 **Scop acceptat de Project Owner:** planificare pentru România și Filipine, cu model juridic hibrid per jurisdicție; documentație canonică + UX + plan tehnic/backlog, fără implementare runtime. Legile, ordonanțele, regulamentele, procedurile și sursele oficiale folosite pentru produs trebuie păstrate, versionate și trasate în repository, iar lipsurile trebuie să blocheze explicit designul dependent de lege și operarea.

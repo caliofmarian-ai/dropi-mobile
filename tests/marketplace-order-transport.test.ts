@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { deliveries, orders, users } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
 import { operationsRouter } from "../server/operations-router";
+import { ORDER_STATUS_LABELS } from "../shared/types";
 
 const { getDb } = vi.hoisted(() => ({ getDb: vi.fn() }));
 vi.mock("../server/db", async (importOriginal) => ({
@@ -154,5 +155,16 @@ describe("Marketplace order transport authority", () => {
     expect(list).toContain("deliveryId: String(item.id)");
     expect(detail).toContain("deliveryId: String(order.id)");
     expect(detail).toContain("getActiveDeliveryMessage(assignment?.vehicleType)");
+  });
+
+  it("uses the recorded status when a linear delivery timeline cannot be inferred", () => {
+    const detail = readFileSync("app/order/[id].tsx", "utf8");
+    const steps = detail.match(/const TIMELINE_STEPS[^=]*= ([^;]+);/)?.[1] ?? "";
+    expect(steps).toContain('"in_execution"');
+    expect(steps).not.toMatch(/"cancelled"|"fallback"/);
+    expect(detail).toContain('order.status === "completed" ? -1 : TIMELINE_STEPS.indexOf(order.status)');
+    expect(detail).toMatch(/currentStep < 0 \? [\s\S]*?ORDER_STATUS_LABELS\[order.status\][\s\S]*?: TIMELINE_STEPS.map/);
+    expect(detail).toContain("Verified History");
+    expect(ORDER_STATUS_LABELS.in_execution).toBe("In Delivery");
   });
 });

@@ -12,11 +12,6 @@ import { useDropiAuth } from "@/lib/auth-context";
 
 const TIMELINE_STEPS: OrderStatus[] = ["initiated", "validated", "preparing", "ready", "accepted", "in_execution", "completed"];
 
-function getStepIndex(status: OrderStatus): number {
-  const idx = TIMELINE_STEPS.indexOf(status);
-  return idx >= 0 ? idx : 0;
-}
-
 const VEHICLE_ICONS: Record<string, string> = {
   drone: "🚁",
   auto: "🚗",
@@ -100,7 +95,8 @@ export default function OrderDetailScreen() {
     );
   }
 
-  const currentStep = getStepIndex(order.status);
+  // Completion can follow a fallback, so the final status alone does not establish a linear history.
+  const currentStep = order.status === "completed" ? -1 : TIMELINE_STEPS.indexOf(order.status);
   const assignment = order.transportAssignment;
   const modeInfo = assignment ? DELIVERY_MODE_INFO[assignment.deliveryMode] : null;
   const routeColor = modeInfo?.color ?? colors.border;
@@ -224,7 +220,9 @@ export default function OrderDetailScreen() {
         {/* Progress Timeline */}
         <View className="mx-4 mb-4">
           <Text className="text-base font-semibold text-foreground mb-3">Order Progress</Text>
-          {TIMELINE_STEPS.map((step, index) => {
+          {currentStep < 0 ? (
+            <Text className="text-sm font-semibold text-foreground">{ORDER_STATUS_LABELS[order.status]}</Text>
+          ) : TIMELINE_STEPS.map((step, index) => {
             const isCompleted = index <= currentStep;
             const isCurrent = index === currentStep;
             return (
