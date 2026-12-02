@@ -41,7 +41,7 @@ export default function LiveTrackingScreen() {
   const [diagnosticTarget, setDiagnosticTarget] = useState<string | null>(null);
   const showDiagnostics = diagnosticTarget === trackingKey;
 
-  const { position, eta, geofenceAlert, connected, connecting, hasLivePosition, error, retry } = useLiveTracking({
+  const { position, eta, geofenceAlert, connected, connecting, hasLivePosition, pilotInterrupted, error, retry } = useLiveTracking({
     deliveryId,
     target,
     enabled: hasTrackingTarget,
@@ -61,6 +61,7 @@ export default function LiveTrackingScreen() {
 
   const status = hasLivePosition ? "LIVE" : position ? "LAST KNOWN" : connected ? "WAITING" : connecting ? "CONNECTING" : "OFFLINE";
   const statusColor = hasLivePosition ? colors.success : colors.muted;
+  const waitingMessage = pilotInterrupted ? "Pilot connection interrupted. Waiting for new telemetry." : null;
 
   return (
     <ScreenContainer edges={["top", "left", "right"]}>
@@ -101,7 +102,7 @@ export default function LiveTrackingScreen() {
             </Text>
             {!hasLivePosition && (
               <Text accessibilityLiveRegion="polite" style={{ fontSize: 11, color: colors.muted, textAlign: "center" }}>
-                {connected ? "Waiting for a new position update." : connecting ? "Reconnecting…" : error ?? "Tracking connection offline."}
+                {connected ? waitingMessage ?? "Waiting for a new position update." : connecting ? "Reconnecting…" : error ?? "Tracking connection offline."}
               </Text>
             )}
 
@@ -164,7 +165,7 @@ export default function LiveTrackingScreen() {
               {connecting ? "Connecting to live tracking…" : connected ? "Waiting for pilot position…" : "Tracking connection offline"}
             </Text>
             <Text accessibilityLiveRegion="polite" className="text-sm text-muted text-center" style={{ maxWidth: 280 }}>
-              {connected ? "Position will appear when the pilot starts transmitting." : !connecting && error}
+              {connected ? waitingMessage ?? "Position will appear when the pilot starts transmitting." : !connecting && error}
             </Text>
           </View>
         )}

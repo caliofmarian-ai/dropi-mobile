@@ -432,7 +432,7 @@ export function initLiveTracking(): WebSocketServer {
       if (pilot) {
         pilotConnections.delete(ws);
         const delivery = activeDeliveries.get(pilot.streamKey);
-        if (delivery) {
+        if (delivery && !hasPilotForStream(pilot.streamKey)) {
           broadcastToSubscribers(delivery, {
             type: "pilot_disconnected",
             target: pilot.target,

@@ -71,6 +71,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
   const [geofence, setGeofence] = useState<{ scope: TrackingScope; alert: GeofenceAlert } | null>(null);
   const [connectedScope, setConnectedScope] = useState<TrackingScope | null>(null);
   const [connectingScope, setConnectingScope] = useState<TrackingScope | null>(null);
+  const [pilotInterruptedScope, setPilotInterruptedScope] = useState<TrackingScope | null>(null);
   const [failure, setFailure] = useState<{ scope: TrackingScope; message: string } | null>(null);
   const [completedScope, setCompletedScope] = useState<TrackingScope | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -160,6 +161,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
             clearHandshakeTimer();
             setConnectedScope(scope);
             setConnectingScope(null);
+            setPilotInterruptedScope(null);
             setCompletedScope(null);
             setFailure(null);
             attemptRef.current = 0;
@@ -170,6 +172,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
             if (!Number.isFinite(recordedAt)) return;
             // The synchronous subscription snapshot arrives before the authentication acknowledgement.
             const liveUntil = authenticated ? liveTrackingSampleDeadline(position.timestamp, Date.now()) : null;
+            if (liveUntil !== null) setPilotInterruptedScope(null);
             setSample((current) => {
               if (current?.scope === scope && recordedAt < Date.parse(current.position.timestamp)) return current;
               return { scope, position, liveUntil, eta: liveUntil === null ? null : data.eta ?? null };
@@ -187,6 +190,8 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
               },
             });
           } else if (data.type === "pilot_disconnected") {
+            if (!authenticated || data.deliveryId !== deliveryId || data.target !== target) return;
+            setPilotInterruptedScope(scope);
             markPositionStale();
           } else if (data.type === "delivery_completed" || data.type === "delivery_complete") {
             allowReconnectRef.current = false;
@@ -283,6 +288,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
     eta: hasLivePosition ? currentSample.eta : null,
     geofenceAlert: hasLivePosition && geofence?.scope === scope ? geofence.alert : null,
     hasLivePosition,
+    pilotInterrupted: connected && !hasLivePosition && pilotInterruptedScope === scope,
     connected,
     connecting,
     error: enabled && failure?.scope === scope ? failure.message : null,

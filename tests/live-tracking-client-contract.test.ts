@@ -140,11 +140,23 @@ describe("live-tracking client wiring", () => {
     const mission = source("app/mission/[id].tsx");
     expect(server).toMatch(/subscriberStreamKey = attachSubscriber[\s\S]*?type: "authenticated"/);
     expect(hook).toContain("authenticated ? liveTrackingSampleDeadline(position.timestamp, Date.now()) : null");
-    expect(hook).toContain('data.type === "pilot_disconnected") {\n            markPositionStale();');
+    expect(hook).toMatch(/data\.type === "pilot_disconnected"\) \{[\s\S]*?markPositionStale\(\)/);
     expect(hook).toContain("sample?.scope === scope");
     expect(hook).toContain("position.deliveryId !== deliveryId");
     expect(hook).toContain("eta: hasLivePosition ? currentSample.eta : null");
     expect(mission).toContain('hasLivePosition ? "LIVE" : livePosition ? "LAST KNOWN"');
+  });
+
+  it("reports a pilot interruption only for its authenticated stream and clears it on a fresh broadcast", () => {
+    const server = source("server/live-tracking.ts");
+    const hook = source("hooks/use-live-tracking.ts");
+    const screen = source("app/pilot/live-tracking.tsx");
+    expect(server).toMatch(/pilotConnections\.delete\(ws\);[\s\S]*?if \(delivery && !hasPilotForStream\(pilot.streamKey\)\) \{\s*broadcastToSubscribers\(delivery, \{\s*type: "pilot_disconnected"/);
+    expect(hook).toMatch(/data\.type === "pilot_disconnected"\) \{\s*if \(!authenticated \|\| data\.deliveryId !== deliveryId \|\| data\.target !== target\) return;\s*setPilotInterruptedScope\(scope\);\s*markPositionStale\(\)/);
+    expect(hook).toMatch(/const liveUntil = authenticated \? liveTrackingSampleDeadline[\s\S]*?if \(liveUntil !== null\) setPilotInterruptedScope\(null\)/);
+    expect(hook).toContain("pilotInterrupted: connected && !hasLivePosition && pilotInterruptedScope === scope");
+    expect(screen).toContain('pilotInterrupted ? "Pilot connection interrupted. Waiting for new telemetry."');
+    expect(screen).toContain('connected ? waitingMessage ?? "Waiting for a new position update."');
   });
 
   it("delivery-partner dashboard no longer contains debug tracking IDs", () => {

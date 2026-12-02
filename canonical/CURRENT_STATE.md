@@ -132,6 +132,8 @@ PR #514 bounds a connection attempt that receives no authentication acknowledgem
 
 The subscriber closes its connection when its route loses focus or the app goes to the background. Returning to the focused route reauthenticates and requires a fresh broadcast before marking a position live.
 
+Live Tracking distinguishes the departure of the last connected broadcaster from a viewer connection failure. The screen keeps any saved observation as last known, clears live ETA and waits for a new broadcast from the same authorized stream.
+
 ## 8. Audit status
 
 **MERGED / VERIFIED.**
