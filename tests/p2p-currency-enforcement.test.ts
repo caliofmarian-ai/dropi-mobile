@@ -67,4 +67,15 @@ describe("Community Offer currency at submission", () => {
     });
     expect(listingValues).toHaveBeenCalledWith(expect.objectContaining({ fixedPrice: "125.50", currency: "PHP" }));
   });
+
+  it("rejects a currency absent from the Android selector before writing a new offer", async () => {
+    const { transaction, listingValues } = mockListingStore();
+    await expect(customer().createCommunityOffer({ ...input, currency: "GBP" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringMatching(/supported currency/i),
+    });
+    expect(transaction).not.toHaveBeenCalled();
+    expect(listingValues).not.toHaveBeenCalled();
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
 });

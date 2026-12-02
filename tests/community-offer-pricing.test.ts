@@ -39,6 +39,9 @@ test("fixed-price offers cannot acquire an implicit currency or rounded amount",
   for (const currency of [undefined, "", "   "]) {
     assert.throws(() => normalizeP2pCommunityOffer({ ...offer, currency }), /select a currency/i);
   }
+  for (const currency of ["GBP", "XYZ"]) {
+    assert.throws(() => normalizeP2pCommunityOffer({ ...offer, currency }), /supported currency/i);
+  }
   for (const fixedPrice of [0.001, 12.345, 100_000_000]) {
     assert.throws(() => normalizeP2pCommunityOffer({ ...offer, currency: "PHP", fixedPrice }), /two decimal places/i);
   }

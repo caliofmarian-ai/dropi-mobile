@@ -535,6 +535,11 @@ Marketplace. Use an existing approved QA listing with a recorded price and
 verify the same amount and currency in both views. A fixed-price QA fixture
 without usable stored pricing should show **Offer price unavailable**.
 
+The server validates new fixed-price offers against the currency selector.
+Check the four choices in an Android dry run. Verify a previously saved QA
+offer in another currency still displays its original price. The automated
+check covers rejection before the server creates an offer.
+
 > Aceste decizii NU se rediscută fără justificare puternică.
 
 | Data | Decizie | Justificare | Luat de |

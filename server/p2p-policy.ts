@@ -1,3 +1,5 @@
+import { COMMUNITY_OFFER_CURRENCIES } from "../lib/community-offer-pricing";
+
 export const P2P_MAX_ACTIVE_COMMUNITY_LISTINGS = 3 as const;
 
 export type P2pOfferType = "donation" | "free_transfer" | "fixed_price";
@@ -35,6 +37,9 @@ export function normalizeP2pCommunityOffer(input: {
     }
     if (!currency) {
       throw new Error("Select a currency for this fixed-price offer. Update DROPi if the currency selector is unavailable.");
+    }
+    if (!COMMUNITY_OFFER_CURRENCIES.some(({ code }) => code === currency)) {
+      throw new Error("Select a supported currency for this fixed-price offer: PHP, EUR, USD or RON.");
     }
     fixedPrice = amount.toFixed(2);
     if (amount >= 100_000_000 || Number(fixedPrice) !== amount) {
