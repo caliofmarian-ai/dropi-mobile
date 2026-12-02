@@ -113,7 +113,7 @@ test("community offer approval requires submission evidence, food declarations a
 test("moderation reads distinguish an unavailable queue and share the approval rules", () => {
   const router = readFileSync("server/p2p-router.ts", "utf8");
   const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
-  assert.match(router, /pendingCommunityOffers: adminProcedure\.query[\s\S]*?if \(!db\) throw new TRPCError/);
+  assert.match(router, /pendingCommunityOffers: adminProcedure\s*\.input[\s\S]*?\.query[\s\S]*?if \(!db\) throw new TRPCError/);
   assert.match(router, /input\.action === "approve"[\s\S]*?communityOfferApprovalBlock\(listing\)/);
   assert.match(screen, /queueUnavailable = pending\.isError \|\| pending\.isPaused/);
   assert.match(screen, /queueReady = pending\.isSuccess && !queueUnavailable/);
@@ -126,4 +126,14 @@ test("moderation reads distinguish an unavailable queue and share the approval r
   assert.match(screen, /disabled=\{approveDisabled\}/);
   assert.match(screen, /View seller declarations/);
   assert.match(screen, /MARKETPLACE_LISTING_DECLARATIONS\.map[\s\S]*?listing\.attestationData\?\.\[key\][\s\S]*?"Confirmed"[\s\S]*?"Not confirmed"[\s\S]*?"Not recorded"/);
+});
+
+test("the moderation views do not reuse another reviewer's pending queue or form", () => {
+  const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
+  const overview = readFileSync("app/admin/marketplace-overview.tsx", "utf8");
+  assert.match(screen, /<ModerationQueue key=\{user.id\} viewerId=\{user.id\}/);
+  assert.match(screen, /pendingCommunityOffers\.useQuery\(\{ viewerId \}\)/);
+  assert.match(screen, /moderate\.mutateAsync\(\{ viewerId, listingId, action,/);
+  assert.match(overview, /pendingCommunityOffers\.useQuery\(\s*user \? \{ viewerId: user.id \} : undefined/);
+  assert.match(overview, /pendingP2p.isSuccess && !pendingP2p.isPaused \? String\(pendingP2p.data.length\) : "Unavailable"/);
 });

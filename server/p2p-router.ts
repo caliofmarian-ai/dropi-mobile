@@ -345,17 +345,30 @@ export const p2pRouter = router({
       return { success: true };
     }),
 
-  pendingCommunityOffers: adminProcedure.query(async () => {
-    const db = await getDb();
-    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Moderation queue unavailable" });
-    return db.select().from(p2pCommunityListings)
-      .where(eq(p2pCommunityListings.status, "pending_review"))
-      .orderBy(p2pCommunityListings.createdAt);
-  }),
+  pendingCommunityOffers: adminProcedure
+    .input(z.object({ viewerId: z.number().int().positive() }).optional())
+    .query(async ({ ctx, input }) => {
+      if (input && input.viewerId !== ctx.user?.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "The moderation queue belongs to the current session." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Moderation queue unavailable" });
+      return db.select().from(p2pCommunityListings)
+        .where(eq(p2pCommunityListings.status, "pending_review"))
+        .orderBy(p2pCommunityListings.createdAt);
+    }),
 
   moderateCommunityOffer: adminProcedure
-    .input(z.object({ listingId: z.number().int().positive(), action: z.enum(["approve", "reject"]), note: z.string().max(1000).optional() }))
+    .input(z.object({
+      viewerId: z.number().int().positive().optional(),
+      listingId: z.number().int().positive(),
+      action: z.enum(["approve", "reject"]),
+      note: z.string().max(1000).optional(),
+    }))
     .mutation(async ({ ctx, input }) => {
+      if (input.viewerId !== undefined && input.viewerId !== ctx.user?.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "The moderation decision belongs to the current session." });
+      }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const [listing] = await db.select().from(p2pCommunityListings).where(eq(p2pCommunityListings.id, input.listingId)).limit(1);

@@ -55,6 +55,19 @@ function mockListingStore(row: Omit<typeof listing, "attestationData"> & {
 describe("Community Offer moderation consistency", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("binds the moderator queue and decisions to the authenticated reviewer", async () => {
+    await expect(moderator(1).pendingCommunityOffers({ viewerId: 2 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(moderator(1).moderateCommunityOffer({ viewerId: 2, listingId: 11, action: "approve" }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(dbMock.getDb).not.toHaveBeenCalled();
+
+    dbMock.getDb.mockResolvedValue({
+      select: () => ({ from: () => ({ where: () => ({ orderBy: async () => [listing] }) }) }),
+    });
+    await expect(moderator(1).pendingCommunityOffers({ viewerId: 1 })).resolves.toEqual([listing]);
+    await expect(moderator(1).pendingCommunityOffers()).resolves.toEqual([listing]);
+  });
+
   it("blocks approval of incomplete stored declarations before writing or auditing a decision", async () => {
     const where = mockListingStore({ ...listing, attestationData: { rulesAccepted: true } });
     await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" })).rejects.toMatchObject({

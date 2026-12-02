@@ -520,6 +520,12 @@ read. The expanded photo closes when it no longer matches an image in a current
 pending listing. After publication, use the authorized QA queue to check a
 refresh and retry after restoring connectivity. Leave the listings unchanged.
 
+On 2026-12-02 PR #516 scoped the moderation queue and review form to the
+signed-in reviewer. Switch between authorized QA moderator accounts with a
+photo or rejection form open. After the switch, the queue loads for the current
+account and the previous preview and draft are gone. Marketplace administration
+shows **Unavailable** when the pending count cannot be read.
+
 **Pasul imediat următor:**
 
 1. Pornește [PM-001 #453](https://github.com/caliofmarian-ai/dropi-mobile/issues/453) pentru primul scope selectat și fixează entitatea/platforma/operatorul, autoritatea, contractele, asigurarea, fiscalitatea, plățile, retenția și geografia.

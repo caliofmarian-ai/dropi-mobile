@@ -85,9 +85,20 @@ export default function P2pModerationScreen() {
   const colors = useColors();
   const router = useRouter();
   const { user, token } = useDropiAuth();
+
+  if (!user || !MODERATOR_ROLES.includes(user.dropiRole)) {
+    return <ScreenContainer className="p-6"><TouchableOpacity onPress={() => safeGoBack(router)}><Text style={{ color: colors.primary }}>← Back</Text></TouchableOpacity><Text style={{ color: colors.error, fontWeight: "800", fontSize: 20, marginTop: 24 }}>Access denied</Text><Text style={{ color: colors.muted, marginTop: 8 }}>P2P Marketplace moderation is restricted to authorized administration roles.</Text></ScreenContainer>;
+  }
+
+  return <ModerationQueue key={user.id} viewerId={user.id} token={token} />;
+}
+
+function ModerationQueue({ viewerId, token }: { viewerId: number; token: string | null }) {
+  const colors = useColors();
+  const router = useRouter();
   const utils = trpc.useUtils();
-  const pending = trpc.p2p.pendingCommunityOffers.useQuery(undefined, { enabled: MODERATOR_ROLES.includes(user?.dropiRole || "") });
-  const moderate = trpc.p2p.moderateCommunityOffer.useMutation();
+  const pending = trpc.p2p.pendingCommunityOffers.useQuery({ viewerId });
+  const moderate = trpc.p2p.moderateCommunityOffer.useMutation({ networkMode: "always", retry: false });
   const [rejectingId, setRejectingId] = useState<number | null>(null);
   const [rejectNote, setRejectNote] = useState("");
   const [preview, setPreview] = useState<PhotoPreview | null>(null);
@@ -113,10 +124,6 @@ export default function P2pModerationScreen() {
     if (!previewAvailable) setPreview(null);
   }, [previewAvailable]);
 
-  if (!MODERATOR_ROLES.includes(user?.dropiRole || "")) {
-    return <ScreenContainer className="p-6"><TouchableOpacity onPress={() => safeGoBack(router)}><Text style={{ color: colors.primary }}>← Back</Text></TouchableOpacity><Text style={{ color: colors.error, fontWeight: "800", fontSize: 20, marginTop: 24 }}>Access denied</Text><Text style={{ color: colors.muted, marginTop: 8 }}>P2P Marketplace moderation is restricted to authorized administration roles.</Text></ScreenContainer>;
-  }
-
   function refreshQueue() {
     setClock(Date.now());
     void pending.refetch({ cancelRefetch: false });
@@ -125,7 +132,7 @@ export default function P2pModerationScreen() {
   async function moderateListing(listingId: number, action: "approve" | "reject") {
     if (action === "reject" && !rejectNote.trim()) return Alert.alert("Rejection reason required");
     try {
-      await moderate.mutateAsync({ listingId, action, note: action === "reject" ? rejectNote.trim() : "Approved after governed review" });
+      await moderate.mutateAsync({ viewerId, listingId, action, note: action === "reject" ? rejectNote.trim() : "Approved after governed review" });
       setRejectingId(null);
       setRejectNote("");
       await utils.p2p.pendingCommunityOffers.invalidate();
