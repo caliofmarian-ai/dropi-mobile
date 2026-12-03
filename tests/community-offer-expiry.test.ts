@@ -104,10 +104,20 @@ test("the owner can refresh moderation status and expiry without leaving the off
 test("an offer submission holds the tap guard through photo preparation and expiry validation", () => {
   const form = readFileSync("app/p2p.tsx", "utf8");
   const handler = form.slice(form.indexOf("async function submitOffer()"), form.indexOf("async function submitParcel()"));
-  assert.match(handler, /if \(offerSubmission.current\) return;/);
+  assert.match(handler, /if \([^\n]*\|\| offerSubmission.current\) return;/);
   assert.match(handler, /offerSubmission.current = true;[\s\S]*?setIsSubmittingOffer\(true\);[\s\S]*?await Promise\.all/);
   assert.match(handler, /await createOffer\.mutateAsync\([\s\S]*?finally \{\s*offerSubmission.current = false;\s*setIsSubmittingOffer\(false\);/);
   assert.match(form, /const offerSubmitDisabled = isSubmittingOffer \|\|/);
+});
+
+test("offer drafts and in-flight photo preparation stay with the signed-in customer", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  const handler = form.slice(form.indexOf("async function submitOffer()"), form.indexOf("async function submitParcel()"));
+  assert.match(form, /<P2pAccountScreen key=\{customer\?\.id \?\? "signed-out"\} user=\{customer\}/);
+  assert.match(form, /useLayoutEffect\(\(\) => \{\s*accountScreenActive\.current = true;\s*return \(\) => \{ accountScreenActive\.current = false; \};/);
+  assert.match(form, /createCommunityOffer\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
+  assert.match(handler, /await Promise\.all\(selectedImages[\s\S]*?if \(!accountScreenActive\.current\) return;[\s\S]*?await createOffer\.mutateAsync\(\{\s*viewerId: offerHistoryInput\.viewerId,/);
+  assert.match(handler, /invalidate\(offerHistoryInput, \{ exact: true \}\);\s*if \(!accountScreenActive\.current\) return;\s*Alert\.alert\("Submitted/);
 });
 
 test("closing an offer shows the recorded result or asks the owner to check the status", () => {

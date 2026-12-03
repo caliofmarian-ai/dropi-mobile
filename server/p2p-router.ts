@@ -116,6 +116,7 @@ function assertListingReadyForApproval(listing: typeof p2pCommunityListings.$inf
 export const p2pRouter = router({
   createCommunityOffer: protectedProcedure
     .input(z.object({
+      viewerId: z.number().int().positive().optional(),
       title: z.string().trim().min(2).max(200),
       description: z.string().trim().max(2000).optional(),
       offerType: z.enum(["donation", "free_transfer", "fixed_price"]),
@@ -130,10 +131,13 @@ export const p2pRouter = router({
       attestation: listingAttestationSchema,
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const actor = actorFromContext(ctx.user);
       assertP2pActor(actor);
+      if (input.viewerId !== undefined && input.viewerId !== actor.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "The active account changed. Start a new Community Offer from the current account." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const zone = normalizeMarketplaceZone(input.zone);
       const category = normalizeMarketplaceCategory(input.category);
       assertMarketplaceListingAttestation(input.attestation);

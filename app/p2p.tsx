@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TRPCClientError } from "@trpc/client";
 import { ActivityIndicator, Alert, AppState, Image, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -55,9 +55,14 @@ async function imageToBase64(image: SelectedImage): Promise<string> {
 }
 
 export default function P2pScreen() {
+  const { user } = useDropiAuth();
+  const customer = user?.dropiRole === "customer" ? user : null;
+  return <P2pAccountScreen key={customer?.id ?? "signed-out"} user={customer} />;
+}
+
+function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["user"] }) {
   const colors = useColors();
   const router = useRouter();
-  const { user } = useDropiAuth();
   const utils = trpc.useUtils();
   const zone = user?.zone?.trim() || "";
 
@@ -68,6 +73,7 @@ export default function P2pScreen() {
   const [expiryDate, setExpiryDate] = useState<Date | null>(null);
   const [showExpiryCalendar, setShowExpiryCalendar] = useState(false);
   const [expiryClock, setExpiryClock] = useState(() => new Date());
+  const accountScreenActive = useRef(false);
   const offerSubmission = useRef(false);
   const offerCloseInFlight = useRef(false);
   const [offerToClose, setOfferToClose] = useState<{ listingId: number; viewerId: number } | null>(null);
@@ -95,7 +101,7 @@ export default function P2pScreen() {
   const offerHistoryInput = user ? { viewerId: user.id } : undefined;
   const offersQuery = trpc.p2p.myCommunityOffers.useQuery(offerHistoryInput, { enabled: user?.dropiRole === "customer" });
   const parcelsQuery = trpc.p2p.myPrivateParcels.useQuery(undefined, { enabled: user?.dropiRole === "customer" });
-  const createOffer = trpc.p2p.createCommunityOffer.useMutation();
+  const createOffer = trpc.p2p.createCommunityOffer.useMutation({ networkMode: "always", retry: false });
   const closeOffer = trpc.p2p.closeCommunityOffer.useMutation({ networkMode: "always", retry: false });
   const createParcel = trpc.p2p.createPrivateParcel.useMutation();
   const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation();
@@ -122,9 +128,10 @@ export default function P2pScreen() {
     : nextOfferExpiry;
   const watchExpiry = showExpiryCalendar || Number.isFinite(nextOfferExpiry);
 
-  useEffect(() => {
-    setOfferToClose(null);
-  }, [user?.id]);
+  useLayoutEffect(() => {
+    accountScreenActive.current = true;
+    return () => { accountScreenActive.current = false; };
+  }, []);
 
   useEffect(() => {
     if (!watchExpiry) return;
@@ -182,19 +189,21 @@ export default function P2pScreen() {
         const permission = source === "camera"
           ? await ImagePicker.requestCameraPermissionsAsync()
           : await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!accountScreenActive.current) return;
         if (permission.status !== "granted") return Alert.alert("Permission required", `Allow ${source === "camera" ? "camera" : "photo library"} access to attach item evidence.`);
       }
       const result = source === "camera"
         ? await ImagePicker.launchCameraAsync({ quality: 0.7, allowsEditing: false })
         : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7, allowsEditing: false });
       const asset = !result.canceled ? result.assets?.[0] : null;
-      if (!asset?.uri) return;
+      if (!accountScreenActive.current || !asset?.uri) return;
       setSelectedImages((current) => [...current, {
         uri: asset.uri,
         fileName: asset.fileName || `listing_${Date.now()}.jpg`,
         contentType: contentTypeForAsset(asset),
       }]);
     } catch (error) {
+      if (!accountScreenActive.current) return;
       Alert.alert("Photo could not be added", error instanceof Error ? error.message : "Image selection failed.");
     }
   }
@@ -208,7 +217,7 @@ export default function P2pScreen() {
   }
 
   async function submitOffer() {
-    if (offerSubmission.current) return;
+    if (!offerHistoryInput || !accountScreenActive.current || offerSubmission.current) return;
     if (!zone) return Alert.alert("Operating zone required");
     if (!category) return Alert.alert("Category required", "Choose the Marketplace category before submission.");
     if (selectedImages.length < 1) return Alert.alert("Photo required", "Attach at least one real photo of the item before moderation.");
@@ -238,11 +247,13 @@ export default function P2pScreen() {
         contentType: image.contentType,
         fileName: image.fileName,
       })));
+      if (!accountScreenActive.current) return;
       if (!isFutureCommunityOfferExpiry(expiresAt, new Date())) {
         setExpiryClock(new Date());
         return Alert.alert("Offer expiry passed", "Choose a new expiry date before submitting.");
       }
       await createOffer.mutateAsync({
+        viewerId: offerHistoryInput.viewerId,
         title: title.trim(),
         description: description.trim() || undefined,
         offerType,
@@ -266,10 +277,12 @@ export default function P2pScreen() {
           moderationAcknowledged: true,
         },
       });
-      resetOfferForm();
-      await utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
+      if (accountScreenActive.current) resetOfferForm();
+      await utils.p2p.myCommunityOffers.invalidate(offerHistoryInput, { exact: true });
+      if (!accountScreenActive.current) return;
       Alert.alert("Submitted for moderation", "The item, photos and declarations are now available to moderation. The offer is not public until approved.");
     } catch (error) {
+      if (!accountScreenActive.current) return;
       setExpiryClock(new Date());
       Alert.alert("Offer could not be created", error instanceof Error ? error.message : "Request failed.");
     } finally {

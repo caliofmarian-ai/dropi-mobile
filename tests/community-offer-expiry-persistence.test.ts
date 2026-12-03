@@ -56,6 +56,13 @@ describe("Community Offer expiry during persistence", () => {
     vi.clearAllMocks();
   });
 
+  it("rejects a draft prepared for another account before accessing the database", async () => {
+    await expect(api.createCommunityOffer({ ...input, viewerId: 12, images: [...input.images] }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(db.getDb).not.toHaveBeenCalled();
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
   it("aborts the transaction when saving photos reaches the expiry", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(expiresAt.getTime() - 2_000);
@@ -71,15 +78,16 @@ describe("Community Offer expiry during persistence", () => {
     expect(db.createAuditLog).not.toHaveBeenCalled();
   });
 
-  it("commits and records an audit event while the expiry is still in the future", async () => {
+  it.each([11, undefined])("commits a timely draft in the authenticated account with viewerId %s", async (viewerId) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(expiresAt.getTime() - 2_000);
     const tx = prepareTransaction(new Date(expiresAt.getTime() - 1));
 
-    await expect(api.createCommunityOffer({ ...input, images: [...input.images] })).resolves.toEqual({
+    await expect(api.createCommunityOffer({ ...input, viewerId, images: [...input.images] })).resolves.toEqual({
       listingId: 17,
       status: "pending_review",
     });
+    expect(tx.listingValues).toHaveBeenCalledWith(expect.objectContaining({ ownerId: 11 }));
     expect(tx.committed).toHaveBeenCalledOnce();
     expect(db.createAuditLog).toHaveBeenCalledWith(expect.objectContaining({
       action: "p2p.community_offer.created",
