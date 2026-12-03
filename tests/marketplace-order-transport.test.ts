@@ -134,6 +134,17 @@ describe("Marketplace order transport authority", () => {
     }
   });
 
+  it("refreshes recorded assignments and customer evidence without reopening order details", () => {
+    const customer = readFileSync("app/order/[id].tsx", "utf8");
+    const merchant = readFileSync("app/merchant-order/[id].tsx", "utf8");
+    expect(customer).toMatch(/function refreshOrder\(\) \{[\s\S]*?orderQuery\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?timelineQuery\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?traceQuery\.refetch\(\{ cancelRefetch: false \}\)/);
+    expect(customer).toMatch(/<RefreshControl\s+refreshing=\{orderQuery\.isFetching \|\| timelineQuery\.isFetching \|\| traceQuery\.isFetching\}\s+onRefresh=\{refreshOrder\}/);
+    expect(merchant).toMatch(/function refreshOrder\(\) \{\s*void orderQuery\.refetch\(\{ cancelRefetch: false \}\);/);
+    expect(merchant).toMatch(/<RefreshControl refreshing=\{orderQuery\.isFetching\} onRefresh=\{refreshOrder\}/);
+    expect(customer).toContain("onRetry={refreshOrder}");
+    expect(merchant).toContain("onRetry={refreshOrder}");
+  });
+
   it("shows merchant reporting as unavailable while keeping order actions available", () => {
     const detail = readFileSync("app/merchant-order/[id].tsx", "utf8");
     expect(detail).toContain("Order issue reporting is unavailable in the app.");

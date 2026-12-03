@@ -1,4 +1,4 @@
-import { Text, View, ScrollView, TouchableOpacity, Alert } from "react-native";
+import { Text, View, ScrollView, TouchableOpacity, Alert, RefreshControl } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
@@ -74,6 +74,14 @@ export default function OrderDetailScreen() {
   const unavailable = orderQuery.isError || orderQuery.isPaused;
   const showOrderFeedback = validOrderId && (unavailable || orderQuery.isPending);
 
+  function refreshOrder() {
+    void Promise.all([
+      orderQuery.refetch({ cancelRefetch: false }),
+      timelineQuery.refetch({ cancelRefetch: false }),
+      traceQuery.refetch({ cancelRefetch: false }),
+    ]);
+  }
+
   if (showOrderFeedback || !order) {
     return (
       <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center">
@@ -81,9 +89,7 @@ export default function OrderDetailScreen() {
           <MarketplaceOrderReadFeedback
             loading={!unavailable || orderQuery.isFetching}
             unavailableMessage="Order details unavailable"
-            onRetry={() => {
-              void Promise.all([orderQuery.refetch(), timelineQuery.refetch(), traceQuery.refetch()]);
-            }}
+            onRetry={refreshOrder}
           />
         ) : (
           <Text className="text-muted">Order not found</Text>
@@ -132,7 +138,15 @@ export default function OrderDetailScreen() {
 
   return (
     <ScreenContainer edges={["top", "bottom", "left", "right"]}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 40 }}
+        refreshControl={(
+          <RefreshControl
+            refreshing={orderQuery.isFetching || timelineQuery.isFetching || traceQuery.isFetching}
+            onRefresh={refreshOrder}
+          />
+        )}
+      >
         {/* Header */}
         <View className="px-4 pt-4 pb-3 flex-row items-center">
           <TouchableOpacity onPress={() => safeGoBack(router)} className="mr-3 p-2">

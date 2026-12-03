@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Refresh recorded Marketplace order detail (#425, PR #511)
+
+Customer and merchant order details can reload the recorded order state without leaving the screen. The customer gesture also reloads the history and operational evidence. Existing unavailable and retry states still apply to failed reads.
+
+After publication, open synthetic customer and merchant order details, change the assignment or status in the test fixture, and pull down to refresh. Check the recorded assignment on both screens and the history/evidence on the customer screen.
+
 ### 2026-11-30 — Logistics Network (#468)
 
 The #468 change uses a governed-unavailable state in the existing Logistics tab.
