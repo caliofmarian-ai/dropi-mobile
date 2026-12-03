@@ -13,11 +13,11 @@ import {
   MARKETPLACE_LISTING_POLICY_VERSION,
   MARKETPLACE_MAX_LISTING_IMAGES,
 } from "@/shared/marketplace-policy";
-import { isPrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "@/shared/private-parcel-policy";
+import { parsePrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "@/shared/private-parcel-policy";
 
 type OfferType = "donation" | "free_transfer" | "fixed_price";
 type OwnedParcelAddresses = ParcelAddresses & { ownerId: number };
-const PARCEL_WEIGHT_GUIDANCE = `Enter a whole number from 1 to ${PRIVATE_PARCEL_MAX_WEIGHT_GRAMS} grams.`;
+const PARCEL_WEIGHT_GUIDANCE = `Enter 1 to ${PRIVATE_PARCEL_MAX_WEIGHT_GRAMS} grams using digits only.`;
 const EMPTY_PARCEL_ADDRESSES: ParcelAddresses = { pickupAddress: "", deliveryAddress: "" };
 const PARCEL_ADDRESS_REUSE_OPTIONS = [
   { field: "pickupAddress", label: "Use pickup address" },
@@ -260,8 +260,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     if (!packageDescription.trim()) {
       return Alert.alert("Package description required", "Describe the contents of the parcel.");
     }
-    const weight = Number(weightGrams);
-    if (!isPrivateParcelWeightGrams(weight)) return Alert.alert("Invalid weight", PARCEL_WEIGHT_GUIDANCE);
+    const weight = parsePrivateParcelWeightGrams(weightGrams);
+    if (weight === undefined) return Alert.alert("Invalid weight", PARCEL_WEIGHT_GUIDANCE);
     parcelSubmissionInFlight.current = true;
     try {
       await createParcel.mutateAsync({

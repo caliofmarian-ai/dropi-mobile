@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Validate the weight as entered on private parcel drafts (#362, PR #519)
+
+Private parcels accept a weight written in digits from 1 through 50,000 grams. The form checks the entered text before converting it, so pasted values such as `1e3`, `0x10` and `1,000` show the weight guidance and preserve the draft. The existing server limit still validates the resulting whole-gram number.
+
+After verified Android publication, open **Marketplace → P2P → Private parcel** with a synthetic draft. Paste `1e3` and verify that the submission stops at **Invalid weight**. Replace it with `1000` and leave the draft unsubmitted.
+
 ### 2026-12-03 — Validate private parcel weight before submission (#362, PR #519)
 
 The form shows the accepted range from 1 to 50,000 whole grams under the weight field. Invalid input is rejected before the request is sent. Android and the existing server rules share the same limit.
