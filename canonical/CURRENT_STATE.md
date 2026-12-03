@@ -73,7 +73,7 @@ Key state:
 - Data Persistence & Sync — partial; offline strategy and some persisted preferences/addresses remain open;
 - Community Offer pricing (#362) — the form and the server require an explicit currency for each fixed price. The form previews the validated amount with its currency and enables submission only after both are present. The server rejects amounts that do not fit the stored precision. My community offers and Marketplace show the same stored amount and currency. A missing or unreadable fixed price is shown as unavailable. Account preference, conversion and Android acceptance remain open;
   New fixed-price submissions use the same PHP, EUR, USD and RON choices on Android and the server. Existing offers still display their stored price and currency.
-  The preview, seller history and Marketplace use the device's decimal format for display. The selected currency code and stored amount are preserved.
+  The preview, seller history and Marketplace use the device's decimal format for display. The selected currency code and stored amount are preserved. The submission confirmation displays the amount and currency acknowledged by the server for a fixed-price offer.
 - Order Management — partial/in-progress;
 - Marketplace C1 — **reconciled on 2026-09-12 from `completed` back to `in-progress`** because #362/#364 and current source prove remaining canonical gaps;
 - Passenger Mobility (C1 extension) — **PLANNING CANON / NOT LIVE / FAIL-CLOSED**; merged through PR #478, with execution governed by epic #460 and #453–#459; no delivery verification, driving licence or catalog visibility grants passenger authority;

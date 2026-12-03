@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Confirm the saved fixed price after Community Offer submission (#362, PR #517)
+
+Once the server accepts the listing for moderation, the confirmation can show the accepted amount and currency. It uses the same localized formatter as the seller's recorded history. Unpriced offers and servers that omit price evidence use the standard confirmation.
+
+After verified Railway and Android publication, open Marketplace → P2P → Community offer. For an authorized synthetic fixed-price test, compare the amount and currency in Submitted for moderation with My community offers. Check that the donation confirmation has no price. Device acceptance remains pending.
+
 ### 2026-12-03 — Local decimal display for Community Offers (#362, PR #517)
 
 The seller preview and the two stored-price views share locale-aware formatting. For example, a 125.50 Philippine peso offer appears as PHP 125,50 on a Romanian locale and PHP 125.50 on an English Philippine locale. The submitted amount and currency stay the same.

@@ -155,7 +155,7 @@ export default function P2pScreen() {
         contentType: image.contentType,
         fileName: image.fileName,
       })));
-      await createOffer.mutateAsync({
+      const savedOffer = await createOffer.mutateAsync({
         title: title.trim(),
         description: description.trim() || undefined,
         offerType,
@@ -182,7 +182,11 @@ export default function P2pScreen() {
       });
       resetOfferForm();
       await utils.p2p.myCommunityOffers.invalidate();
-      Alert.alert("Submitted for moderation", "The item, photos and declarations are now available to moderation. The offer is not public until approved.");
+      const savedPrice = savedOffer.savedPrice
+        ? formatStoredCommunityOfferPrice(savedOffer.savedPrice.amount, savedOffer.savedPrice.currency)
+        : undefined;
+      const confirmation = "The item, photos and declarations are now available to moderation. The offer is not public until approved.";
+      Alert.alert("Submitted for moderation", savedPrice ? `Saved price is ${savedPrice}. ${confirmation}` : confirmation);
     } catch (error) {
       Alert.alert("Offer could not be created", error instanceof Error ? error.message : "Request failed.");
     }

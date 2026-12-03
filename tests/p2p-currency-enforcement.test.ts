@@ -64,8 +64,19 @@ describe("Community Offer currency at submission", () => {
     await expect(customer().createCommunityOffer({ ...input, currency: "PHP" })).resolves.toEqual({
       listingId: 7,
       status: "pending_review",
+      savedPrice: { amount: "125.50", currency: "PHP" },
     });
     expect(listingValues).toHaveBeenCalledWith(expect.objectContaining({ fixedPrice: "125.50", currency: "PHP" }));
+  });
+
+  it("acknowledges an unpriced offer without a saved price", async () => {
+    const { listingValues } = mockListingStore();
+    await expect(customer().createCommunityOffer({ ...input, offerType: "donation", fixedPrice: undefined })).resolves.toEqual({
+      listingId: 7,
+      status: "pending_review",
+      savedPrice: null,
+    });
+    expect(listingValues).toHaveBeenCalledWith(expect.objectContaining({ fixedPrice: null }));
   });
 
   it("rejects a currency absent from the Android selector before writing a new offer", async () => {
