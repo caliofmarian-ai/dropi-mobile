@@ -121,7 +121,7 @@ The #364 disclosure slice uses the existing approved Community Offer read in Mar
 
 PR #513 rechecks the zone-scoped discovery result when a food panel opens or comes back to the foreground. The panel hides the previous declarations while checking. A paused or failed read can be retried directly in the panel.
 
-The food panel uses a listing-specific filter on the approved, unexpired discovery read. New entries can change the first page without hiding the selected offer. The panel keeps its own expiry and retry state.
+The food panel uses a listing-specific filter on the approved, unexpired discovery read. New entries can change the first page without hiding the selected offer. The panel keeps its own expiry and retry state. The selection belongs to the current Marketplace visit, account and zone. Leaving that context clears it.
 
 The food panel confirms that the current listing is still in the food category. Closing the panel via its Close button or Android Back revalidates the Marketplace page. The offer cards wait for the refreshed page, with the established retry state if the read fails.
 

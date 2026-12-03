@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Clear food declarations when leaving their Marketplace context (#364, PR #513)
+
+Food declarations stay scoped to the Marketplace visit, account and zone in which the consumer opened them. Returning to Marketplace shows the current offer list. The consumer can reopen the panel for a currently visible offer, which starts a listing-specific check.
+
+After publication, open food declarations for a synthetic approved offer. Leave Marketplace and reopen it. Verify that the list is visible without the old panel. Repeat with another authorized account in the same zone and with a different zone. Open a currently eligible offer and confirm the panel checks the selected listing again.
+
 ### 2026-12-02 — Marketplace return from food declarations (#364, PR #513)
 
 The listing detail must still resolve to an approved, unexpired food offer in the current zone. Dismissing the panel refreshes the Marketplace Community Offers page so an offer removed while the panel was open is also removed from discovery. Regression coverage includes the Close button, Android Back and suppression of the cached cards during refresh.

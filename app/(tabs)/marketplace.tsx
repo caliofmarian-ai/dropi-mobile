@@ -133,9 +133,10 @@ export default function MarketplaceScreen() {
   const router = useRouter();
   const { user } = useDropiAuth();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [foodOfferSelection, setFoodOfferSelection] = useState<{ id: number; zone: string } | null>(null);
+  const [foodOfferSelection, setFoodOfferSelection] = useState<{ id: number; zone: string; viewerId: number } | null>(null);
   const [offerClock, setOfferClock] = useState(Date.now);
   const zone = user?.zone?.trim() || "";
+  const viewerId = user?.id;
 
   const productsQuery = trpc.product.listActive.useQuery(
     { zone, category: selectedCategory || undefined, limit: 50, offset: 0 },
@@ -146,7 +147,9 @@ export default function MarketplaceScreen() {
     { enabled: Boolean(zone) },
   );
   const { refetch: refetchCommunityOffers } = communityQuery;
-  const openFoodOfferId = foodOfferSelection?.zone === zone ? foodOfferSelection.id : null;
+  const openFoodOfferId = foodOfferSelection?.zone === zone && foodOfferSelection.viewerId === viewerId
+    ? foodOfferSelection.id
+    : null;
   const foodOfferQuery = trpc.p2p.publicCommunityOffers.useQuery(
     { zone, listingId: openFoodOfferId ?? undefined, limit: 1, offset: 0 },
     { enabled: Boolean(zone) && openFoodOfferId !== null, refetchOnMount: "always", staleTime: 0 },
@@ -182,10 +185,12 @@ export default function MarketplaceScreen() {
   }, [nextExpiry, offerClock]);
 
   useFocusEffect(useCallback(() => {
-    if (!zone) return;
+    if (!zone || viewerId == null) return;
     setOfferClock(Date.now());
     void refetchCommunityOffers({ cancelRefetch: false });
-  }, [zone, refetchCommunityOffers]));
+    // The selection belongs to this visit and to the account and zone it opened in.
+    return () => setFoodOfferSelection(null);
+  }, [zone, viewerId, refetchCommunityOffers]));
 
   useFocusEffect(useCallback(() => {
     if (!zone) return;
@@ -303,8 +308,9 @@ export default function MarketplaceScreen() {
                           accessibilityRole="button"
                           accessibilityLabel={`View food declarations for ${offer.title}`}
                           onPress={() => {
+                            if (viewerId == null) return;
                             setOfferClock(Date.now());
-                            setFoodOfferSelection({ id: offer.id, zone });
+                            setFoodOfferSelection({ id: offer.id, zone, viewerId });
                           }}
                           className="mt-2 min-h-11 self-start justify-center"
                         >

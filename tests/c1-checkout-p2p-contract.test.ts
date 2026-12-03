@@ -75,8 +75,8 @@ test("Community Offer errors allow a targeted retry and keep products visible", 
 test("open food declarations recheck the selected zone and can retry a paused or failed read in place", () => {
   const file = source("app/(tabs)/marketplace.tsx");
   const panel = file.slice(file.indexOf("function CommunityFoodDisclosure("), file.indexOf("function ProductCard("));
-  assert.match(file, /foodOfferSelection\?\.zone === zone \? foodOfferSelection\.id : null/);
-  assert.match(file, /setFoodOfferSelection\(\{ id: offer\.id, zone \}\)/);
+  assert.match(file, /foodOfferSelection\?\.zone === zone && foodOfferSelection\.viewerId === viewerId\s*\? foodOfferSelection\.id\s*: null/);
+  assert.match(file, /setFoodOfferSelection\(\{ id: offer\.id, zone, viewerId \}\)/);
   assert.match(file, /foodOfferQuery = trpc\.p2p\.publicCommunityOffers\.useQuery\(\s*\{ zone, listingId: openFoodOfferId \?\? undefined, limit: 1, offset: 0 \},\s*\{ enabled: Boolean\(zone\) && openFoodOfferId !== null, refetchOnMount: "always", staleTime: 0 \}/);
   assert.match(file, /foodOfferQuery\.data\.offers\.filter\(\(offer\) =>\s*offer\.id === openFoodOfferId &&\s*offer\.category &&\s*getMarketplaceCategoryPolicy\(offer\.category\)\?\.id === "food-groceries"/);
   assert.match(file, /state !== "active"\) return;\s*setOfferClock\(Date\.now\(\)\);\s*if \(openFoodOfferId !== null\) \{\s*void refetchFoodOffer\(\{ cancelRefetch: false \}\)/);
@@ -97,7 +97,7 @@ test("closing food declarations refreshes the Marketplace page before showing ca
 
 test("returning to Marketplace rechecks the zone before showing cached Community Offers", () => {
   const file = source("app/(tabs)/marketplace.tsx");
-  assert.match(file, /useFocusEffect\(useCallback\(\(\) => \{\s*if \(!zone\) return;\s*setOfferClock\(Date\.now\(\)\);\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);\s*\}, \[zone, refetchCommunityOffers\]\)\)/);
+  assert.match(file, /useFocusEffect\(useCallback\(\(\) => \{\s*if \(!zone \|\| viewerId == null\) return;\s*setOfferClock\(Date\.now\(\)\);\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);[\s\S]*?return \(\) => setFoodOfferSelection\(null\);\s*\}, \[zone, viewerId, refetchCommunityOffers\]\)\)/);
   assert.match(file, /AppState\.addEventListener\("change"[\s\S]*?setOfferClock\(Date\.now\(\)\);[\s\S]*?else \{\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);[\s\S]*?return \(\) => subscription\.remove\(\)/);
   assert.match(file, /communityRefreshing = communityQuery\.isFetching/);
   assert.match(file, /communityQuery\.isPending \|\| communityRefreshing \? \([\s\S]*?Loading community offers/);
