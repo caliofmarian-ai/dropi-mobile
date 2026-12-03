@@ -64,6 +64,23 @@ a intrat între timp, păstrează și revalidarea ofertelor publice când integr
 afișarea prețului din #517. Rulează suita completă și verificările C1/P2P pe
 head-ul rezultat înainte de următoarea promovare.
 
+Simulează local reconcilierea cu SHA-urile curente înainte de actualizarea
+ramurii PR. Comanda `git merge-tree --write-tree --name-only <bază> <head>`
+listează fișierele în conflict fără să mute o ramură. Folosește SHA-ul noului
+`main` drept bază după fiecare merge. Notează SHA-urile și rezultatul simulării
+în PR. Un merge curat se verifică în continuare la nivel de comportament.
+
+| PR-uri cu suprapunere | Ce se păstrează la reconciliere |
+|---|---|
+| #510 cu #517 sau #519 | În `app/p2p.tsx`, păstrează calendarul, prețul validat în moneda aleasă și izolarea istoricului și a anulării coletului pe cont. |
+| #513 cu #517 | În Marketplace, păstrează revalidarea ofertei selectate și a listei publice, plus afișarea localizată a prețului salvat. |
+| #514 cu #518 | În supervizarea misiunii B2B, păstrează verificarea vehiculului atribuit, starea înregistrată a misiunii și reconectarea la telemetrie pentru ținta validă. |
+| #514 cu #515 | În testele de tracking, păstrează atât regresiile abonatului la telemetrie, cât și pe cele ale transmiterii poziției cu vehiculul atribuit. |
+
+La conflictele din fișierele canonice, păstrează dovezile istorice și actualizează
+checkpointul cu ordinea și starea verificate. După actualizarea unui PR, verifică
+aprobarea și rezultatele CI pe noul SHA înainte de a continua.
+
 ### Recuperare după incident
 
 Ownerul consemnează incidentul și decide revizia de revenire sau remedierea înainte. O revenire de cod folosește un PR de revert cu aprobare și CI. Dacă platforma de CI nu este disponibilă, păstrează promovarea în așteptare și reia la revenirea acesteia. Pentru recuperarea runtime-ului, folosește numai procedura aprobată pentru serviciul afectat. Înregistrează motivul, ownerul, commiturile și reviziile live, verificările de după recuperare și PR-ul care reconciliază `main`. Protecția ramurii rămâne activă pe durata incidentului.

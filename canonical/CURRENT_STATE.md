@@ -144,7 +144,7 @@ No replacement product-completion percentage is canonical yet; use phase/capabil
 
 ## 9. Repository governance state
 
-- GitHub reported `main` unprotected with no active branch rules on 2026-12-02. The #476 candidate gives the two Privacy checks distinct names and adds a regression test for the proposed ruleset and required CI job. The verification steps are in [Deployment](../DEPLOYMENT.md#5-protecția-promovării-în-main-476). Activation and effective GitHub evidence are pending. The #510 overlap with #517 and #519 in `app/p2p.tsx` needs reconciliation against the new `main` before promoting those PRs.
+- GitHub reported `main` unprotected with no active branch rules on 2026-12-03. The #476 candidate gives the two Privacy checks distinct names and adds a regression test for the proposed ruleset and required CI job. The verification steps and the rehearsed P2P, Marketplace and tracking overlaps are in [Deployment](../DEPLOYMENT.md#5-protecția-promovării-în-main-476). Activation and effective GitHub evidence are pending. Reconcile overlapping candidates against the current `main` before promoting each one.
 - The repository description still reflects obsolete drone-only / `not a marketplace` wording; #475 owns current public repository identity.
 - Historical recovered packages may retain their original wording for provenance; they are not current product truth.
 - Issue/PR status must not substitute for source evidence when the two have drifted; reconcile explicitly (as done for Marketplace #71).
