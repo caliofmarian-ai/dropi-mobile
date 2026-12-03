@@ -189,6 +189,12 @@ export default function LiveTrackingScreen() {
         </View>
       )}
 
+      {hasLivePosition && !eta && (
+        <View className="px-4 py-3 bg-surface border-t border-border">
+          <Text className="text-sm text-muted">Estimated arrival unavailable</Text>
+        </View>
+      )}
+
       {eta && (
         <View className="px-4 py-3 bg-surface border-t border-border">
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>

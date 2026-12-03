@@ -25,6 +25,15 @@ describe("live-tracking server wiring", () => {
     expect(text).toContain("authorization.notificationRecipientId");
   });
 
+  it("keeps live position streaming when the mission has no recorded destination", () => {
+    const server = source("server/live-tracking.ts");
+    const screen = source("app/pilot/live-tracking.tsx");
+    expect(server).toContain("attachPilot(ws, authorization)");
+    expect(server).not.toMatch(/dropoffLat|dropoffLng|calculateETA|geofence_entered/);
+    expect(server).toMatch(/await recordTelemetrySample\([\s\S]*?broadcastToSubscribers\(delivery, \{ type: "position", data: position \}\)/);
+    expect(screen).toMatch(/hasLivePosition && !eta && \([\s\S]*?Estimated arrival unavailable/);
+  });
+
   it("namespaces equal numeric IDs by order vs b2b target", () => {
     const text = source("server/live-tracking.ts");
     expect(text).toContain('return `${target}:${deliveryId}`');

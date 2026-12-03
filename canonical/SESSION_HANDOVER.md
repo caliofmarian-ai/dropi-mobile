@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Keep estimated arrival tied to a recorded destination (#426, PR #514)
+
+The tracking server publishes authenticated position updates independently of arrival estimates and proximity alerts. Tracking connection parameters supply no destination. No current tracked order or B2B contract provides a verified destination, so Live Tracking shows Estimated arrival unavailable with a fresh position.
+
+After publication, verify the Railway revision and open Live Tracking for an authorized synthetic mission with fresh GPS telemetry and no recorded destination. Check that the position still updates and that the arrival estimate is unavailable. The fixed-point and fallback contracts remain open.
+
 ### 2026-12-03 — Retry tracking from B2B mission supervision (#396, PR #514)
 
 Mission supervision uses the existing tracking subscriber states to show connection attempts and pilot interruptions. An offline stream with a recorded target can be retried from supervision. The last received position and its timestamp stay visible while the stream recovers.
