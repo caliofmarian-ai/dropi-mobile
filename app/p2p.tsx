@@ -6,7 +6,7 @@ import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
-import { COMMUNITY_OFFER_CURRENCIES, formatStoredCommunityOfferPrice, parseCommunityOfferPrice, type CommunityOfferCurrency } from "@/lib/community-offer-pricing";
+import { COMMUNITY_OFFER_CURRENCIES, formatCommunityOfferPrice, formatStoredCommunityOfferPrice, parseCommunityOfferPrice, type CommunityOfferCurrency } from "@/lib/community-offer-pricing";
 import {
   MARKETPLACE_CATEGORY_POLICIES,
   MARKETPLACE_ITEM_CONDITIONS,
@@ -260,7 +260,7 @@ export default function P2pScreen() {
                   ? "Choose a currency."
                   : price === undefined
                     ? "Enter a positive price with up to eight whole digits and two decimal places."
-                    : `Offer price ${currency} ${price.toFixed(2)}`}
+                    : `Offer price ${formatCommunityOfferPrice(price, currency)}`}
               </Text>
             </View>
           )}

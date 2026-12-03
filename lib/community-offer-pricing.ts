@@ -16,10 +16,23 @@ export function parseCommunityOfferPrice(input: string): number | undefined {
   return amount > 0 && amount < 100_000_000 ? amount : undefined;
 }
 
-export function formatStoredCommunityOfferPrice(amount: string | null, currency: string | null): string | undefined {
+export function formatCommunityOfferPrice(amount: number, currency: string, locale?: string): string {
+  const formattedAmount = amount.toLocaleString(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+    useGrouping: false,
+  });
+  return `${currency} ${formattedAmount}`;
+}
+
+export function formatStoredCommunityOfferPrice(
+  amount: string | null,
+  currency: string | null,
+  locale?: string,
+): string | undefined {
   const code = currency?.trim().toUpperCase();
   if (!code || !/^[A-Z]{3}$/.test(code) || !amount || !/^\d{1,8}(?:\.\d{1,2})?$/.test(amount)) return undefined;
 
   const price = parseCommunityOfferPrice(amount);
-  return price === undefined ? undefined : `${code} ${price.toFixed(2)}`;
+  return price === undefined ? undefined : formatCommunityOfferPrice(price, code, locale);
 }

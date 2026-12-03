@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { COMMUNITY_OFFER_CURRENCIES, formatStoredCommunityOfferPrice, parseCommunityOfferPrice } from "../lib/community-offer-pricing";
+import { COMMUNITY_OFFER_CURRENCIES, formatCommunityOfferPrice, formatStoredCommunityOfferPrice, parseCommunityOfferPrice } from "../lib/community-offer-pricing";
 import { normalizeP2pCommunityOffer } from "../server/p2p-policy";
 
 test("fixed-price entry accepts either decimal separator without changing the amount", () => {
@@ -66,14 +66,14 @@ test("the price preview and submission gate use the same validated amount and cu
   assert.match(screen, /priceIncomplete = offerType === "fixed_price" && \(price === undefined \|\| !currency\)/);
   assert.match(screen, /const offerSubmitDisabled = [\s\S]*?\|\| priceIncomplete;/);
   assert.match(screen, /disabled=\{offerSubmitDisabled\}/);
-  assert.match(screen, /\x60Offer price \$\{currency\} \$\{price\.toFixed\(2\)\}\x60/);
+  assert.match(screen, /\x60Offer price \$\{formatCommunityOfferPrice\(price, currency\)\}\x60/);
   assert.match(screen, /currency,\s*fixedPrice: price,/);
 });
 
 test("owner history and Marketplace present the recorded price or an unavailable state", () => {
-  assert.equal(formatStoredCommunityOfferPrice("125.50", "PHP"), "PHP 125.50");
-  assert.equal(formatStoredCommunityOfferPrice("99999999.99", "RON"), "RON 99999999.99");
-  assert.equal(formatStoredCommunityOfferPrice("12", "GBP"), "GBP 12.00");
+  assert.equal(formatStoredCommunityOfferPrice("125.50", "PHP", "en-PH"), "PHP 125.50");
+  assert.equal(formatStoredCommunityOfferPrice("99999999.99", "RON", "ro-RO"), "RON 99999999,99");
+  assert.equal(formatStoredCommunityOfferPrice("12", "GBP", "en-IE"), "GBP 12.00");
   for (const amount of [null, "", "0", "125,50", "12.345", "1e2", "100000000"]) {
     assert.equal(formatStoredCommunityOfferPrice(amount, "EUR"), undefined, amount ?? "null");
   }
@@ -83,5 +83,12 @@ test("owner history and Marketplace present the recorded price or an unavailable
   for (const path of ["app/p2p.tsx", "app/(tabs)/marketplace.tsx"]) {
     const view = readFileSync(path, "utf8");
     assert.match(view, /offer\.offerType === "fixed_price" && \([\s\S]*?formatStoredCommunityOfferPrice\(offer\.fixedPrice, offer\.currency\) \?\? "Offer price unavailable"/);
+  }
+});
+
+test("the price preview and stored price follow the locale while retaining the chosen currency", () => {
+  for (const [locale, expected] of [["ro-RO", "PHP 125,50"], ["en-PH", "PHP 125.50"]]) {
+    assert.equal(formatCommunityOfferPrice(125.5, "PHP", locale), expected);
+    assert.equal(formatStoredCommunityOfferPrice("125.50", "PHP", locale), expected);
   }
 });

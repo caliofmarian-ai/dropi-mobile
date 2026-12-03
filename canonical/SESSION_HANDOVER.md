@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Local decimal display for Community Offers (#362, PR #517)
+
+The seller preview and the two stored-price views share locale-aware formatting. For example, a 125.50 Philippine peso offer appears as PHP 125,50 on a Romanian locale and PHP 125.50 on an English Philippine locale. The submitted amount and currency stay the same.
+
+After publication, verify the preview and stored amounts with a synthetic fixed-price offer in My community offers and Marketplace on the two device locales. The expiry calendar and the address flow have their own PRs.
+
 ### 2026-11-30 — Logistics Network (#468)
 
 The #468 change uses a governed-unavailable state in the existing Logistics tab.
