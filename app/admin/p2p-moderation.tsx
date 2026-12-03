@@ -71,9 +71,21 @@ function ModerationPhotoPreview({ source, number, onClose }: {
               style={{ flex: 1, width: "100%" }}
             />
           ) : (
-            <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, paddingVertical: 16 }}>
-              Photo unavailable
-            </Text>
+            <View style={{ paddingVertical: 16 }}>
+              <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>
+                Photo unavailable
+              </Text>
+              {source && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={`Retry item photo ${number}`}
+                  onPress={() => setFailed(false)}
+                  style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
+                >
+                  <Text style={{ color: colors.primary, fontWeight: "600" }}>Retry photo</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           )}
         </View>
       </ScreenContainer>

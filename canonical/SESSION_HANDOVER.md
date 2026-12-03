@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Retry moderation photo evidence in place (#364, PR #516)
+
+An authorized moderator can retry an image load inside its expanded preview after a connection failure. The retry requests the same photo through the existing authenticated media source. Offers whose photo source is unavailable still report **Photo unavailable**.
+
+After verified Android publication, open **Marketplace administration → Review P2P Community Offers** with a synthetic offer. Interrupt only its photo response, open the photo preview, then restore the test feed and press **Retry photo**. Confirm that the same photo appears and that the offer remains pending for review.
+
 ### 2026-12-03 — Reconcile an unconfirmed moderation decision (#364, PR #516)
 
 An unconfirmed decision triggers a fresh read of the current reviewer’s queue. Review controls stay hidden until that read succeeds. A rejection draft can reappear when the offer remains pending. Retry reads the queue, while the moderator chooses whether to send another decision.

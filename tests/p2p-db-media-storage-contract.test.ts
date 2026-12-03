@@ -78,6 +78,17 @@ test("moderators can open complete photo evidence and close it with Android Back
   assert.match(moderation, /Photo unavailable/);
 });
 
+test("a failed moderation photo can retry the same scoped source inside the preview", () => {
+  const moderation = source("app/admin/p2p-moderation.tsx");
+  const preview = moderation.slice(
+    moderation.indexOf("function ModerationPhotoPreview("),
+    moderation.indexOf("export default function P2pModerationScreen("),
+  );
+  assert.match(preview, /source && !failed \? \([\s\S]*?source=\{source\}[\s\S]*?onError=\{\(\) => setFailed\(true\)\}/);
+  assert.match(preview, /Photo unavailable[\s\S]*?\{source && \([\s\S]*?onPress=\{\(\) => setFailed\(false\)\}[\s\S]*?Retry photo/);
+  assert.doesNotMatch(preview, /refetch\(|mutate\(|mutateAsync\(/);
+});
+
 test("the enlarged moderation photo must still belong to an item in the current queue", () => {
   const moderation = source("app/admin/p2p-moderation.tsx");
   assert.match(moderation, /const offers = queueReady \? pending\.data : \[\]/);
