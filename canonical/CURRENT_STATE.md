@@ -128,6 +128,8 @@ Key state:
 
 The #396 telemetry slice distinguishes an authenticated connection from a recent broadcast in Live Tracking and the B2B mission view. A replayed, interrupted or aging sample remains last known, with its timestamp, within the current session. A session switch hides the previous telemetry and closes its socket. Live Tracking uses an explicit order or B2B target, offers a retry when offline, and moves raw coordinates into tracking details. The map, recorded mission endpoints and fallback eligibility remain open in #396/#426.
 
+B2B mission supervision reports connection attempts and pilot interruptions alongside the last received sample. It offers Retry tracking when a recorded tracking target is offline and no connection attempt is running.
+
 PR #514 bounds a connection attempt that receives no authentication acknowledgement. After 15 seconds, Live Tracking returns to a retryable state and reports the timeout. The last known position stays labelled within the current session.
 
 The subscriber closes its connection when its route loses focus or the app goes to the background. Returning to the focused route reauthenticates and requires a fresh broadcast before marking a position live.

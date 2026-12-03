@@ -159,6 +159,16 @@ describe("live-tracking client wiring", () => {
     expect(screen).toContain('connected ? waitingMessage ?? "Waiting for a new position update."');
   });
 
+  it("allows mission supervision to recover tracking for a recorded target", () => {
+    const mission = source("app/mission/[id].tsx");
+    expect(mission).toContain("const hasLiveTrackingTarget = Number.isSafeInteger(liveDeliveryId) && liveDeliveryId > 0;");
+    expect(mission).toContain("&& hasLiveTrackingTarget,");
+    expect(mission).toContain("connecting: liveConnecting");
+    expect(mission).toContain("retry: retryLiveTracking");
+    expect(mission).toContain('else if (pilotInterrupted) telemetryNotice = "Pilot connection interrupted. Waiting for new telemetry.";');
+    expect(mission).toMatch(/hasLiveTrackingTarget && !liveConnected && !liveConnecting && \([\s\S]*?onPress=\{retryLiveTracking\}[\s\S]*?Retry tracking/);
+  });
+
   it("delivery-partner dashboard no longer contains debug tracking IDs", () => {
     const text = source("components/c1-transactional-dashboards.tsx");
     expect(text).not.toContain("deliveryId: '1', pilotId: '1'");

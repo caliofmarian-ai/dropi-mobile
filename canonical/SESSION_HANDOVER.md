@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Retry tracking from B2B mission supervision (#396, PR #514)
+
+Mission supervision uses the existing tracking subscriber states to show connection attempts and pilot interruptions. An offline stream with a recorded target can be retried from supervision. The last received position and its timestamp stay visible while the stream recovers.
+
+After publication, use a synthetic B2B mission with an eligible test assignment. In mission supervision, interrupt the test telemetry and confirm the last sample is marked LAST KNOWN. Restore the connection with Retry tracking and check that LIVE returns only after a fresh sample. Map routing and recorded endpoints remain tracked in #396/#426.
+
 ### 2026-11-30 — Logistics Network (#468)
 
 The #468 change uses a governed-unavailable state in the existing Logistics tab.
