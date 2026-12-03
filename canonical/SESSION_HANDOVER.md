@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Keep the rejection reason on its offer (#364, PR #516)
+
+In P2P Community Moderation, each newly opened rejection form starts blank. The app checks that the reason belongs to the selected offer before sending the decision and ignores a second submission while the first is running.
+
+After publication, open the queue as a test moderator with two synthetic offers. Start a rejection reason for the first offer and then open Reject on the second. Its reason field should be blank. Confirm the second with a distinct reason and verify that the decision contains that reason and the second offer's ID.
+
 ### 2026-11-30 — Logistics Network (#468)
 
 The #468 change uses a governed-unavailable state in the existing Logistics tab.

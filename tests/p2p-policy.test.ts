@@ -146,3 +146,13 @@ test("the moderation views do not reuse another reviewer's pending queue or form
   assert.match(overview, /pendingCommunityOffers\.useQuery\(\s*user \? \{ viewerId: user.id \} : undefined/);
   assert.match(overview, /pendingP2p.isSuccess && !pendingP2p.isPaused \? String\(pendingP2p.data.length\) : "Unavailable"/);
 });
+
+test("moderation starts a new rejection draft for each offer and submits only its own reason", () => {
+  const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
+  assert.match(screen, /setRejectionDraft\(\{ listingId: listing\.id, note: "" \}\)/);
+  assert.match(screen, /rejectionDraft\?\.listingId === listing\.id \? rejectionDraft : null/);
+  assert.match(screen, /current\?\.listingId === listing\.id \? \{ \.\.\.current, note \} : current/);
+  assert.match(screen, /const rejectNote = rejectionDraft\?\.listingId === listingId \? rejectionDraft\.note\.trim\(\) : ""/);
+  assert.match(screen, /if \(action === "reject" && !rejectNote\) return Alert\.alert\("Rejection reason required"\)/);
+  assert.match(screen, /if \(decisionInFlight\.current\) return;[\s\S]*?decisionInFlight\.current = true;[\s\S]*?await moderate\.mutateAsync[\s\S]*?finally \{\s*decisionInFlight\.current = false/);
+});

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Image, Modal, RefreshControl, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { TRPCClientError } from "@trpc/client";
@@ -99,8 +99,8 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   const utils = trpc.useUtils();
   const pending = trpc.p2p.pendingCommunityOffers.useQuery({ viewerId });
   const moderate = trpc.p2p.moderateCommunityOffer.useMutation({ networkMode: "always", retry: false });
-  const [rejectingId, setRejectingId] = useState<number | null>(null);
-  const [rejectNote, setRejectNote] = useState("");
+  const [rejectionDraft, setRejectionDraft] = useState<{ listingId: number; note: string } | null>(null);
+  const decisionInFlight = useRef(false);
   const [preview, setPreview] = useState<PhotoPreview | null>(null);
   const [expandedDeclarationsId, setExpandedDeclarationsId] = useState<number | null>(null);
   const [clock, setClock] = useState(Date.now);
@@ -130,20 +130,23 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   }
 
   async function moderateListing(listingId: number, action: "approve" | "reject") {
-    if (action === "reject" && !rejectNote.trim()) return Alert.alert("Rejection reason required");
+    if (decisionInFlight.current) return;
+    const rejectNote = rejectionDraft?.listingId === listingId ? rejectionDraft.note.trim() : "";
+    if (action === "reject" && !rejectNote) return Alert.alert("Rejection reason required");
+    decisionInFlight.current = true;
     try {
-      await moderate.mutateAsync({ viewerId, listingId, action, note: action === "reject" ? rejectNote.trim() : "Approved after governed review" });
-      setRejectingId(null);
-      setRejectNote("");
+      await moderate.mutateAsync({ viewerId, listingId, action, note: action === "reject" ? rejectNote : "Approved after governed review" });
+      setRejectionDraft((current) => current?.listingId === listingId ? null : current);
       await utils.p2p.pendingCommunityOffers.invalidate();
       Alert.alert(action === "approve" ? "Offer approved" : "Offer rejected");
     } catch (error) {
       if (error instanceof TRPCClientError && error.data?.code === "CONFLICT") {
-        setRejectingId(null);
-        setRejectNote("");
+        setRejectionDraft((current) => current?.listingId === listingId ? null : current);
         void utils.p2p.pendingCommunityOffers.invalidate();
       }
       Alert.alert("Moderation blocked", error instanceof Error ? error.message : "Request failed.");
+    } finally {
+      decisionInFlight.current = false;
     }
   }
 
@@ -180,6 +183,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
           const approveDisabled = moderate.isPending || approvalBlock !== null;
           const expiresAt = new Date(listing.expiresAt);
           const declarationsExpanded = expandedDeclarationsId === listing.id;
+          const draft = rejectionDraft?.listingId === listing.id ? rejectionDraft : null;
           return (
             <View key={listing.id} style={{ backgroundColor: colors.surface, borderWidth: 0.5, borderColor: colors.border, borderRadius: 14, padding: 14, marginTop: 14 }}>
               <Text style={{ color: colors.foreground, fontWeight: "800", fontSize: 17 }}>{listing.title}</Text>
@@ -237,11 +241,19 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
 
               {listing.foodSafety ? <View style={{ backgroundColor: colors.background, borderRadius: 10, padding: 10, marginTop: 10 }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>Food / consumption declarations</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 5 }}>Ingredients: {listing.foodSafety.ingredients}</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>Allergens: {listing.foodSafety.allergens}</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>Storage: {listing.foodSafety.storageInstructions}</Text>{listing.foodSafety.useByDate ? <Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>Use-by / consumption: {listing.foodSafety.useByDate}</Text> : null}</View> : null}
 
-              {rejectingId === listing.id ? (
+              {draft ? (
                 <View style={{ marginTop: 12 }}>
-                  <TextInput value={rejectNote} onChangeText={setRejectNote} placeholder="Required rejection reason" placeholderTextColor={colors.muted} multiline style={{ backgroundColor: colors.background, color: colors.foreground, borderRadius: 10, padding: 11, minHeight: 65, textAlignVertical: "top" }} />
+                  <TextInput
+                    value={draft.note}
+                    editable={!moderate.isPending}
+                    onChangeText={(note) => setRejectionDraft((current) => current?.listingId === listing.id ? { ...current, note } : current)}
+                    placeholder="Required rejection reason"
+                    placeholderTextColor={colors.muted}
+                    multiline
+                    style={{ backgroundColor: colors.background, color: colors.foreground, borderRadius: 10, padding: 11, minHeight: 65, textAlignVertical: "top" }}
+                  />
                   <View style={{ flexDirection: "row", marginTop: 8 }}>
-                    <TouchableOpacity onPress={() => { setRejectingId(null); setRejectNote(""); }} style={{ flex: 1, padding: 11, alignItems: "center" }}>
+                    <TouchableOpacity disabled={moderate.isPending} onPress={() => setRejectionDraft(null)} style={{ flex: 1, padding: 11, alignItems: "center" }}>
                       <Text style={{ color: colors.muted }}>Cancel</Text>
                     </TouchableOpacity>
                     <TouchableOpacity disabled={moderate.isPending} onPress={() => void moderateListing(listing.id, "reject")} style={{ flex: 1, backgroundColor: colors.error, borderRadius: 10, padding: 11, alignItems: "center" }}>
@@ -251,7 +263,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
                 </View>
               ) : (
                 <View style={{ flexDirection: "row", marginTop: 12 }}>
-                  <TouchableOpacity onPress={() => setRejectingId(listing.id)} style={{ flex: 1, borderWidth: 1, borderColor: colors.error, borderRadius: 10, padding: 11, alignItems: "center", marginRight: 8 }}>
+                  <TouchableOpacity disabled={moderate.isPending} onPress={() => setRejectionDraft({ listingId: listing.id, note: "" })} style={{ flex: 1, borderWidth: 1, borderColor: colors.error, borderRadius: 10, padding: 11, alignItems: "center", marginRight: 8 }}>
                     <Text style={{ color: colors.error, fontWeight: "700" }}>Reject</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
