@@ -169,7 +169,7 @@ export const operationsRouter = router({
     if (rows.length === 0) return { orders: [] };
 
     const db = await getDb();
-    if (!db) return { orders: [] };
+    if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace deliveries unavailable" });
     const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
     const merchants = await db.select().from(users).where(inArray(users.id, merchantIds));
     const merchantNames = new Map(merchants.map((merchant) => [merchant.id, merchant.name || merchant.email || `Merchant #${merchant.id}`]));
@@ -435,7 +435,7 @@ export const operationsRouter = router({
 
   myPilotMissions: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
-    if (!db) return { missions: [] };
+    if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "B2B missions unavailable" });
 
     const user = ctx.user as any;
     const isAdmin = user.role === "admin" || user.dropiRole === "system_administrator";

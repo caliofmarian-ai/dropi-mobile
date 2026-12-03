@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Confirm Active Deliveries is empty only after the feeds respond (#425, PR #518)
+
+The assignment APIs return an unavailable error when either database read cannot be completed. Active Deliveries uses the existing per-feed retry path instead of showing zero assignments. A successful empty read still returns the original response shape.
+
+After release, use an authorized synthetic courier test account to compare a successful empty result with an unavailable feed. In Active Deliveries, the unavailable feed offers Retry. The empty state appears after both reads succeed and confirm there are no assignments.
+
 ### 2026-12-02 — Active Deliveries partial availability (#425, PR #518)
 
 The courier Active tab distinguishes unavailable reads from a confirmed empty list. A failed or paused feed hides its own cached cards and offers a targeted retry. The other feed can continue to show its results.

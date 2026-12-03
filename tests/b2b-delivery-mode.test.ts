@@ -15,7 +15,7 @@ vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockRes
 
 function missionReader(id = 11) {
   return operationsRouter.createCaller({
-    user: { id, role: "user", dropiRole: "delivery_partner", channel: "C1", isActive: true } as TrpcContext["user"],
+    user: { id, role: "user", dropiRole: "delivery_partner", channel: "C1", isActive: true, isVerified: true } as TrpcContext["user"],
     req: {} as TrpcContext["req"],
     res: {} as TrpcContext["res"],
   });
@@ -63,6 +63,27 @@ describe("B2B delivery mode display", () => {
       deliveryMode: deliveryMode === "drone" ? "drone" : null,
       vehicleType: null,
     });
+  });
+
+  it("reports unavailable Active Deliveries feeds instead of a confirmed empty list", async () => {
+    const api = missionReader();
+    getDb.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    await expect(api.myMarketplacePilotOrders()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    await expect(api.myPilotMissions()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+
+    const emptyDb = {
+      select: () => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [] }) }) }) }),
+    };
+    getDb.mockResolvedValueOnce(emptyDb).mockResolvedValueOnce(emptyDb);
+    await expect(api.myMarketplacePilotOrders()).resolves.toEqual({ orders: [] });
+    await expect(api.myPilotMissions()).resolves.toEqual({ missions: [] });
+  });
+
+  it("reports a failed Marketplace assignment enrichment as unavailable", async () => {
+    getDb.mockResolvedValueOnce({
+      select: () => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [{ merchantId: 3 }] }) }) }) }),
+    }).mockResolvedValueOnce(null);
+    await expect(missionReader().myMarketplacePilotOrders()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
   });
 
   it("distinguishes an unavailable mission read from a genuinely missing mission", async () => {
