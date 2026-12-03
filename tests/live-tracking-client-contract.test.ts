@@ -123,6 +123,16 @@ describe("live-tracking client wiring", () => {
     expect(server).toMatch(/authorization.target === "order"\s*\? authorization.marketplaceVehicleType/);
   });
 
+  it("retries the Marketplace vehicle read before exposing GPS controls", () => {
+    const screen = source("app/pilot/broadcast.tsx");
+    const unavailable = screen.slice(screen.indexOf("if (!vehicleType)"), screen.indexOf("{/* Main Control Button */}"));
+    expect(screen).toMatch(/const activeOrder = marketplaceOrders\.isSuccess && !marketplaceOrders\.isPaused\s*\? marketplaceOrders\.data\.orders\.find/);
+    expect(screen).toMatch(/order\.id === deliveryId && order\.status === "in_execution"/);
+    expect(screen).toMatch(/const vehicleType = target === "order"\s*\? marketplaceVehicle\s*:\s*params\.vehicleType/);
+    expect(unavailable).toMatch(/target === "order" && \([\s\S]*?disabled=\{marketplaceOrders\.isFetching\}[\s\S]*?marketplaceOrders\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?Retry vehicle assignment/);
+    expect(unavailable).not.toContain("startBroadcasting");
+  });
+
   it("routes Marketplace and B2B delivery completion through their proof forms", () => {
     const dashboard = source("components/c1-transactional-dashboards.tsx");
     const broadcaster = source("app/pilot/broadcast.tsx");

@@ -107,6 +107,7 @@ Key state:
 - #364 — P2P consumable transaction consumer-side safety disclosure/acknowledgement + remaining live acceptance.
 - #425 — remove synthetic transport authority such as unknown state becoming `auto`. The C1 broadcasting candidate stops GPS and closes its socket when the screen or authenticated session changes. A stalled socket or location-watch startup releases the attempt after 15 seconds and offers a fresh start. The B2B broadcaster opens the existing delivery proof form for completion. Android acceptance remains open.
   The broadcaster shows when GPS is waiting for its first sample and labels the last position and counter as queued on the device. An unexpected socket closure stops the watch and displays how to reconnect.
+  The Marketplace broadcaster can retry a missing or unavailable vehicle assignment in place. A paused or failed assignment read does not expose the GPS start control.
 - #396 / #426 — map-first live tracking and authoritative private fixed-point/fallback data contract.
 - #468 — Logistics Network unavailable state; verify Android release and device acceptance.
 - #258 / #259 — real multimodal fleet registry and availability/assignment/location.

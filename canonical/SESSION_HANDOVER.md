@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Retry the vehicle assignment from Marketplace broadcasting (#425, PR #515)
+
+The Marketplace broadcasting screen offers a read-only retry when it cannot confirm the recorded vehicle. A successful read must identify the active order and its vehicle before the start control appears.
+
+After publication, verify with an authorized synthetic Marketplace assignment. Interrupt the assignment read, open the broadcasting screen, then restore the test feed and choose Retry vehicle assignment. Confirm that Start appears only for the matching active order with a recorded vehicle and that the retry itself does not start GPS.
+
 ### 2026-11-30 — Logistics Network (#468)
 
 The #468 change uses a governed-unavailable state in the existing Logistics tab.

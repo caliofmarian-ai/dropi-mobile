@@ -24,10 +24,10 @@ export default function PilotBroadcastScreen() {
     enabled: target === "order" && validDeliveryId,
     refetchOnMount: "always",
   });
-  const activeOrder = marketplaceOrders.data?.orders.find(
-    (order) => order.id === deliveryId && order.status === "in_execution",
-  );
-  const marketplaceVehicle = marketplaceOrders.isSuccess ? activeOrder?.vehicleType : null;
+  const activeOrder = marketplaceOrders.isSuccess && !marketplaceOrders.isPaused
+    ? marketplaceOrders.data.orders.find((order) => order.id === deliveryId && order.status === "in_execution")
+    : undefined;
+  const marketplaceVehicle = activeOrder?.vehicleType;
   const vehicleType = target === "order"
     ? marketplaceVehicle
     : params.vehicleType;
@@ -59,9 +59,20 @@ export default function PilotBroadcastScreen() {
   if (!vehicleType) {
     return (
       <ScreenContainer className="items-center justify-center px-6" edges={["top", "left", "right", "bottom"]}>
-        <Text className="text-lg font-semibold text-foreground text-center">
+        <Text accessibilityLiveRegion="polite" className="text-lg font-semibold text-foreground text-center">
           {marketplaceOrders.isFetching ? "Checking vehicle assignment…" : "Vehicle assignment unavailable"}
         </Text>
+        {target === "order" && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: marketplaceOrders.isFetching }}
+            disabled={marketplaceOrders.isFetching}
+            className="mt-4 min-h-11 justify-center px-3"
+            onPress={() => void marketplaceOrders.refetch({ cancelRefetch: false })}
+          >
+            <Text className="text-primary font-semibold">Retry vehicle assignment</Text>
+          </Pressable>
+        )}
         <Pressable accessibilityRole="button" className="mt-4 p-3" onPress={() => safeGoBack(router)}>
           <Text className="text-primary font-semibold">Go back</Text>
         </Pressable>
