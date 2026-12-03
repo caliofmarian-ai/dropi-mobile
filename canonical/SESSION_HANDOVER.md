@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Confirm closure from Community Offer history (#362, PR #510)
+
+The Close offer button opens an inline confirmation on the owner's card. Keep offer dismisses the prompt. Confirm closure uses the existing owner-scoped operation and refreshes the recorded state.
+
+After publication, verify both paths using a synthetic pending or approved offer in My community offers. Check that Keep offer preserves the recorded state and Confirm closure displays Closed.
+
 ### 2026-11-30 — Community Offer expiry (#362)
 
 The existing Customer → Marketplace → P2P → Community offer form uses a local date picker. Past dates are disabled, a selected date expires at 23:59:59 in the device timezone at selection, and the client checks the instant again after photo preparation before sending it via `createCommunityOffer`. The server retains its strict future-instant validation. This slice requires no native dependency. Other #362 requirements remain open.

@@ -112,6 +112,7 @@ Key state:
   The existing Close offer action reports when closure cannot be confirmed and refreshes owner history. The row changes to closed after the server acknowledges the request.
   The server only closes pending or approved offers belonging to the authenticated owner. If moderation has already rejected the offer, history shows the changed status after refresh. A repeated request for an already closed offer acknowledges the saved state without a second closure audit event.
   The open form and owner history schedule the next clock refresh for the closest visible expiry when it falls before the regular periodic recheck.
+  Closing a pending or approved offer from its history card requires a separate confirmation. The owner can keep the offer without sending a change.
 - #364 — P2P consumable transaction consumer-side safety disclosure/acknowledgement + remaining live acceptance.
 - #425 — remove synthetic transport authority such as unknown state becoming `auto`.
 - #396 / #426 — map-first live tracking and authoritative private fixed-point/fallback data contract.

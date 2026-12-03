@@ -114,10 +114,14 @@ test("closing an offer shows the recorded result or asks the owner to check the 
   const form = readFileSync("app/p2p.tsx", "utf8");
   const handler = form.slice(form.indexOf("async function closeCommunityOffer("), form.indexOf("async function addPhoto("));
   assert.match(form, /closeCommunityOffer\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
-  assert.match(handler, /if \(!offerHistoryInput \|\| offerCloseInFlight\.current\) return;/);
+  assert.match(handler, /if \(!offerHistoryInput \|\| offerCloseInFlight\.current\s*\|\| offerToClose\?\.listingId !== listingId \|\| offerToClose\.viewerId !== offerHistoryInput\.viewerId\) return;/);
   assert.match(handler, /offerCloseInFlight\.current = true;[\s\S]*?await closeOffer\.mutateAsync\(\{ listingId \}\);[\s\S]*?setData\(offerHistoryInput,[\s\S]*?offer\.id === listingId \? \{ \.\.\.offer, status: "closed" \}/);
   assert.match(handler, /catch \(error\) \{[\s\S]*?error.data\?\.code === "CONFLICT"[\s\S]*?Alert\.alert\("Offer status changed"[\s\S]*?Alert\.alert\("Offer closure could not be confirmed"/);
   assert.match(handler, /finally \{\s*void utils\.p2p\.myCommunityOffers\.invalidate\(offerHistoryInput, \{ exact: true \}\);\s*offerCloseInFlight\.current = false;/);
   assert.match(form, /disabled=\{closeOffer\.isPending\}\s*onPress=\{\(\) => void closeCommunityOffer\(offer\.id\)\}/);
+  assert.match(form, /offerToClose\?\.listingId === offer\.id && offerToClose\.viewerId === offer\.ownerId/);
+  assert.match(form, /onPress=\{\(\) => setOfferToClose\(null\)\}[\s\S]*?Keep offer/);
+  assert.match(form, /onPress=\{\(\) => void closeCommunityOffer\(offer\.id\)\}[\s\S]*?Confirm closure/);
+  assert.match(form, /onPress=\{\(\) => setOfferToClose\(\{ listingId: offer\.id, viewerId: offer\.ownerId \}\)\}/);
   assert.match(form, /closeOffer\.variables\?\.listingId === offer\.id \? "Closing…" : "Close offer"/);
 });

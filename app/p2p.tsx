@@ -70,6 +70,7 @@ export default function P2pScreen() {
   const [expiryClock, setExpiryClock] = useState(() => new Date());
   const offerSubmission = useRef(false);
   const offerCloseInFlight = useRef(false);
+  const [offerToClose, setOfferToClose] = useState<{ listingId: number; viewerId: number } | null>(null);
   const [isSubmittingOffer, setIsSubmittingOffer] = useState(false);
   const [category, setCategory] = useState("");
   const [itemCondition, setItemCondition] = useState<(typeof MARKETPLACE_ITEM_CONDITIONS)[number]>("other");
@@ -122,6 +123,10 @@ export default function P2pScreen() {
   const watchExpiry = showExpiryCalendar || Number.isFinite(nextOfferExpiry);
 
   useEffect(() => {
+    setOfferToClose(null);
+  }, [user?.id]);
+
+  useEffect(() => {
     if (!watchExpiry) return;
 
     const refreshClock = () => setExpiryClock(new Date());
@@ -145,8 +150,10 @@ export default function P2pScreen() {
   }
 
   async function closeCommunityOffer(listingId: number) {
-    if (!offerHistoryInput || offerCloseInFlight.current) return;
+    if (!offerHistoryInput || offerCloseInFlight.current
+      || offerToClose?.listingId !== listingId || offerToClose.viewerId !== offerHistoryInput.viewerId) return;
     offerCloseInFlight.current = true;
+    setOfferToClose(null);
     try {
       await closeOffer.mutateAsync({ listingId });
       utils.p2p.myCommunityOffers.setData(offerHistoryInput, (offers) =>
@@ -421,17 +428,40 @@ export default function P2pScreen() {
               <Image source={{ uri: offer.imageUrls[0] }} style={{ width: 88, height: 88, borderRadius: 10, marginTop: 8 }} />
             ) : null}
             {canClose && (
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityState={{ disabled: closeOffer.isPending, busy: closeOffer.isPending && closeOffer.variables?.listingId === offer.id }}
-                disabled={closeOffer.isPending}
-                onPress={() => void closeCommunityOffer(offer.id)}
-                style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
-              >
-                <Text style={{ color: closeOffer.isPending ? colors.muted : colors.error, fontWeight: "600", fontSize: 12 }}>
-                  {closeOffer.isPending && closeOffer.variables?.listingId === offer.id ? "Closing…" : "Close offer"}
-                </Text>
-              </TouchableOpacity>
+              offerToClose?.listingId === offer.id && offerToClose.viewerId === offer.ownerId ? (
+                <View style={{ marginTop: 8 }}>
+                  <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>Close this community offer?</Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      onPress={() => setOfferToClose(null)}
+                      style={{ minHeight: 44, justifyContent: "center" }}
+                    >
+                      <Text style={{ color: colors.primary, fontWeight: "600" }}>Keep offer</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      disabled={closeOffer.isPending}
+                      onPress={() => void closeCommunityOffer(offer.id)}
+                      style={{ minHeight: 44, justifyContent: "center" }}
+                    >
+                      <Text style={{ color: colors.error, fontWeight: "600" }}>Confirm closure</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: closeOffer.isPending, busy: closeOffer.isPending && closeOffer.variables?.listingId === offer.id }}
+                  disabled={closeOffer.isPending}
+                  onPress={() => setOfferToClose({ listingId: offer.id, viewerId: offer.ownerId })}
+                  style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
+                >
+                  <Text style={{ color: closeOffer.isPending ? colors.muted : colors.error, fontWeight: "600", fontSize: 12 }}>
+                    {closeOffer.isPending && closeOffer.variables?.listingId === offer.id ? "Closing…" : "Close offer"}
+                  </Text>
+                </TouchableOpacity>
+              )
             )}
           </View>
         ))}
