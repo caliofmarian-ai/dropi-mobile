@@ -86,6 +86,14 @@ test("owner history and Marketplace present the recorded price or an unavailable
   }
 });
 
+test("moderation displays the original saved amount and currency for fixed-price offers only", () => {
+  const view = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
+  assert.match(view, /const recordedPrice = listing\.offerType === "fixed_price"\s*\? formatStoredCommunityOfferPrice\(listing\.fixedPrice, listing\.currency\)/);
+  assert.match(view, /listing\.offerType === "fixed_price" && \([\s\S]*?recordedPrice \? `Original price: \$\{recordedPrice\}` : "Offer price unavailable"/);
+  const workflow = readFileSync(".github/workflows/validate-c1-checkout-p2p-pr.yml", "utf8");
+  assert.match(workflow, /^\s*- app\/admin\/p2p-moderation\.tsx$/m);
+});
+
 test("the price preview and stored price follow the locale while retaining the chosen currency", () => {
   for (const [locale, expected] of [["ro-RO", "PHP 125,50"], ["en-PH", "PHP 125.50"]]) {
     assert.equal(formatCommunityOfferPrice(125.5, "PHP", locale), expected);

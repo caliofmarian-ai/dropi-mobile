@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Show the original Community Offer price during moderation (#362, PR #517)
+
+Moderation displays the saved amount and currency on fixed-price cards, using the same locale-aware formatter as seller history and Marketplace. A missing or malformed historical value is marked **Offer price unavailable**. Donation and free-transfer cards have no price line.
+
+After verified Android publication, open **Marketplace administration → Review P2P Community Offers** with authorized synthetic fixtures. Compare the original amount and currency of a pending fixed-price offer with the seller's recorded history, then verify that a donation has no price line.
+
 ### 2026-12-03 — Confirm the saved fixed price after Community Offer submission (#362, PR #517)
 
 Once the server accepts the listing for moderation, the confirmation can show the accepted amount and currency. It uses the same localized formatter as the seller's recorded history. Unpriced offers and servers that omit price evidence use the standard confirmation.

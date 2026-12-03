@@ -7,6 +7,7 @@ on:
     paths:
       - app/(tabs)/marketplace.tsx
       - app/(tabs)/active.tsx
+      - app/admin/p2p-moderation.tsx
       - app/cart.tsx
       - app/p2p.tsx
       - app/product/[id].tsx
