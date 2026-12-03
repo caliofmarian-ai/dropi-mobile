@@ -140,7 +140,20 @@ describe("live-tracking client wiring", () => {
     expect(hook).toContain("setSample((current) => current?.scope === scope ? current : null)");
     expect(hook).toMatch(/const socket = wsRef.current;\s*wsRef.current = null;\s*socket\?\.close/);
     expect(hook).toMatch(/return \(\) => disconnect\(\);\s*\}, \[connect, disconnect, scope\]/);
-    expect(hook).toMatch(/data\.code\)\) \{[\s\S]*?setSample\(null\);[\s\S]*?ws.close\(\)/);
+    expect(hook).toMatch(/if \(!authenticated \|\| accessUnavailable\) \{[\s\S]*?setSample\(null\);[\s\S]*?ws.close\(\)/);
+  });
+
+  it("distinguishes unavailable tracking access from a retryable connection failure", () => {
+    const hook = source("hooks/use-live-tracking.ts");
+    const screen = source("app/pilot/live-tracking.tsx");
+    const mission = source("app/mission/[id].tsx");
+    const accessCodes = hook.match(/const accessUnavailable = \[(.+?)\]\.includes\(data.code\)/)?.[1];
+    expect(accessCodes).toBe('"AUTH_REQUIRED", "AUTH_INVALID", "ACCOUNT_INACTIVE", "FORBIDDEN", "TARGET_NOT_FOUND"');
+    expect(hook).toContain("enabled && failure?.scope === scope && failure.accessUnavailable === true");
+    expect(screen).toContain('accessUnavailable ? "UNAVAILABLE" : "OFFLINE"');
+    expect(screen).toMatch(/!connected && !connecting && !accessUnavailable && \([\s\S]*?onPress=\{retry\}/);
+    expect(mission).toContain('liveTrackingAccessUnavailable ? "UNAVAILABLE" : "OFFLINE"');
+    expect(mission).toMatch(/!liveConnecting && !liveTrackingAccessUnavailable && \([\s\S]*?onPress=\{retryLiveTracking\}/);
   });
 
   it("uses a separate freshness signal for both order and B2B tracking", () => {
@@ -175,7 +188,7 @@ describe("live-tracking client wiring", () => {
     expect(mission).toContain("connecting: liveConnecting");
     expect(mission).toContain("retry: retryLiveTracking");
     expect(mission).toContain('else if (pilotInterrupted) telemetryNotice = "Pilot connection interrupted. Waiting for new telemetry.";');
-    expect(mission).toMatch(/hasLiveTrackingTarget && !liveConnected && !liveConnecting && \([\s\S]*?onPress=\{retryLiveTracking\}[\s\S]*?Retry tracking/);
+    expect(mission).toMatch(/hasLiveTrackingTarget && !liveConnected && !liveConnecting && !liveTrackingAccessUnavailable && \([\s\S]*?onPress=\{retryLiveTracking\}[\s\S]*?Retry tracking/);
   });
 
   it("delivery-partner dashboard no longer contains debug tracking IDs", () => {

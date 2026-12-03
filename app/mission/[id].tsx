@@ -84,6 +84,7 @@ export default function MissionDetailScreen() {
     pilotInterrupted,
     hasLivePosition,
     error: liveTrackingError,
+    accessUnavailable: liveTrackingAccessUnavailable,
     retry: retryLiveTracking,
   } = useLiveTracking({
     deliveryId: liveDeliveryId,
@@ -430,7 +431,7 @@ export default function MissionDetailScreen() {
 
   // IN-FLIGHT / IN-TRANSIT PHASE
   if (phase === "inflight") {
-    const connectionState = liveConnected ? "WAITING" : liveConnecting ? "CONNECTING" : "OFFLINE";
+    const connectionState = liveConnected ? "WAITING" : liveConnecting ? "CONNECTING" : liveTrackingAccessUnavailable ? "UNAVAILABLE" : "OFFLINE";
     const telemetryState = hasLivePosition ? "LIVE" : livePosition ? "LAST KNOWN" : connectionState;
     const telemetryColor = hasLivePosition ? colors.success : colors.muted;
     let telemetryNotice = liveTrackingError;
@@ -515,7 +516,7 @@ export default function MissionDetailScreen() {
                   {telemetryNotice ?? (livePosition ? "Waiting for a new position update." : "No operational position has been received. DROPi will not substitute simulated telemetry.")}
                 </Text>
               )}
-              {hasLiveTrackingTarget && !liveConnected && !liveConnecting && (
+              {hasLiveTrackingTarget && !liveConnected && !liveConnecting && !liveTrackingAccessUnavailable && (
                 <TouchableOpacity
                   accessibilityRole="button"
                   className="min-h-11 self-start justify-center"

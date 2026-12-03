@@ -72,7 +72,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
   const [connectedScope, setConnectedScope] = useState<TrackingScope | null>(null);
   const [connectingScope, setConnectingScope] = useState<TrackingScope | null>(null);
   const [pilotInterruptedScope, setPilotInterruptedScope] = useState<TrackingScope | null>(null);
-  const [failure, setFailure] = useState<{ scope: TrackingScope; message: string } | null>(null);
+  const [failure, setFailure] = useState<{ scope: TrackingScope; message: string; accessUnavailable?: boolean } | null>(null);
   const [completedScope, setCompletedScope] = useState<TrackingScope | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -104,7 +104,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
 
     const token = sessionToken;
     if (!token) {
-      setFailure({ scope, message: "Authentication required for live tracking." });
+      setFailure({ scope, message: "Authentication required for live tracking.", accessUnavailable: true });
       return;
     }
 
@@ -200,8 +200,9 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
             setCompletedScope(scope);
             ws.close();
           } else if (data.type === "error") {
-            setFailure({ scope, message: data.message || "Live tracking error" });
-            if (!authenticated || ["AUTH_REQUIRED", "AUTH_INVALID", "ACCOUNT_INACTIVE", "FORBIDDEN", "TARGET_NOT_FOUND"].includes(data.code)) {
+            const accessUnavailable = ["AUTH_REQUIRED", "AUTH_INVALID", "ACCOUNT_INACTIVE", "FORBIDDEN", "TARGET_NOT_FOUND"].includes(data.code);
+            setFailure({ scope, message: data.message || "Live tracking error", accessUnavailable });
+            if (!authenticated || accessUnavailable) {
               authFailedRef.current = true;
               allowReconnectRef.current = false;
               setSample(null);
@@ -292,6 +293,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
     connected,
     connecting,
     error: enabled && failure?.scope === scope ? failure.message : null,
+    accessUnavailable: enabled && failure?.scope === scope && failure.accessUnavailable === true,
     deliveryCompleted: enabled && completedScope === scope,
     disconnect,
     retry,

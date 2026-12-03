@@ -41,7 +41,7 @@ export default function LiveTrackingScreen() {
   const [diagnosticTarget, setDiagnosticTarget] = useState<string | null>(null);
   const showDiagnostics = diagnosticTarget === trackingKey;
 
-  const { position, eta, geofenceAlert, connected, connecting, hasLivePosition, pilotInterrupted, error, retry } = useLiveTracking({
+  const { position, eta, geofenceAlert, connected, connecting, hasLivePosition, pilotInterrupted, error, accessUnavailable, retry } = useLiveTracking({
     deliveryId,
     target,
     enabled: hasTrackingTarget,
@@ -59,7 +59,7 @@ export default function LiveTrackingScreen() {
     );
   }
 
-  const status = hasLivePosition ? "LIVE" : position ? "LAST KNOWN" : connected ? "WAITING" : connecting ? "CONNECTING" : "OFFLINE";
+  const status = hasLivePosition ? "LIVE" : position ? "LAST KNOWN" : connected ? "WAITING" : connecting ? "CONNECTING" : accessUnavailable ? "UNAVAILABLE" : "OFFLINE";
   const statusColor = hasLivePosition ? colors.success : colors.muted;
   const waitingMessage = pilotInterrupted ? "Pilot connection interrupted. Waiting for new telemetry." : null;
 
@@ -162,14 +162,14 @@ export default function LiveTrackingScreen() {
           <View style={{ alignItems: "center", gap: 12 }}>
             <Text style={{ fontSize: 56 }}>📡</Text>
             <Text className="text-base font-semibold text-foreground">
-              {connecting ? "Connecting to live tracking…" : connected ? "Waiting for pilot position…" : "Tracking connection offline"}
+              {connecting ? "Connecting to live tracking…" : connected ? "Waiting for pilot position…" : accessUnavailable ? "Tracking unavailable" : "Tracking connection offline"}
             </Text>
             <Text accessibilityLiveRegion="polite" className="text-sm text-muted text-center" style={{ maxWidth: 280 }}>
               {connected ? waitingMessage ?? "Position will appear when the pilot starts transmitting." : !connecting && error}
             </Text>
           </View>
         )}
-        {!connected && !connecting && (
+        {!connected && !connecting && !accessUnavailable && (
           <Pressable accessibilityRole="button" onPress={retry} style={{ padding: 14, marginTop: 10 }}>
             <Text style={{ color: colors.primary, fontWeight: "700" }}>Retry tracking</Text>
           </Pressable>

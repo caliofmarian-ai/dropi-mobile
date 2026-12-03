@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Distinguish tracking access from connection failures (#396, PR #514)
+
+Live Tracking and B2B mission supervision show **UNAVAILABLE** when the current account cannot read the tracking target. The screen still reports the server's reason. **Retry tracking** remains available after a transport interruption or a connection timeout. Existing server authorization and scoped telemetry remain in force.
+
+After verified Android publication, open the authorized synthetic mission and interrupt its test transport. Verify **OFFLINE** and **Retry tracking**. Then use an authorized test setup where the current viewer is refused the tracking read. Verify **UNAVAILABLE**, the access message, and the absence of the connection retry control. Reopen from the eligible account and confirm that fresh telemetry returns.
+
 ### 2026-12-03 — Keep estimated arrival tied to a recorded destination (#426, PR #514)
 
 The tracking server publishes authenticated position updates independently of arrival estimates and proximity alerts. Tracking connection parameters supply no destination. No current tracked order or B2B contract provides a verified destination, so Live Tracking shows Estimated arrival unavailable with a fresh position.
