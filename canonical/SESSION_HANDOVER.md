@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Validate the combined P2P candidates (#476, PR #512)
+
+Rehearsed the current #510, #513, #517 and #519 together on main `5921203b7d1475bb088b01ca57f34a4bef73d573`. The [deployment runbook](../DEPLOYMENT.md#repetiția-p2p-din-3-decembrie-2026) records the exact revisions and how to reconcile expiry, public offer revalidation, saved price and account-scoped parcel controls. The rehearsal passed 579 tests with one existing skip, TypeScript, server bundling and the Android JS export.
+
+The next promotion starts with #510 after the ruleset and independent review are verified. The last published standalone APK continues to correspond to the Logistics checkpoint. Physical acceptance remains open in #468.
+
 ### 2026-12-03 — Rehearse overlaps in the M1 promotion queue (#476, PR #512)
 
 Pairwise Git merges confirmed code or test overlaps between #510 and #517/#519, #513 and #517, and #514 and #515/#518. The deployment runbook records the behavior to preserve in each case. The exact heads and rehearsal results are recorded in #512.

@@ -81,6 +81,42 @@ La conflictele din fișierele canonice, păstrează dovezile istorice și actual
 checkpointul cu ordinea și starea verificate. După actualizarea unui PR, verifică
 aprobarea și rezultatele CI pe noul SHA înainte de a continua.
 
+### Repetiția P2P din 3 decembrie 2026
+
+Pe baza comună `5921203b7d1475bb088b01ca57f34a4bef73d573`, testele au
+trecut după reconcilierea locală a acestor revizii:
+
+| PR | SHA verificat | Verificări CI trecute pe SHA |
+|---|---|---:|
+| #510 | `22e62249c0730e5b74a5ca2400661438f4a5fd62` | 7 |
+| #513 | `331730b79c5769fed60061c11d5c59e2635ecd27` | 6 |
+| #517 | `1dc95f4dfc31d52108b01562a0db8655d763ccd5` | 6 |
+| #519 | `d4218bbf5b26d146aa53bc67d832ad9da0c0155d` | 8 |
+
+Repetiția a pornit de la #519 și a integrat #510, #513 și #517 în ordinea
+aceasta pentru a testa comportamentul combinat. La promovare, începe cu #510
+după trecerea porților, apoi folosește noul `main` ca bază pentru fiecare PR.
+Verifică îndeosebi aceste puncte:
+
+- În `app/p2p.tsx`, combină cheile de cache per cont pentru istoric, confirmările
+  de închidere și anulare, și limita de greutate din politica comună a coletelor.
+  La trimiterea unei oferte, păstrează validarea sumei și monedei, blocarea
+  imediată a trimiterii repetate, reverificarea datei după pregătirea pozelor
+  și confirmarea cu suma și moneda returnate de server.
+- În Marketplace, păstrează revalidarea listei și a declarațiilor alimentare
+  în fluxul `FlatList`. Formatează prețul din suma și moneda salvate.
+- În `server/p2p-policy.ts`, păstrează ambele surse comune de validare
+  folosite pentru monedă și greutatea coletelor. În testul
+  `c1-checkout-p2p-contract.test.ts`, păstrează testele de vizibilitate
+  și de reutilizare a adreselor.
+
+Commitul local `159b27f6ab6cc589adec0d72d0c4d8009bcc400d` a trecut comanda
+din `pnpm test` (579 teste trecute, unul omis), verificarea TypeScript,
+bundling-ul serverului și exportul JavaScript offline pentru Android. Pentru
+promovare, verifică din nou fiecare revizie și aprobarea independentă. Pentru
+acceptare, verifică apoi publicarea potrivită APK-ului instalat și rezultatul
+pe telefon.
+
 ### Recuperare după incident
 
 Ownerul consemnează incidentul și decide revizia de revenire sau remedierea înainte. O revenire de cod folosește un PR de revert cu aprobare și CI. Dacă platforma de CI nu este disponibilă, păstrează promovarea în așteptare și reia la revenirea acesteia. Pentru recuperarea runtime-ului, folosește numai procedura aprobată pentru serviciul afectat. Înregistrează motivul, ownerul, commiturile și reviziile live, verificările de după recuperare și PR-ul care reconciliază `main`. Protecția ramurii rămâne activă pe durata incidentului.
