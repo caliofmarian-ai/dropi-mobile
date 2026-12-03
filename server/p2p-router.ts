@@ -12,6 +12,7 @@ import {
   normalizeMarketplaceCategory,
   normalizeMarketplaceZone,
 } from "../shared/marketplace-policy";
+import { PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { buildAuditAttribution, type AuditSessionLike } from "./audit-policy";
 import { createAuditLog, getDb } from "./db";
@@ -293,7 +294,7 @@ export const p2pRouter = router({
       pickupAddress: z.string().trim().min(1).max(1000),
       deliveryAddress: z.string().trim().min(1).max(1000),
       packageDescription: z.string().trim().min(1).max(2000),
-      weightGrams: z.number().int().positive().max(50000),
+      weightGrams: z.number().int().positive().max(PRIVATE_PARCEL_MAX_WEIGHT_GRAMS),
       zone: z.string().trim().min(1).max(100),
     }))
     .mutation(async ({ ctx, input }) => {

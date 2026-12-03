@@ -138,6 +138,8 @@ test("private parcel submission protects the draft during one outstanding reques
   assert.match(submit, /catch \{\s*if \(!accountScreenActive.current\) return;\s*Alert\.alert\("Parcel submission could not be confirmed"[\s\S]*?Check My private parcels before sending it again/);
   assert.match(submit, /finally \{\s*void utils\.p2p\.myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\);\s*parcelSubmissionInFlight.current = false/);
   assert.match(screen, /editable=\{!createParcel\.isPending\} value=\{pickupAddress\}/);
+  assert.match(submit, /!isPrivateParcelWeightGrams\(weight\)[\s\S]*?Invalid weight[\s\S]*?createParcel\.mutateAsync/);
+  assert.match(screen, /placeholder="Weight in grams"[\s\S]*?<Text[^>]*>\{PARCEL_WEIGHT_GUIDANCE\}<\/Text>/);
   assert.match(screen, /createParcel\.isPending \? "Sending request…" : "Initiate private parcel"/);
 });
 

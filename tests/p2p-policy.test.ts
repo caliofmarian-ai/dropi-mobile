@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { isPrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
 import {
   assertP2pActiveListingLimit,
   assertP2pActor,
@@ -49,6 +50,12 @@ test("private parcel validates addresses, description and bounded positive weigh
   assert.doesNotThrow(() => assertPrivateParcel({ pickupAddress: "A", deliveryAddress: "B", packageDescription: "Books", weightGrams: 1200 }));
   assert.throws(() => assertPrivateParcel({ pickupAddress: "", deliveryAddress: "B", packageDescription: "Books", weightGrams: 1200 }), /addresses/i);
   assert.throws(() => assertPrivateParcel({ pickupAddress: "A", deliveryAddress: "B", packageDescription: "Books", weightGrams: 50001 }), /50000/i);
+  assert.equal(PRIVATE_PARCEL_MAX_WEIGHT_GRAMS, 50_000);
+  assert.equal(isPrivateParcelWeightGrams(1), true);
+  assert.equal(isPrivateParcelWeightGrams(50_000), true);
+  for (const weight of [0, -1, 0.5, 50_001, Infinity, NaN]) {
+    assert.equal(isPrivateParcelWeightGrams(weight), false);
+  }
 });
 
 test("Marketplace listing attestation is versioned and fail-closed", () => {

@@ -13,9 +13,11 @@ import {
   MARKETPLACE_LISTING_POLICY_VERSION,
   MARKETPLACE_MAX_LISTING_IMAGES,
 } from "@/shared/marketplace-policy";
+import { isPrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "@/shared/private-parcel-policy";
 
 type OfferType = "donation" | "free_transfer" | "fixed_price";
 type OwnedParcelAddresses = ParcelAddresses & { ownerId: number };
+const PARCEL_WEIGHT_GUIDANCE = `Enter a whole number from 1 to ${PRIVATE_PARCEL_MAX_WEIGHT_GRAMS} grams.`;
 const EMPTY_PARCEL_ADDRESSES: ParcelAddresses = { pickupAddress: "", deliveryAddress: "" };
 const PARCEL_ADDRESS_REUSE_OPTIONS = [
   { field: "pickupAddress", label: "Use pickup address" },
@@ -259,7 +261,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       return Alert.alert("Package description required", "Describe the contents of the parcel.");
     }
     const weight = Number(weightGrams);
-    if (!Number.isSafeInteger(weight) || weight <= 0) return Alert.alert("Invalid weight", "Enter package weight in whole grams.");
+    if (!isPrivateParcelWeightGrams(weight)) return Alert.alert("Invalid weight", PARCEL_WEIGHT_GUIDANCE);
     parcelSubmissionInFlight.current = true;
     try {
       await createParcel.mutateAsync({
@@ -366,6 +368,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           <TextInput editable={!createParcel.isPending} value={deliveryAddress} onChangeText={(value) => editParcelAddress("deliveryAddress", value)} placeholder="Delivery address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
           <TextInput editable={!createParcel.isPending} value={packageDescription} onChangeText={setPackageDescription} placeholder="Package description" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
           <TextInput editable={!createParcel.isPending} value={weightGrams} onChangeText={setWeightGrams} placeholder="Weight in grams" placeholderTextColor={colors.muted} keyboardType="number-pad" style={inputStyle} />
+          <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>{PARCEL_WEIGHT_GUIDANCE}</Text>
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityState={{ busy: createParcel.isPending, disabled: createParcel.isPending }}
