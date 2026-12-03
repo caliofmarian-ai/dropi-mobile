@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Scope Marketplace order lists to the signed-in account (#425, PR #511)
+
+My Deliveries, Order Queue and customer and merchant History cache their order lists by viewer ID. The order list API checks that a supplied viewer matches the authenticated account before reading. Existing clients can omit the viewer and keep their authenticated customer or merchant filters.
+
+After confirming the Railway revision and Android publication, open the relevant order list and History with an authorized synthetic account. Switch to another authorized account of the same role and verify that the previous account's orders and counts are absent. Return to the first account and refresh its list.
+
 ### 2026-12-03 — Scope Marketplace order details to the current account (#425, PR #511)
 
 Customer and merchant detail data and customer history/evidence use an account-specific cache key. A request dispatched during account switching must match the authenticated account before reading. Existing clients can omit the account scope and retain their existing server authorization checks.

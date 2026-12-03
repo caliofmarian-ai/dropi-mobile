@@ -305,15 +305,10 @@ export const operationsRouter = router({
     }),
 
   myOrders: protectedProcedure
-    .input(
-      z
-        .object({
-          includeCompleted: z.boolean().optional(),
-        })
-        .optional(),
-    )
+    .input(orderReadViewer.extend({ includeCompleted: z.boolean().optional() }).optional())
     .query(async ({ ctx, input }) => {
-      const user = ctx.user as any;
+      const user = ctx.user!;
+      assertOrderReadViewer(input?.viewerId, user.id);
       const includeCompleted = input?.includeCompleted ?? true;
 
       let roleFilter;

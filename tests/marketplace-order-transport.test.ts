@@ -74,6 +74,7 @@ describe("Marketplace order transport authority", () => {
     const api = caller();
     getDb.mockClear();
     const wrongViewer = [
+      api.myOrders({ includeCompleted: true, viewerId: 12 }),
       api.myOrderById({ id: 7, viewerId: 12 }),
       api.myOrderTimeline({ orderId: 7, viewerId: 12 }),
       api.myOrderTrace({ orderId: 7, viewerId: 12 }),
@@ -84,6 +85,10 @@ describe("Marketplace order transport authority", () => {
     }
     expect(getDb).not.toHaveBeenCalled();
 
+    await expect(api.myOrders({ includeCompleted: true, viewerId: 11 }))
+      .resolves.toMatchObject({ orders: [{ id: 7 }] });
+    await expect(caller(12, "merchant").myOrders({ includeCompleted: true, viewerId: 12 }))
+      .resolves.toMatchObject({ orders: [{ id: 7 }] });
     await expect(api.myOrderById({ id: 7, viewerId: 11 })).resolves.toMatchObject({ id: 7 });
     await expect(api.myOrderTimeline({ orderId: 7, viewerId: 11 })).resolves.toEqual({ events: [] });
     await expect(api.myOrderTrace({ orderId: 7, viewerId: 11 })).resolves.toMatchObject({ proofs: [] });
@@ -103,6 +108,19 @@ describe("Marketplace order transport authority", () => {
       expect(customer).toContain(`trpc.operations.${route}.useQuery(`);
       expect(customer.split(`trpc.operations.${route}.useQuery(`)[1]).toMatch(/^\s*\{ orderId, viewerId \},\s*\{ enabled: canReadOrder \}/);
     }
+  });
+
+  it("keys Android order lists by the signed-in customer or merchant", () => {
+    const home = readFileSync("app/(tabs)/index.tsx", "utf8");
+    const dashboards = readFileSync("components/c1-transactional-dashboards.tsx", "utf8");
+    const history = readFileSync("app/(tabs)/history.tsx", "utf8");
+    expect(home).toContain("<C1TransactionalDashboard role={user.dropiRole} viewerId={user.id} />");
+    expect(dashboards).toContain("<CustomerDashboard viewerId={viewerId} />");
+    expect(dashboards).toContain("<MerchantDashboard viewerId={viewerId} />");
+    expect(dashboards.match(/myOrders\.useQuery\(\{ includeCompleted: (?:true|false), viewerId \}\)/g))
+      .toHaveLength(2);
+    expect(history).toContain("const canReadOrders = viewerId != null");
+    expect(history).toMatch(/myOrders\.useQuery\(\s*\{ includeCompleted: true, viewerId \},\s*\{ enabled: canReadOrders \}/);
   });
 
   it("only returns empty or missing orders when the database read succeeded", async () => {

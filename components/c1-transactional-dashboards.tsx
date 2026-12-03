@@ -41,9 +41,9 @@ function StatusBadge({ status }: { status: OrderStatus }) {
   );
 }
 
-function CustomerDashboard() {
+function CustomerDashboard({ viewerId }: { viewerId: number }) {
   const router = useRouter();
-  const ordersQuery = trpc.operations.myOrders.useQuery({ includeCompleted: false });
+  const ordersQuery = trpc.operations.myOrders.useQuery({ includeCompleted: false, viewerId });
   const unavailable = ordersQuery.isError || ordersQuery.isPaused;
   const showOrders = !unavailable && !ordersQuery.isPending;
   const activeOrders = ordersQuery.data?.orders ?? [];
@@ -108,9 +108,9 @@ function CustomerDashboard() {
   );
 }
 
-function MerchantDashboard() {
+function MerchantDashboard({ viewerId }: { viewerId: number }) {
   const router = useRouter();
-  const ordersQuery = trpc.operations.myOrders.useQuery({ includeCompleted: true });
+  const ordersQuery = trpc.operations.myOrders.useQuery({ includeCompleted: true, viewerId });
   const unavailable = ordersQuery.isError || ordersQuery.isPaused;
   const showOrders = !unavailable && !ordersQuery.isPending;
   const allOrders = ordersQuery.data?.orders ?? [];
@@ -320,12 +320,12 @@ function DeliveryPartnerDashboard() {
   );
 }
 
-export function C1TransactionalDashboard({ role }: { role: C1TransactionalRole }) {
+export function C1TransactionalDashboard({ role, viewerId }: { role: C1TransactionalRole; viewerId: number }) {
   switch (role) {
     case "customer":
-      return <CustomerDashboard />;
+      return <CustomerDashboard viewerId={viewerId} />;
     case "merchant":
-      return <MerchantDashboard />;
+      return <MerchantDashboard viewerId={viewerId} />;
     case "delivery_partner":
       return <DeliveryPartnerDashboard />;
   }

@@ -18,9 +18,10 @@ function StatusBadge({ status }: { status: OrderStatus }) {
 export default function HistoryScreen() {
   const { user } = useDropiAuth();
   const role = user?.dropiRole;
-  const canReadOrders = role === "customer" || role === "merchant";
+  const viewerId = user?.id;
+  const canReadOrders = viewerId != null && (role === "customer" || role === "merchant");
   const ordersQuery = trpc.operations.myOrders.useQuery(
-    { includeCompleted: true },
+    { includeCompleted: true, viewerId },
     { enabled: canReadOrders },
   );
   const missionsHistoryQuery = trpc.operations.myPilotMissionHistory.useQuery(undefined, {
