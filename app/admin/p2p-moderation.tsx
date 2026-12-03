@@ -101,10 +101,11 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   const moderate = trpc.p2p.moderateCommunityOffer.useMutation({ networkMode: "always", retry: false });
   const [rejectionDraft, setRejectionDraft] = useState<{ listingId: number; note: string } | null>(null);
   const decisionInFlight = useRef(false);
+  const [decisionNeedsRefresh, setDecisionNeedsRefresh] = useState(false);
   const [preview, setPreview] = useState<PhotoPreview | null>(null);
   const [expandedDeclarationsId, setExpandedDeclarationsId] = useState<number | null>(null);
   const [clock, setClock] = useState(Date.now);
-  const queueUnavailable = pending.isError || pending.isPaused;
+  const queueUnavailable = pending.isError || pending.isPaused || decisionNeedsRefresh;
   const queueReady = pending.isSuccess && !queueUnavailable;
   const offers = queueReady ? pending.data : [];
   const hasOffers = offers.length > 0;
@@ -126,25 +127,38 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
 
   function refreshQueue() {
     setClock(Date.now());
-    void pending.refetch({ cancelRefetch: false });
+    // Start a new read so an older request cannot resolve an uncertain decision.
+    void pending.refetch({ cancelRefetch: true }).then((result) => {
+      if (!result.isSuccess || result.isPaused) return;
+      setDecisionNeedsRefresh(false);
+      setRejectionDraft((current) =>
+        current && result.data.some((listing) => listing.id === current.listingId) ? current : null,
+      );
+    });
   }
 
   async function moderateListing(listingId: number, action: "approve" | "reject") {
-    if (decisionInFlight.current) return;
+    if (decisionInFlight.current || !queueReady) return;
     const rejectNote = rejectionDraft?.listingId === listingId ? rejectionDraft.note.trim() : "";
     if (action === "reject" && !rejectNote) return Alert.alert("Rejection reason required");
     decisionInFlight.current = true;
     try {
       await moderate.mutateAsync({ viewerId, listingId, action, note: action === "reject" ? rejectNote : "Approved after governed review" });
       setRejectionDraft((current) => current?.listingId === listingId ? null : current);
-      await utils.p2p.pendingCommunityOffers.invalidate();
+      await utils.p2p.pendingCommunityOffers.invalidate({ viewerId }, { exact: true });
       Alert.alert(action === "approve" ? "Offer approved" : "Offer rejected");
     } catch (error) {
-      if (error instanceof TRPCClientError && error.data?.code === "CONFLICT") {
+      const code = error instanceof TRPCClientError ? error.data?.code : undefined;
+      if (code === "CONFLICT") {
         setRejectionDraft((current) => current?.listingId === listingId ? null : current);
-        void utils.p2p.pendingCommunityOffers.invalidate();
       }
-      Alert.alert("Moderation blocked", error instanceof Error ? error.message : "Request failed.");
+      setDecisionNeedsRefresh(true);
+      refreshQueue();
+      if (error instanceof TRPCClientError && (code === "BAD_REQUEST" || code === "FORBIDDEN" || code === "CONFLICT" || code === "NOT_FOUND")) {
+        Alert.alert("Moderation blocked", error.message);
+      } else {
+        Alert.alert("Decision could not be confirmed", "Review the refreshed queue before trying again.");
+      }
     } finally {
       decisionInFlight.current = false;
     }
@@ -163,7 +177,9 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
         {pending.isPending && !queueUnavailable ? <ActivityIndicator accessibilityLabel="Loading moderation queue" color={colors.primary} style={{ marginTop: 30 }} /> : null}
         {queueUnavailable && (
           <View style={{ marginTop: 28, alignItems: "center" }}>
-            <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontWeight: "700" }}>Moderation queue unavailable</Text>
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontWeight: "700" }}>
+              {decisionNeedsRefresh ? "Refresh the queue to check the moderation decision" : "Moderation queue unavailable"}
+            </Text>
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityState={{ disabled: pending.isFetching }}

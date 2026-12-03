@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Reconcile an unconfirmed moderation decision (#364, PR #516)
+
+An unconfirmed decision triggers a fresh read of the current reviewer’s queue. Review controls stay hidden until that read succeeds. A rejection draft can reappear when the offer remains pending. Retry reads the queue, while the moderator chooses whether to send another decision.
+
+After verified publication, open Marketplace administration → Review P2P Community Offers. Use an authorized synthetic fixture to test a lost decision response. If the fixture decision was saved, the offer disappears after refresh. If the fixture remains pending, its review actions return and the rejection reason stays available. A failed refresh offers Retry.
+
 ### 2026-12-03 — Keep the rejection reason on its offer (#364, PR #516)
 
 In P2P Community Moderation, each newly opened rejection form starts blank. The app checks that the reason belongs to the selected offer before sending the decision and ignores a second submission while the first is running.

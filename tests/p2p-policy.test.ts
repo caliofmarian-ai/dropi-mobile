@@ -129,7 +129,7 @@ test("moderation reads distinguish an unavailable queue and share the approval r
   assert.match(screen, /queueUnavailable && \([\s\S]*?Moderation queue unavailable[\s\S]*?onPress=\{refreshQueue\}/);
   assert.match(screen, /queueReady && !hasOffers[\s\S]*?Queue empty/);
   assert.match(screen, /<RefreshControl refreshing=\{pending\.isFetching\} onRefresh=\{refreshQueue\}/);
-  assert.match(screen, /pending\.refetch\(\{ cancelRefetch: false \}\)/);
+  assert.match(screen, /pending\.refetch\(\{ cancelRefetch: true \}\)/);
   assert.match(screen, /const approvalBlock = communityOfferApprovalBlock\(listing, reviewTime\)/);
   assert.match(screen, /const approveDisabled = moderate\.isPending \|\| approvalBlock !== null/);
   assert.match(screen, /disabled=\{approveDisabled\}/);
@@ -154,5 +154,15 @@ test("moderation starts a new rejection draft for each offer and submits only it
   assert.match(screen, /current\?\.listingId === listing\.id \? \{ \.\.\.current, note \} : current/);
   assert.match(screen, /const rejectNote = rejectionDraft\?\.listingId === listingId \? rejectionDraft\.note\.trim\(\) : ""/);
   assert.match(screen, /if \(action === "reject" && !rejectNote\) return Alert\.alert\("Rejection reason required"\)/);
-  assert.match(screen, /if \(decisionInFlight\.current\) return;[\s\S]*?decisionInFlight\.current = true;[\s\S]*?await moderate\.mutateAsync[\s\S]*?finally \{\s*decisionInFlight\.current = false/);
+  assert.match(screen, /if \(decisionInFlight\.current \|\| !queueReady\) return;[\s\S]*?decisionInFlight\.current = true;[\s\S]*?await moderate\.mutateAsync[\s\S]*?finally \{\s*decisionInFlight\.current = false/);
+});
+
+test("moderation reloads the queue before showing actions after an unconfirmed decision", () => {
+  const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
+  assert.match(screen, /queueUnavailable = pending\.isError \|\| pending\.isPaused \|\| decisionNeedsRefresh/);
+  assert.match(screen, /const offers = queueReady \? pending\.data : \[\]/);
+  assert.match(screen, /pending\.refetch\(\{ cancelRefetch: true \}\)\.then\(\(result\) => \{\s*if \(!result\.isSuccess \|\| result\.isPaused\) return;\s*setDecisionNeedsRefresh\(false\)/);
+  assert.match(screen, /result\.data\.some\(\(listing\) => listing\.id === current\.listingId\) \? current : null/);
+  assert.match(screen, /catch \(error\) \{[\s\S]*?setDecisionNeedsRefresh\(true\);\s*refreshQueue\(\);[\s\S]*?Alert\.alert\("Decision could not be confirmed"/);
+  assert.match(screen, /pendingCommunityOffers\.invalidate\(\{ viewerId \}, \{ exact: true \}\)/);
 });
