@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Image, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
@@ -55,9 +55,13 @@ async function imageToBase64(image: SelectedImage): Promise<string> {
 }
 
 export default function P2pScreen() {
+  const { user } = useDropiAuth();
+  return <P2pAccountScreen key={user?.id ?? "signed-out"} user={user} />;
+}
+
+function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["user"] }) {
   const colors = useColors();
   const router = useRouter();
-  const { user } = useDropiAuth();
   const utils = trpc.useUtils();
   const zone = user?.zone?.trim() || "";
 
@@ -92,13 +96,12 @@ export default function P2pScreen() {
   const screenScroll = useRef<ScrollView>(null);
   const parcelFormTop = useRef(0);
 
-  useEffect(() => {
-    setParcelAddresses(null);
-    setPackageDescription("");
-    setWeightGrams("");
-    setExpandedParcelId(null);
-    setParcelToCancel(null);
-  }, [user?.id]);
+  const accountScreenActive = useRef(false);
+
+  useLayoutEffect(() => {
+    accountScreenActive.current = true;
+    return () => { accountScreenActive.current = false; };
+  }, []);
 
   const offersQuery = trpc.p2p.myCommunityOffers.useQuery(undefined, { enabled: user?.dropiRole === "customer" });
   const parcelHistoryInput = user ? { viewerId: user.id } : undefined;
@@ -224,7 +227,7 @@ export default function P2pScreen() {
       field,
     );
     const applyAddresses = () => {
-      if (parcelSubmissionInFlight.current) return;
+      if (!accountScreenActive.current || parcelSubmissionInFlight.current) return;
       setParcelAddresses((current) => {
         if (current && current.ownerId !== parcel.ownerId) return current;
         return { ...(current ?? EMPTY_PARCEL_ADDRESSES), ...changes, ownerId: parcel.ownerId };
@@ -247,7 +250,7 @@ export default function P2pScreen() {
   }
 
   async function submitParcel() {
-    if (!parcelHistoryInput || parcelSubmissionInFlight.current) return;
+    if (!accountScreenActive.current || !parcelHistoryInput || parcelSubmissionInFlight.current) return;
     if (!zone) return Alert.alert("Operating zone required");
     if (!pickupAddress.trim() || !deliveryAddress.trim()) {
       return Alert.alert("Addresses required", "Enter both the pickup and delivery addresses.");
@@ -264,10 +267,12 @@ export default function P2pScreen() {
         pickupAddress: pickupAddress.trim(), deliveryAddress: deliveryAddress.trim(),
         packageDescription: packageDescription.trim(), weightGrams: weight, zone,
       });
-      setParcelAddresses((current) => current?.ownerId === parcelHistoryInput.viewerId ? null : current);
+      if (!accountScreenActive.current) return;
+      setParcelAddresses(null);
       setPackageDescription(""); setWeightGrams("");
       Alert.alert("Private parcel initiated", "This request is private and is not published in Marketplace discovery.");
     } catch {
+      if (!accountScreenActive.current) return;
       Alert.alert("Parcel submission could not be confirmed", "Your draft has been kept. Check My private parcels before sending it again.");
     } finally {
       void utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput, { exact: true });
@@ -276,7 +281,7 @@ export default function P2pScreen() {
   }
 
   async function cancelPrivateParcel(requestId: number) {
-    if (!parcelHistoryInput || parcelCancellationInFlight.current
+    if (!accountScreenActive.current || !parcelHistoryInput || parcelCancellationInFlight.current
       || parcelToCancel?.requestId !== requestId || parcelToCancel.viewerId !== parcelHistoryInput.viewerId) return;
     parcelCancellationInFlight.current = true;
     setParcelToCancel(null);
@@ -286,6 +291,7 @@ export default function P2pScreen() {
         parcels?.map((parcel) => parcel.id === requestId ? { ...parcel, status: "cancelled" } : parcel),
       );
     } catch {
+      if (!accountScreenActive.current) return;
       Alert.alert("Parcel cancellation could not be confirmed", "Check the request status in My private parcels before trying again.");
     } finally {
       void utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput, { exact: true });

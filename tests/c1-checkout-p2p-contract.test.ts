@@ -135,10 +135,21 @@ test("private parcel submission protects the draft during one outstanding reques
   assert.match(submit, /!parcelHistoryInput \|\| parcelSubmissionInFlight\.current/);
   assert.match(submit, /!pickupAddress\.trim\(\) \|\| !deliveryAddress\.trim\(\)[\s\S]*?!packageDescription\.trim\(\)/);
   assert.match(submit, /parcelSubmissionInFlight.current = true;\s*try \{\s*await createParcel\.mutateAsync\(\{\s*\.\.\.parcelHistoryInput/);
-  assert.match(submit, /catch \{\s*Alert\.alert\("Parcel submission could not be confirmed"[\s\S]*?Check My private parcels before sending it again/);
+  assert.match(submit, /catch \{\s*if \(!accountScreenActive.current\) return;\s*Alert\.alert\("Parcel submission could not be confirmed"[\s\S]*?Check My private parcels before sending it again/);
   assert.match(submit, /finally \{\s*void utils\.p2p\.myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\);\s*parcelSubmissionInFlight.current = false/);
   assert.match(screen, /editable=\{!createParcel\.isPending\} value=\{pickupAddress\}/);
   assert.match(screen, /createParcel\.isPending \? "Sending request…" : "Initiate private parcel"/);
+});
+
+test("switching P2P accounts remounts the draft and discards late parcel UI callbacks", () => {
+  const screen = source("app/p2p.tsx");
+  assert.match(screen, /<P2pAccountScreen key=\{user\?\.id \?\? "signed-out"\} user=\{user\}/);
+  const accountScreen = screen.split("function P2pAccountScreen(")[1];
+  assert.match(accountScreen, /const \[packageDescription, setPackageDescription\] = useState\(""\)/);
+  assert.match(accountScreen, /const \[weightGrams, setWeightGrams\] = useState\(""\)/);
+  assert.match(accountScreen, /useLayoutEffect\(\(\) => \{\s*accountScreenActive\.current = true;\s*return \(\) => \{ accountScreenActive\.current = false; \};/);
+  assert.match(accountScreen, /const applyAddresses = \(\) => \{\s*if \(!accountScreenActive\.current \|\| parcelSubmissionInFlight\.current\) return;/);
+  assert.match(accountScreen, /await createParcel\.mutateAsync\([\s\S]*?\}\);\s*if \(!accountScreenActive\.current\) return;\s*setParcelAddresses\(null\)/);
 });
 
 test("reusing one saved parcel address leaves the other field intact", () => {
@@ -163,7 +174,7 @@ test("private parcel cancellation confirms the server result and refreshes owner
   const file = source("app/p2p.tsx");
   assert.match(file, /cancelPrivateParcel\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
   assert.match(file, /await cancelParcel\.mutateAsync\(\{ requestId, \.\.\.parcelHistoryInput \}\);[\s\S]*?myPrivateParcels\.setData\(parcelHistoryInput,[\s\S]*?status: "cancelled"/);
-  assert.match(file, /catch \{\s*Alert\.alert\("Parcel cancellation could not be confirmed"[\s\S]*?myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\)/);
+  assert.match(file, /catch \{\s*if \(!accountScreenActive.current\) return;\s*Alert\.alert\("Parcel cancellation could not be confirmed"[\s\S]*?myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\)/);
   assert.match(file, /parcelToCancel\?\.requestId !== requestId \|\| parcelToCancel\.viewerId !== parcelHistoryInput\.viewerId/);
   assert.match(file, /confirmingCancellation \? \([\s\S]*?onPress=\{\(\) => setParcelToCancel\(null\)\}[\s\S]*?Keep request/);
   assert.match(file, /disabled=\{cancelParcel\.isPending\}\s*onPress=\{\(\) => void cancelPrivateParcel\(parcel.id\)\}[\s\S]*?Confirm cancellation/);

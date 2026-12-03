@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Scope the private parcel draft to the current account (#362, PR #519)
+
+The P2P screen remounts on account changes so the parcel addresses, description, weight and confirmation state start fresh. The address replacement callback and parcel result alerts expire when that screen unmounts. An outstanding request still reconciles the originating owner's history.
+
+After publication, use two authorized QA customer accounts. Enter addresses, a description and a weight without submitting. Leave an address reuse confirmation open, switch accounts, and return to P2P. Check that the second account opens a fresh draft and that confirming an old prompt, if it remains visible, leaves the current form alone. If account switching requires leaving the screen, verify the fresh draft on return.
+
 ### 2026-12-03 — Confirm private parcel cancellation (#362, PR #519)
 
 Cancel request opens a confirmation on the history card. Keep request dismisses it. Confirm cancellation sends the authenticated account and request ID, and the server applies the existing owner and initiated-status checks. Installed clients can still use the original request shape.
