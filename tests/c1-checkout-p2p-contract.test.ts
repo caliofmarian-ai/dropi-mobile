@@ -28,7 +28,7 @@ test("Marketplace reads seller food declarations from governed community discove
   }
   assert.match(panel, /provided by the seller/);
   assert.match(panel, /itemCondition === "prepared"/);
-  assert.match(panel, /\|\| "Unavailable"/);
+  assert.match(panel, /\|\| "Not provided"/);
   assert.match(panel, /\{unavailableMessage\}/);
   assert.match(file, /unavailableMessage=\{foodOfferUnavailable \? "This offer could not be checked\." : "This offer is no longer available\."\}/);
   assert.match(panel, /onRequestClose=\{onClose\}/);
@@ -38,6 +38,17 @@ test("Marketplace reads seller food declarations from governed community discove
   assert.match(discovery, /eq\(p2pCommunityListings\.status, "approved"\)/);
   assert.match(discovery, /gt\(p2pCommunityListings\.expiresAt, new Date\(\)\)/);
   assert.match(discovery, /foodSafety: p2pCommunityListings\.foodSafety/);
+});
+
+test("the food disclosure distinguishes unknown required details and optional dates", () => {
+  const file = source("app/(tabs)/marketplace.tsx");
+  const panel = file.slice(file.indexOf("function CommunityFoodDisclosure("), file.indexOf("function ProductCard("));
+  assert.match(panel, /value: declarations\?\.allergens, required: true/);
+  assert.match(panel, /value: declarations\?\.useByDate, required: offer\?\.itemCondition === "prepared"/);
+  assert.match(panel, /value: typeof value === "string" \? value\.trim\(\) : ""/);
+  assert.match(panel, /filter\(\(\{ required, value \}\) => required \|\| value\)/);
+  assert.match(panel, /hasMissingDeclarations = fields\.some\(\(\{ value \}\) => !value\)/);
+  assert.match(panel, /hasMissingDeclarations && \([\s\S]*?Treat the missing details as unknown/);
 });
 
 test("cached community offers expire at the stored instant and the next boundary stays current", () => {

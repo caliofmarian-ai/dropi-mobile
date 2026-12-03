@@ -36,13 +36,16 @@ function CommunityFoodDisclosure({ offer, checking, unavailableMessage, onRetry,
   const colors = useColors();
   const declarations = offer?.foodSafety;
   const fields = [
-    { label: "Ingredients", value: declarations?.ingredients },
-    { label: "Allergens", value: declarations?.allergens },
-    { label: "Storage and handling", value: declarations?.storageInstructions },
-  ];
-  if (offer?.itemCondition === "prepared" || declarations?.useByDate) {
-    fields.push({ label: "Use-by or consumption date", value: declarations?.useByDate ?? undefined });
-  }
+    { label: "Ingredients", value: declarations?.ingredients, required: true },
+    { label: "Allergens", value: declarations?.allergens, required: true },
+    { label: "Storage and handling", value: declarations?.storageInstructions, required: true },
+    { label: "Use-by or consumption date", value: declarations?.useByDate, required: offer?.itemCondition === "prepared" },
+  ].map(({ label, value, required }) => ({
+    label,
+    required,
+    value: typeof value === "string" ? value.trim() : "",
+  })).filter(({ required, value }) => required || value);
+  const hasMissingDeclarations = fields.some(({ value }) => !value);
 
   return (
     <Modal animationType="slide" onRequestClose={onClose}>
@@ -59,11 +62,16 @@ function CommunityFoodDisclosure({ offer, checking, unavailableMessage, onRetry,
           ) : offer ? (
             <>
               <Text accessibilityRole="header" className="text-xl font-bold text-foreground">{offer.title}</Text>
-              <Text className="mt-2 text-sm text-muted">Food safety information provided by the seller.</Text>
+              <Text className="mt-2 text-sm text-muted">Food information provided by the seller.</Text>
+              {hasMissingDeclarations && (
+                <Text accessibilityLiveRegion="polite" className="mt-3 text-sm font-semibold text-foreground">
+                  Some required food declarations are missing. Treat the missing details as unknown.
+                </Text>
+              )}
               {fields.map(({ label, value }) => (
                 <View key={label} className="mt-4">
                   <Text className="text-sm font-semibold text-foreground">{label}</Text>
-                  <Text className="mt-1 text-sm text-foreground">{(typeof value === "string" && value.trim()) || "Unavailable"}</Text>
+                  <Text className="mt-1 text-sm text-foreground">{value || "Not provided"}</Text>
                 </View>
               ))}
             </>

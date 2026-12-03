@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Make missing seller food declarations visible (#364, PR #513)
+
+Marketplace food disclosures now flag missing required details on eligible legacy offers and label blank values as **Not provided**. A prepared item still displays its use-by field when the seller left it blank. An absent optional date on other food offers is omitted. The panel retains the seller's recorded values and the existing offer eligibility checks.
+
+After verified Android publication, open **Marketplace → Community offers → View food declarations** on an authorized synthetic fixture with missing allergen information. Check that the warning appears and Allergens shows **Not provided**. Compare with a complete fixture and a non-prepared item with no use-by date.
+
 ### 2026-12-03 — Clear food declarations when leaving their Marketplace context (#364, PR #513)
 
 Food declarations stay scoped to the Marketplace visit, account and zone in which the consumer opened them. Returning to Marketplace shows the current offer list. The consumer can reopen the panel for a currently visible offer, which starts a listing-specific check.
