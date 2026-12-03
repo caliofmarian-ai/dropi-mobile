@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Confirm private parcel cancellation (#362, PR #519)
+
+Cancel request opens a confirmation on the history card. Keep request dismisses it. Confirm cancellation sends the authenticated account and request ID, and the server applies the existing owner and initiated-status checks. Installed clients can still use the original request shape.
+
+After publication, open P2P → My private parcels as a customer with a synthetic initiated request. Choose Cancel request and then Keep request to check that the status stays initiated. Repeat with Confirm cancellation and verify the recorded cancelled status.
+
 ### 2026-11-30 — Logistics Network (#468)
 
 The #468 change uses a governed-unavailable state in the existing Logistics tab.

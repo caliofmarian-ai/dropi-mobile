@@ -61,6 +61,14 @@ describe("Private parcel history", () => {
     await expect(customer(11).myPrivateParcels({ viewerId: 11 })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
   });
 
+  it("rejects a cancellation confirmed by another account before accessing the store", async () => {
+    await expect(customer(11).cancelPrivateParcel({ requestId: 21, viewerId: 12 })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(db.getDb).not.toHaveBeenCalled();
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
   it("only updates and audits cancellation while the owner's request is still initiated", async () => {
     const request = { id: 21, ownerId: 11, status: "initiated" };
     const where = vi.fn<(condition: SQL) => Promise<[{ affectedRows: number }]>>()
@@ -73,7 +81,7 @@ describe("Private parcel history", () => {
 
     await expect(customer(11).cancelPrivateParcel({ requestId: 21 })).rejects.toMatchObject({ code: "CONFLICT" });
     expect(db.createAuditLog).not.toHaveBeenCalled();
-    await expect(customer(11).cancelPrivateParcel({ requestId: 21 })).resolves.toEqual({ success: true });
+    await expect(customer(11).cancelPrivateParcel({ requestId: 21, viewerId: 11 })).resolves.toEqual({ success: true });
     expect(db.createAuditLog).toHaveBeenCalledTimes(1);
 
     for (const [condition] of where.mock.calls) {

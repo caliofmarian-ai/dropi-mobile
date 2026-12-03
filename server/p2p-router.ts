@@ -349,12 +349,15 @@ export const p2pRouter = router({
     }),
 
   cancelPrivateParcel: protectedProcedure
-    .input(z.object({ requestId: z.number().int().positive() }))
+    .input(z.object({ requestId: z.number().int().positive(), viewerId: z.number().int().positive().optional() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const actor = actorFromContext(ctx.user);
       assertP2pActor(actor);
+      if (input.viewerId !== undefined && input.viewerId !== actor.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Cancellation belongs to a different account." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const [request] = await db.select().from(p2pParcelRequests)
         .where(and(eq(p2pParcelRequests.id, input.requestId), eq(p2pParcelRequests.ownerId, actor.id)))
         .limit(1);

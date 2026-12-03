@@ -88,6 +88,7 @@ export default function P2pScreen() {
   const [packageDescription, setPackageDescription] = useState("");
   const [weightGrams, setWeightGrams] = useState("");
   const [expandedParcelId, setExpandedParcelId] = useState<number | null>(null);
+  const [parcelToCancel, setParcelToCancel] = useState<{ requestId: number; viewerId: number } | null>(null);
   const screenScroll = useRef<ScrollView>(null);
   const parcelFormTop = useRef(0);
 
@@ -96,6 +97,7 @@ export default function P2pScreen() {
     setPackageDescription("");
     setWeightGrams("");
     setExpandedParcelId(null);
+    setParcelToCancel(null);
   }, [user?.id]);
 
   const offersQuery = trpc.p2p.myCommunityOffers.useQuery(undefined, { enabled: user?.dropiRole === "customer" });
@@ -274,10 +276,12 @@ export default function P2pScreen() {
   }
 
   async function cancelPrivateParcel(requestId: number) {
-    if (!parcelHistoryInput || parcelCancellationInFlight.current) return;
+    if (!parcelHistoryInput || parcelCancellationInFlight.current
+      || parcelToCancel?.requestId !== requestId || parcelToCancel.viewerId !== parcelHistoryInput.viewerId) return;
     parcelCancellationInFlight.current = true;
+    setParcelToCancel(null);
     try {
-      await cancelParcel.mutateAsync({ requestId });
+      await cancelParcel.mutateAsync({ requestId, ...parcelHistoryInput });
       utils.p2p.myPrivateParcels.setData(parcelHistoryInput, (parcels) =>
         parcels?.map((parcel) => parcel.id === requestId ? { ...parcel, status: "cancelled" } : parcel),
       );
@@ -392,6 +396,9 @@ export default function P2pScreen() {
         )}
         {ownParcels.map((parcel) => {
           const expanded = expandedParcelId === parcel.id;
+          const confirmingCancellation = parcelToCancel?.requestId === parcel.id
+            && parcelToCancel.viewerId === parcel.ownerId;
+          const cancelling = cancelParcel.isPending && cancelParcel.variables?.requestId === parcel.id;
           return (
             <View key={parcel.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}>
               <Text style={{ color: colors.foreground, fontWeight: "700" }}>{parcel.requestUid}</Text>
@@ -426,17 +433,40 @@ export default function P2pScreen() {
                 </View>
               )}
               {parcel.status === "initiated" && (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: cancelParcel.isPending, busy: cancelParcel.isPending && cancelParcel.variables?.requestId === parcel.id }}
-                  disabled={cancelParcel.isPending}
-                  onPress={() => void cancelPrivateParcel(parcel.id)}
-                  style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
-                >
-                  <Text style={{ color: cancelParcel.isPending ? colors.muted : colors.error, fontWeight: "600", fontSize: 12 }}>
-                    {cancelParcel.isPending && cancelParcel.variables?.requestId === parcel.id ? "Cancelling…" : "Cancel request"}
-                  </Text>
-                </TouchableOpacity>
+                confirmingCancellation ? (
+                  <View>
+                    <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>Cancel this private parcel request?</Text>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        onPress={() => setParcelToCancel(null)}
+                        style={{ minHeight: 44, justifyContent: "center" }}
+                      >
+                        <Text style={{ color: colors.primary, fontWeight: "600" }}>Keep request</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        disabled={cancelParcel.isPending}
+                        onPress={() => void cancelPrivateParcel(parcel.id)}
+                        style={{ minHeight: 44, justifyContent: "center" }}
+                      >
+                        <Text style={{ color: colors.error, fontWeight: "600" }}>Confirm cancellation</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ) : (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: cancelParcel.isPending, busy: cancelling }}
+                    disabled={cancelParcel.isPending}
+                    onPress={() => setParcelToCancel({ requestId: parcel.id, viewerId: parcel.ownerId })}
+                    style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
+                  >
+                    <Text style={{ color: cancelParcel.isPending ? colors.muted : colors.error, fontWeight: "600", fontSize: 12 }}>
+                      {cancelling ? "Cancelling…" : "Cancel request"}
+                    </Text>
+                  </TouchableOpacity>
+                )
               )}
             </View>
           );
