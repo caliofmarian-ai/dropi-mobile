@@ -74,7 +74,6 @@ describe("Community Offer currency at submission", () => {
     await expect(customer().createCommunityOffer({ ...input, offerType: "donation", fixedPrice: undefined })).resolves.toEqual({
       listingId: 7,
       status: "pending_review",
-      savedPrice: null,
     });
     expect(listingValues).toHaveBeenCalledWith(expect.objectContaining({ fixedPrice: null }));
   });

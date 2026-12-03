@@ -224,13 +224,15 @@ export const p2pRouter = router({
           expiresAt: input.expiresAt.toISOString(),
         },
       });
-      return {
-        listingId,
-        status: "pending_review" as const,
-        savedPrice: normalized.fixedPrice === null
-          ? null
-          : { amount: normalized.fixedPrice, currency: normalized.currency },
-      };
+      const confirmation: {
+        listingId: number;
+        status: "pending_review";
+        savedPrice?: { amount: string; currency: string };
+      } = { listingId, status: "pending_review" };
+      if (normalized.fixedPrice !== null) {
+        confirmation.savedPrice = { amount: normalized.fixedPrice, currency: normalized.currency };
+      }
+      return confirmation;
     }),
 
   myCommunityOffers: protectedProcedure.query(async ({ ctx }) => {
