@@ -69,6 +69,42 @@ describe("Marketplace order transport authority", () => {
     await expect(caller(99).myOrderById({ id: 7 })).rejects.toThrow("Order not accessible for current user");
   });
 
+  it("checks order read account scope before loading any record", async () => {
+    useOrder("completed", "DRONE-7");
+    const api = caller();
+    getDb.mockClear();
+    const wrongViewer = [
+      api.myOrderById({ id: 7, viewerId: 12 }),
+      api.myOrderTimeline({ orderId: 7, viewerId: 12 }),
+      api.myOrderTrace({ orderId: 7, viewerId: 12 }),
+    ];
+    const results = await Promise.allSettled(wrongViewer);
+    for (const result of results) {
+      expect(result).toMatchObject({ status: "rejected", reason: { code: "FORBIDDEN" } });
+    }
+    expect(getDb).not.toHaveBeenCalled();
+
+    await expect(api.myOrderById({ id: 7, viewerId: 11 })).resolves.toMatchObject({ id: 7 });
+    await expect(api.myOrderTimeline({ orderId: 7, viewerId: 11 })).resolves.toEqual({ events: [] });
+    await expect(api.myOrderTrace({ orderId: 7, viewerId: 11 })).resolves.toMatchObject({ proofs: [] });
+    await expect(caller(12, "merchant").myOrderById({ id: 7, viewerId: 12 })).resolves.toMatchObject({ id: 7 });
+  });
+
+  it("keys Android order details and evidence by account and hides them while signed out", () => {
+    const customer = readFileSync("app/order/[id].tsx", "utf8");
+    const merchant = readFileSync("app/merchant-order/[id].tsx", "utf8");
+    for (const view of [customer, merchant]) {
+      expect(view).toContain("const viewerId = user?.id;");
+      expect(view).toContain("const canReadOrder = viewerId != null");
+      expect(view).toMatch(/myOrderById\.useQuery\(\s*\{ id: orderId, viewerId \},\s*\{ enabled: canReadOrder \}/);
+      expect(view).toContain("if (!canReadOrder || showOrderFeedback || !order)");
+    }
+    for (const route of ["myOrderTimeline", "myOrderTrace"]) {
+      expect(customer).toContain(`trpc.operations.${route}.useQuery(`);
+      expect(customer.split(`trpc.operations.${route}.useQuery(`)[1]).toMatch(/^\s*\{ orderId, viewerId \},\s*\{ enabled: canReadOrder \}/);
+    }
+  });
+
   it("only returns empty or missing orders when the database read succeeded", async () => {
     getDb.mockResolvedValue(null);
     for (const api of [caller(), caller(12, "merchant")]) {

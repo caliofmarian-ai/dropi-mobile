@@ -70,6 +70,15 @@ function readMarketplaceTransportAssignment(delivery?: { droneId: string | null 
   return { deliveryMode: "drone", vehicleType: "drone", vehicleId: droneId } as const;
 }
 
+const orderReadViewer = z.object({ viewerId: z.number().int().positive().optional() });
+
+function assertOrderReadViewer(viewerId: number | undefined, authenticatedUserId: number) {
+  // A request sent during an account switch must never fill another account's cache key.
+  if (viewerId !== undefined && viewerId !== authenticatedUserId) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Order read does not match the current account" });
+  }
+}
+
 function parseOrderItems(raw: unknown): Array<{ name: string; quantity: number; weight?: number }> {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -189,8 +198,9 @@ export const operationsRouter = router({
   }),
 
   myOrderTimeline: protectedProcedure
-    .input(z.object({ orderId: z.number().int().positive() }))
+    .input(orderReadViewer.extend({ orderId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input.viewerId, ctx.user!.id);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Order history unavailable" });
 
@@ -221,8 +231,9 @@ export const operationsRouter = router({
     }),
 
   myOrderTrace: protectedProcedure
-    .input(z.object({ orderId: z.number().int().positive() }))
+    .input(orderReadViewer.extend({ orderId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input.viewerId, ctx.user!.id);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Operational evidence unavailable" });
       const rows = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
@@ -387,8 +398,9 @@ export const operationsRouter = router({
     }),
 
   myOrderById: protectedProcedure
-    .input(z.object({ id: z.number() }))
+    .input(orderReadViewer.extend({ id: z.number() }))
     .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input.viewerId, ctx.user!.id);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Order details unavailable" });
 

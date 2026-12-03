@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { useColors } from "@/hooks/use-colors";
+import { useDropiAuth } from "@/lib/auth-context";
 import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/shared/types";
 import { safeGoBack } from "@/lib/safe-back";
@@ -19,11 +20,13 @@ export default function MerchantOrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useColors();
+  const { user } = useDropiAuth();
   const orderId = Number(id);
-  const validOrderId = Number.isSafeInteger(orderId) && orderId > 0;
+  const viewerId = user?.id;
+  const canReadOrder = viewerId != null && Number.isSafeInteger(orderId) && orderId > 0;
   const orderQuery = trpc.operations.myOrderById.useQuery(
-    { id: orderId },
-    { enabled: validOrderId },
+    { id: orderId, viewerId },
+    { enabled: canReadOrder },
   );
   const order = orderQuery.data;
   const transitionOrder = trpc.operations.transitionOrder.useMutation({
@@ -33,13 +36,13 @@ export default function MerchantOrderDetailScreen() {
   });
 
   const unavailable = orderQuery.isError || orderQuery.isPaused;
-  const showOrderFeedback = validOrderId && (unavailable || orderQuery.isPending);
+  const showOrderFeedback = canReadOrder && (unavailable || orderQuery.isPending);
 
   function refreshOrder() {
     void orderQuery.refetch({ cancelRefetch: false });
   }
 
-  if (showOrderFeedback || !order) {
+  if (!canReadOrder || showOrderFeedback || !order) {
     return (
       <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center">
         {showOrderFeedback ? (

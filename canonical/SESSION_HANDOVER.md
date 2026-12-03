@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-03 — Scope Marketplace order details to the current account (#425, PR #511)
+
+Customer and merchant detail data and customer history/evidence use an account-specific cache key. A request dispatched during account switching must match the authenticated account before reading. Existing clients can omit the account scope and retain their existing server authorization checks.
+
+Verify the Railway revision before publishing the Android update. Then open a synthetic order with its customer or merchant account. Sign in with a different QA account and verify the previous order details, timeline and proof are unavailable. Return to the permitted account and verify pull-to-refresh still reads its recorded assignment and evidence.
+
 ### 2026-12-03 — Refresh recorded Marketplace order detail (#425, PR #511)
 
 Customer and merchant order details can reload the recorded order state without leaving the screen. The customer gesture also reloads the history and operational evidence. Existing unavailable and retry states still apply to failed reads.

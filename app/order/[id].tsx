@@ -48,18 +48,19 @@ export default function OrderDetailScreen() {
   const colors = useColors();
   const { user } = useDropiAuth();
   const orderId = Number(id);
-  const validOrderId = Number.isSafeInteger(orderId) && orderId > 0;
+  const viewerId = user?.id;
+  const canReadOrder = viewerId != null && Number.isSafeInteger(orderId) && orderId > 0;
   const orderQuery = trpc.operations.myOrderById.useQuery(
-    { id: orderId },
-    { enabled: validOrderId },
+    { id: orderId, viewerId },
+    { enabled: canReadOrder },
   );
   const timelineQuery = trpc.operations.myOrderTimeline.useQuery(
-    { orderId },
-    { enabled: validOrderId },
+    { orderId, viewerId },
+    { enabled: canReadOrder },
   );
   const traceQuery = trpc.operations.myOrderTrace.useQuery(
-    { orderId },
-    { enabled: validOrderId },
+    { orderId, viewerId },
+    { enabled: canReadOrder },
   );
   const confirmReceipt = trpc.operations.confirmOrderReceipt.useMutation({
     onSuccess: async () => { await traceQuery.refetch(); },
@@ -72,7 +73,7 @@ export default function OrderDetailScreen() {
   const order = orderQuery.data;
 
   const unavailable = orderQuery.isError || orderQuery.isPaused;
-  const showOrderFeedback = validOrderId && (unavailable || orderQuery.isPending);
+  const showOrderFeedback = canReadOrder && (unavailable || orderQuery.isPending);
 
   function refreshOrder() {
     void Promise.all([
@@ -82,7 +83,7 @@ export default function OrderDetailScreen() {
     ]);
   }
 
-  if (showOrderFeedback || !order) {
+  if (!canReadOrder || showOrderFeedback || !order) {
     return (
       <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center">
         {showOrderFeedback ? (
