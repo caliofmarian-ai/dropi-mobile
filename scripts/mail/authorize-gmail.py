@@ -60,7 +60,7 @@ def receive_code(client_id, verifier):
         def do_GET(self):
             url = parse.urlsplit(self.path)
             query = parse.parse_qs(url.query)
-            if url.path != '/callback' or query.get('state') != [state]:
+            if url.path != '/' or query.get('state') != [state]:
                 self.send_error(400)
                 return
             if len(query.get('code', [])) == 1 and 'error' not in query:
@@ -76,7 +76,7 @@ def receive_code(client_id, verifier):
 
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('=')
     with HTTPServer(('127.0.0.1', 0), Callback) as server:
-        redirect = f'http://127.0.0.1:{server.server_port}/callback'
+        redirect = f'http://127.0.0.1:{server.server_port}'
         url = 'https://accounts.google.com/o/oauth2/v2/auth?' + parse.urlencode({
             'client_id': client_id, 'redirect_uri': redirect, 'response_type': 'code',
             'scope': ' '.join(sorted(SCOPES)), 'access_type': 'offline', 'prompt': 'consent',

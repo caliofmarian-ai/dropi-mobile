@@ -25,6 +25,7 @@ class AuthorizationTests(unittest.TestCase):
             self.assertEqual(args['access_type'], ['offline'])
             callback = args['redirect_uri'][0]
             self.assertEqual(parse.urlsplit(callback).hostname, '127.0.0.1')
+            self.assertEqual(parse.urlsplit(callback).path, '')
             def visit():
                 local = request.build_opener(request.ProxyHandler({}))
                 try:
