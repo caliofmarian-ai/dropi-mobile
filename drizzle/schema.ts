@@ -47,7 +47,7 @@ export const users = mysqlTable("users", {
   humanPairId: int("humanPairId"),
   // Email verification
   emailVerified: boolean("emailVerified").default(false).notNull(),
-  emailVerifyToken: varchar("emailVerifyToken", { length: 10 }),
+  emailVerifyToken: varchar("emailVerifyToken", { length: 255 }),
   emailVerifyExpires: timestamp("emailVerifyExpires"),
   // Security fields
   lastIp: varchar("lastIp", { length: 45 }),
