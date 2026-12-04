@@ -52,11 +52,17 @@ jobs:
         run: |
           image='system-images;android-30;google_apis;x86_64'
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$image"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools "$image"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb version
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name dropi-smoke --package "$image" --device pixel_4
           "$ANDROID_HOME/emulator/emulator" -avd dropi-smoke -port 5554 -accel on -no-window -no-snapshot -no-boot-anim -no-audio -gpu software > "$RUNNER_TEMP/dropi-emulator.log" 2>&1 &
           emulator_pid=$!
-          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          cleanup() {
+            if [[ $? != 0 ]]; then tail -n 40 "$RUNNER_TEMP/dropi-emulator.log"; fi
+            kill "$emulator_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
           timeout 8m adb wait-for-device
           timeout 6m bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
           device_abis=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
