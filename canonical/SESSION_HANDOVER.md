@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Refresh private parcel history from the existing P2P screen (#362, PR #519)
+
+The **My private parcels** heading offers **Refresh private parcels** after the first read. A paused or failed read offers **Retry private parcels**. Both use the signed-in owner's existing history query and keep the parcel draft intact.
+
+After a verified Android release, open **Marketplace → P2P → My private parcels** with an approved synthetic customer. Refresh existing QA history, verify the progress label, and check retry after an interrupted read. Check that the draft and the account boundary are preserved. Leave the draft unsubmitted and existing requests unchanged. Promotion remains subject to #476.
+
 ### 2026-12-03 — Validate the weight as entered on private parcel drafts (#362, PR #519)
 
 Private parcels accept a weight written in digits from 1 through 50,000 grams. The form checks the entered text before converting it, so pasted values such as `1e3`, `0x10` and `1,000` show the weight guidance and preserve the draft. The existing server limit still validates the resulting whole-gram number.

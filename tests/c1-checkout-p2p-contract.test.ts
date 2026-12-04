@@ -103,14 +103,19 @@ test("private parcel addresses are disclosed only in the owner's parcel history"
   assert.match(screen, /expanded && \([\s\S]*?\{parcel.pickupAddress\}[\s\S]*?\{parcel.deliveryAddress\}/);
 });
 
-test("private parcel history uses an account-specific query and allows retry after a paused or failed read", () => {
+test("private parcel history supports refresh and retry with the current account query", () => {
   const screen = source("app/p2p.tsx");
   assert.match(screen, /parcelHistoryInput = user \? \{ viewerId: user.id \} : undefined/);
   assert.match(screen, /myPrivateParcels\.useQuery\(parcelHistoryInput/);
   assert.match(screen, /parcelHistoryUnavailable = parcelsQuery\.isError \|\| parcelsQuery\.isPaused/);
   assert.match(screen, /parcelHistoryReady = parcelsQuery\.isSuccess && !parcelHistoryUnavailable/);
   assert.match(screen, /ownParcels = parcelHistoryReady \? parcelsQuery\.data\.filter/);
+  assert.match(screen, /My private parcels<\/Text>\s*\{\(!parcelsQuery\.isPending \|\| parcelHistoryUnavailable\) &&/);
+  assert.match(screen, /accessibilityState=\{\{ busy: parcelsQuery\.isFetching, disabled: parcelsQuery\.isFetching \}\}\s*disabled=\{parcelsQuery\.isFetching\}/);
   assert.match(screen, /onPress=\{\(\) => void parcelsQuery\.refetch\(\{ cancelRefetch: false \}\)\}/);
+  assert.match(screen, /parcelsQuery\.isFetching \? "Refreshing…" : parcelHistoryUnavailable \? "Retry private parcels" : "Refresh private parcels"/);
+  assert.match(screen, /parcelHistoryUnavailable && \([\s\S]*?Private parcels could not be loaded/);
+  assert.match(screen, /parcelHistoryReady && ownParcels\.length === 0/);
   assert.equal((screen.match(/myPrivateParcels\.invalidate\(parcelHistoryInput(?:, \{ exact: true \})?\)/g) ?? []).length, 2);
 });
 

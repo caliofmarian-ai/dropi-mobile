@@ -380,25 +380,27 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           </TouchableOpacity>
         </View>
 
-        <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 18, marginBottom: 6 }}>My private parcels</Text>
-        {parcelsQuery.isPending && !parcelHistoryUnavailable && (
-          <ActivityIndicator accessibilityLabel="Loading private parcels" color={colors.primary} />
-        )}
-        {parcelHistoryUnavailable && (
-          <View>
-            <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>Private parcels could not be loaded.</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, marginTop: 18, marginBottom: 6 }}>
+          <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700" }}>My private parcels</Text>
+          {(!parcelsQuery.isPending || parcelHistoryUnavailable) && (
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityState={{ disabled: parcelsQuery.isFetching }}
+              accessibilityState={{ busy: parcelsQuery.isFetching, disabled: parcelsQuery.isFetching }}
               disabled={parcelsQuery.isFetching}
               onPress={() => void parcelsQuery.refetch({ cancelRefetch: false })}
               style={{ minHeight: 44, justifyContent: "center" }}
             >
               <Text style={{ color: colors.primary, fontWeight: "600" }}>
-                {parcelsQuery.isFetching ? "Retrying…" : "Retry private parcels"}
+                {parcelsQuery.isFetching ? "Refreshing…" : parcelHistoryUnavailable ? "Retry private parcels" : "Refresh private parcels"}
               </Text>
             </TouchableOpacity>
-          </View>
+          )}
+        </View>
+        {parcelsQuery.isPending && !parcelHistoryUnavailable && (
+          <ActivityIndicator accessibilityLabel="Loading private parcels" color={colors.primary} />
+        )}
+        {parcelHistoryUnavailable && (
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>Private parcels could not be loaded.</Text>
         )}
         {parcelHistoryReady && ownParcels.length === 0 && (
           <Text style={{ color: colors.muted }}>No private parcels yet.</Text>
