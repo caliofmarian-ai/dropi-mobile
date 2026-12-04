@@ -9,7 +9,7 @@ import { AppState } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
 import { getRequiredApiBaseUrl } from "@/constants/oauth";
 import { useDropiAuth } from "@/lib/auth-context";
-import { liveTrackingSampleDeadline } from "@/shared/live-tracking-freshness";
+import { liveTrackingPositionTime, liveTrackingSampleDeadline } from "@/shared/live-tracking-freshness";
 
 const TRACKING_HANDSHAKE_TIMEOUT_MS = 15_000;
 
@@ -75,6 +75,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
   const [failure, setFailure] = useState<{ scope: TrackingScope; message: string; accessUnavailable?: boolean } | null>(null);
   const [completedScope, setCompletedScope] = useState<TrackingScope | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const latestPosition = useRef<{ scope: TrackingScope; recordedAt: number } | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handshakeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attemptRef = useRef(0);
@@ -161,22 +162,21 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
             clearHandshakeTimer();
             setConnectedScope(scope);
             setConnectingScope(null);
-            setPilotInterruptedScope(null);
             setCompletedScope(null);
             setFailure(null);
             attemptRef.current = 0;
           } else if (data.type === "position") {
             const position: PilotPosition = data.data || data;
             if (position.deliveryId !== deliveryId || (position.target && position.target !== target)) return;
-            const recordedAt = Date.parse(position.timestamp);
-            if (!Number.isFinite(recordedAt)) return;
+            const now = Date.now();
+            const previous = latestPosition.current;
+            const recordedAt = liveTrackingPositionTime(position.timestamp, now, previous?.scope === scope ? previous.recordedAt : undefined);
+            if (recordedAt === null) return;
+            latestPosition.current = { scope, recordedAt };
             // The synchronous subscription snapshot arrives before the authentication acknowledgement.
-            const liveUntil = authenticated ? liveTrackingSampleDeadline(position.timestamp, Date.now()) : null;
+            const liveUntil = authenticated ? liveTrackingSampleDeadline(position.timestamp, now) : null;
             if (liveUntil !== null) setPilotInterruptedScope(null);
-            setSample((current) => {
-              if (current?.scope === scope && recordedAt < Date.parse(current.position.timestamp)) return current;
-              return { scope, position, liveUntil, eta: liveUntil === null ? null : data.eta ?? null };
-            });
+            setSample({ scope, position, liveUntil, eta: liveUntil === null ? null : data.eta ?? null });
           } else if (data.type === "geofence_entered") {
             setGeofence({
               scope,
@@ -195,6 +195,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
             markPositionStale();
           } else if (data.type === "delivery_completed" || data.type === "delivery_complete") {
             allowReconnectRef.current = false;
+            latestPosition.current = null;
             setSample(null);
             setGeofence(null);
             setCompletedScope(scope);
@@ -205,6 +206,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
             if (!authenticated || accessUnavailable) {
               authFailedRef.current = true;
               allowReconnectRef.current = false;
+              latestPosition.current = null;
               setSample(null);
               setGeofence(null);
               finishConnection();

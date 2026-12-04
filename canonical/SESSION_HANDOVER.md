@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Keep tracking interrupted until a newer live position arrives (#396, PR #514)
+
+The subscriber keeps the newest recorded position for the current tracking session and ignores duplicate, older or implausibly future samples. A subscription acknowledgement alone does not clear a recorded pilot interruption. The interruption clears when an accepted newer live position arrives.
+
+After a verified Android release, open **Live Tracking** for an approved synthetic order. If a synthetic test stream is available, replay an older or duplicate position after a pilot interruption, then deliver a newer live position. Check that the last-known label and timestamp persist until the newer position. Promotion remains subject to #476.
+
 ### 2026-12-03 — Distinguish tracking access from connection failures (#396, PR #514)
 
 Live Tracking and B2B mission supervision show **UNAVAILABLE** when the current account cannot read the tracking target. The screen still reports the server's reason. **Retry tracking** remains available after a transport interruption or a connection timeout. Existing server authorization and scoped telemetry remain in force.

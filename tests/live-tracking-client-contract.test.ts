@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { liveTrackingSampleDeadline } from "../shared/live-tracking-freshness";
+import { liveTrackingPositionTime, liveTrackingSampleDeadline } from "../shared/live-tracking-freshness";
 
 function source(path: string): string {
   return readFileSync(resolve(process.cwd(), path), "utf8");
@@ -87,6 +87,21 @@ describe("live-tracking client wiring", () => {
     expect(liveTrackingSampleDeadline("invalid sample time", now)).toBeNull();
   });
 
+  it("ignores delayed and duplicate positions before changing interruption or freshness", () => {
+    const now = Date.parse("2026-12-04T10:00:00Z");
+    const previous = now - 1000;
+    const timestamp = (at: number) => new Date(at).toISOString();
+    expect(liveTrackingPositionTime(timestamp(previous - 1), now, previous)).toBeNull();
+    expect(liveTrackingPositionTime(timestamp(previous), now, previous)).toBeNull();
+    expect(liveTrackingPositionTime(timestamp(previous + 1), now, previous)).toBe(previous + 1);
+    expect(liveTrackingPositionTime(timestamp(now + 5001), now, previous)).toBeNull();
+
+    const hook = source("hooks/use-live-tracking.ts");
+    const auth = hook.split('if (data.type === "authenticated")')[1].split('else if (data.type === "position")')[0];
+    expect(auth).not.toContain("setPilotInterruptedScope");
+    expect(hook).toMatch(/liveTrackingPositionTime\(position\.timestamp, now, previous\?\.scope === scope \? previous\.recordedAt : undefined\);\s*if \(recordedAt === null\) return;\s*latestPosition\.current = \{ scope, recordedAt \};[\s\S]*?if \(liveUntil !== null\) setPilotInterruptedScope\(null\);/);
+  });
+
   it("opens tracking only for an explicit order or B2B delivery and keeps raw coordinates in details", () => {
     const screen = source("app/pilot/live-tracking.tsx");
     expect(screen).not.toContain("parseInt(");
@@ -161,7 +176,7 @@ describe("live-tracking client wiring", () => {
     const hook = source("hooks/use-live-tracking.ts");
     const mission = source("app/mission/[id].tsx");
     expect(server).toMatch(/subscriberStreamKey = attachSubscriber[\s\S]*?type: "authenticated"/);
-    expect(hook).toContain("authenticated ? liveTrackingSampleDeadline(position.timestamp, Date.now()) : null");
+    expect(hook).toContain("authenticated ? liveTrackingSampleDeadline(position.timestamp, now) : null");
     expect(hook).toMatch(/data\.type === "pilot_disconnected"\) \{[\s\S]*?markPositionStale\(\)/);
     expect(hook).toContain("sample?.scope === scope");
     expect(hook).toContain("position.deliveryId !== deliveryId");
