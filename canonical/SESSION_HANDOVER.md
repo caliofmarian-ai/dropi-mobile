@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Clear the pilot's last queued position when broadcasting ends (#425, PR #515)
+
+The pilot screen clears the queued position and resets the count when broadcasting stops or the tracking connection drops. Recovery guidance appears immediately below the broadcast control.
+
+After verified Android publication, open **Mission Radar → Broadcast Position** for an authorized synthetic Marketplace assignment. Wait for a queued sample, then tap **Stop** and verify that the position disappears and the count returns to zero. Repeat with a controlled test connection closure and verify that the reconnect message appears beside **Start**. Phone acceptance is pending.
+
 ### 2026-12-04 — Confirm the Marketplace vehicle before a new GPS start (#425, PR #515)
 
 The broadcasting route shows **Checking vehicle assignment…** while its fresh Marketplace assignment read is pending, even when a cached vehicle exists. **Start** becomes available after a successful read finds the recorded vehicle for the active order. An already available **Stop** or **Cancel** control remains reachable during the check.

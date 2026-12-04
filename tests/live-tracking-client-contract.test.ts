@@ -85,6 +85,16 @@ describe("live-tracking client wiring", () => {
     expect(screen).toMatch(/accessibilityLiveRegion="polite"[^>]*>\{error\}/);
   });
 
+  it("clears the previous GPS sample on stop or disconnect and shows recovery guidance near Start", () => {
+    const hook = source("hooks/use-pilot-broadcasting.ts");
+    const screen = source("app/pilot/broadcast.tsx");
+    expect(hook).toMatch(/const INITIAL_BROADCAST_STATE[\s\S]*?lastPosition: null,[\s\S]*?updateCount: 0/);
+    expect(hook).toMatch(/socket\?\.close\(\);\s*setState\(INITIAL_BROADCAST_STATE\)/);
+    expect(hook).toMatch(/stopBroadcasting\(\);\s*setState\(\(s\) => \(\{ \.\.\.s, error \}\)\)/);
+    expect(screen).toMatch(/isBroadcasting && lastPosition && \([\s\S]*?Last position queued/);
+    expect(screen).toMatch(/\{\/\* Main Control Button \*\/\}[\s\S]*?\{error && \([\s\S]*?accessibilityLiveRegion="polite"[^>]*>\{error\}[\s\S]*?\{\/\* Connection Status \*\/\}/);
+  });
+
   it("pilot broadcast route has no fallback deliveryId=1 or pilotId route parameter", () => {
     const text = source("app/pilot/broadcast.tsx");
     expect(text).not.toContain('params.deliveryId || "1"');

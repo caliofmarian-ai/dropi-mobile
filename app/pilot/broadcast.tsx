@@ -138,6 +138,12 @@ export default function PilotBroadcastScreen() {
         </Pressable>
       </View>
 
+      {error && (
+        <View className="mb-4" style={{ backgroundColor: colors.error + "15", borderWidth: 1, borderColor: colors.error, borderRadius: 12, padding: 12 }}>
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontSize: 12, fontWeight: "600" }}>{error}</Text>
+        </View>
+      )}
+
       {/* Marketplace completion uses the existing proof action in Mission Radar. */}
       {isBroadcasting && target === "b2b" && (
         <View className="items-center mb-6">
@@ -188,7 +194,7 @@ export default function PilotBroadcastScreen() {
       </View>
 
       {/* Position Data */}
-      {lastPosition && (
+      {isBroadcasting && lastPosition && (
         <View className="bg-surface rounded-2xl p-4 mb-4 border border-border">
           <Text className="text-sm font-semibold text-foreground mb-3">Last position queued</Text>
           <View className="flex-row justify-between mb-2">
@@ -217,13 +223,6 @@ export default function PilotBroadcastScreen() {
               </Text>
             </View>
           </View>
-        </View>
-      )}
-
-      {/* Error Display */}
-      {error && (
-        <View style={{ backgroundColor: colors.error + "15", borderWidth: 1, borderColor: colors.error, borderRadius: 12, padding: 12 }}>
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontSize: 12, fontWeight: "600" }}>{error}</Text>
         </View>
       )}
 

@@ -80,7 +80,7 @@ export function usePilotBroadcasting({
     const socket = wsRef.current;
     wsRef.current = null;
     socket?.close();
-    setState((s) => ({ ...s, isStarting: false, isBroadcasting: false, connected: false }));
+    setState(INITIAL_BROADCAST_STATE);
   }, [stopLocationWatch]);
 
   const startBroadcasting = useCallback(async () => {
