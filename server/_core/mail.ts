@@ -1,14 +1,14 @@
+import { resolveGmailConfig, sendViaGmail, type GmailConfig } from "./gmail-mail";
 
 type MailEnv = Readonly<Record<string, string | undefined>>;
 
-type MailTransportConfig = {
+type MailTransportConfig = GmailConfig | {
   mode: "resend";
   from: string;
   apiKey: string;
 };
 
 const RESEND_EMAIL_API_URL = "https://api.resend.com/emails";
-const RESEND_DEVELOPMENT_FROM = '"DROPi Platform" <onboarding@resend.dev>';
 
 export function maskEmail(email: string): string {
   const [localPart = "", domain = ""] = email.split("@");
@@ -17,13 +17,13 @@ export function maskEmail(email: string): string {
   return `${localPart.slice(0, 2)}***@${domain}`;
 }
 
-function getResendFromAddress(env: MailEnv): string {
-  return env.RESEND_FROM?.trim() || RESEND_DEVELOPMENT_FROM;
-}
-
 export function resolveMailTransportConfig(
   env: MailEnv = process.env,
 ): MailTransportConfig | null {
+  const provider = env.MAIL_PROVIDER?.trim() || "resend";
+  if (provider === "gmail") return resolveGmailConfig(env);
+  if (provider !== "resend") return null;
+
   const apiKey = env.RESEND_API_KEY?.trim() || "";
   const from = env.RESEND_FROM?.trim() || "";
 
@@ -217,7 +217,7 @@ export async function sendPlatformEmail(input: {
 }): Promise<boolean> {
   const config = resolveMailTransportConfig();
   if (!config) {
-    console.error(`[MAIL] ${input.logLabel} skipped: Resend is not configured`);
+    console.error(`[MAIL] ${input.logLabel} skipped: mail provider is not configured`);
     return false;
   }
 
@@ -226,5 +226,6 @@ export async function sendPlatformEmail(input: {
     html: prepareEmailHtml(input),
   };
 
+  if (config.mode === "gmail") return sendViaGmail(config, preparedInput);
   return sendViaResend(config, preparedInput);
 }

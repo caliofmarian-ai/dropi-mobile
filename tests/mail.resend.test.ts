@@ -6,7 +6,7 @@ const { resolveMailTransportConfig, sendPlatformEmail } = await import(
   "../server/_core/mail"
 );
 
-describe("sendPlatformEmail — Resend-only HTTPS transport", () => {
+describe("sendPlatformEmail — Resend HTTPS transport", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubGlobal("fetch", fetchMock);
@@ -98,6 +98,6 @@ describe("sendPlatformEmail — Resend-only HTTPS transport", () => {
     });
     expect(result).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining("Resend is not configured"));
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining("mail provider is not configured"));
   });
 });
