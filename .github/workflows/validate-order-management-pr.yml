@@ -11,10 +11,15 @@ on:
       - server/operations-router.ts
       - app/merchant-order/[id].tsx
       - app/order/[id].tsx
+      - 'app/(tabs)/history.tsx'
+      - components/marketplace-order-read-feedback.tsx
+      - hooks/use-refresh-on-foreground.ts
       - app/(tabs)/index.tsx
+      - components/c1-transactional-dashboards.tsx
       - tests/order-state-machine.test.ts
       - tests/order-transition-notifications.test.ts
       - tests/order-management-integration-contract.test.ts
+      - tests/marketplace-order-transport.test.ts
       - .github/workflows/validate-order-management-pr.yml
   workflow_dispatch:
 
@@ -52,6 +57,7 @@ jobs:
           tests/order-state-machine.test.ts
           tests/order-transition-notifications.test.ts
           tests/order-management-integration-contract.test.ts
+          tests/marketplace-order-transport.test.ts
           tests/push-state-notifications.test.ts
           tests/push-state-integration-contract.test.ts
           tests/live-tracking-security.test.ts

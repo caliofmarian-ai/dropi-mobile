@@ -115,6 +115,20 @@ Key state:
 - #165 — source/live test-role infrastructure exists; owner Android/Phantom acceptance remains explicit.
 - #460 / #453–#459 — Passenger Mobility Phase 0 legal/entity/jurisdiction-pack decisions remain open; runtime and public exposure stay disabled.
 
+### #425 — Marketplace order transport display
+
+The customer delivery list and customer/merchant order details use the nullable `transportAssignment` in the `myOrders` and `myOrderById` responses. A persisted `deliveries.droneId` supplies the historical drone assignment. Missing assignments and unrecorded fallback vehicles show as unavailable. Active customer orders link to the authenticated tracking screen for live position and ETA. Older standalone clients still read the legacy fields during the compatibility window. Partner and B2B vehicle authority, the retirement of legacy fields and owner Android acceptance remain open in #425.
+
+PR #511 also distinguishes unavailable Marketplace order reads from successful empty or missing results in My Deliveries, Order Queue, History and customer/merchant order details. The Android screens offer a retry and hide stale counts and order actions when a read fails. The order endpoints report a database outage as unavailable. This candidate awaits promotion through #476 and Android acceptance.
+
+Customer order details in the same candidate show loading, unavailable and retry states independently for Verified History and Operational Evidence. Successful reads can show empty evidence. A failed or paused trace hides the proof and its receipt action until the trace can be read again.
+
+Customer and merchant order details support pull-to-refresh for the recorded status and assignment. The customer screen also refreshes Verified History and Operational Evidence in that gesture. Order detail, history and evidence reads use an account-specific cache key. The server verifies that scope against the authenticated account before reading, and still enforces the existing order access rules.
+
+Order Progress shows the recorded status for cancelled, fallback and completed orders. Verified History shows available events for those orders. The shared execution label is In Delivery across transport modes.
+
+Merchant order details show that in-app issue reporting is unavailable. The previous action displayed a confirmation without creating a report. A merchant reporting workflow requires an authorized channel that records the report and confirms receipt.
+
 ## 7. Current truthfulness rules
 
 1. `PROTOTYPE`, `MOCK`, `GOVERNED DATA UNAVAILABLE` and `LIVE` are different states and must never be conflated.
