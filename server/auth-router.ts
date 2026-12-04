@@ -208,7 +208,8 @@ export const dropiAuthRouter = router({
     const isActive = requiresApproval ? false : true;
     const isVerified = isDeliveryPartner ? false : true;
 
-    // Create user
+    // Persist the account and verification digest together before attempting delivery.
+    const verifyCode = String(randomInt(100000, 1_000_000));
     const { id, openId } = await db.createUser({
       email: normalizedEmail,
       name: input.name,
@@ -218,16 +219,11 @@ export const dropiAuthRouter = router({
       zone: input.zone,
       isActive,
       isVerified,
+      emailVerification: {
+        digest: hashOneTimeCode("email-verification", verifyCode),
+        expires: new Date(Date.now() + 30 * 60 * 1000),
+      },
     });
-
-    // Generate email verification code. Only the keyed digest is persisted.
-    const verifyCode = String(randomInt(100000, 1_000_000));
-    const verifyExpiry = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
-    await db.setEmailVerifyToken(
-      id,
-      hashOneTimeCode("email-verification", verifyCode),
-      verifyExpiry,
-    );
 
     // Send verification email. An undelivered code is cleared so the account
     // never has an invisible verification credential active on the server.

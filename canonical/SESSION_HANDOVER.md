@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Restore email verification during customer registration
+
+Registration with the previously migrated schema inserted an account and then returned HTTP 500 while writing its 69-character verification digest. Migration `0024_email_verification_digest` widens the nullable token column. Initial registration now writes the identity, digest and expiry together. A previously created customer can log in and request a new verification email.
+
+An isolated SQL database and the HTTP router exercised registration, email verification, login, and resend after failed initial delivery. The mail adapter captured messages locally. After reviewed promotion, verify the migration in Railway and repeat the flow on Android using the authorized QA mailbox.
+
 ### 2026-11-30 — Logistics Network (#468)
 
 The #468 change uses a governed-unavailable state in the existing Logistics tab.
