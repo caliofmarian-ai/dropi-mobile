@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Show Community Offer expiry with its time in Marketplace (#364, PR #513)
+
+Community Offer cards and the food declarations panel show the recorded offer expiry in the phone's local date and time. The seller's use-by or consumption date remains a separately labelled declaration.
+
+After an authorized Android release, open **Marketplace → Community offers → View food declarations** on an approved synthetic food offer. Compare the card and panel expiry with the stored instant in the phone's timezone and verify that the food date appears under its own label. This read-only display adds no service or native dependency. Promotion remains subject to #476.
+
 ### 2026-12-03 — Make missing seller food declarations visible (#364, PR #513)
 
 Marketplace food disclosures now flag missing required details on eligible legacy offers and label blank values as **Not provided**. A prepared item still displays its use-by field when the seller left it blank. An absent optional date on other food offers is omitted. The panel retains the seller's recorded values and the existing offer eligibility checks.

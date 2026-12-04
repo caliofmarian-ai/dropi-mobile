@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { visibleCommunityOffers } from "../lib/community-offer-visibility";
+import { communityOfferExpiryLabel, visibleCommunityOffers } from "../lib/community-offer-visibility";
 
 function source(path: string) {
   return readFileSync(resolve(process.cwd(), path), "utf8");
@@ -49,6 +49,20 @@ test("the food disclosure distinguishes unknown required details and optional da
   assert.match(panel, /filter\(\(\{ required, value \}\) => required \|\| value\)/);
   assert.match(panel, /hasMissingDeclarations = fields\.some\(\(\{ value \}\) => !value\)/);
   assert.match(panel, /hasMissingDeclarations && \([\s\S]*?Treat the missing details as unknown/);
+});
+
+test("Marketplace and food declarations show the stored offer expiry as local date and time", () => {
+  const expiry = new Date("2026-12-04T15:40:00.000Z");
+  const expected = expiry.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  assert.equal(communityOfferExpiryLabel(expiry), "Offer expires " + expected);
+  assert.equal(communityOfferExpiryLabel(expiry.toISOString()), "Offer expires " + expected);
+  assert.equal(communityOfferExpiryLabel("unavailable"), "Offer expiry unavailable");
+
+  const file = source("app/(tabs)/marketplace.tsx");
+  const panel = file.slice(file.indexOf("function CommunityFoodDisclosure("), file.indexOf("function ProductCard("));
+  assert.match(panel, /communityOfferExpiryLabel\(offer\.expiresAt\)/);
+  assert.match(panel, /label: "Use-by or consumption date", value: declarations\?\.useByDate/);
+  assert.match(file, /communityOffers\.map[\s\S]*?communityOfferExpiryLabel\(offer\.expiresAt\)/);
 });
 
 test("cached community offers expire at the stored instant and the next boundary stays current", () => {
