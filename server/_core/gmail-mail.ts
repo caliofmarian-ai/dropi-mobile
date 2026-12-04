@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const GMAIL_ACCOUNT = "dropi.deliveries@gmail.com";
+export const GMAIL_ACCOUNT = "dropi.deliveries@gmail.com";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const SEND_URL = `https://gmail.googleapis.com/gmail/v1/users/${encodeURIComponent(GMAIL_ACCOUNT)}/messages/send`;
 
@@ -12,7 +12,7 @@ export type GmailConfig = {
   refreshToken: string;
 };
 
-type Message = { to: string; subject: string; html: string; logLabel: string };
+export type GmailMessage = { to: string; subject: string; html: string; logLabel: string };
 
 export function resolveGmailConfig(env: Readonly<Record<string, string | undefined>>): GmailConfig | null {
   const clientId = env.GMAIL_CLIENT_ID?.trim();
@@ -37,10 +37,13 @@ function encodeSubject(subject: string): string {
   return words.map(word => `=?UTF-8?B?${word}?=`).join("\r\n ");
 }
 
-function rawMessage(config: GmailConfig, input: Message): string | null {
-  // The account pipeline accepts one bare email address. Never emit a recipient list or headers from input.
-  if (!z.email().safeParse(input.to).success || /[\r\n]/.test(input.to) ||
-      !input.subject || /[\r\n]/.test(input.subject)) return null;
+export function validGmailHeaders(input: GmailMessage): boolean {
+  return z.email().safeParse(input.to).success && !/[\r\n]/.test(input.to) &&
+    input.subject.length > 0 && !/[\r\n]/.test(input.subject);
+}
+
+function rawMessage(config: GmailConfig, input: GmailMessage): string | null {
+  if (!validGmailHeaders(input)) return null;
 
   const body = Buffer.from(input.html, "utf8").toString("base64").match(/.{1,76}/g) ?? [];
   const mime = [
@@ -86,7 +89,7 @@ async function accessToken(config: GmailConfig): Promise<string> {
   }
 }
 
-export async function sendViaGmail(config: GmailConfig, message: Message): Promise<boolean> {
+export async function sendViaGmail(config: GmailConfig, message: GmailMessage): Promise<boolean> {
   const raw = rawMessage(config, message);
   if (!raw) return false;
   try {

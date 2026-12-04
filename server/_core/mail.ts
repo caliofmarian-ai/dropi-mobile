@@ -1,8 +1,9 @@
 import { resolveGmailConfig, sendViaGmail, type GmailConfig } from "./gmail-mail";
+import { resolveGmailSmtpConfig, sendViaGmailSmtp, type GmailSmtpConfig } from "./gmail-smtp";
 
 type MailEnv = Readonly<Record<string, string | undefined>>;
 
-type MailTransportConfig = GmailConfig | {
+type MailTransportConfig = GmailConfig | GmailSmtpConfig | {
   mode: "resend";
   from: string;
   apiKey: string;
@@ -21,6 +22,7 @@ export function resolveMailTransportConfig(
   env: MailEnv = process.env,
 ): MailTransportConfig | null {
   const provider = env.MAIL_PROVIDER?.trim() || "resend";
+  if (provider === "gmail_smtp") return resolveGmailSmtpConfig(env);
   if (provider === "gmail") return resolveGmailConfig(env);
   if (provider !== "resend") return null;
 
@@ -226,6 +228,7 @@ export async function sendPlatformEmail(input: {
     html: prepareEmailHtml(input),
   };
 
+  if (config.mode === "gmail_smtp") return sendViaGmailSmtp(config, preparedInput);
   if (config.mode === "gmail") return sendViaGmail(config, preparedInput);
   return sendViaResend(config, preparedInput);
 }

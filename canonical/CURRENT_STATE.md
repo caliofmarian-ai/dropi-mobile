@@ -8,7 +8,7 @@
 
 Customer registration was repaired in [PR #520](https://github.com/caliofmarian-ai/dropi-mobile/pull/520). [PR #524](https://github.com/caliofmarian-ai/dropi-mobile/pull/524) added honest email delivery status and recovery on the same account. The verified standalone Android baseline is `49d5fc2e90ce956876754dff957cbd6457347dd3`, with [APK and emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/pull/528#issuecomment-7414372194) and a successful Railway deployment at the same revision. The emulator verified installation and navigation to registration. Physical-device acceptance and receipt at an authorized QA inbox remain open.
 
-The owner selected the dedicated DROPi Gmail mailbox for tester delivery. The optional [Gmail API transport](../docs/GMAIL_TEST_SENDER.md) requires mailbox consent, explicit Railway activation and a fresh end-to-end inbox verification.
+The owner selected the dedicated DROPi Gmail mailbox for tester delivery. The [Railway Pro SMTP transport](../docs/GMAIL_TEST_SENDER.md) can use the existing Gmail app password. The Gmail API option requires OAuth consent. Production acceptance requires an explicit provider selection and a fresh message received in the intended tester mailbox.
 
 ## 1. Project isolation
 

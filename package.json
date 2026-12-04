@@ -67,6 +67,7 @@
     "jose": "6.1.0",
     "mysql2": "^3.24.4",
     "nativewind": "^4.2.6",
+    "nodemailer": "10.6.3",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "react-native": "0.81.5",

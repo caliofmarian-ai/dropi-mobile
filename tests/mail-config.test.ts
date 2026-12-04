@@ -24,7 +24,7 @@ describe("resolveMailTransportConfig", () => {
     expect(resolveMailTransportConfig(env)).toBeNull();
   });
 
-  it("ignores retired SMTP and Gmail credentials", () => {
+  it("ignores SMTP credentials when SMTP has not been selected", () => {
     expect(resolveMailTransportConfig({
       SMTP_HOST: "smtp.example.com",
       SMTP_USER: "noreply@example.com",
