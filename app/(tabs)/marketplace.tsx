@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { inferRouterOutputs } from "@trpc/server";
 import { ScreenContainer } from "@/components/screen-container";
+import { CommunityFoodAcknowledgement } from "@/components/community-food-acknowledgement";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
 import { communityOfferExpiryLabel, visibleCommunityOffers } from "@/lib/community-offer-visibility";
@@ -26,14 +27,16 @@ type MarketplaceProduct = {
 
 type CommunityOffer = inferRouterOutputs<AppRouter>["p2p"]["publicCommunityOffers"]["offers"][number];
 
-function CommunityFoodDisclosure({ offer, checking, unavailableMessage, onRetry, onClose }: {
+function CommunityFoodDisclosure({ offer, checking, unavailableMessage, onRetry, onClose, onRecheck }: {
   offer: CommunityOffer | undefined;
   checking: boolean;
   unavailableMessage: string;
   onRetry?: () => void;
   onClose: () => void;
+  onRecheck: () => void;
 }) {
   const colors = useColors();
+  const { user, isDemo, isPhantom } = useDropiAuth();
   const declarations = offer?.foodSafety;
   const fields = [
     { label: "Ingredients", value: declarations?.ingredients, required: true },
@@ -75,6 +78,17 @@ function CommunityFoodDisclosure({ offer, checking, unavailableMessage, onRetry,
                   <Text className="mt-1 text-sm text-foreground">{value || "Not provided"}</Text>
                 </View>
               ))}
+              {!isDemo && !isPhantom && user?.dropiRole === "customer" && user.channel === "C1"
+                && offer.foodDisclosureRevision && !hasMissingDeclarations && (
+                  <CommunityFoodAcknowledgement
+                    key={`${user.id}:${offer.zone}:${offer.id}:${offer.foodDisclosureRevision}`}
+                    listingId={offer.id}
+                    viewerId={user.id}
+                    zone={offer.zone}
+                    disclosureRevision={offer.foodDisclosureRevision}
+                    onRecheck={onRecheck}
+                  />
+                )}
             </>
           ) : (
             <View>
@@ -349,6 +363,7 @@ export default function MarketplaceScreen() {
           unavailableMessage={foodOfferUnavailable ? "This offer could not be checked." : "This offer is no longer available."}
           onRetry={foodOfferUnavailable ? () => void refetchFoodOffer({ cancelRefetch: false }) : undefined}
           onClose={closeFoodDisclosure}
+          onRecheck={() => void refetchFoodOffer({ cancelRefetch: false })}
         />
       )}
     </ScreenContainer>

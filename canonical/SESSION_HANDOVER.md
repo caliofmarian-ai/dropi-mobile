@@ -6,6 +6,14 @@
 
 ---
 
+## 2026-12-04 — Persist the buyer's food disclosure acknowledgement (#364)
+
+Continued from `ddd5b3ab` after the Android cold-start correction. The existing Marketplace food panel now saves an explicit reading receipt, separately from the seller's attestation. The server binds it to the displayed disclosure revision and acknowledgement policy, the authenticated customer and operating zone. Buyer and listing locks serialize erasure and withdrawal, a unique key prevents duplicates, and the receipt plus required audit commit atomically. Missing/Phantom/AI session evidence cannot assert a personal customer acknowledgement. The client can recover a lost successful response through the private receipt read.
+
+Migration `0025` adds the receipt table. Subject export is buyer-scoped; account erasure removes the buyer's receipts and snapshots of deleted seller offers. No acquisition, reservation, order, payment or delivery action is enabled. The [implementation contract](../docs/implementation/COMMUNITY_FOOD_ACKNOWLEDGEMENT.md) records the API, privacy boundary, rollout and verification steps. #364 remains open for governed acquisition and Android acceptance.
+
+TypeScript and the repository suite passed with 396 Vitest tests, one existing skip, and 242 Node tests. The two isolated MariaDB suites passed all nine tests, including audit-write rollback, expiry during a delayed write, concurrent duplicates and buyer/seller erasure. The web bundle and server/migration/validator bundles built. Seven mobile-width browser checks against the real API and isolated database passed: explicit unchecked confirmation, recovery after a lost successful response, persisted reopen, buyer isolation, changed declarations, expiry while open and no listing/reservation transition. Android publication and physical-device acceptance for this source remain pending at this checkpoint; publish exact build/runtime evidence with the pull request when available.
+
 ## 2026-12-04 — Android cold start and public account links (#534)
 
 The standalone APK from `cf3c5d0f` launched on Android 11 but twice left only the customer tab bar on a clean installation (Actions run `47379323963`, attempts 1 and 2). The native UI hierarchy was identical on both attempts. The source change waits for session restoration and chooses the guest login in the root stack. Direct registration and password recovery links also return a guest to login when there is no in-app history.

@@ -25,6 +25,15 @@ import {
   normalizeP2pCommunityOffer,
 } from "./p2p-policy";
 import { p2pMediaPath } from "./p2p-media";
+import { communityFoodDisclosure, readCommunityFoodAcknowledgement, saveCommunityFoodAcknowledgement } from "./community-food-acknowledgement";
+
+const communityFoodAcknowledgementTargetSchema = z.object({
+  listingId: z.number().int().positive(),
+  viewerId: z.number().int().positive(),
+  zone: z.string().trim().min(1).max(100),
+  disclosureRevision: z.string().regex(/^[a-f0-9]{64}$/),
+  policyVersion: z.string().trim().min(1).max(80),
+});
 
 const listingImageSchema = z.object({
   fileBase64: z.string().min(1),
@@ -269,6 +278,22 @@ export const p2pRouter = router({
       return { success: true };
     }),
 
+  acknowledgeCommunityFood: protectedProcedure
+    .input(communityFoodAcknowledgementTargetSchema.extend({ acknowledged: z.literal(true) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Food acknowledgements are unavailable." });
+      return saveCommunityFoodAcknowledgement(db, ctx.user, ctx.session, input);
+    }),
+
+  myCommunityFoodAcknowledgement: protectedProcedure
+    .input(communityFoodAcknowledgementTargetSchema)
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Food acknowledgements are unavailable." });
+      return readCommunityFoodAcknowledgement(db, ctx.user, input);
+    }),
+
   publicCommunityOffers: publicProcedure
     .input(z.object({
       zone: z.string().trim().min(1).max(100),
@@ -299,11 +324,24 @@ export const p2pRouter = router({
         imageUrls: p2pCommunityListings.imageUrls,
         foodSafety: p2pCommunityListings.foodSafety,
         policyVersion: p2pCommunityListings.policyVersion,
+        // Required only to bind the disclosure revision. These private fields
+        // are removed before returning public discovery to the client.
+        ownerId: p2pCommunityListings.ownerId,
+        status: p2pCommunityListings.status,
+        attestedAt: p2pCommunityListings.attestedAt,
+        attestationData: p2pCommunityListings.attestationData,
         expiresAt: p2pCommunityListings.expiresAt,
         createdAt: p2pCommunityListings.createdAt,
       }).from(p2pCommunityListings).where(where).orderBy(desc(p2pCommunityListings.createdAt)).limit(input.limit).offset(input.offset);
       const [countRow] = await db.select({ count: sql<number>`count(*)` }).from(p2pCommunityListings).where(where);
-      return { offers, total: Number(countRow?.count || 0) };
+      return {
+        offers: offers.map((offer) => {
+          const foodDisclosureRevision = communityFoodDisclosure(offer)?.revision ?? null;
+          const { ownerId, status, attestedAt, attestationData, ...publicOffer } = offer;
+          return { ...publicOffer, foodDisclosureRevision };
+        }),
+        total: Number(countRow?.count || 0),
+      };
     }),
 
   createPrivateParcel: protectedProcedure
