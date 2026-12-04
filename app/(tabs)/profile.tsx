@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ActivityIndicator, Text, View, TouchableOpacity, ScrollView, Alert, Image } from "react-native";
+import { ActivityIndicator, Text, View, TouchableOpacity, ScrollView, Alert, Image, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useDropiAuth } from "@/lib/auth-context";
@@ -9,23 +9,25 @@ import { ProfilePhotoModal } from "@/components/profile-photo-modal";
 import { resolveDropiMediaUrl } from "@/lib/media-url";
 
 export default function ProfileScreen() {
-  const { user, logout } = useDropiAuth();
+  const { user, logout, isDemo, isPhantom } = useDropiAuth();
   const router = useRouter();
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [photoLoading, setPhotoLoading] = useState(false);
 
   const handleLogout = () => {
-    Alert.alert("Logout", "Are you sure you want to sign out?", [
+    const signOut = async () => {
+      await logout();
+      router.replace("/login");
+    };
+    const message = "Are you sure you want to sign out?";
+    if (Platform.OS === "web") {
+      if (window.confirm(message)) void signOut();
+      return;
+    }
+    Alert.alert("Logout", message, [
       { text: "Cancel", style: "cancel" },
-      {
-        text: "Sign Out",
-        style: "destructive",
-        onPress: async () => {
-          await logout();
-          router.replace("/login");
-        },
-      },
+      { text: "Sign Out", style: "destructive", onPress: signOut },
     ]);
   };
 
@@ -180,6 +182,11 @@ export default function ProfileScreen() {
         </View>
 
         <View className="bg-surface border border-border rounded-xl overflow-hidden mb-4">
+          {!isDemo && !isPhantom && user.email && !user.emailVerified && (
+            <TouchableOpacity accessibilityRole="button" className="px-4 py-3.5 border-b border-border" onPress={() => router.push("/verify-email")}>
+              <Text className="text-primary text-sm font-medium">Verify email address</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             className="px-4 py-3.5 border-b border-border flex-row justify-between items-center"
             onPress={() => router.push("/privacy" as any)}

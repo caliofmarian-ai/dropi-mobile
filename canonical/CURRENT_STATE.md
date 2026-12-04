@@ -1,10 +1,16 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-09-13
+> Updated: 2026-12-04
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
+
+Customer registration and recovery on the same account were repaired in [#520](https://github.com/caliofmarian-ai/dropi-mobile/pull/520) and [#524](https://github.com/caliofmarian-ai/dropi-mobile/pull/524). The [standalone Android build](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47365963434) for `dc39954b` passed the [Android emulator navigation test](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47369095173). That test covers installation, login-screen navigation, registration-screen navigation and return. Physical-device acceptance remains open.
+
+The first [SMTP recovery check](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47362673036) failed. After the sender configuration was repaired, the [QA recovery request](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47368876847) succeeded and receipt was confirmed separately in the authorized inbox. The normal production login and protected profile read also succeeded for the existing C1 customer `human.customer` on revision `dc39954b`. The Delivery Partner reset and acceptance criteria remain tracked in [#379](https://github.com/caliofmarian-ai/dropi-mobile/issues/379).
+
+For acceptance tests, select an existing identity from [the canonical role registry](../shared/test-role-accounts.ts). Under the [owner decision in #397](https://github.com/caliofmarian-ai/dropi-mobile/issues/397), implemented in [#398](https://github.com/caliofmarian-ai/dropi-mobile/pull/398), the server bootstrap password initializes a new identity or fills a missing hash. Reconciliation preserves existing password hashes. An individual account can use its own recovered password. Use the existing role that matches the feature being tested.
 
 ## 1. Project isolation
 
@@ -25,6 +31,10 @@ For a new working session:
 Repository code/contracts remain the implementation source of truth. Canon remains the strategic/governance authority. Conflicts are documented and reconciled rather than silently ignored.
 
 ## 3. Canonical main checkpoint
+
+Verified release baseline on 2026-11-30: `5921203b7d1475bb088b01ca57f34a4bef73d573` is the #508 commit on `main` and the revision of successful Railway deployment `275fcc87-f31c-411f-8abc-7f9828b0a4e9`. The public `/api/health` returned HTTP 200. PR #509 restored `pnpm test` on this baseline.
+
+The standalone owner Android APK from [run 46332749053](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/46332749053) contains the embedded JavaScript bundle for this revision. Its manifest uses the EAS project update URL and does not configure a `development` channel header. The [development OTA run 46332708629](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/46332708629) published EAS update group `3d5d6338-35ff-42d4-8e0c-77deb80865f5` for runtime `1.0.3` on `development`. Owner device acceptance for Logistics remains open in #468.
 
 Passenger Mobility integration checkpoint:
 
@@ -75,6 +85,10 @@ Key state:
 - Data Persistence & Sync — partial; offline strategy and some persisted preferences/addresses remain open;
 - Order Management — partial/in-progress;
 - Marketplace C1 — **reconciled on 2026-09-12 from `completed` back to `in-progress`** because #362/#364 and current source prove remaining canonical gaps;
+- Community Offer moderation (#364) — the candidate shares approval rules between the admin screen and the server, shows saved seller declarations and expiry, and blocks approval when declarations are missing or incomplete. Moderators can pull to refresh the queue. An open photo closes if the listing or image disappears from the current queue or if the queue becomes unavailable. Android and Railway verification follow promotion;
+  Queue data, previews and an unfinished rejection form are scoped to the current reviewer in Android. The server verifies that the reviewer supplied by current clients matches the authenticated account.
+  A rejection reason belongs to the offer selected by that reviewer. Opening another offer's rejection form starts a blank reason. The queue sends one moderation decision at a time. If the decision response cannot be confirmed, the queue hides review actions until a fresh read succeeds. A rejection draft is kept only for an offer that is still pending.
+  Submission and moderation validate the same food disclosure fields. Approval stays disabled when saved ingredients, allergens or storage instructions are incomplete, or when prepared food lacks its use-by or consumption date.
 - Passenger Mobility (C1 extension) — **PLANNING CANON / NOT LIVE / FAIL-CLOSED**; merged through PR #478, with execution governed by epic #460 and #453–#459; no delivery verification, driving licence or catalog visibility grants passenger authority;
 - Cooperative Hub (C1 extension) — **CANONICAL PRODUCT DIRECTION / PLANNING ONLY / NOT IMPLEMENTED**; owner-approved through PR #479, with legal, accounting, PSP, seller-of-record, product-category and organization/RBAC gates still required before implementation;
 - COS/C2 — ready/planned; user-facing governed-unavailable scaffolding is not operational completion;
@@ -105,19 +119,34 @@ Key state:
 
 ## 6. Current high-priority open gaps
 
-- #362 — Marketplace/Profile localization, currency, saved-address/map capture and related experience gaps.
+- #362 — PR #510 adds a future-only local calendar for Community Offer expiry and shows the stored expiry date and time in the current owner's history. Pending and approved offers display Expired once the deadline passes. Owners can refresh moderation status in place. The history distinguishes an empty result from a failed or paused read and offers a retry. The server still validates expiry. The standalone test APK has been delivered. Device acceptance, currency and saved-address/map capture remain open.
+  The offer and its photos are rolled back if expiry is reached during the save. The form keeps the draft and refreshes the expiry state so the seller can choose a new date.
+  The existing Close offer action reports when closure cannot be confirmed and refreshes owner history. The row changes to closed after the server acknowledges the request.
+  The server only closes pending or approved offers belonging to the authenticated owner. If moderation has already rejected the offer, history shows the changed status after refresh. A repeated request for an already closed offer acknowledges the saved state without a second closure audit event.
+  The open form and owner history schedule the next clock refresh for the closest visible expiry when it falls before the regular periodic recheck.
+  Closing a pending or approved offer from its history card requires a separate confirmation. The owner can keep the offer without sending a change.
 - #364 — P2P consumable transaction consumer-side safety disclosure/acknowledgement + remaining live acceptance.
 - #425 — remove synthetic transport authority such as unknown state becoming `auto`.
 - #396 / #426 — map-first live tracking and authoritative private fixed-point/fallback data contract.
-- #468 — Logistics Network unavailable state; verify Android release and device acceptance.
+- #468 — Logistics Network unavailable state; standalone build verified, owner device acceptance pending.
 - #258 / #259 — real multimodal fleet registry and availability/assignment/location.
 - #461 — controlled future Express 5 migration; Express major is not routine dependency maintenance.
 - #475 — repository/public metadata still uses obsolete drone-only / `not a marketplace` identity and must be reconciled to current multimodal canon without rewriting historical archives.
-- #476 — `main` is currently unprotected; define and enforce a stable PR/required-check gate without deadlocking path-specific workflows.
+- #476 — the main promotion ruleset is active. Verify applicable checks and record the technical review on the current PR head before merge.
 - #165 — source/live test-role infrastructure exists; owner Android/Phantom acceptance remains explicit.
 - #460 / #453–#459 — Passenger Mobility Phase 0 legal/entity/jurisdiction-pack decisions remain open; runtime and public exposure stay disabled.
 
 ## 7. Current truthfulness rules
+
+The #364 disclosure slice uses the existing approved Community Offer read in Marketplace. The food panel displays seller-declared ingredients, allergens, storage and any applicable use-by information. The list and open panel respect the stored expiry while the app is open and on foreground return. A failed Community Offer read has a retry action and is displayed separately from an empty result. Consumer acknowledgement, governed acquisition and owner Android verification remain open in #364.
+
+PR #513 rechecks the zone-scoped discovery result when a food panel opens or comes back to the foreground. The panel hides the previous declarations while checking. A paused or failed read can be retried directly in the panel.
+
+The food panel uses a listing-specific filter on the approved, unexpired discovery read. New entries can change the first page without hiding the selected offer. The panel keeps its own expiry and retry state. The selection belongs to the current Marketplace visit, account and zone. Leaving that context clears it.
+
+The food panel confirms that the current listing is still in the food category. Closing the panel via its Close button or Android Back revalidates the Marketplace page. The offer cards wait for the refreshed page, with the established retry state if the read fails.
+
+The Community Offers list also rechecks the current zone on Marketplace focus and when the focused app returns to the foreground. It shows a loading state during refresh so withdrawn offers disappear from the list as soon as the refreshed result arrives.
 
 1. `PROTOTYPE`, `MOCK`, `GOVERNED DATA UNAVAILABLE` and `LIVE` are different states and must never be conflated.
 2. UI existence does not equal backend authority.
@@ -146,7 +175,7 @@ No replacement product-completion percentage is canonical yet; use phase/capabil
 
 ## 9. Repository governance state
 
-- `main` was observed as unprotected during the audit; #476 owns branch/ruleset enforcement.
+- GitHub activated [ruleset #28746677](https://github.com/caliofmarian-ai/dropi-mobile/rules/28746677) on 2026-12-04. It requires a pull request with a current base and the GitHub Actions check `Run DROPi test suites` (app ID `15368`), blocks deletion and force pushes, and has no bypass actors. The single-maintainer workflow requires a technical review recorded on the PR head. Its configured external approval count is zero. [Deployment](../DEPLOYMENT.md#5-protecția-promovării-în-main-476) covers review evidence, rule verification and recovery.
 - The repository description still reflects obsolete drone-only / `not a marketplace` wording; #475 owns current public repository identity.
 - Historical recovered packages may retain their original wording for provenance; they are not current product truth.
 - Issue/PR status must not substitute for source evidence when the two have drifted; reconcile explicitly (as done for Marketplace #71).

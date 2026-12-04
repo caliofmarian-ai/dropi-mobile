@@ -1,0 +1,124 @@
+import { QueryClient } from "@tanstack/react-query";
+import { createTRPCClient } from "@trpc/client";
+import { createTRPCQueryUtils } from "@trpc/react-query";
+import type { AppRouter } from "../server/routers";
+import { MySqlDialect } from "drizzle-orm/mysql-core";
+import type { SQL } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { TrpcContext } from "../server/_core/context";
+import { p2pRouter } from "../server/p2p-router";
+
+const db = vi.hoisted(() => ({ getDb: vi.fn(), createAuditLog: vi.fn() }));
+vi.mock("../server/db", () => db);
+vi.mock("../server/_core/sdk", () => ({ sdk: {} }));
+vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockResolvedValue(undefined) }));
+
+const api = p2pRouter.createCaller({
+  user: { id: 11, role: "user", dropiRole: "customer", channel: "C1", isActive: true },
+  req: { headers: {} },
+  res: {},
+} as TrpcContext);
+
+describe("Community Offer history", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("rejects a viewer identifier that differs from the authenticated owner", async () => {
+    await expect(api.myCommunityOffers({ viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(db.getDb).not.toHaveBeenCalled();
+  });
+
+  it("invalidates the owner's actual tRPC query while keeping the other account's history fresh", async () => {
+    const cache = new QueryClient();
+    const utils = createTRPCQueryUtils({ client: createTRPCClient<AppRouter>({ links: [] }), queryClient: cache });
+    const owner = { viewerId: 11 };
+    const other = { viewerId: 12 };
+    const history = utils.p2p.myCommunityOffers;
+    history.setData(owner, []);
+    history.setData(other, []);
+    await history.invalidate(owner);
+    expect(cache.getQueryState(history.queryOptions(owner).queryKey)?.isInvalidated).toBe(true);
+    expect(cache.getQueryState(history.queryOptions(other).queryKey)?.isInvalidated).toBe(false);
+  });
+
+  it("reports an unavailable store as a failed read", async () => {
+    db.getDb.mockResolvedValueOnce(null);
+    await expect(api.myCommunityOffers({ viewerId: 11 })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  });
+
+  it("uses the authenticated owner filter for both current and legacy clients", async () => {
+    const where = vi.fn((_condition: SQL) => ({ orderBy: async () => [] }));
+    db.getDb.mockResolvedValueOnce({ select: () => ({ from: () => ({ where }) }) });
+    db.getDb.mockResolvedValueOnce({ select: () => ({ from: () => ({ where }) }) });
+    await expect(api.myCommunityOffers({ viewerId: 11 })).resolves.toEqual([]);
+    await expect(api.myCommunityOffers()).resolves.toEqual([]);
+    for (const [condition] of where.mock.calls) {
+      expect(new MySqlDialect().sqlToQuery(condition)).toMatchObject({
+        sql: expect.stringContaining("`ownerId` = ?"),
+        params: [11],
+      });
+    }
+    expect(where).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Community Offer closure from owner history", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  function mockClosure(affectedRows: number, storedStatus?: "closed" | "rejected") {
+    const write = vi.fn(async (_condition: SQL) => [{ affectedRows }]);
+    const set = vi.fn((_values: { status: "closed" }) => ({ where: write }));
+    const read = vi.fn((_condition: SQL) => ({
+      limit: async () => storedStatus ? [{ status: storedStatus }] : [],
+    }));
+    db.getDb.mockResolvedValueOnce({
+      update: () => ({ set }),
+      select: () => ({ from: () => ({ where: read }) }),
+    });
+    return { write, set, read };
+  }
+
+  it("rejects a closure confirmed by a different account before accessing listings", async () => {
+    await expect(api.closeCommunityOffer({ listingId: 7, viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(db.getDb).not.toHaveBeenCalled();
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
+  it("writes only an eligible offer belonging to the caller and records the transition", async () => {
+    const { write, set, read } = mockClosure(1);
+    await expect(api.closeCommunityOffer({ listingId: 7, viewerId: 11 })).resolves.toEqual({ success: true });
+    expect(set).toHaveBeenCalledWith({ status: "closed" });
+    expect(new MySqlDialect().sqlToQuery(write.mock.calls[0][0])).toMatchObject({
+      sql: expect.stringContaining("`status` in (?, ?)"),
+      params: [7, 11, "pending_review", "approved"],
+    });
+    expect(read).not.toHaveBeenCalled();
+    expect(db.createAuditLog).toHaveBeenCalledTimes(1);
+    expect(db.createAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+      action: "p2p.community_offer.closed",
+      resourceId: "7",
+      userId: 11,
+    }));
+  });
+
+  it("preserves a rejection that was recorded since the owner loaded history", async () => {
+    const { read } = mockClosure(0, "rejected");
+    await expect(api.closeCommunityOffer({ listingId: 7 })).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(new MySqlDialect().sqlToQuery(read.mock.calls[0][0])).toMatchObject({
+      sql: expect.stringContaining("`ownerId` = ?"),
+      params: [7, 11],
+    });
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
+  it("acknowledges an already closed offer for a legacy client without a second transition", async () => {
+    mockClosure(0, "closed");
+    await expect(api.closeCommunityOffer({ listingId: 7 })).resolves.toEqual({ success: true });
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
+  it("keeps a missing or foreign offer outside the caller's history", async () => {
+    mockClosure(0);
+    await expect(api.closeCommunityOffer({ listingId: 7 })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+});

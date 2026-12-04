@@ -33,7 +33,7 @@ describe("native tRPC transport contract", () => {
   it("keeps P2P writes on canonical tRPC instead of adding an auth bypass", () => {
     const p2p = source("app/p2p.tsx");
 
-    expect(p2p).toContain("trpc.p2p.createCommunityOffer.useMutation()");
+    expect(p2p).toContain("trpc.p2p.createCommunityOffer.useMutation(");
     expect(p2p).toContain("trpc.p2p.createPrivateParcel.useMutation(");
     expect(p2p).not.toContain('/api/trpc/p2p.createCommunityOffer');
     expect(p2p).not.toContain('/api/trpc/p2p.createPrivateParcel');
