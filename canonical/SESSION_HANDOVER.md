@@ -22,6 +22,10 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Public privacy and account deletion resources
+
+The backend serves the public DROPi policy at `/privacy` and a first-party authenticated erasure form at `/delete-account`. The form uses the same DROPi login and protected erasure procedures as the app and keeps the session only in memory. Set `DROPI_PRIVACY_CONTACT_EMAIL` to an owner-confirmed, monitored address for receiving these requests. Without a valid address the policy returns HTTP 503, and password-account users can still complete erasure from the website. Externally requested erasure needs ownership verification and fulfillment by the operator. A request email alone does not erase records. The signed-in app also provides self-service erasure. That transaction removes the username and account-owned media bytes, including photos and verification documents. In isolated MariaDB and Chromium, a password user completed erasure from the public page with the email unset. The media regression confirms the erased user’s photo URL returns 404 while another account’s photo still returns 200. For release acceptance, verify receipt and fulfillment of a controlled request in the deployed service, actual recipients and retention for enabled features, and the applicable processor and prior-storage erasure arrangements.
+
 ### 2026-12-04 — Restore email verification during customer registration
 
 Registration with the previously migrated schema inserted an account and then returned HTTP 500 while writing its 69-character verification digest. Migration `0024_email_verification_digest` widens the nullable token column. Initial registration now writes the identity, digest and expiry together. A previously created customer can log in and request a new verification email.

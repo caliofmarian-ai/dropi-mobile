@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import { Text, View, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
 import { useRouter } from "expo-router";
+import { PrivacyPolicyLink } from "@/components/privacy-policy-link";
 import { ScreenContainer } from "@/components/screen-container";
 import { useDropiAuth } from "@/lib/auth-context";
 import { safeGoBack } from "@/lib/safe-back";
@@ -187,6 +188,7 @@ export default function RegisterScreen() {
               </View>
             </TouchableOpacity>
 
+            <PrivacyPolicyLink />
             <View className="flex-row justify-center mt-4">
               <Text className="text-muted text-sm">Already have an account? </Text>
               <TouchableOpacity onPress={() => safeGoBack(router)}>
