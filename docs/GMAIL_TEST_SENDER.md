@@ -1,5 +1,14 @@
 # DROPi tester email from Gmail
 
+### Railway Pro with the existing Gmail app password
+
+For the DROPi Railway **production** service `dropi-mobile`, select `MAIL_PROVIDER=gmail_smtp` when `SMTP_USER` is `dropi.deliveries@gmail.com` and `GMAIL_APP_PASSWORD` contains its Google app password. This route uses the existing mailbox directly over authenticated TLS to `smtp.gmail.com` on port 465. Google Cloud OAuth setup applies only to the separate `gmail` API option below. Railway [permits outbound SMTP on Pro](https://docs.railway.com/networking/outbound-networking).
+
+Deploy the service after applying the selector and request a code from a controlled tester account through DROPi. Check its actual recipient inbox. SMTP acceptance alone confirms handoff to Gmail. To revert the selector, restore `MAIL_PROVIDER=resend` and deploy. Protect the app password in Railway service variables.
+
+### Gmail API with OAuth
+
+
 Google sends DROPi verification and recovery messages from `dropi.deliveries@gmail.com`. Gmail needs no custom domain for this sender. Only the server uses the OAuth credentials. Normal accounts receive messages at their registered email. The documented canonical role fixtures retain their existing shared recovery inbox.
 
 ## Authorize on the mailbox owner's device

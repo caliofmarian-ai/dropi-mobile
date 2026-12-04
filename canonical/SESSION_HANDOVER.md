@@ -22,6 +22,10 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Dedicated Gmail sender on Railway Pro
+
+The owner uses the free Railway web address and the existing DROPi Google mailbox. The `gmail_smtp` transport connects directly to Gmail using the Railway Pro service credentials and the same verification and recovery templates. See [sender configuration and the production receipt check](../docs/GMAIL_TEST_SENDER.md). Production activation and inbox receipt must be verified against a deployed version.
+
 ### 2026-12-04 — Refresh Community Offer history after an acknowledged write (#362, PR #510)
 
 In a mobile-width Chromium run with a migrated, isolated MariaDB instance, submitting a synthetic donation returned a listing ID but the owner’s history stayed empty. Refreshing manually showed the row and its stored local expiry, while the thumbnail requested the web host and returned HTTP 404. The app now invalidates the signed-in owner's history using the tRPC input key after creation and closure. Its history thumbnail uses the configured P2P media endpoint and the signed-in session. Historical external HTTP(S) photo URLs receive no session header.
