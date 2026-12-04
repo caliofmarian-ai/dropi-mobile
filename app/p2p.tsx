@@ -157,17 +157,18 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   }
 
   async function closeCommunityOffer(listingId: number) {
-    if (!offerHistoryInput || offerCloseInFlight.current
+    if (!offerHistoryInput || !accountScreenActive.current || offerCloseInFlight.current
       || offerToClose?.listingId !== listingId || offerToClose.viewerId !== offerHistoryInput.viewerId) return;
     offerCloseInFlight.current = true;
     setOfferToClose(null);
     try {
-      await closeOffer.mutateAsync({ listingId });
+      await closeOffer.mutateAsync({ listingId, viewerId: offerHistoryInput.viewerId });
       utils.p2p.myCommunityOffers.setData(offerHistoryInput, (offers) =>
         offers?.map((offer) => offer.id === listingId ? { ...offer, status: "closed" } : offer),
       );
       void utils.p2p.publicCommunityOffers.invalidate();
     } catch (error) {
+      if (!accountScreenActive.current) return;
       if (error instanceof TRPCClientError && error.data?.code === "CONFLICT") {
         Alert.alert("Offer status changed", "Check the refreshed status in My community offers.");
       } else {

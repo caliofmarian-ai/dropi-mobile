@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Keep Community Offer closure with the confirming customer (#362, PR #510)
+
+The app includes the confirming customer in the closure request. The server checks it against the authenticated session before reading or writing listings. Older clients still use the authenticated owner's existing closure path. If the account changes while the request is in flight, its error stays off the new customer's screen.
+
+After an authorized Android release, use approved synthetic accounts in **Marketplace → P2P → My community offers**. Confirm closure and check that the original owner sees the persisted status. If the request fails while switching accounts, the newly signed-in customer should see neither the previous offer nor its error. Verify #476 before promotion and record device acceptance separately.
+
 ### 2026-12-04 — Restore Marketplace coverage in C1 certification (#362, PR #510)
 
 The C1 certification workflow now runs the existing Marketplace policy and controls contract suites in its Node test step. Both test files trigger certification when changed. Vitest had accepted the previous command even though two obsolete Marketplace paths matched no files.

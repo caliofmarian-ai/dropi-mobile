@@ -252,12 +252,15 @@ export const p2pRouter = router({
     }),
 
   closeCommunityOffer: protectedProcedure
-    .input(z.object({ listingId: z.number().int().positive() }))
+    .input(z.object({ listingId: z.number().int().positive(), viewerId: z.number().int().positive().optional() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const actor = actorFromContext(ctx.user);
       assertP2pActor(actor);
+      if (input.viewerId !== undefined && input.viewerId !== actor.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Offer closure belongs to the account that confirmed it." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const ownerFilter = and(eq(p2pCommunityListings.id, input.listingId), eq(p2pCommunityListings.ownerId, actor.id));
       const [result] = await db.update(p2pCommunityListings).set({ status: "closed" }).where(and(
         ownerFilter,

@@ -60,9 +60,15 @@ describe("Community Offer closure from owner history", () => {
     return { write, set, read };
   }
 
+  it("rejects a closure confirmed by a different account before accessing listings", async () => {
+    await expect(api.closeCommunityOffer({ listingId: 7, viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(db.getDb).not.toHaveBeenCalled();
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
   it("writes only an eligible offer belonging to the caller and records the transition", async () => {
     const { write, set, read } = mockClosure(1);
-    await expect(api.closeCommunityOffer({ listingId: 7 })).resolves.toEqual({ success: true });
+    await expect(api.closeCommunityOffer({ listingId: 7, viewerId: 11 })).resolves.toEqual({ success: true });
     expect(set).toHaveBeenCalledWith({ status: "closed" });
     expect(new MySqlDialect().sqlToQuery(write.mock.calls[0][0])).toMatchObject({
       sql: expect.stringContaining("`status` in (?, ?)"),
@@ -87,7 +93,7 @@ describe("Community Offer closure from owner history", () => {
     expect(db.createAuditLog).not.toHaveBeenCalled();
   });
 
-  it("acknowledges an already closed offer without recording a second transition", async () => {
+  it("acknowledges an already closed offer for a legacy client without a second transition", async () => {
     mockClosure(0, "closed");
     await expect(api.closeCommunityOffer({ listingId: 7 })).resolves.toEqual({ success: true });
     expect(db.createAuditLog).not.toHaveBeenCalled();
