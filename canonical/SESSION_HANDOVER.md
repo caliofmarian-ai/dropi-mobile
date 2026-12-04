@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Restore Marketplace coverage in C1 certification (#362, PR #510)
+
+The C1 certification workflow now runs the existing Marketplace policy and controls contract suites in its Node test step. Both test files trigger certification when changed. Vitest had accepted the previous command even though two obsolete Marketplace paths matched no files.
+
+Before promoting #510, verify the current CI results, the active main ruleset in #476 and an eligible independent approval. Preserve both Marketplace suites in the C1 workflow when reconciling the remaining P2P candidates. This workflow change requires no separate Android build.
+
 ### 2026-12-03 — Keep Community Offer drafts with the signed-in customer (#362, PR #510)
 
 The P2P screen starts a fresh draft when the customer changes. A photo selection or preparation that finishes after the old screen unmounts cannot submit that draft. New Android requests include the draft's customer ID and the server matches it against the authenticated session before writing. Older clients can still omit that field and use their authenticated account.
