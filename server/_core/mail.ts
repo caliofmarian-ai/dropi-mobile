@@ -149,6 +149,26 @@ function prepareEmailHtml(input: { html: string; logLabel: string }): string {
     : input.html;
 }
 
+const RESEND_ERROR_NAMES = new Set([
+  "validation_error", "missing_api_key", "invalid_api_key", "restricted_api_key",
+  "invalid_permission", "suspended_api_key", "rate_limit_exceeded",
+  "daily_quota_exceeded", "monthly_quota_exceeded",
+]);
+
+async function providerFailureCategory(response: Response): Promise<string> {
+  try {
+    const failure = await response.json();
+    if (response.status === 403 && failure?.name === "validation_error" && typeof failure.message === "string") {
+      if (failure.message.includes("only send testing emails to your own email address")) return "test_recipient_restriction";
+      if (failure.message.includes("domain is not verified")) return "unverified_sender_domain";
+    }
+    if (RESEND_ERROR_NAMES.has(failure?.name)) return failure.name;
+  } catch {
+    // The provider may return non-JSON or an empty error response.
+  }
+  return "unclassified";
+}
+
 async function sendViaResend(
   config: Extract<MailTransportConfig, { mode: "resend" }>,
   input: { to: string; subject: string; html: string; logLabel: string },
@@ -173,15 +193,16 @@ async function sendViaResend(
     });
 
     if (!response.ok) {
-      console.error(`[MAIL] ${input.logLabel} failed for ${maskEmail(input.to)} via resend: HTTP ${response.status}`);
+      const category = await providerFailureCategory(response);
+      console.error(`[MAIL] ${input.logLabel} failed via resend: HTTP ${response.status} category=${category}`);
       return false;
     }
 
-    console.log(`[MAIL] ${input.logLabel} sent to ${maskEmail(input.to)} via resend`);
+    console.log(`[MAIL] ${input.logLabel} accepted by resend`);
     return true;
-  } catch (error) {
-    const errMsg = error instanceof Error ? error.message : String(error);
-    console.error(`[MAIL] ${input.logLabel} failed for ${maskEmail(input.to)} via resend: ${errMsg}`);
+  } catch {
+    const category = controller.signal.aborted ? "timeout" : "transport_error";
+    console.error(`[MAIL] ${input.logLabel} failed via resend: category=${category}`);
     return false;
   } finally {
     clearTimeout(timeout);

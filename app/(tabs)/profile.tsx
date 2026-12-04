@@ -9,7 +9,7 @@ import { ProfilePhotoModal } from "@/components/profile-photo-modal";
 import { resolveDropiMediaUrl } from "@/lib/media-url";
 
 export default function ProfileScreen() {
-  const { user, logout } = useDropiAuth();
+  const { user, logout, isDemo, isPhantom } = useDropiAuth();
   const router = useRouter();
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
@@ -182,6 +182,11 @@ export default function ProfileScreen() {
         </View>
 
         <View className="bg-surface border border-border rounded-xl overflow-hidden mb-4">
+          {!isDemo && !isPhantom && user.email && !user.emailVerified && (
+            <TouchableOpacity accessibilityRole="button" className="px-4 py-3.5 border-b border-border" onPress={() => router.push("/verify-email")}>
+              <Text className="text-primary text-sm font-medium">Verify email address</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             className="px-4 py-3.5 border-b border-border flex-row justify-between items-center"
             onPress={() => router.push("/privacy" as any)}

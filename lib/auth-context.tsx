@@ -20,6 +20,8 @@ interface AuthContextType {
   login: (identifier: string, password: string) => Promise<AuthActionResult>;
   register: (data: RegisterData) => Promise<AuthActionResult & { accountPendingApproval?: boolean }>;
   logout: () => Promise<void>;
+  verificationEmailSent: boolean | undefined;
+  recordVerificationEmailDelivery: (expectedToken: string | null, sent: boolean | undefined) => void;
   isCurrentSession: (expectedToken: string | null) => boolean;
   markEmailVerified: (userId: number, expectedToken: string | null) => void;
   switchRole: (role: DropiRole, channel: Channel) => Promise<void>;
@@ -120,11 +122,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isPhantom, setIsPhantom] = useState(false);
   const [token, setToken] = useState<string | null>(null);
 
+  const [verificationEmailSent, setVerificationEmailSent] = useState<boolean>();
   const currentSession = useRef<string | null>(null);
   const isCurrentSession = useCallback(
     (expectedToken: string | null) => expectedToken !== null && currentSession.current === expectedToken,
     [],
   );
+
+  const recordVerificationEmailDelivery = useCallback((expectedToken: string | null, sent: boolean | undefined) => {
+    if (isCurrentSession(expectedToken)) setVerificationEmailSent(sent);
+  }, [isCurrentSession]);
 
   const markEmailVerified = useCallback((userId: number, expectedToken: string | null) => {
     if (!isCurrentSession(expectedToken)) return;
@@ -136,7 +143,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     nextUser: DropiUser,
     nextToken: string,
     phantom: boolean,
+    registrationEmailSent?: boolean,
   ) => {
+    setVerificationEmailSent(registrationEmailSent);
     currentSession.current = nextToken;
     setUser(nextUser);
     setToken(nextToken);
@@ -153,6 +162,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const clearLocalSession = useCallback(async () => {
     currentSession.current = null;
+    setVerificationEmailSent(undefined);
     setUser(null);
     setToken(null);
     setIsDemo(false);
@@ -241,7 +251,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      await applyAuthenticatedSession(toDropiUser(result.user, data.name), result.token, false);
+      await applyAuthenticatedSession(
+        toDropiUser(result.user, data.name), result.token, false,
+        typeof result.emailVerificationSent === "boolean" ? result.emailVerificationSent : undefined,
+      );
       return { success: true, accountPendingApproval: false };
     } catch (error: any) {
       return { success: false, error: error.message || "Registration failed" };
@@ -377,6 +390,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       register,
       logout,
       isCurrentSession,
+      verificationEmailSent,
+      recordVerificationEmailDelivery,
       markEmailVerified,
       switchRole,
       enterDemoMode,

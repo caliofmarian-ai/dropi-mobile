@@ -2,6 +2,8 @@ import { createServer } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import express from "express";
+import { eq } from "drizzle-orm";
+import { users } from "../../drizzle/schema";
 import bcrypt from "bcryptjs";
 import { createTRPCClient, httpLink } from "@trpc/client";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -10,7 +12,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createContext } from "../../server/_core/context";
 import { sendPlatformEmail } from "../../server/_core/mail";
 import { hashOneTimeCode } from "../../server/account-lifecycle";
-import { createUser, getUserById } from "../../server/db";
+import { createUser, getDb, getUserById } from "../../server/db";
 import { appRouter, type AppRouter } from "../../server/routers";
 
 // Capture outbound test mail. HTTP, sessions, the router and the migrated SQL database are real.
@@ -58,8 +60,10 @@ it.each([true, false])("registers and verifies a customer when first delivery su
   const password = `Qa1${randomBytes(18).toString("hex")}`;
   const registration = await client().dropiAuth.register.mutate({ name: "QA customer", email, password, dropiRole: "customer", channel: "C1" });
   expect(registration.token).toBeTruthy();
+  expect(registration.emailVerificationSent).toBe(firstDeliverySucceeds);
+  expect(registration.accountPendingApproval).toBe(false);
   expectAccountProfile(registration.user, email);
-  const account = client(registration.token!);
+  let account = client(registration.token!);
   expectAccountProfile(await account.dropiAuth.me.query(), email);
   expectAccountProfile(await account.auth.me.query(), email);
   expect(await client().auth.me.query()).toBeNull();
@@ -68,7 +72,16 @@ it.each([true, false])("registers and verifies a customer when first delivery su
   expect(updated?.name).toBe("Updated QA customer");
   if (!firstDeliverySucceeds) {
     expect((await getUserById(registration.user!.id))?.emailVerifyToken).toBeNull();
-    await account.dropiAuth.resendVerificationCode.mutate();
+    await account.dropiAuth.logout.mutate();
+    await expect(account.dropiAuth.resendVerificationCode.mutate()).rejects.toThrow();
+    expect(mail).toHaveBeenCalledTimes(1);
+    const pending = await client().dropiAuth.login.mutate({ identifier: email, password });
+    expect(pending.user).toMatchObject({ id: registration.user!.id, emailVerified: false });
+    account = client(pending.token);
+    mail.mockResolvedValueOnce(false);
+    await expect(account.dropiAuth.resendVerificationCode.mutate()).rejects.toThrow("Unable to send verification code");
+    expect((await getUserById(registration.user!.id))?.emailVerifyToken).toBeNull();
+    expect((await account.dropiAuth.resendVerificationCode.mutate()).alreadyVerified).toBe(false);
   }
   const message = mail.mock.lastCall?.[0];
   expect(message?.to).toBe(email);
@@ -78,12 +91,70 @@ it.each([true, false])("registers and verifies a customer when first delivery su
   expect(user?.emailVerifyToken).toEqual(hashOneTimeCode("email-verification", code!));
   expect(user?.emailVerifyExpires!.getTime()).toBeGreaterThan(Date.now());
   expect((await account.dropiAuth.verifyEmail.mutate({ code: code! })).success).toBe(true);
+  expect((await account.dropiAuth.resendVerificationCode.mutate()).alreadyVerified).toBe(true);
   await account.dropiAuth.logout.mutate();
   const login = await client().dropiAuth.login.mutate({ identifier: email, password });
   expectAccountProfile(login.user, email);
   expect(login.user?.id).toBe(registration.user!.id);
   expect((await client(login.token).dropiAuth.me.query())?.emailVerified).toBeTruthy();
   expect(await getUserById(registration.user!.id)).toMatchObject({ emailVerifyToken: null, emailVerifyExpires: null });
+});
+
+it("keeps the accepted retry usable when an earlier provider call fails late", async () => {
+  mail.mockReset().mockResolvedValue(false);
+  const email = `retry-${randomUUID()}@example.invalid`;
+  const password = `Qa1${randomBytes(18).toString("hex")}`;
+  const registration = await client().dropiAuth.register.mutate({ name: "Retry QA", email, password, dropiRole: "customer", channel: "C1" });
+  const account = client(registration.token!);
+  const id = registration.user!.id;
+
+  let started!: () => void;
+  let finish!: (accepted: boolean) => void;
+  const providerStarted = new Promise<void>((resolve) => { started = resolve; });
+  const delayedResult = new Promise<boolean>((resolve) => { finish = resolve; });
+  mail.mockReset().mockResolvedValue(true).mockImplementationOnce(() => {
+    started();
+    return delayedResult;
+  });
+  const first = account.dropiAuth.resendVerificationCode.mutate().catch((error: Error) => error);
+
+  try {
+    await providerStarted;
+    await expect(account.dropiAuth.resendVerificationCode.mutate()).rejects.toThrow();
+    expect(mail).toHaveBeenCalledTimes(1);
+
+    // Advance the persisted issuance window so two clients can try to reserve a new code.
+    const db = (await getDb())!;
+    await db.update(users).set({ emailVerifyExpires: new Date(Date.now() + 27 * 60000) }).where(eq(users.id, id));
+    const retries = await Promise.allSettled([
+      account.dropiAuth.resendVerificationCode.mutate(),
+      account.dropiAuth.resendVerificationCode.mutate(),
+    ]);
+    expect(retries.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(mail).toHaveBeenCalledTimes(2);
+    const code = mail.mock.lastCall?.[0].html.match(/>\s*(\d{6})\s*<\//)?.[1];
+    expect(code).toBeTruthy();
+    const acceptedDigest = hashOneTimeCode("email-verification", code!);
+
+    finish(false);
+    expect(await first).toBeInstanceOf(Error);
+    expect((await getUserById(id))?.emailVerifyToken).toBe(acceptedDigest);
+    expect((await account.dropiAuth.verifyEmail.mutate({ code: code! })).success).toBe(true);
+    expect((await getUserById(id))?.emailVerified).toBe(true);
+  } finally {
+    finish(false);
+    await first;
+  }
+});
+
+it("keeps operational applicants signed out when verification email fails", async () => {
+  mail.mockReset().mockResolvedValue(false);
+  const email = `qa-applicant-${randomUUID()}@example.invalid`;
+  const password = `Qa1${randomBytes(18).toString("hex")}`;
+  const result = await client().dropiAuth.register.mutate({ name: "QA applicant", email, password, dropiRole: "operations_manager", channel: "C2" });
+  expect(result).toMatchObject({ accountPendingApproval: true, emailVerificationRequired: false, emailVerificationSent: false, token: null });
+  expect(result.user).toMatchObject({ isActive: false, email });
+  await expect(client().dropiAuth.login.mutate({ identifier: email, password })).rejects.toThrow();
 });
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {
