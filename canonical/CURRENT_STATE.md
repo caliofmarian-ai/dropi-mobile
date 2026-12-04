@@ -6,7 +6,7 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
-Customer registration and email confirmation reached `main` in [PR #520](https://github.com/caliofmarian-ai/dropi-mobile/pull/520) at `038fef761d58ef2e94996c3bec9ba03435ab9ff3`. All 15 checks passed before merge. The [standalone Android build](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47336791763) uses this revision. Physical-device acceptance remains open.
+Customer registration was repaired in [PR #520](https://github.com/caliofmarian-ai/dropi-mobile/pull/520). [PR #524](https://github.com/caliofmarian-ai/dropi-mobile/pull/524) added honest email delivery status and recovery on the same account. The verified standalone Android baseline is `49d5fc2e90ce956876754dff957cbd6457347dd3`, with [APK and emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/pull/528#issuecomment-7414372194) and a successful Railway deployment at the same revision. The emulator verified installation and navigation to registration. Physical-device acceptance and receipt at an authorized QA inbox remain open.
 
 ## 1. Project isolation
 

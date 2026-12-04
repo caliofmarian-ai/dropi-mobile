@@ -40,9 +40,10 @@ describe("account lifecycle persistence contract", () => {
     const auth = source("server/auth-router.ts");
 
     expect(db).toContain("export async function clearEmailVerifyToken");
+    expect(auth).toContain("await db.clearEmailVerifyToken(userId, user)");
     expect(db).toMatch(/emailVerifyToken: null, emailVerifyExpires: null/);
-    expect(auth).toMatch(/await db\.clearEmailVerifyToken\(userId\)/);
-    expect(auth).toMatch(/await db\.clearEmailVerifyToken\(id\)/);
+    expect(auth).toMatch(/await db\.clearEmailVerifyToken\(userId, issued\)/);
+    expect(auth).toMatch(/await db\.clearEmailVerifyToken\(id, issued\)/);
   });
 
   it("does not create a persisted session for approval-pending registration", () => {
