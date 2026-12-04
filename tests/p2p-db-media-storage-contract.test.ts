@@ -43,7 +43,7 @@ test("P2P moderation requests protected media with the authenticated session tok
   const moderation = source("app/admin/p2p-moderation.tsx");
   assert.match(moderation, /const \{ user, token \} = useDropiAuth\(\)/);
   assert.match(moderation, /p2pMediaSource\(url, token, apiBaseUrl\)/);
-  assert.match(moderation, /p2pMediaSource\(preview\.url, token, apiBaseUrl\)/);
+  assert.match(moderation, /<ModerationPhotoPreview\s+url=\{preview\.url\}\s+token=\{token\}\s+apiBaseUrl=\{apiBaseUrl\}/);
 });
 
 test("only the canonical DROPi media route receives the moderator session token", () => {
@@ -73,7 +73,9 @@ test("moderators can open complete photo evidence and close it with Android Back
   const moderation = source("app/admin/p2p-moderation.tsx");
   assert.match(moderation, /onOpen=\{\(\) => setPreview/);
   assert.match(moderation, /<Modal[^>]*onRequestClose=\{onClose\}/);
-  assert.match(moderation, /resizeMode="contain"/);
+  assert.match(moderation, /import \{ Image \} from "expo-image"/);
+  assert.match(moderation, /contentFit="contain"/);
+  assert.equal([...moderation.matchAll(/<Image\s[^>]*source=\{source\}\s+cachePolicy="none"/g)].length, 2);
   assert.match(moderation, /onError=\{\(\) => setFailed\(true\)\}/);
   assert.match(moderation, /Photo unavailable/);
 });

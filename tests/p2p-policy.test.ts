@@ -183,5 +183,5 @@ test("moderation reloads the queue before showing actions after an unconfirmed d
   assert.match(screen, /pending\.refetch\(\{ cancelRefetch: true \}\)\.then\(\(result\) => \{\s*if \(!result\.isSuccess \|\| result\.isPaused\) return;\s*setDecisionNeedsRefresh\(false\)/);
   assert.match(screen, /result\.data\.some\(\(listing\) => listing\.id === current\.listingId\) \? current : null/);
   assert.match(screen, /catch \(error\) \{[\s\S]*?setDecisionNeedsRefresh\(true\);\s*refreshQueue\(\);[\s\S]*?Alert\.alert\("Decision could not be confirmed"/);
-  assert.match(screen, /pendingCommunityOffers\.invalidate\(\{ viewerId \}, \{ exact: true \}\)/);
+  assert.match(screen, /invalidateQueries\(\{\s*queryKey: getQueryKey\(trpc\.p2p\.pendingCommunityOffers, \{ viewerId \}, "query"\),\s*exact: true/);
 });

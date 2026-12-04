@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-04 — Android cold start and public account links (#534)
+
+The standalone APK from `cf3c5d0f` launched on Android 11 but twice left only the customer tab bar on a clean installation (Actions run `47379323963`, attempts 1 and 2). The native UI hierarchy was identical on both attempts. The source change waits for session restoration and chooses the guest login in the root stack. Direct registration and password recovery links also return a guest to login when there is no in-app history.
+
+Mobile Chromium verified guest entry, registration and recovery links and back navigation, session restoration and logout, and registration continuing to email verification with a local test API. Native acceptance must use the exact replacement APK, including guest cold relaunch and a restored local visual demo. Record the build and emulator runs on #534. Physical-device and Play Console acceptance remain separate.
+
 ## ⚠️ REGULĂ OBLIGATORIE PENTRU TOȚI AGENȚII
 
 **La sfârșitul oricărei sesiuni de lucru**, agentul activ TREBUIE să:
@@ -21,6 +27,12 @@
 ---
 
 ## 1. Ultima Sesiune
+
+### 2026-12-04 — Restore authenticated Community Offer photo review and queue refresh (#364)
+
+A mobile Chromium run against the DROPi server and an isolated migrated MariaDB database reproduced two moderation defects. Private image requests lost their authorization header on web. A recorded moderation decision left the resolved offer visible because invalidation missed the active reviewer query key. The moderation thumbnails and expanded photos now use the same authenticated Expo Image approach as owner history, with image caching disabled. An acknowledged decision refreshes the exact active reviewer query.
+
+A synthetic moderator verified seller declarations, private photo preview and retry after interruption, approval, rejection with a reason, the expiry block, and the persisted moderator audit events. A separate customer was denied access to the pending media and the moderator queue. Physical Android acceptance and consumer acknowledgement remain open.
 
 ### 2026-12-04 — Public notice for account email (#78)
 
