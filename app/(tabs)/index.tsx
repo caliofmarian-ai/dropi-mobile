@@ -1,4 +1,3 @@
-import { Redirect } from "expo-router";
 import { Text } from "react-native";
 import { AdminGovernedDashboard } from "@/components/admin-governed-dashboards";
 import type { GovernedAdminRole } from "@/components/admin-governed-dashboards";
@@ -74,19 +73,8 @@ function getDeliveryPartnerVerificationState(user: unknown) {
 }
 
 export default function HomeScreen() {
-  const { user, loading } = useDropiAuth();
-
-  if (loading) {
-    return (
-      <ScreenContainer className="items-center justify-center">
-        <Text className="text-muted">Loading...</Text>
-      </ScreenContainer>
-    );
-  }
-
-  if (!user?.isAuthenticated) {
-    return <Redirect href="/login" />;
-  }
+  const { user } = useDropiAuth();
+  if (!user?.isAuthenticated) return null;
 
   if (isTransactionalC1Role(user.dropiRole)) {
     if (user.dropiRole === "delivery_partner") {
