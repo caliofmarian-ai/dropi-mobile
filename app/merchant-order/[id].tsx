@@ -1,8 +1,10 @@
+import { useCallback } from "react";
 import { Text, View, ScrollView, TouchableOpacity, Alert, RefreshControl } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { useColors } from "@/hooks/use-colors";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
 import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/shared/types";
@@ -38,9 +40,11 @@ export default function MerchantOrderDetailScreen() {
   const unavailable = orderQuery.isError || orderQuery.isPaused;
   const showOrderFeedback = canReadOrder && (unavailable || orderQuery.isPending);
 
-  function refreshOrder() {
-    void orderQuery.refetch({ cancelRefetch: false });
-  }
+  const { refetch: refetchOrder } = orderQuery;
+  const refreshOrder = useCallback(() => {
+    void refetchOrder({ cancelRefetch: false });
+  }, [refetchOrder]);
+  useRefreshOnForeground(canReadOrder, refreshOrder);
 
   if (!canReadOrder || showOrderFeedback || !order) {
     return (

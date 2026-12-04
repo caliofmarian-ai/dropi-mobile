@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Refresh focused Marketplace order details on Android resume (#425, PR #511)
+
+Customer and merchant order details recheck the existing account-scoped reads when Android returns to the foreground while the detail screen is focused. The customer screen also rechecks its timeline and operational evidence. Pull to refresh and retry use those same reads.
+
+After authorized publication, open an existing synthetic order from **My Deliveries** or **Order Queue**. Background DROPi and return with the order open. Check that the details show the latest recorded status and assignment. Verify customer history and operational evidence where present. Leave the order unchanged. Promotion remains subject to #476.
+
 ### 2026-12-03 — Scope Marketplace order lists to the signed-in account (#425, PR #511)
 
 My Deliveries, Order Queue and customer and merchant History cache their order lists by viewer ID. The order list API checks that a supplied viewer matches the authenticated account before reading. Existing clients can omit the viewer and keep their authenticated customer or merchant filters.

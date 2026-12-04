@@ -191,12 +191,21 @@ describe("Marketplace order transport authority", () => {
   it("refreshes recorded assignments and customer evidence without reopening order details", () => {
     const customer = readFileSync("app/order/[id].tsx", "utf8");
     const merchant = readFileSync("app/merchant-order/[id].tsx", "utf8");
-    expect(customer).toMatch(/function refreshOrder\(\) \{[\s\S]*?orderQuery\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?timelineQuery\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?traceQuery\.refetch\(\{ cancelRefetch: false \}\)/);
+    expect(customer).toMatch(/refreshOrder = useCallback\(\(\) => \{[\s\S]*?refetchOrder\(\{ cancelRefetch: false \}\)[\s\S]*?refetchTimeline\(\{ cancelRefetch: false \}\)[\s\S]*?refetchTrace\(\{ cancelRefetch: false \}\)/);
     expect(customer).toMatch(/<RefreshControl\s+refreshing=\{orderQuery\.isFetching \|\| timelineQuery\.isFetching \|\| traceQuery\.isFetching\}\s+onRefresh=\{refreshOrder\}/);
-    expect(merchant).toMatch(/function refreshOrder\(\) \{\s*void orderQuery\.refetch\(\{ cancelRefetch: false \}\);/);
+    expect(merchant).toMatch(/refreshOrder = useCallback\(\(\) => \{\s*void refetchOrder\(\{ cancelRefetch: false \}\);/);
     expect(merchant).toMatch(/<RefreshControl refreshing=\{orderQuery\.isFetching\} onRefresh=\{refreshOrder\}/);
+    expect(customer).toContain("useRefreshOnForeground(canReadOrder, refreshOrder)");
+    expect(merchant).toContain("useRefreshOnForeground(canReadOrder, refreshOrder)");
     expect(customer).toContain("onRetry={refreshOrder}");
     expect(merchant).toContain("onRetry={refreshOrder}");
+  });
+
+  it("refreshes the focused order on foreground without leaving a background listener", () => {
+    const source = readFileSync("hooks/use-refresh-on-foreground.ts", "utf8");
+    expect(source).toMatch(/useFocusEffect\(useCallback\(\(\) => \{\s*if \(!enabled\) return;/);
+    expect(source).toMatch(/AppState\.addEventListener\("change", \(state\) => \{\s*if \(state === "active"\) refresh\(\);/);
+    expect(source).toContain("return () => subscription.remove()");
   });
 
   it("shows merchant reporting as unavailable while keeping order actions available", () => {

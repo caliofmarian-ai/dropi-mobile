@@ -1,8 +1,10 @@
+import { useCallback } from "react";
 import { Text, View, ScrollView, TouchableOpacity, Alert, RefreshControl } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { useColors } from "@/hooks/use-colors";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/shared/types";
 import type { OrderStatus } from "@/shared/types";
@@ -75,13 +77,17 @@ export default function OrderDetailScreen() {
   const unavailable = orderQuery.isError || orderQuery.isPaused;
   const showOrderFeedback = canReadOrder && (unavailable || orderQuery.isPending);
 
-  function refreshOrder() {
+  const { refetch: refetchOrder } = orderQuery;
+  const { refetch: refetchTimeline } = timelineQuery;
+  const { refetch: refetchTrace } = traceQuery;
+  const refreshOrder = useCallback(() => {
     void Promise.all([
-      orderQuery.refetch({ cancelRefetch: false }),
-      timelineQuery.refetch({ cancelRefetch: false }),
-      traceQuery.refetch({ cancelRefetch: false }),
+      refetchOrder({ cancelRefetch: false }),
+      refetchTimeline({ cancelRefetch: false }),
+      refetchTrace({ cancelRefetch: false }),
     ]);
-  }
+  }, [refetchOrder, refetchTimeline, refetchTrace]);
+  useRefreshOnForeground(canReadOrder, refreshOrder);
 
   if (!canReadOrder || showOrderFeedback || !order) {
     return (
