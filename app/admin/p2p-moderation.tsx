@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, Image, Modal, RefreshControl, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Alert, AppState, Modal, RefreshControl, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Image } from "expo-image";
 import { useRouter } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { TRPCClientError } from "@trpc/client";
+import { getQueryKey } from "@trpc/react-query";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
@@ -13,15 +16,12 @@ import { MARKETPLACE_LISTING_DECLARATIONS, communityOfferApprovalBlock } from "@
 
 const MODERATOR_ROLES = ["system_administrator", "security_officer", "audit_manager", "configuration_manager", "analytics_manager"];
 
-type MediaSource = NonNullable<ReturnType<typeof p2pMediaSource>>;
+type ModerationPhoto = { url: string; token: string | null; apiBaseUrl: string; number: number };
 type PhotoPreview = { listingId: number; url: string; number: number };
 
-function ModerationPhotoThumbnail({ source, number, onOpen }: {
-  source: MediaSource | null;
-  number: number;
-  onOpen: () => void;
-}) {
+function ModerationPhotoThumbnail({ url, token, apiBaseUrl, number, onOpen }: ModerationPhoto & { onOpen: () => void }) {
   const colors = useColors();
+  const source = useMemo(() => p2pMediaSource(url, token, apiBaseUrl), [url, token, apiBaseUrl]);
   const [failed, setFailed] = useState(false);
   const frame = { width: 130, height: 130, borderRadius: 10 };
 
@@ -35,7 +35,7 @@ function ModerationPhotoThumbnail({ source, number, onOpen }: {
       style={{ ...frame, marginRight: 8, backgroundColor: colors.background, justifyContent: "center" }}
     >
       {source && !failed ? (
-        <Image source={source} style={frame} onError={() => setFailed(true)} />
+        <Image source={source} cachePolicy="none" style={frame} onError={() => setFailed(true)} />
       ) : (
         <Text style={{ color: colors.muted, textAlign: "center" }}>Photo unavailable</Text>
       )}
@@ -43,12 +43,9 @@ function ModerationPhotoThumbnail({ source, number, onOpen }: {
   );
 }
 
-function ModerationPhotoPreview({ source, number, onClose }: {
-  source: MediaSource | null;
-  number: number;
-  onClose: () => void;
-}) {
+function ModerationPhotoPreview({ url, token, apiBaseUrl, number, onClose }: ModerationPhoto & { onClose: () => void }) {
   const colors = useColors();
+  const source = useMemo(() => p2pMediaSource(url, token, apiBaseUrl), [url, token, apiBaseUrl]);
   const [failed, setFailed] = useState(false);
 
   return (
@@ -66,7 +63,8 @@ function ModerationPhotoPreview({ source, number, onClose }: {
               accessible
               accessibilityLabel={`Item photo ${number}`}
               source={source}
-              resizeMode="contain"
+              cachePolicy="none"
+              contentFit="contain"
               onError={() => setFailed(true)}
               style={{ flex: 1, width: "100%" }}
             />
@@ -108,7 +106,7 @@ export default function P2pModerationScreen() {
 function ModerationQueue({ viewerId, token }: { viewerId: number; token: string | null }) {
   const colors = useColors();
   const router = useRouter();
-  const utils = trpc.useUtils();
+  const queryClient = useQueryClient();
   const pending = trpc.p2p.pendingCommunityOffers.useQuery({ viewerId });
   const moderate = trpc.p2p.moderateCommunityOffer.useMutation({ networkMode: "always", retry: false });
   const [rejectionDraft, setRejectionDraft] = useState<{ listingId: number; note: string } | null>(null);
@@ -170,7 +168,10 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
     try {
       await moderate.mutateAsync({ viewerId, listingId, action, note: action === "reject" ? rejectNote : "Approved after governed review" });
       setRejectionDraft((current) => current?.listingId === listingId ? null : current);
-      await utils.p2p.pendingCommunityOffers.invalidate({ viewerId }, { exact: true });
+      await queryClient.invalidateQueries({
+        queryKey: getQueryKey(trpc.p2p.pendingCommunityOffers, { viewerId }, "query"),
+        exact: true,
+      });
       Alert.alert(action === "approve" ? "Offer approved" : "Offer rejected");
     } catch (error) {
       const code = error instanceof TRPCClientError ? error.data?.code : undefined;
@@ -235,7 +236,9 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
                 {images.map((url, index) => (
                   <ModerationPhotoThumbnail
                     key={`${url}-${index}`}
-                    source={p2pMediaSource(url, token, apiBaseUrl)}
+                    url={url}
+                    token={token}
+                    apiBaseUrl={apiBaseUrl}
                     number={index + 1}
                     onOpen={() => setPreview({ listingId: listing.id, url, number: index + 1 })}
                   />
@@ -331,7 +334,9 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
       </ScrollView>
       {preview && previewAvailable && (
         <ModerationPhotoPreview
-          source={p2pMediaSource(preview.url, token, apiBaseUrl)}
+          url={preview.url}
+          token={token}
+          apiBaseUrl={apiBaseUrl}
           number={preview.number}
           onClose={() => setPreview(null)}
         />
