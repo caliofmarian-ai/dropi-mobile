@@ -74,11 +74,17 @@ jobs:
           timeout 8m adb wait-for-device
           timeout 6m bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
           device_abis=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
-          [[ ",$device_abis," == *,arm64-v8a,* ]]
           printf '%s\n' "$device_abis" > evidence/device-abis.txt
+          primary_abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
+          apk_entries=$(unzip -Z1 "$RUNNER_TEMP/dropi-owner.apk")
+          if [[ -z "$primary_abi" ]] || ! grep -Fx "lib/$primary_abi/libreactnative.so" <<< "$apk_entries" > /dev/null; then
+            echo "ERROR: APK has no native React Native library for the emulator ABI ($primary_abi)."
+            exit 1
+          fi
+          printf '%s\n' "$primary_abi" > evidence/installation-abi.txt
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
-          adb install --abi arm64-v8a "$RUNNER_TEMP/dropi-owner.apk"
+          adb install --abi "$primary_abi" "$RUNNER_TEMP/dropi-owner.apk"
           python3 scripts/qa/android-owner-smoke.py evidence
 
       - name: Upload emulator evidence
