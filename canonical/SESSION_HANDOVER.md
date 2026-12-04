@@ -22,6 +22,10 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Package the standalone APK for ARM phones and the x86-64 emulator
+
+The [startup diagnostics](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47349492481) showed SoLoader searching for `lib/x86_64/libreactnative.so` after an ARM-only APK was installed on the x86-64 emulator. The standalone workflow adds x86-64 alongside both existing ARM architectures and verifies each library before upload. The smoke workflow installs for the emulator's primary ABI. Android device acceptance still requires installing the same APK on an authorized physical ARM phone.
+
 ### 2026-12-04 — Capture Android startup evidence after a smoke assertion fails
 
 The [rerun after #526](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47347983727) booted Android and reported a successful installation of the standalone APK from `76b1a98c`. The smoke script timed out waiting for **Register →**. The next rerun keeps the failing assertion and attaches the launch response, screenshot, UI tree, foreground activity and crash buffer from the clean emulator. Reuse the same APK to identify what the application displayed before considering another build.
