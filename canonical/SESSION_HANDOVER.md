@@ -22,6 +22,10 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Android emulator discovery for the standalone APK
+
+The [owner APK smoke run](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47340439377) downloaded the exact APK, then timed out before installation because the emulator could not find `dropi-smoke`. The workflow gives the Android tools one shared temporary AVD directory and checks discovery before waiting for a device. Use the existing owner APK build when testing this change. Retain the APK hash and emulator evidence, and record physical Android acceptance separately in #468.
+
 ### 2026-12-04 — Verification email delivery feedback
 
 Registration reports whether the email provider accepted its verification message. A rejected message leaves the new account available for another request. A signed-in, unverified user can reopen verification from Profile, including after signing out and back in. Clients talking to an older server show neutral instructions. Accounts requiring operator approval keep their existing activation gate. Concurrent retries reserve the next verification credential by checking the previous digest, expiry, unverified status and persisted session. Delayed failures clean up only the exact credential that failed. Provider diagnostics use fixed categories and omit the response text, recipient, credentials and message contents. An HTTP success on signup or an accepted email does not establish inbox delivery.
