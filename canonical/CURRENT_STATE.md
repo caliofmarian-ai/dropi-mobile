@@ -126,6 +126,16 @@ Key state:
 7. DROPi Cooperative Hub is an approved product direction, not a currently implemented formation, payment, B2B or export service; its capabilities must remain `PLANNING ONLY / NOT IMPLEMENTED` until the gates in `canonical/DROPI_COOPERATIVE_HUB.md` are satisfied.
 8. Passenger Mobility catalog visibility is not operational authority. Company/market/service and partner/person/operator/vehicle gates remain independent, and parcel-delivery authority never unlocks passenger rides.
 
+The #396 telemetry slice distinguishes an authenticated connection from a recent broadcast in Live Tracking and the B2B mission view. A replayed, interrupted or aging sample remains last known, with its timestamp, within the current session. A session switch hides the previous telemetry and closes its socket. Live Tracking uses an explicit order or B2B target, offers a retry when offline, and moves raw coordinates into tracking details. The server continues streaming authenticated positions and leaves arrival estimates and proximity alerts unavailable until #426 supplies a verified destination. Tracking shows the unavailable estimate alongside a live position. The map, recorded mission endpoints and fallback eligibility remain open in #396/#426.
+
+B2B mission supervision reports connection attempts and pilot interruptions alongside the last received sample. It offers Retry tracking when a recorded tracking target is offline and no connection attempt is running.
+
+PR #514 bounds a connection attempt that receives no authentication acknowledgement. After 15 seconds, Live Tracking returns to a retryable state and reports the timeout. The last known position stays labelled within the current session.
+
+The subscriber closes its connection when its route loses focus or the app goes to the background. Returning to the focused route reauthenticates and requires a fresh broadcast before marking a position live.
+
+Live Tracking distinguishes the departure of the last connected broadcaster from a viewer connection failure. The screen keeps any saved observation as last known, clears live ETA and waits for a new broadcast from the same authorized stream.
+
 ## 8. Audit status
 
 **MERGED / VERIFIED.**

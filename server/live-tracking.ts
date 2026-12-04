@@ -18,7 +18,7 @@ import {
   type TrackingMode,
   type TrackingTarget,
 } from "./live-tracking-access";
-import { appendOperationalEvent, recordTelemetrySample } from "./operational-trace-service";
+import { recordTelemetrySample } from "./operational-trace-service";
 import { traceChannelForTarget } from "../shared/operational-trace-policy";
 
 interface PositionUpdate {
@@ -37,9 +37,6 @@ interface PositionUpdate {
 interface TrackedDelivery {
   lastPosition: PositionUpdate | null;
   subscribers: Set<WebSocket>;
-  dropoff?: { lat: number; lng: number };
-  geofenceTriggered?: boolean;
-  etaSeconds?: number;
 }
 
 interface PilotConnection {
@@ -58,7 +55,6 @@ type AuthenticateMessage = {
 
 const activeDeliveries = new Map<string, TrackedDelivery>();
 const pilotConnections = new Map<WebSocket, PilotConnection>();
-const GEOFENCE_RADIUS_M = 500;
 const AUTH_TIMEOUT_MS = 10_000;
 const ALLOWED_VEHICLE_TYPES = new Set(["drone", "auto", "van", "ebike", "terrestrial"]);
 
@@ -132,38 +128,6 @@ function parsePositionMessage(
   };
 }
 
-function parseDropoff(url: URL): { lat: number; lng: number } | null {
-  const lat = finiteNumber(url.searchParams.get("dropoffLat"));
-  const lng = finiteNumber(url.searchParams.get("dropoffLng"));
-  if (lat == null || lng == null || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-    return null;
-  }
-  return { lat, lng };
-}
-
-function haversineDistance(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const R = 6371000;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLng = (lng2 - lng1) * Math.PI / 180;
-  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-    Math.sin(dLng / 2) * Math.sin(dLng / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-}
-
-function calculateETA(distanceM: number, speedMs: number, vehicleType: string): number {
-  const defaultSpeeds: Record<string, number> = {
-    drone: 15,
-    auto: 8.3,
-    van: 6.9,
-    ebike: 5.6,
-    terrestrial: 8.3,
-  };
-  const effectiveSpeed = speedMs > 1 ? speedMs : (defaultSpeeds[vehicleType] || 8.3);
-  return Math.round(distanceM / effectiveSpeed);
-}
-
 function getOrCreateDelivery(key: string): TrackedDelivery {
   let delivery = activeDeliveries.get(key);
   if (!delivery) {
@@ -193,14 +157,9 @@ function attachSubscriber(ws: WebSocket, authorization: TrackingAuthorization): 
   return key;
 }
 
-function attachPilot(ws: WebSocket, url: URL, authorization: TrackingAuthorization): PilotConnection {
+function attachPilot(ws: WebSocket, authorization: TrackingAuthorization): PilotConnection {
   const key = streamKey(authorization.target, authorization.resourceId);
-  const delivery = getOrCreateDelivery(key);
-  const dropoff = parseDropoff(url);
-  if (dropoff) {
-    delivery.dropoff = dropoff;
-    delivery.geofenceTriggered = false;
-  }
+  getOrCreateDelivery(key);
 
   const connection: PilotConnection = {
     pilotId: authorization.pilotId!,
@@ -269,46 +228,9 @@ async function handlePilotMessage(
     recordedAt: new Date(position.timestamp),
   });
 
-  let etaSeconds: number | null = null;
-  let distanceM: number | null = null;
-  if (delivery.dropoff) {
-    distanceM = haversineDistance(position.lat, position.lng, delivery.dropoff.lat, delivery.dropoff.lng);
-    etaSeconds = calculateETA(distanceM, position.speed, position.vehicleType);
-    delivery.etaSeconds = etaSeconds;
-
-    if (!delivery.geofenceTriggered && distanceM <= GEOFENCE_RADIUS_M) {
-      delivery.geofenceTriggered = true;
-      await appendOperationalEvent({
-        channel: traceChannelForTarget(authorization.target),
-        targetType: authorization.target,
-        targetId: authorization.resourceId,
-        actorUserId: authorization.pilotId,
-        actorRole: "delivery_partner",
-        eventType: "geofence_entered",
-        latitude: position.lat,
-        longitude: position.lng,
-        vehicleType: position.vehicleType,
-        details: { distanceM: Math.round(distanceM), etaSeconds },
-      });
-      broadcastToSubscribers(delivery, {
-        type: "geofence_entered",
-        target: authorization.target,
-        deliveryId: authorization.resourceId,
-        pilotId: authorization.pilotId,
-        distanceM: Math.round(distanceM),
-        etaSeconds,
-        message: `Pilot is within ${GEOFENCE_RADIUS_M}m of delivery point. Estimated arrival: ${Math.ceil(etaSeconds / 60)} min.`,
-      });
-    }
-  }
-
-  broadcastToSubscribers(delivery, {
-    type: "position",
-    data: position,
-    eta: etaSeconds != null && distanceM != null
-      ? { seconds: etaSeconds, distanceM: Math.round(distanceM) }
-      : undefined,
-  });
+  // #426 owns the recorded destination contract. Coordinates supplied by a
+  // broadcaster are telemetry and cannot establish the mission's destination.
+  broadcastToSubscribers(delivery, { type: "position", data: position });
 }
 
 /**
@@ -380,7 +302,7 @@ export function initLiveTracking(): WebSocketServer {
           if (authorization.mode === "subscriber") {
             subscriberStreamKey = attachSubscriber(ws, authorization);
           } else {
-            attachPilot(ws, url, authorization);
+            attachPilot(ws, authorization);
           }
 
           sendJson(ws, {
@@ -432,7 +354,7 @@ export function initLiveTracking(): WebSocketServer {
       if (pilot) {
         pilotConnections.delete(ws);
         const delivery = activeDeliveries.get(pilot.streamKey);
-        if (delivery) {
+        if (delivery && !hasPilotForStream(pilot.streamKey)) {
           broadcastToSubscribers(delivery, {
             type: "pilot_disconnected",
             target: pilot.target,

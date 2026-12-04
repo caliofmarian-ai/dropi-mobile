@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { liveTrackingPositionTime, liveTrackingSampleDeadline } from "../shared/live-tracking-freshness";
 
 function source(path: string): string {
   return readFileSync(resolve(process.cwd(), path), "utf8");
@@ -24,6 +25,15 @@ describe("live-tracking server wiring", () => {
     expect(text).toContain("authorization.notificationRecipientId");
   });
 
+  it("keeps live position streaming when the mission has no recorded destination", () => {
+    const server = source("server/live-tracking.ts");
+    const screen = source("app/pilot/live-tracking.tsx");
+    expect(server).toContain("attachPilot(ws, authorization)");
+    expect(server).not.toMatch(/dropoffLat|dropoffLng|calculateETA|geofence_entered/);
+    expect(server).toMatch(/await recordTelemetrySample\([\s\S]*?broadcastToSubscribers\(delivery, \{ type: "position", data: position \}\)/);
+    expect(screen).toMatch(/hasLivePosition && !eta && \([\s\S]*?Estimated arrival unavailable/);
+  });
+
   it("namespaces equal numeric IDs by order vs b2b target", () => {
     const text = source("server/live-tracking.ts");
     expect(text).toContain('return `${target}:${deliveryId}`');
@@ -32,9 +42,11 @@ describe("live-tracking server wiring", () => {
 });
 
 describe("live-tracking client wiring", () => {
-  it("subscriber hook authenticates with the stored DROPi session token", () => {
+  it("subscriber hook authenticates with the current DROPi session token", () => {
     const text = source("hooks/use-live-tracking.ts");
-    expect(text).toContain('AsyncStorage.getItem(TOKEN_KEY)');
+    expect(text).toContain("const { user, token, loading } = useDropiAuth()");
+    expect(text).toContain("const token = sessionToken");
+    expect(text).not.toContain("AsyncStorage");
     expect(text).toContain('type: "authenticate", mode: "subscriber", token');
     expect(text).toContain("target,");
   });
@@ -58,10 +70,140 @@ describe("live-tracking client wiring", () => {
     const text = source("app/pilot/live-tracking.tsx");
     expect(text).toContain("Active Delivery Position");
     expect(text).toContain("Last Known Delivery Position");
-    expect(text).toContain("not live telemetry");
+    expect(text).toContain('hasLivePosition ? "LIVE" : position ? "LAST KNOWN"');
+    expect(text).toContain("Waiting for a new position update.");
     expect(text).toContain('position.vehicleType || "Unavailable"');
     expect(text).not.toContain("Pilot in Flight");
     expect(text).not.toContain('position.vehicleType || "Drone"');
+  });
+
+  it("expires a live sample after 30 seconds and bounds server-clock skew", () => {
+    const now = Date.parse("2026-11-30T05:00:00Z");
+    const sampleAt = (offset: number) => new Date(now + offset).toISOString();
+    expect(liveTrackingSampleDeadline(sampleAt(-29_999), now)).toBe(now + 1);
+    expect(liveTrackingSampleDeadline(sampleAt(-30_000), now)).toBeNull();
+    expect(liveTrackingSampleDeadline(sampleAt(5_000), now)).toBe(now + 30_000);
+    expect(liveTrackingSampleDeadline(sampleAt(5_001), now)).toBeNull();
+    expect(liveTrackingSampleDeadline("invalid sample time", now)).toBeNull();
+  });
+
+  it("ignores delayed and duplicate positions before changing interruption or freshness", () => {
+    const now = Date.parse("2026-12-04T10:00:00Z");
+    const previous = now - 1000;
+    const timestamp = (at: number) => new Date(at).toISOString();
+    expect(liveTrackingPositionTime(timestamp(previous - 1), now, previous)).toBeNull();
+    expect(liveTrackingPositionTime(timestamp(previous), now, previous)).toBeNull();
+    expect(liveTrackingPositionTime(timestamp(previous + 1), now, previous)).toBe(previous + 1);
+    expect(liveTrackingPositionTime(timestamp(now + 5001), now, previous)).toBeNull();
+
+    const hook = source("hooks/use-live-tracking.ts");
+    const auth = hook.split('if (data.type === "authenticated")')[1].split('else if (data.type === "position")')[0];
+    expect(auth).not.toContain("setPilotInterruptedScope");
+    expect(hook).toMatch(/liveTrackingPositionTime\(position\.timestamp, now, previous\?\.scope === scope \? previous\.recordedAt : undefined\);\s*if \(recordedAt === null\) return;\s*latestPosition\.current = \{ scope, recordedAt \};[\s\S]*?if \(liveUntil !== null\) setPilotInterruptedScope\(null\);/);
+  });
+
+  it("opens tracking only for an explicit order or B2B delivery and keeps raw coordinates in details", () => {
+    const screen = source("app/pilot/live-tracking.tsx");
+    expect(screen).not.toContain("parseInt(");
+    expect(screen).toContain('params.target === "b2b" || params.target === "order"');
+    expect(screen).toContain("target !== undefined && Number.isSafeInteger(deliveryId) && deliveryId > 0");
+    expect(screen).toContain("enabled: hasTrackingTarget");
+    expect(screen).toMatch(/showDiagnostics && \([\s\S]*?position\.lat\.toFixed/);
+    expect(screen).not.toContain("setTrail");
+  });
+
+  it("retries offline tracking by replacing the socket and rereading the authenticated session", () => {
+    const screen = source("app/pilot/live-tracking.tsx");
+    const hook = source("hooks/use-live-tracking.ts");
+    expect(screen).toMatch(/!connected && !connecting[\s\S]*?onPress=\{retry\}/);
+    expect(hook).toMatch(/const retry = useCallback\(\(\) => \{\s*disconnect\(\);[\s\S]*?void connect\(\);/);
+    expect(hook).toMatch(/clearTimeout\(reconnectTimer.current\)/);
+    expect(hook).toMatch(/const token = sessionToken;\s*if \(!token\)[\s\S]*?return;[\s\S]*?new WebSocket/);
+    expect(hook).toContain("enabled && failure?.scope === scope");
+  });
+
+  it("bounds a stalled subscriber handshake and exposes manual recovery", () => {
+    const hook = source("hooks/use-live-tracking.ts");
+    const screen = source("app/pilot/live-tracking.tsx");
+    expect(hook).toContain("TRACKING_HANDSHAKE_TIMEOUT_MS = 15_000");
+    expect(hook).toMatch(/handshakeTimer\.current = setTimeout\(\(\) => \{\s*if \(wsRef\.current !== ws \|\| authenticated\) return;\s*allowReconnectRef\.current = false;[\s\S]*?connection timed out[\s\S]*?finishConnection\(\);\s*ws\.close\(\);\s*\}, TRACKING_HANDSHAKE_TIMEOUT_MS\)/);
+    expect(hook).toMatch(/const finishConnection = \(\) => \{\s*if \(wsRef\.current !== ws\) return;\s*clearHandshakeTimer\(\);\s*wsRef\.current = null;\s*setConnectedScope\(null\);\s*setConnectingScope\(null\);\s*markPositionStale\(\);/);
+    expect(hook).toMatch(/data\.type === "authenticated"\) \{\s*authenticated = true;\s*clearHandshakeTimer\(\);/);
+    expect(hook).toMatch(/const disconnect = useCallback\(\(\) => \{\s*allowReconnectRef\.current = false;\s*clearHandshakeTimer\(\);/);
+    expect(hook).toContain("ws.onclose = finishConnection;");
+    expect(screen).toContain('error ?? "Tracking connection offline."');
+    expect(screen).toMatch(/!connected && !connecting[\s\S]*?onPress=\{retry\}/);
+  });
+
+  it("only keeps a subscriber connection on the focused tracking screen", () => {
+    const hook = source("hooks/use-live-tracking.ts");
+    expect(hook).toContain("const isFocused = useIsFocused()");
+    expect(hook).toMatch(/const connect = useCallback\(\(\) => \{\s*if \(!enabled \|\| !isFocused[\s\S]*?AppState\.currentState === "background"\) return;/);
+    expect(hook).toMatch(/\[clearHandshakeTimer, deliveryId, enabled, isFocused,[^\]]+\]/);
+    expect(hook).toMatch(/void connect\(\);\s*return \(\) => disconnect\(\);\s*\}, \[connect, disconnect, scope\]/);
+    expect(hook).toMatch(/if \(!isFocused\) return;\s*const sub = AppState\.addEventListener\("change"/);
+    expect(hook).toContain("enabled && connectedScope === scope && isFocused");
+  });
+
+  it("clears the previous tracking connection and hides its data on a session change", () => {
+    const hook = source("hooks/use-live-tracking.ts");
+    expect(hook).toMatch(/const \{ scope, sessionToken \} = useMemo\([\s\S]*?scope: Symbol\(stream\)[\s\S]*?\[stream, viewerId, token\]\)/);
+    expect(hook).toContain("enabled && sessionToken && sample?.scope === scope");
+    expect(hook).toContain("hasLivePosition && geofence?.scope === scope");
+    expect(hook).toContain("enabled && connectedScope === scope");
+    expect(hook).toContain("enabled && completedScope === scope");
+    expect(hook).toContain("setSample((current) => current?.scope === scope ? current : null)");
+    expect(hook).toMatch(/const socket = wsRef.current;\s*wsRef.current = null;\s*socket\?\.close/);
+    expect(hook).toMatch(/return \(\) => disconnect\(\);\s*\}, \[connect, disconnect, scope\]/);
+    expect(hook).toMatch(/if \(!authenticated \|\| accessUnavailable\) \{[\s\S]*?setSample\(null\);[\s\S]*?ws.close\(\)/);
+  });
+
+  it("distinguishes unavailable tracking access from a retryable connection failure", () => {
+    const hook = source("hooks/use-live-tracking.ts");
+    const screen = source("app/pilot/live-tracking.tsx");
+    const mission = source("app/mission/[id].tsx");
+    const accessCodes = hook.match(/const accessUnavailable = \[(.+?)\]\.includes\(data.code\)/)?.[1];
+    expect(accessCodes).toBe('"AUTH_REQUIRED", "AUTH_INVALID", "ACCOUNT_INACTIVE", "FORBIDDEN", "TARGET_NOT_FOUND"');
+    expect(hook).toContain("enabled && failure?.scope === scope && failure.accessUnavailable === true");
+    expect(screen).toContain('accessUnavailable ? "UNAVAILABLE" : "OFFLINE"');
+    expect(screen).toMatch(/!connected && !connecting && !accessUnavailable && \([\s\S]*?onPress=\{retry\}/);
+    expect(mission).toContain('liveTrackingAccessUnavailable ? "UNAVAILABLE" : "OFFLINE"');
+    expect(mission).toMatch(/!liveConnecting && !liveTrackingAccessUnavailable && \([\s\S]*?onPress=\{retryLiveTracking\}/);
+  });
+
+  it("uses a separate freshness signal for both order and B2B tracking", () => {
+    const server = source("server/live-tracking.ts");
+    const hook = source("hooks/use-live-tracking.ts");
+    const mission = source("app/mission/[id].tsx");
+    expect(server).toMatch(/subscriberStreamKey = attachSubscriber[\s\S]*?type: "authenticated"/);
+    expect(hook).toContain("authenticated ? liveTrackingSampleDeadline(position.timestamp, now) : null");
+    expect(hook).toMatch(/data\.type === "pilot_disconnected"\) \{[\s\S]*?markPositionStale\(\)/);
+    expect(hook).toContain("sample?.scope === scope");
+    expect(hook).toContain("position.deliveryId !== deliveryId");
+    expect(hook).toContain("eta: hasLivePosition ? currentSample.eta : null");
+    expect(mission).toContain('hasLivePosition ? "LIVE" : livePosition ? "LAST KNOWN"');
+  });
+
+  it("reports a pilot interruption only for its authenticated stream and clears it on a fresh broadcast", () => {
+    const server = source("server/live-tracking.ts");
+    const hook = source("hooks/use-live-tracking.ts");
+    const screen = source("app/pilot/live-tracking.tsx");
+    expect(server).toMatch(/pilotConnections\.delete\(ws\);[\s\S]*?if \(delivery && !hasPilotForStream\(pilot.streamKey\)\) \{\s*broadcastToSubscribers\(delivery, \{\s*type: "pilot_disconnected"/);
+    expect(hook).toMatch(/data\.type === "pilot_disconnected"\) \{\s*if \(!authenticated \|\| data\.deliveryId !== deliveryId \|\| data\.target !== target\) return;\s*setPilotInterruptedScope\(scope\);\s*markPositionStale\(\)/);
+    expect(hook).toMatch(/const liveUntil = authenticated \? liveTrackingSampleDeadline[\s\S]*?if \(liveUntil !== null\) setPilotInterruptedScope\(null\)/);
+    expect(hook).toContain("pilotInterrupted: connected && !hasLivePosition && pilotInterruptedScope === scope");
+    expect(screen).toContain('pilotInterrupted ? "Pilot connection interrupted. Waiting for new telemetry."');
+    expect(screen).toContain('connected ? waitingMessage ?? "Waiting for a new position update."');
+  });
+
+  it("allows mission supervision to recover tracking for a recorded target", () => {
+    const mission = source("app/mission/[id].tsx");
+    expect(mission).toContain("const hasLiveTrackingTarget = Number.isSafeInteger(liveDeliveryId) && liveDeliveryId > 0;");
+    expect(mission).toContain("&& hasLiveTrackingTarget,");
+    expect(mission).toContain("connecting: liveConnecting");
+    expect(mission).toContain("retry: retryLiveTracking");
+    expect(mission).toContain('else if (pilotInterrupted) telemetryNotice = "Pilot connection interrupted. Waiting for new telemetry.";');
+    expect(mission).toMatch(/hasLiveTrackingTarget && !liveConnected && !liveConnecting && !liveTrackingAccessUnavailable && \([\s\S]*?onPress=\{retryLiveTracking\}[\s\S]*?Retry tracking/);
   });
 
   it("delivery-partner dashboard no longer contains debug tracking IDs", () => {
