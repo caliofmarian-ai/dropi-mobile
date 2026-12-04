@@ -39,6 +39,15 @@ def wait_for_label(label, evidence, screen):
     raise RuntimeError(f"Android did not display {label!r} in {PACKAGE}")
 
 
+def tap_label(label, evidence, screen):
+    node = wait_for_label(label, evidence, screen)
+    bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+    if bounds is None:
+        raise ValueError(f"Android did not report the bounds for {label!r}")
+    left, top, right, bottom = map(int, bounds.groups())
+    adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+
+
 def capture_failure(evidence):
     probes = {
         "failure-screen.png": ("exec-out", "screencap", "-p"),
@@ -61,21 +70,27 @@ def capture_failure(evidence):
 def main():
     evidence = Path(sys.argv[1])
     try:
-        launch = adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+        launch_args = ("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+        launch = adb(*launch_args)
         (evidence / "launch.txt").write_bytes(launch)
-        register = wait_for_label("Register →", evidence, "01-login")
-        bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", register.get("bounds", ""))
-        if bounds is None:
-            raise ValueError("Android did not report the registration control's bounds")
-        left, top, right, bottom = map(int, bounds.groups())
-        adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+        tap_label("Register →", evidence, "01-login")
         wait_for_label("Join the DROPi logistics platform", evidence, "02-registration")
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         wait_for_label("Register →", evidence, "03-back-to-login")
+        adb("shell", "am", "force-stop", PACKAGE)
+        (evidence / "relaunch.txt").write_bytes(adb(*launch_args))
+        wait_for_label("Register →", evidence, "04-cold-relaunch-login")
+        tap_label("Enter Visual Demo Mode", evidence, "05-demo-entry")
+        tap_label("Marketplace", evidence, "06-demo-channel")
+        tap_label("Customer", evidence, "07-demo-role")
+        wait_for_label("My Deliveries", evidence, "08-demo-dashboard")
+        adb("shell", "am", "force-stop", PACKAGE)
+        (evidence / "demo-relaunch.txt").write_bytes(adb(*launch_args))
+        wait_for_label("My Deliveries", evidence, "09-restored-demo-dashboard")
     except Exception:
         capture_failure(evidence)
         raise
-    print("Standalone app displayed login, opened registration, and returned to login on Android.")
+    print("Android verified registration navigation, cold guest entry, and restoration of the local visual demo.")
 
 
 if __name__ == "__main__":

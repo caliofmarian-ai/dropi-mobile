@@ -106,7 +106,7 @@ export default function RegisterScreen() {
         <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           <View className="flex-1 max-w-sm w-full self-center">
             <View className="mb-6 mt-4">
-              <TouchableOpacity onPress={() => safeGoBack(router)} style={{ marginBottom: 16 }}>
+              <TouchableOpacity onPress={() => safeGoBack(router, "/login")} style={{ marginBottom: 16 }}>
                 <Text className="text-primary text-base font-medium">← Back</Text>
               </TouchableOpacity>
               <Text className="text-3xl font-bold text-foreground">Create Account</Text>
@@ -208,7 +208,7 @@ export default function RegisterScreen() {
             <PrivacyPolicyLink />
             <View className="flex-row justify-center mt-4">
               <Text className="text-muted text-sm">Already have an account? </Text>
-              <TouchableOpacity onPress={() => safeGoBack(router)}>
+              <TouchableOpacity onPress={() => safeGoBack(router, "/login")}>
                 <Text className="text-primary text-sm font-medium">Login</Text>
               </TouchableOpacity>
             </View>
