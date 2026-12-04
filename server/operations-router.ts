@@ -489,9 +489,12 @@ export const operationsRouter = router({
   }),
 
   myPilotMissionById: protectedProcedure
-    .input(z.object({ id: z.number() }))
+    .input(z.object({ id: z.number(), viewerId: z.number().int().positive().optional() }))
     .query(async ({ ctx, input }) => {
-      const user = ctx.user as any;
+      const user = ctx.user!;
+      if (input.viewerId !== undefined && input.viewerId !== user.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Mission read does not match the current account" });
+      }
       const isAdmin = user.role === "admin" || user.dropiRole === "system_administrator";
       if (!isAdmin && user.dropiRole !== "delivery_partner") return null;
 

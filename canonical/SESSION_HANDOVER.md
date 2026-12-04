@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Scope B2B mission details to the signed-in viewer (#425, PR #518)
+
+Mission Details reads are keyed by both the mission and the active account. A supplied viewer must match the authenticated session before the server reads the mission. Existing clients can omit the viewer and keep their original authorization checks.
+
+After verified Railway and Android publication, open an assigned synthetic B2B mission as its authorized courier. Switch to a different QA account and verify that the previous mission's saved status, mode and addresses are absent. Return to the eligible account and confirm that the mission reads normally. No operational action is required for this check.
+
 ### 2026-12-03 — Confirm Active Deliveries is empty only after the feeds respond (#425, PR #518)
 
 The assignment APIs return an unavailable error when either database read cannot be completed. Active Deliveries uses the existing per-feed retry path instead of showing zero assignments. A successful empty read still returns the original response shape.

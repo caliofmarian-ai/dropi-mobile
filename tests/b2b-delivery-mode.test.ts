@@ -116,6 +116,19 @@ describe("B2B delivery mode display", () => {
     expect(b2bDeliveryStatusLabel(undefined)).toBe("Status unavailable");
   });
 
+  it("rejects a B2B mission read for a different viewer before accessing the database", async () => {
+    getDb.mockClear();
+    await expect(missionReader(11).myPilotMissionById({ id: 7, viewerId: 12 }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(getDb).not.toHaveBeenCalled();
+
+    getDb.mockResolvedValueOnce({
+      select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
+    });
+    await expect(missionReader(11).myPilotMissionById({ id: 7, viewerId: 11 })).resolves.toBeNull();
+    expect(getDb).toHaveBeenCalledOnce();
+  });
+
   it("preserves the assigned pilot's access boundary", async () => {
     getDb.mockResolvedValueOnce({
       select: () => ({ from: () => ({ where: () => ({ limit: async () => [{ assignedPilotId: 11 }] }) }) }),
@@ -127,7 +140,10 @@ describe("B2B delivery mode display", () => {
     const mission = readFileSync("app/mission/[id].tsx", "utf8");
     const fallback = mission.slice(mission.indexOf("if (!mission)"), mission.indexOf("const syncStatusToServer"));
     expect(mission).toContain("missionReadUnavailable = missionQuery.isError || missionQuery.isPaused");
-    expect(mission).toContain("validMissionId && !missionReadUnavailable ? missionQuery.data : null");
+    expect(mission).toContain("canReadMission && !missionReadUnavailable ? missionQuery.data : null");
+    expect(mission).toContain("const canReadMission = !loading && viewerId != null && validMissionId;");
+    expect(mission).toMatch(/myPilotMissionById\.useQuery\(\s*\{ id: missionId, viewerId \},\s*\{ enabled: canReadMission \}/);
+    expect(fallback).toContain("Sign in to view the mission.");
     expect(fallback).toContain('showRetry ? "Mission data unavailable" : "Mission not found"');
     expect(fallback).toContain("missionQuery.refetch({ cancelRefetch: false })");
     expect(fallback).not.toContain("pilotUpdateStatus");

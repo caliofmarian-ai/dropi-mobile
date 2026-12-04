@@ -55,15 +55,17 @@ export default function MissionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useColors();
-  const { user } = useDropiAuth();
+  const { user, loading } = useDropiAuth();
+  const viewerId = user?.id;
   const missionId = Number(id);
   const validMissionId = Number.isSafeInteger(missionId) && missionId > 0;
+  const canReadMission = !loading && viewerId != null && validMissionId;
   const missionQuery = trpc.operations.myPilotMissionById.useQuery(
-    { id: missionId },
-    { enabled: validMissionId },
+    { id: missionId, viewerId },
+    { enabled: canReadMission },
   );
   const missionReadUnavailable = missionQuery.isError || missionQuery.isPaused;
-  const mission = validMissionId && !missionReadUnavailable ? missionQuery.data : null;
+  const mission = canReadMission && !missionReadUnavailable ? missionQuery.data : null;
   const [phase, setPhase] = useState<MissionPhase>("detail");
   const [verificationStatus, setVerificationStatus] = useState<string | null>(null);
   const [checkingVerification, setCheckingVerification] = useState(false);
@@ -104,12 +106,12 @@ export default function MissionDetailScreen() {
   }, [missionId, vehicleType]);
 
   if (!mission) {
-    const awaitingMission = validMissionId && (missionQuery.isFetching || (missionQuery.isPending && !missionReadUnavailable));
-    const showRetry = validMissionId && missionReadUnavailable && !missionQuery.isFetching;
+    const awaitingMission = loading || (canReadMission && (missionQuery.isFetching || (missionQuery.isPending && !missionReadUnavailable)));
+    const showRetry = canReadMission && missionReadUnavailable && !missionQuery.isFetching;
     return (
       <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center px-6">
         <Text accessibilityLiveRegion="polite" className="text-muted">
-          {awaitingMission ? "Loading mission…" : showRetry ? "Mission data unavailable" : "Mission not found"}
+          {awaitingMission ? "Loading mission…" : viewerId == null ? "Sign in to view the mission." : showRetry ? "Mission data unavailable" : "Mission not found"}
         </Text>
         {showRetry && (
           <TouchableOpacity
