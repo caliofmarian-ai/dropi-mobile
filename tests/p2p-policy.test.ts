@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   assertP2pActiveListingLimit,
@@ -11,6 +12,7 @@ import {
   MARKETPLACE_LISTING_POLICY_VERSION,
   MARKETPLACE_MAX_LISTING_IMAGES,
   assertMarketplaceListingAttestation,
+  communityOfferApprovalBlock,
   isFoodMarketplaceCategory,
 } from "../shared/marketplace-policy";
 
@@ -70,4 +72,101 @@ test("food category activates consumption safeguards", () => {
   assert.equal(isFoodMarketplaceCategory("Food & Groceries"), true);
   assert.equal(isFoodMarketplaceCategory("food-groceries"), true);
   assert.equal(isFoodMarketplaceCategory("Electronics"), false);
+});
+
+test("community offer approval requires submission evidence, food declarations and a future expiry", () => {
+  const now = new Date("2026-11-30T08:00:00Z");
+  const listing = {
+    category: "Electronics",
+    itemCondition: "used",
+    policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
+    attestedAt: new Date("2026-11-29T08:00:00Z"),
+    attestationData: {
+      rulesAccepted: true,
+      truthfulListing: true,
+      authorizedToOffer: true,
+      notProhibitedRestricted: true,
+      moderationAcknowledged: true,
+    },
+    imageUrls: ["/api/p2p/media/test"],
+    foodSafety: null,
+    expiresAt: "2026-11-30T08:00:01Z",
+  };
+
+  assert.equal(communityOfferApprovalBlock(listing, now), null);
+  assert.match(communityOfferApprovalBlock({ ...listing, policyVersion: null }, now) ?? "", /missing.*metadata/i);
+  assert.match(communityOfferApprovalBlock({ ...listing, attestationData: null }, now) ?? "", /complete seller declarations/i);
+  assert.match(communityOfferApprovalBlock({ ...listing, attestationData: { rulesAccepted: true } }, now) ?? "", /complete seller declarations/i);
+  assert.match(communityOfferApprovalBlock({
+    ...listing, attestationData: { ...listing.attestationData, authorizedToOffer: false },
+  }, now) ?? "", /complete seller declarations/i);
+  assert.match(communityOfferApprovalBlock({ ...listing, imageUrls: [] }, now) ?? "", /image/i);
+  assert.match(communityOfferApprovalBlock({ ...listing, category: "Legacy category" }, now) ?? "", /not eligible/i);
+  const foodListing = { ...listing, category: "Food & Groceries" };
+  const foodSafety = { ingredients: "Rice", allergens: "None declared", storageInstructions: "Keep chilled" };
+  for (const incomplete of [null, {}, { ingredients: "Rice" }, { ...foodSafety, allergens: "  " }]) {
+    assert.match(communityOfferApprovalBlock({ ...foodListing, foodSafety: incomplete }, now) ?? "", /ingredients, allergen and storage/i);
+  }
+  assert.equal(communityOfferApprovalBlock({ ...foodListing, foodSafety }, now), null);
+  assert.equal(communityOfferApprovalBlock({ ...foodListing, foodSafety: { ...foodSafety, useByDate: null } }, now), null);
+  assert.match(communityOfferApprovalBlock({
+    ...foodListing, itemCondition: "prepared", foodSafety: { ...foodSafety, useByDate: " " },
+  }, now) ?? "", /use-by or consumption date/i);
+  assert.equal(communityOfferApprovalBlock({
+    ...foodListing, itemCondition: "prepared", foodSafety: { ...foodSafety, useByDate: "2026-12-01" },
+  }, now), null);
+  assert.match(communityOfferApprovalBlock({ ...listing, expiresAt: now }, now) ?? "", /expired/i);
+  assert.match(communityOfferApprovalBlock({ ...listing, expiresAt: new Date(NaN) }, now) ?? "", /expiry.*unavailable/i);
+});
+
+test("moderation reads distinguish an unavailable queue and share the approval rules", () => {
+  const router = readFileSync("server/p2p-router.ts", "utf8");
+  const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
+  assert.match(router, /pendingCommunityOffers: adminProcedure\s*\.input[\s\S]*?\.query[\s\S]*?if \(!db\) throw new TRPCError/);
+  assert.match(router, /input\.action === "approve"[\s\S]*?communityOfferApprovalBlock\(listing\)/);
+  assert.match(screen, /queueUnavailable = pending\.isError \|\| pending\.isPaused/);
+  assert.match(screen, /queueReady = pending\.isSuccess && !queueUnavailable/);
+  assert.match(screen, /queueUnavailable && \([\s\S]*?Moderation queue unavailable[\s\S]*?onPress=\{refreshQueue\}/);
+  assert.match(screen, /queueReady && !hasOffers[\s\S]*?Queue empty/);
+  assert.match(screen, /<RefreshControl refreshing=\{pending\.isFetching\} onRefresh=\{refreshQueue\}/);
+  assert.match(screen, /pending\.refetch\(\{ cancelRefetch: true \}\)/);
+  assert.match(screen, /const approvalBlock = communityOfferApprovalBlock\(listing, reviewTime\)/);
+  assert.match(screen, /expiry > reviewTime\.getTime\(\) \? Math\.min\(next, expiry\) : next/);
+  assert.match(screen, /const delay = Math\.min\(15_000, Math\.max\(0, nextExpiry - Date\.now\(\)\)\)/);
+  assert.match(screen, /setTimeout\(\(\) => setClock\(Date\.now\(\)\), delay\)[\s\S]*?clearTimeout\(timer\)/);
+  assert.match(screen, /AppState\.addEventListener\("change"[\s\S]*?if \(state === "active"\) setClock\(Date\.now\(\)\)[\s\S]*?subscription\.remove\(\)/);
+  assert.match(screen, /const approveDisabled = moderate\.isPending \|\| approvalBlock !== null/);
+  assert.match(screen, /disabled=\{approveDisabled\}/);
+  assert.match(screen, /View seller declarations/);
+  assert.match(screen, /MARKETPLACE_LISTING_DECLARATIONS\.map[\s\S]*?listing\.attestationData\?\.\[key\][\s\S]*?"Confirmed"[\s\S]*?"Not confirmed"[\s\S]*?"Not recorded"/);
+});
+
+test("the moderation views do not reuse another reviewer's pending queue or form", () => {
+  const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
+  const overview = readFileSync("app/admin/marketplace-overview.tsx", "utf8");
+  assert.match(screen, /<ModerationQueue key=\{user.id\} viewerId=\{user.id\}/);
+  assert.match(screen, /pendingCommunityOffers\.useQuery\(\{ viewerId \}\)/);
+  assert.match(screen, /moderate\.mutateAsync\(\{ viewerId, listingId, action,/);
+  assert.match(overview, /pendingCommunityOffers\.useQuery\(\s*user \? \{ viewerId: user.id \} : undefined/);
+  assert.match(overview, /pendingP2p.isSuccess && !pendingP2p.isPaused \? String\(pendingP2p.data.length\) : "Unavailable"/);
+});
+
+test("moderation starts a new rejection draft for each offer and submits only its own reason", () => {
+  const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
+  assert.match(screen, /setRejectionDraft\(\{ listingId: listing\.id, note: "" \}\)/);
+  assert.match(screen, /rejectionDraft\?\.listingId === listing\.id \? rejectionDraft : null/);
+  assert.match(screen, /current\?\.listingId === listing\.id \? \{ \.\.\.current, note \} : current/);
+  assert.match(screen, /const rejectNote = rejectionDraft\?\.listingId === listingId \? rejectionDraft\.note\.trim\(\) : ""/);
+  assert.match(screen, /if \(action === "reject" && !rejectNote\) return Alert\.alert\("Rejection reason required"\)/);
+  assert.match(screen, /if \(decisionInFlight\.current \|\| !queueReady\) return;[\s\S]*?decisionInFlight\.current = true;[\s\S]*?await moderate\.mutateAsync[\s\S]*?finally \{\s*decisionInFlight\.current = false/);
+});
+
+test("moderation reloads the queue before showing actions after an unconfirmed decision", () => {
+  const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
+  assert.match(screen, /queueUnavailable = pending\.isError \|\| pending\.isPaused \|\| decisionNeedsRefresh/);
+  assert.match(screen, /const offers = queueReady \? pending\.data : \[\]/);
+  assert.match(screen, /pending\.refetch\(\{ cancelRefetch: true \}\)\.then\(\(result\) => \{\s*if \(!result\.isSuccess \|\| result\.isPaused\) return;\s*setDecisionNeedsRefresh\(false\)/);
+  assert.match(screen, /result\.data\.some\(\(listing\) => listing\.id === current\.listingId\) \? current : null/);
+  assert.match(screen, /catch \(error\) \{[\s\S]*?setDecisionNeedsRefresh\(true\);\s*refreshQueue\(\);[\s\S]*?Alert\.alert\("Decision could not be confirmed"/);
+  assert.match(screen, /pendingCommunityOffers\.invalidate\(\{ viewerId \}, \{ exact: true \}\)/);
 });
