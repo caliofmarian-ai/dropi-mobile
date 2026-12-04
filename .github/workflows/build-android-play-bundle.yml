@@ -1,0 +1,109 @@
+name: Build signed DROPi Android App Bundle
+
+on:
+  workflow_dispatch:
+    inputs:
+      recipient_certificate_b64:
+        description: Public RSA transfer certificate (base64 DER) for the encrypted download
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dropi-android-production-bundle
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+      EXPO_PUBLIC_API_BASE_URL: ${{ vars.EXPO_PUBLIC_API_BASE_URL }}
+      ANDROID_UPLOAD_CERT_SHA256: ${{ vars.ANDROID_UPLOAD_CERT_SHA256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+      - name: Confirm free Android quota, existing signer and transfer recipient
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          RECIPIENT_CERTIFICATE: ${{ inputs.recipient_certificate_b64 }}
+        run: |
+          printf '%s' "$RECIPIENT_CERTIFICATE" | base64 --decode | openssl x509 -inform DER -out "$RUNNER_TEMP/recipient.pem"
+          openssl x509 -checkend 0 -noout -in "$RUNNER_TEMP/recipient.pem"
+          printf 'transfer check' | openssl cms -encrypt -binary -aes-256-gcm -outform DER -out /dev/null "$RUNNER_TEMP/recipient.pem"
+          node <<'NODE'
+          const api = new URL(process.env.EXPO_PUBLIC_API_BASE_URL);
+          if (api.protocol !== 'https:' || /^(localhost|127\.|\[::1\])/.test(api.hostname) || api.password || api.username) {
+            throw Error('Expected the public HTTPS mobile API endpoint');
+          }
+          const profile = require('./eas.json').build.production;
+          if (profile.android?.buildType !== 'app-bundle' || (profile.credentialsSource ?? 'remote') !== 'remote') {
+            throw Error('The production profile must build an app bundle with Expo-managed credentials');
+          }
+          NODE
+          node scripts/qa/check-eas-android-release.mjs
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9.12.0
+      - run: pnpm install --frozen-lockfile
+      - uses: expo/expo-github-action@v9
+        with:
+          eas-version: 23.2.0
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Wait for Expo to sign the production build and download its AAB
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          umask 077
+          result="$RUNNER_TEMP/dropi-workflow.json"
+          errors="$RUNNER_TEMP/dropi-workflow-private.log"
+          build="$RUNNER_TEMP/dropi-build.json"
+          trap 'rm -f "$result" "$errors" "$build"' EXIT
+          # The Expo build job signs on Expo. GitHub only starts and observes the workflow.
+          source_mode=$(cat "$RUNNER_TEMP/dropi-eas-source")
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=normal)"
+          ref_args=()
+          if [[ "$source_mode" == 'git-ref' ]]; then ref_args=(--ref "$GITHUB_SHA"); fi
+          if ! eas workflow:run .eas/workflows/build-android-play-bundle.yml "${ref_args[@]}" --input "public_api_url=$EXPO_PUBLIC_API_BASE_URL" --wait --non-interactive --json > "$result" 2> "$errors"; then
+            if grep -Eiq 'FREE_TIER_LIMIT|build quota|free plan.*limit' "$result" "$errors"; then echo 'Expo refused the build because the Free quota was exhausted.'; fi
+            echo 'Expo did not deliver a successful production Android job.' >&2
+            exit 1
+          fi
+          build_id=$(jq -er '[.jobs[] | select(.key == "android_play") | (.outputs.build_id // .turtleBuild.id)] | if length == 1 then .[0] else error("Expected one Android job") end' "$result")
+          [[ "$build_id" =~ ^[0-9a-fA-F-]{36}$ ]]
+          eas build:view "$build_id" --json > "$build" 2>> "$errors"
+          archive_url=$(jq -er --arg sha "$GITHUB_SHA" --arg project "$EAS_PROJECT_ID" --arg source "$source_mode" '
+            select(.status == "FINISHED" and .platform == "ANDROID" and .buildProfile == "production" and .distribution == "STORE" and .app.id == $project and
+            (.gitCommitHash == $sha or ($source == "archive" and .gitCommitHash == null)) and .appIdentifier == "space.manus.dropi.mobile.t20260627") |
+            (.artifacts.applicationArchiveUrl // .artifacts.buildUrl) | select(startswith("https://"))' "$build")
+          printf '%s\n' "$build_id" > "$RUNNER_TEMP/dropi-eas-build-id"
+          curl --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --retry 2 -o "$RUNNER_TEMP/DROPi-release.aab" "$archive_url"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Validate, identify the signer, and encrypt the signed bundle
+        run: |
+          curl --fail --location --silent --show-error --retry 2 -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $RUNNER_TEMP/bundletool.jar" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/delivery"
+          export EAS_SIGNER_SHA256
+          EAS_SIGNER_SHA256=$(cat "$RUNNER_TEMP/dropi-eas-cert.sha256")
+          bash scripts/qa/verify-android-play-bundle.sh "$RUNNER_TEMP/DROPi-release.aab" "$RUNNER_TEMP/bundletool.jar" > "$RUNNER_TEMP/delivery/verification.txt"
+          printf 'git_commit=%s\neas_build=%s\neas_source=%s\n' "$GITHUB_SHA" "$(cat "$RUNNER_TEMP/dropi-eas-build-id")" "$(cat "$RUNNER_TEMP/dropi-eas-source")" >> "$RUNNER_TEMP/delivery/verification.txt"
+          openssl cms -encrypt -binary -aes-256-gcm -in "$RUNNER_TEMP/DROPi-release.aab" -outform DER -out "$RUNNER_TEMP/delivery/DROPi-release.aab.cms" "$RUNNER_TEMP/recipient.pem"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dropi-encrypted-play-bundle
+          path: ${{ runner.temp }}/delivery/
+          if-no-files-found: error
+          retention-days: 7
