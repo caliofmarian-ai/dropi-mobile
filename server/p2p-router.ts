@@ -14,6 +14,7 @@ import {
   normalizeMarketplaceCategory,
   normalizeMarketplaceZone,
 } from "../shared/marketplace-policy";
+import { PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { buildAuditAttribution, type AuditSessionLike } from "./audit-policy";
 import { createAuditLog, getDb } from "./db";
@@ -307,17 +308,21 @@ export const p2pRouter = router({
 
   createPrivateParcel: protectedProcedure
     .input(z.object({
+      viewerId: z.number().int().positive().optional(),
       pickupAddress: z.string().trim().min(1).max(1000),
       deliveryAddress: z.string().trim().min(1).max(1000),
       packageDescription: z.string().trim().min(1).max(2000),
-      weightGrams: z.number().int().positive().max(50000),
+      weightGrams: z.number().int().positive().max(PRIVATE_PARCEL_MAX_WEIGHT_GRAMS),
       zone: z.string().trim().min(1).max(100),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const actor = actorFromContext(ctx.user);
       assertP2pActor(actor);
+      if (input.viewerId !== undefined && input.viewerId !== actor.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "The parcel draft belongs to a different account." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       assertPrivateParcel(input);
       const zone = normalizeMarketplaceZone(input.zone);
       if (actor.zone && normalizeMarketplaceZone(actor.zone).toLowerCase() !== zone.toLowerCase()) {
@@ -347,29 +352,44 @@ export const p2pRouter = router({
       return { requestId, requestUid, status: "initiated" as const };
     }),
 
-  myPrivateParcels: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
-    if (!db) return [];
-    const actor = actorFromContext(ctx.user);
-    assertP2pActor(actor);
-    return db.select().from(p2pParcelRequests)
-      .where(eq(p2pParcelRequests.ownerId, actor.id))
-      .orderBy(desc(p2pParcelRequests.createdAt));
-  }),
-
-  cancelPrivateParcel: protectedProcedure
-    .input(z.object({ requestId: z.number().int().positive() }))
-    .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+  myPrivateParcels: protectedProcedure
+    .input(z.object({ viewerId: z.number().int().positive() }).optional())
+    .query(async ({ ctx, input }) => {
       const actor = actorFromContext(ctx.user);
       assertP2pActor(actor);
+      if (input && input.viewerId !== actor.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Private parcel history belongs to the signed-in account." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Private parcels unavailable" });
+      return db.select().from(p2pParcelRequests)
+        .where(eq(p2pParcelRequests.ownerId, actor.id))
+        .orderBy(desc(p2pParcelRequests.createdAt));
+    }),
+
+  cancelPrivateParcel: protectedProcedure
+    .input(z.object({ requestId: z.number().int().positive(), viewerId: z.number().int().positive().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const actor = actorFromContext(ctx.user);
+      assertP2pActor(actor);
+      if (input.viewerId !== undefined && input.viewerId !== actor.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Cancellation belongs to a different account." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const [request] = await db.select().from(p2pParcelRequests)
         .where(and(eq(p2pParcelRequests.id, input.requestId), eq(p2pParcelRequests.ownerId, actor.id)))
         .limit(1);
       if (!request) throw new TRPCError({ code: "NOT_FOUND", message: "Private parcel request not found" });
       if (request.status !== "initiated") throw new TRPCError({ code: "BAD_REQUEST", message: "Only initiated private parcels can be cancelled" });
-      await db.update(p2pParcelRequests).set({ status: "cancelled" }).where(eq(p2pParcelRequests.id, request.id));
+      const [result] = await db.update(p2pParcelRequests).set({ status: "cancelled" }).where(and(
+        eq(p2pParcelRequests.id, request.id),
+        eq(p2pParcelRequests.ownerId, actor.id),
+        eq(p2pParcelRequests.status, "initiated"),
+      ));
+      if (result.affectedRows !== 1) {
+        throw new TRPCError({ code: "CONFLICT", message: "This private parcel changed. Check the refreshed history." });
+      }
       await audit({ user: ctx.user, session: ctx.session, action: "p2p.private_parcel.cancelled", resourceType: "p2p_private_parcel", resourceId: String(request.id), severity: "warning" });
       return { success: true };
     }),

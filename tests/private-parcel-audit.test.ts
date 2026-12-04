@@ -1,0 +1,34 @@
+import { describe, expect, it, vi } from "vitest";
+import { logProcedureCall } from "../server/audit-middleware";
+import type { TrpcContext } from "../server/_core/context";
+
+const { createAuditLog } = vi.hoisted(() => ({ createAuditLog: vi.fn() }));
+vi.mock("../server/db", () => ({ createAuditLog }));
+
+describe("private parcel audit minimization", () => {
+  it.each([true, false])("omits raw parcel input when success is %s", async (success) => {
+    await logProcedureCall({
+      ctx: {
+        user: { id: 41, channel: "C1", dropiRole: "customer" },
+        req: { headers: {}, ip: "127.0.0.1" },
+      } as TrpcContext,
+      path: "p2p.createPrivateParcel",
+      procedureType: "mutation",
+      startTime: Date.now(),
+      success,
+      input: {
+        id: "raw-extra-field",
+        pickupAddress: "Example pickup",
+        deliveryAddress: "Example destination",
+        packageDescription: "Example contents",
+        weightGrams: 500,
+      },
+    });
+    expect(createAuditLog).toHaveBeenLastCalledWith(expect.objectContaining({
+      userId: 41,
+      action: "p2p.createPrivateParcel",
+      resourceId: null,
+      details: expect.objectContaining({ accessKind: "WRITE", input: null, decision: null, success }),
+    }));
+  });
+});

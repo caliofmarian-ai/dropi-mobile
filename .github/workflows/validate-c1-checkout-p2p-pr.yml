@@ -17,16 +17,21 @@ on:
       - app/register.tsx
       - drizzle.config.ts
       - drizzle/0014_c1_p2p.sql
+      - tests/private-parcel-audit.test.ts
+      - tests/private-parcel-history.test.ts
       - drizzle/p2p-schema.ts
       - drizzle/meta/_journal.json
       - components/community-offer-calendar.tsx
       - lib/community-offer-expiry.ts
       - lib/marketplace-cart.ts
+      - lib/private-parcel-addresses.ts
       - lib/p2p-media-url.ts
       - server/order-management-service.ts
       - server/p2p-policy.ts
       - server/p2p-router.ts
       - server/routers.ts
+      - shared/private-parcel-policy.ts
+      - server/audit-middleware.ts
       - shared/marketplace-policy.ts
       - tests/c1-checkout-p2p-contract.test.ts
       - tests/community-offer-expiry.test.ts
@@ -80,6 +85,8 @@ jobs:
       - name: Run C1 and M1 regression certification
         run: >-
           pnpm exec vitest run
+          tests/private-parcel-audit.test.ts
+          tests/private-parcel-history.test.ts
           tests/order-state-machine.test.ts
           tests/order-transition-notifications.test.ts
           tests/order-management-integration-contract.test.ts

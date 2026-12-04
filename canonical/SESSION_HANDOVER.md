@@ -22,6 +22,39 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Private parcel address confirmation on Android and web (#519)
+
+Reconciled the existing parcel draft with the customer-scoped Community Offer history and expiry workflow. A customer who selects a saved address that would replace entered text can keep the draft or confirm in the expanded parcel row on either platform. Editing an address, leaving the row or changing customer clears the pending choice.
+
+### 2026-12-04 — Refresh private parcel history from the existing P2P screen (#362, PR #519)
+
+The **My private parcels** heading offers **Refresh private parcels** after the first read. A paused or failed read offers **Retry private parcels**. Both use the signed-in owner's existing history query and keep the parcel draft intact.
+
+After a verified Android release, open **Marketplace → P2P → My private parcels** with an approved synthetic customer. Refresh existing QA history, verify the progress label, and check retry after an interrupted read. Check that the draft and the account boundary are preserved. Leave the draft unsubmitted and existing requests unchanged. Promotion remains subject to #476.
+
+### 2026-12-03 — Validate the weight as entered on private parcel drafts (#362, PR #519)
+
+Private parcels accept a weight written in digits from 1 through 50,000 grams. The form checks the entered text before converting it, so pasted values such as `1e3`, `0x10` and `1,000` show the weight guidance and preserve the draft. The existing server limit still validates the resulting whole-gram number.
+
+After verified Android publication, open **Marketplace → P2P → Private parcel** with a synthetic draft. Paste `1e3` and verify that the submission stops at **Invalid weight**. Replace it with `1000` and leave the draft unsubmitted.
+
+### 2026-12-03 — Validate private parcel weight before submission (#362, PR #519)
+
+The form shows the accepted range from 1 to 50,000 whole grams under the weight field. Invalid input is rejected before the request is sent. Android and the existing server rules share the same limit.
+
+After Android publication, open Marketplace → P2P → Private parcel. With a synthetic draft, enter 50,001 grams and verify that the app rejects the submission before sending and preserves the draft. Correct it to 50,000 grams and leave the draft unsubmitted.
+
+### 2026-12-03 — Scope the private parcel draft to the current account (#362, PR #519)
+
+The P2P screen remounts on account changes so the parcel addresses, description, weight and confirmation state start fresh. The address replacement callback and parcel result alerts expire when that screen unmounts. An outstanding request still reconciles the originating owner's history.
+
+After publication, use two authorized QA customer accounts. Enter addresses, a description and a weight without submitting. Leave an address reuse confirmation open, switch accounts, and return to P2P. Check that the second account opens a fresh draft and that confirming an old prompt, if it remains visible, leaves the current form alone. If account switching requires leaving the screen, verify the fresh draft on return.
+
+### 2026-12-03 — Confirm private parcel cancellation (#362, PR #519)
+
+Cancel request opens a confirmation on the history card. Keep request dismisses it. Confirm cancellation sends the authenticated account and request ID, and the server applies the existing owner and initiated-status checks. Installed clients can still use the original request shape.
+
+After publication, open P2P → My private parcels as a customer with a synthetic initiated request. Choose Cancel request and then Keep request to check that the status stays initiated. Repeat with Confirm cancellation and verify the recorded cancelled status.
 ### 2026-12-04 — Existing QA accounts and release evidence (#379, #364)
 
 The release check for `dc39954b` verified the production health endpoint and a normal login plus protected profile read for `human.customer`. The server returned the matching C1 customer and a verified email flag. The QA inbox separately received a recovery message. See the [production verification on #516](https://github.com/caliofmarian-ai/dropi-mobile/pull/516) and the [QA sender run](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47368876847). The physical Android buyer/moderator checks and the Delivery Partner reset have their own acceptance criteria. Continue with existing canonical roles and approved QA data.
@@ -630,6 +663,36 @@ Dacă userul a introdus emailul exact lowercase (`dropi.deliveries@gmail.com`), 
 
 
 ## 2. Starea Curentă a Proiectului
+
+### 2026-11-30 — Private parcel address review (#362)
+
+The candidate adds **View private addresses** to the owner's existing parcel
+history. The address fields already exist in the private request table. The C1
+creation audit keeps its domain metadata and the generic tRPC event goes into
+the audit stream without the submitted parcel body. Existing historical audit
+records follow the current retention policy. Verify the Railway revision first.
+After Android publication, open **Marketplace → P2P → My private parcels** and
+expand an existing authorized QA request. Choose **Use pickup address** or
+**Use delivery address** and verify that the other field keeps its current
+value. **Use both addresses** fills the pair. If a selected field contains a
+different address, confirm its replacement or keep the entered details. The
+form remains editable. Leave the request unsubmitted during device verification.
+
+On 2026-12-01 PR #519 gave private parcel history an account-specific query key.
+The server validates the optional viewer ID and uses the authenticated owner for
+the read. A paused or failed read offers **Retry private parcels**. After
+publication, verify this with two authorized QA accounts and synthetic history.
+
+On 2026-12-02 PR #519 added cancellation feedback. On an authorized writable QA
+fixture, verify that **Cancel request** shows progress and displays the saved
+cancelled status after acknowledgement. If acknowledgement cannot be verified,
+check the refreshed status before retrying. Keep real requests unchanged.
+
+On the same candidate, use a synthetic parcel in authorized QA to verify
+that a repeated tap makes a single submission, **Sending request…** is
+visible during the request, and the draft clears after acknowledgement.
+With an unconfirmed response, verify that the draft remains editable and that
+the screen directs the customer to refreshed private history before retrying.
 
 ### ✅ Funcții terminate
 - Planificarea canonică Passenger Mobility pentru România și Filipine, corpusul juridic versionat, matricea de trasabilitate, registrul de blocaje, specificația UX și backlogul #460/#453–#459 — documentație only, runtime not live, merged prin PR #478 la `0147e9e1d79d8e33b9b1fd55003877f426eda6e2` ✅

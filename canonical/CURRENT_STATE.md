@@ -80,6 +80,8 @@ Missing transport authority must fail closed; UI/server code must not silently c
 Key state:
 
 - Auth & Accounts — substantial real implementation, still `in-progress` at epic level;
+- Private parcel address review (#362) — the candidate lets the owner reuse the recorded pickup and delivery addresses from private history individually or as a pair in the editable parcel form. History is cached per account and a failed or paused read shows a retry. The P2P form starts with a fresh draft after an account switch, and an earlier parcel confirmation or request response cannot alter that draft. The generic creation audit omits request content. Cancellation requires a second, account-bound confirmation. It shows progress, uses the acknowledged status and refreshes history if the outcome is uncertain. The server cancels only a request that still belongs to the owner and is still initiated. The form shows the existing 50,000 gram limit and validates it before sending. GPS capture, account address book and persisted coordinates remain open;
+  Parcel submission checks required fields, locks the visible draft during one outstanding request and keeps it when acknowledgement is unavailable. The app refreshes account-scoped history, and the server rejects an account mismatch on the submitted draft.
 - Data Persistence & Sync — partial; offline strategy and some persisted preferences/addresses remain open;
 - Order Management — partial/in-progress;
 - Marketplace C1 — **reconciled on 2026-09-12 from `completed` back to `in-progress`** because #362/#364 and current source prove remaining canonical gaps;

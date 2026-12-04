@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { isPrivateParcelWeightGrams, parsePrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
 import {
   assertP2pActiveListingLimit,
   assertP2pActor,
@@ -51,6 +52,20 @@ test("private parcel validates addresses, description and bounded positive weigh
   assert.doesNotThrow(() => assertPrivateParcel({ pickupAddress: "A", deliveryAddress: "B", packageDescription: "Books", weightGrams: 1200 }));
   assert.throws(() => assertPrivateParcel({ pickupAddress: "", deliveryAddress: "B", packageDescription: "Books", weightGrams: 1200 }), /addresses/i);
   assert.throws(() => assertPrivateParcel({ pickupAddress: "A", deliveryAddress: "B", packageDescription: "Books", weightGrams: 50001 }), /50000/i);
+  assert.equal(PRIVATE_PARCEL_MAX_WEIGHT_GRAMS, 50_000);
+  assert.equal(isPrivateParcelWeightGrams(1), true);
+  assert.equal(isPrivateParcelWeightGrams(50_000), true);
+  for (const weight of [0, -1, 0.5, 50_001, Infinity, NaN]) {
+    assert.equal(isPrivateParcelWeightGrams(weight), false);
+  }
+});
+
+test("private parcel weight entry accepts whole grams in decimal digits", () => {
+  assert.equal(parsePrivateParcelWeightGrams("1"), 1);
+  assert.equal(parsePrivateParcelWeightGrams(" 050000 "), 50_000);
+  for (const input of ["", "0", "50001", "1e3", "0x10", "0b10", "+1000", "1000.0", "1,000", "1 000", "1000 g"]) {
+    assert.equal(parsePrivateParcelWeightGrams(input), undefined, input);
+  }
 });
 
 test("Marketplace listing attestation is versioned and fail-closed", () => {

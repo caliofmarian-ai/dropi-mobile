@@ -1,3 +1,4 @@
+import { isPrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
 export const P2P_MAX_ACTIVE_COMMUNITY_LISTINGS = 3 as const;
 
 export type P2pOfferType = "donation" | "free_transfer" | "fixed_price";
@@ -59,7 +60,7 @@ export function assertPrivateParcel(input: {
 }) {
   if (!input.pickupAddress.trim() || !input.deliveryAddress.trim()) throw new Error("Pickup and delivery addresses are required.");
   if (!input.packageDescription.trim()) throw new Error("Package description is required.");
-  if (!Number.isSafeInteger(input.weightGrams) || input.weightGrams <= 0 || input.weightGrams > 50000) {
-    throw new Error("Package weight must be between 1 and 50000 grams.");
+  if (!isPrivateParcelWeightGrams(input.weightGrams)) {
+    throw new Error(`Package weight must be between 1 and ${PRIVATE_PARCEL_MAX_WEIGHT_GRAMS} grams.`);
   }
 }
