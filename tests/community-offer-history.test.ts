@@ -1,3 +1,7 @@
+import { QueryClient } from "@tanstack/react-query";
+import { createTRPCClient } from "@trpc/client";
+import { createTRPCQueryUtils } from "@trpc/react-query";
+import type { AppRouter } from "../server/routers";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { SQL } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,6 +25,19 @@ describe("Community Offer history", () => {
   it("rejects a viewer identifier that differs from the authenticated owner", async () => {
     await expect(api.myCommunityOffers({ viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(db.getDb).not.toHaveBeenCalled();
+  });
+
+  it("invalidates the owner's actual tRPC query while keeping the other account's history fresh", async () => {
+    const cache = new QueryClient();
+    const utils = createTRPCQueryUtils({ client: createTRPCClient<AppRouter>({ links: [] }), queryClient: cache });
+    const owner = { viewerId: 11 };
+    const other = { viewerId: 12 };
+    const history = utils.p2p.myCommunityOffers;
+    history.setData(owner, []);
+    history.setData(other, []);
+    await history.invalidate(owner);
+    expect(cache.getQueryState(history.queryOptions(owner).queryKey)?.isInvalidated).toBe(true);
+    expect(cache.getQueryState(history.queryOptions(other).queryKey)?.isInvalidated).toBe(false);
   });
 
   it("reports an unavailable store as a failed read", async () => {

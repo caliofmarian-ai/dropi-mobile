@@ -1,7 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { TRPCClientError } from "@trpc/client";
 import { ActivityIndicator, Alert, AppState, Image, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
+import { Image as ExpoImage } from "expo-image";
+import { getApiBaseUrl } from "@/constants/oauth";
+import { p2pMediaSource } from "@/lib/p2p-media-url";
 import { CommunityOfferCalendar } from "@/components/community-offer-calendar";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
@@ -52,6 +55,13 @@ async function imageToBase64(image: SelectedImage): Promise<string> {
     reader.onerror = reject;
     reader.readAsDataURL(blob);
   });
+}
+
+function OfferHistoryPhoto({ url }: { url: string }) {
+  const { token } = useDropiAuth();
+  const source = useMemo(() => p2pMediaSource(url, token, getApiBaseUrl()), [url, token]);
+  if (!source) return null;
+  return <ExpoImage source={source} cachePolicy="none" style={{ width: 88, height: 88, borderRadius: 10, marginTop: 8 }} />;
 }
 
 export default function P2pScreen() {
@@ -175,7 +185,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         Alert.alert("Offer closure could not be confirmed", "Check the offer status in My community offers before trying again.");
       }
     } finally {
-      void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput, { exact: true });
+      void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
       offerCloseInFlight.current = false;
     }
   }
@@ -279,7 +289,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         },
       });
       if (accountScreenActive.current) resetOfferForm();
-      await utils.p2p.myCommunityOffers.invalidate(offerHistoryInput, { exact: true });
+      await utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
       if (!accountScreenActive.current) return;
       Alert.alert("Submitted for moderation", "The item, photos and declarations are now available to moderation. The offer is not public until approved.");
     } catch (error) {
@@ -353,6 +363,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel={expiryDate ? `Offer expiry, ${expiryDate.toLocaleString()}` : "Choose offer expiry date"}
+            aria-expanded={showExpiryCalendar}
             accessibilityState={{ expanded: showExpiryCalendar, disabled: isSubmittingOffer }}
             disabled={isSubmittingOffer}
             onPress={() => {
@@ -439,7 +450,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                 : "Offer expiry unavailable"}
             </Text>
             {Array.isArray(offer.imageUrls) && offer.imageUrls[0] ? (
-              <Image source={{ uri: offer.imageUrls[0] }} style={{ width: 88, height: 88, borderRadius: 10, marginTop: 8 }} />
+              <OfferHistoryPhoto url={offer.imageUrls[0]} />
             ) : null}
             {canClose && (
               offerToClose?.listingId === offer.id && offerToClose.viewerId === offer.ownerId ? (

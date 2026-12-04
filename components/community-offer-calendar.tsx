@@ -73,6 +73,7 @@ export function CommunityOfferCalendar({ now, selectedExpiry, onSelect }: Props)
                 key={column}
                 accessibilityRole="button"
                 accessibilityLabel={day.toLocaleDateString(undefined, { calendar: "gregory", dateStyle: "full" })}
+                aria-pressed={selected}
                 accessibilityState={{ disabled, selected }}
                 disabled={disabled}
                 onPress={() => {

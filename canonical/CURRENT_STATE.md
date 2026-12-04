@@ -1,10 +1,12 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-11-30
+> Updated: 2026-12-04
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
+
+Customer registration and email confirmation reached `main` in [PR #520](https://github.com/caliofmarian-ai/dropi-mobile/pull/520) at `038fef761d58ef2e94996c3bec9ba03435ab9ff3`. All 15 checks passed before merge. The [standalone Android build](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47336791763) uses this revision. Physical-device acceptance remains open.
 
 ## 1. Project isolation
 
@@ -120,7 +122,7 @@ Key state:
 - #258 / #259 — real multimodal fleet registry and availability/assignment/location.
 - #461 — controlled future Express 5 migration; Express major is not routine dependency maintenance.
 - #475 — repository/public metadata still uses obsolete drone-only / `not a marketplace` identity and must be reconciled to current multimodal canon without rewriting historical archives.
-- #476 — `main` is currently unprotected; define and enforce a stable PR/required-check gate without deadlocking path-specific workflows.
+- #476 — the main promotion ruleset is active. Verify applicable checks and record the technical review on the current PR head before merge.
 - #165 — source/live test-role infrastructure exists; owner Android/Phantom acceptance remains explicit.
 - #460 / #453–#459 — Passenger Mobility Phase 0 legal/entity/jurisdiction-pack decisions remain open; runtime and public exposure stay disabled.
 
@@ -153,7 +155,7 @@ No replacement product-completion percentage is canonical yet; use phase/capabil
 
 ## 9. Repository governance state
 
-- `main` was observed as unprotected during the audit; #476 owns branch/ruleset enforcement.
+- GitHub activated [ruleset #28746677](https://github.com/caliofmarian-ai/dropi-mobile/rules/28746677) on 2026-12-04. It requires a pull request with a current base and the GitHub Actions check `Run DROPi test suites` (app ID `15368`), blocks deletion and force pushes, and has no bypass actors. The single-maintainer workflow requires a technical review recorded on the PR head. Its configured external approval count is zero. [Deployment](../DEPLOYMENT.md#5-protecția-promovării-în-main-476) covers review evidence, rule verification and recovery.
 - The repository description still reflects obsolete drone-only / `not a marketplace` wording; #475 owns current public repository identity.
 - Historical recovered packages may retain their original wording for provenance; they are not current product truth.
 - Issue/PR status must not substitute for source evidence when the two have drifted; reconcile explicitly (as done for Marketplace #71).

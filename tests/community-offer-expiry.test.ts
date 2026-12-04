@@ -52,6 +52,8 @@ test("the form uses the calendar and rechecks the selected instant after prepari
   assert.doesNotMatch(form, /<TextInput[^>]*value=\{expiryDate\}/);
   assert.match(calendar, /const disabled = !isFutureCommunityOfferExpiry\(expiry, now\)/);
   assert.match(calendar, /disabled=\{disabled\}/);
+  assert.match(calendar, /aria-pressed=\{selected\}/);
+  assert.match(form, /aria-expanded=\{showExpiryCalendar\}/);
   assert.match(form, /await Promise\.all\(selectedImages[\s\S]*?!isFutureCommunityOfferExpiry\(expiresAt, new Date\(\)\)[\s\S]*?await createOffer\.mutateAsync\(/);
 });
 
@@ -117,7 +119,7 @@ test("offer drafts and in-flight photo preparation stay with the signed-in custo
   assert.match(form, /useLayoutEffect\(\(\) => \{\s*accountScreenActive\.current = true;\s*return \(\) => \{ accountScreenActive\.current = false; \};/);
   assert.match(form, /createCommunityOffer\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
   assert.match(handler, /await Promise\.all\(selectedImages[\s\S]*?if \(!accountScreenActive\.current\) return;[\s\S]*?await createOffer\.mutateAsync\(\{\s*viewerId: offerHistoryInput\.viewerId,/);
-  assert.match(handler, /invalidate\(offerHistoryInput, \{ exact: true \}\);\s*if \(!accountScreenActive\.current\) return;\s*Alert\.alert\("Submitted/);
+  assert.match(handler, /invalidate\(offerHistoryInput\);\s*if \(!accountScreenActive\.current\) return;\s*Alert\.alert\("Submitted/);
 });
 
 test("closing an offer shows the recorded result or asks the owner to check the status", () => {
@@ -127,7 +129,7 @@ test("closing an offer shows the recorded result or asks the owner to check the 
   assert.match(handler, /if \(!offerHistoryInput \|\| !accountScreenActive\.current \|\| offerCloseInFlight\.current\s*\|\| offerToClose\?\.listingId !== listingId \|\| offerToClose\.viewerId !== offerHistoryInput\.viewerId\) return;/);
   assert.match(handler, /offerCloseInFlight\.current = true;[\s\S]*?await closeOffer\.mutateAsync\(\{ listingId, viewerId: offerHistoryInput\.viewerId \}\);[\s\S]*?setData\(offerHistoryInput,[\s\S]*?offer\.id === listingId \? \{ \.\.\.offer, status: "closed" \}/);
   assert.match(handler, /catch \(error\) \{\s*if \(!accountScreenActive\.current\) return;[\s\S]*?error.data\?\.code === "CONFLICT"[\s\S]*?Alert\.alert\("Offer status changed"[\s\S]*?Alert\.alert\("Offer closure could not be confirmed"/);
-  assert.match(handler, /finally \{\s*void utils\.p2p\.myCommunityOffers\.invalidate\(offerHistoryInput, \{ exact: true \}\);\s*offerCloseInFlight\.current = false;/);
+  assert.match(handler, /finally \{\s*void utils\.p2p\.myCommunityOffers\.invalidate\(offerHistoryInput\);\s*offerCloseInFlight\.current = false;/);
   assert.match(form, /disabled=\{closeOffer\.isPending\}\s*onPress=\{\(\) => void closeCommunityOffer\(offer\.id\)\}/);
   assert.match(form, /offerToClose\?\.listingId === offer\.id && offerToClose\.viewerId === offer\.ownerId/);
   assert.match(form, /onPress=\{\(\) => setOfferToClose\(null\)\}[\s\S]*?Keep offer/);

@@ -7,7 +7,7 @@ import type { AppRouter } from "@/server/routers";
 
 const TRPC_NETWORK_TIMEOUT_MS = 15_000;
 
-type NativeFetchInput = Parameters<typeof fetch>[0];
+type NativeFetchInput = Parameters<typeof fetch>[0] | URL;
 type NativeFetchInit = Parameters<typeof fetch>[1];
 
 async function fetchWithTimeout(url: NativeFetchInput, options?: NativeFetchInit) {
@@ -24,7 +24,7 @@ async function fetchWithTimeout(url: NativeFetchInput, options?: NativeFetchInit
   const timeout = setTimeout(() => controller.abort(), TRPC_NETWORK_TIMEOUT_MS);
 
   try {
-    return await fetch(url, {
+    return await fetch(url instanceof URL ? url.href : url, {
       ...options,
       credentials: "include",
       signal: controller.signal,

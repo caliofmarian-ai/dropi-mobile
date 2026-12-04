@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ActivityIndicator, Text, View, TouchableOpacity, ScrollView, Alert, Image } from "react-native";
+import { ActivityIndicator, Text, View, TouchableOpacity, ScrollView, Alert, Image, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useDropiAuth } from "@/lib/auth-context";
@@ -16,16 +16,18 @@ export default function ProfileScreen() {
   const [photoLoading, setPhotoLoading] = useState(false);
 
   const handleLogout = () => {
-    Alert.alert("Logout", "Are you sure you want to sign out?", [
+    const signOut = async () => {
+      await logout();
+      router.replace("/login");
+    };
+    const message = "Are you sure you want to sign out?";
+    if (Platform.OS === "web") {
+      if (window.confirm(message)) void signOut();
+      return;
+    }
+    Alert.alert("Logout", message, [
       { text: "Cancel", style: "cancel" },
-      {
-        text: "Sign Out",
-        style: "destructive",
-        onPress: async () => {
-          await logout();
-          router.replace("/login");
-        },
-      },
+      { text: "Sign Out", style: "destructive", onPress: signOut },
     ]);
   };
 
