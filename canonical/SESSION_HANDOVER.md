@@ -30,6 +30,28 @@ An isolated SQL database and the HTTP router exercised registration, email verif
 
 In mobile-width Chromium, a customer registered through the Expo interface, confirmed the captured email code, opened their dashboard, refreshed, signed out and signed back in. The browser now sends the active DROPi session with authenticated API requests. A late verification response can update only its originating session. This run used an isolated database and captured mail. Physical Android acceptance is pending.
 
+### 2026-12-04 — Activate main promotion rules (#476, PR #512)
+
+GitHub activated [ruleset #28746677](https://github.com/caliofmarian-ai/dropi-mobile/rules/28746677) at 12:37 UTC. A pull request based on the latest `main` and a successful `Run DROPi test suites` from GitHub Actions are required. The ruleset has no bypass actors and blocks branch deletion and force pushes. The owner selected the single-maintainer process with zero required external approvals. Record the technical findings and test evidence in the PR on its exact head before merge. This supersedes the pending activation and independent-approval steps in the earlier handovers below.
+
+### 2026-12-04 — Rehearse P2P with the moderation queue (#476, PR #512)
+
+Rehearsed the current #510, #513, #516, #517 and #519 together on main `5921203b7d1475bb088b01ca57f34a4bef73d573`. The [deployment runbook](../DEPLOYMENT.md#repetiția-p2p-din-4-decembrie-2026) records the exact revisions and the resolutions for account-scoped offer confirmation, public discovery, private parcels and moderation price evidence. The combined local tree passed 598 tests with one existing skip, TypeScript, server bundling and the Android JS export.
+
+GitHub still reported main as unprotected and #510 had no review. Verify both gates on the current revisions before promoting #510. The previously delivered Logistics APK remains tied to the same main revision. Physical acceptance remains open in #468.
+
+### 2026-12-03 — Validate the combined P2P candidates (#476, PR #512)
+
+Rehearsed the current #510, #513, #517 and #519 together on main `5921203b7d1475bb088b01ca57f34a4bef73d573`. The [deployment runbook](../DEPLOYMENT.md#repetiția-p2p-din-3-decembrie-2026) records the exact revisions and how to reconcile expiry, public offer revalidation, saved price and account-scoped parcel controls. The rehearsal passed 579 tests with one existing skip, TypeScript, server bundling and the Android JS export.
+
+The next promotion starts with #510 after the ruleset and independent review are verified. The last published standalone APK continues to correspond to the Logistics checkpoint. Physical acceptance remains open in #468.
+
+### 2026-12-03 — Rehearse overlaps in the M1 promotion queue (#476, PR #512)
+
+Pairwise Git merges confirmed code or test overlaps between #510 and #517/#519, #513 and #517, and #514 and #515/#518. The deployment runbook records the behavior to preserve in each case. The exact heads and rehearsal results are recorded in #512.
+
+Verify active rules on main and an eligible independent approval before promotion. After the first merge, rerun the rehearsal with the new main and the latest head of the candidate being reconciled.
+
 ### 2026-11-30 — Logistics Network (#468)
 
 The #468 change uses a governed-unavailable state in the existing Logistics tab.
@@ -638,3 +660,21 @@ Ultima actualizare: 2026-09-12
 Actualizat de: Codex — corpus juridic canonic versionat, trasabilitate sursă–cerință–control, porți independente companie/partener și registru explicit de blocaje; versiune incrementată la v1.24.0.
 
 > **REAMINTIRE:** Orice agent care lucrează pe DROPi TREBUIE să actualizeze acest fișier la sfârșitul sesiunii. Fără actualizare = next agent pornește orb.
+
+## 9. 2026-11-30 — Main promotion (#476)
+
+The proposed GitHub rule targets `main` with a reviewed PR and `Run DROPi test suites` from GitHub Actions for all PRs to `main`. The deployment guide records how to verify the rule and recover through the reviewed PR path. At `5921203`, GitHub still returned no active rules. Recent PR review histories did not identify an independent approver. Confirm an eligible reviewer and record active ruleset evidence before promoting #510, then revalidate #511 against the resulting `main`.
+
+On 2026-12-01 PR #512 added local checks for the proposed main rules, the
+always-running required job and both distinct Privacy check names. The checks
+do not apply repository settings. Verify the effective rules in GitHub before
+promotion.
+
+PR #512 also names `DROPi Privacy controls` and `DROPi Privacy rights reporting`
+so each always-running check can be identified on the current PR head. Existing
+heads can still show `validate` until refreshed on the updated workflow files.
+
+On 2026-12-02 a local rehearsal confirmed that #510 conflicts with both #517
+and #519 in `app/p2p.tsx`. Follow the overlapping-PR instructions in Deployment
+after #510 lands. The PR #512 checkpoint records the tested revisions and
+local results. Rebuild the evidence from the updated PR heads before promotion.
