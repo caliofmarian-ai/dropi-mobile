@@ -6,9 +6,9 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
-Customer registration was repaired in [PR #520](https://github.com/caliofmarian-ai/dropi-mobile/pull/520). [PR #524](https://github.com/caliofmarian-ai/dropi-mobile/pull/524) added honest email delivery status and recovery on the same account. The verified standalone Android baseline is `49d5fc2e90ce956876754dff957cbd6457347dd3`, with [APK and emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/pull/528#issuecomment-7414372194) and a successful Railway deployment at the same revision. The emulator verified installation and navigation to registration. Physical-device acceptance and receipt at an authorized QA inbox remain open.
+Customer registration was repaired in [PR #520](https://github.com/caliofmarian-ai/dropi-mobile/pull/520). [PR #524](https://github.com/caliofmarian-ai/dropi-mobile/pull/524) added honest email delivery status and recovery on the same account. The latest verified standalone Android test build is `a7821580daaa0fbaa46174f48a99bca3d04cc43b`. [The #510 release checkpoint](https://github.com/caliofmarian-ai/dropi-mobile/pull/510#issuecomment-7415339199) records the first launch anomaly and both subsequent Android emulator passes. Physical-device acceptance remains open.
 
-The owner selected the dedicated DROPi Gmail mailbox for tester delivery. The [Railway Pro SMTP transport](../docs/GMAIL_TEST_SENDER.md) can use the existing Gmail app password. The Gmail API option requires OAuth consent. Production acceptance requires an explicit provider selection and a fresh message received in the intended tester mailbox.
+The Gmail paths are integrated through #529 and #530. [The controlled SMTP test](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47362673036) was rejected at authentication and delivered no message. The server returned to its prior Resend configuration, which currently serves the authorized owner inbox. A new approved Google credential and a controlled receipt check are needed for tester delivery. The live Railway revision before this moderation change was `c289c5985796d1ce84bfead93cc1049ce35925d2`.
 
 ## 1. Project isolation
 
@@ -81,6 +81,10 @@ Key state:
 - Data Persistence & Sync — partial; offline strategy and some persisted preferences/addresses remain open;
 - Order Management — partial/in-progress;
 - Marketplace C1 — **reconciled on 2026-09-12 from `completed` back to `in-progress`** because #362/#364 and current source prove remaining canonical gaps;
+- Community Offer moderation (#364) — the candidate shares approval rules between the admin screen and the server, shows saved seller declarations and expiry, and blocks approval when declarations are missing or incomplete. Moderators can pull to refresh the queue. An open photo closes if the listing or image disappears from the current queue or if the queue becomes unavailable. Android and Railway verification follow promotion;
+  Queue data, previews and an unfinished rejection form are scoped to the current reviewer in Android. The server verifies that the reviewer supplied by current clients matches the authenticated account.
+  A rejection reason belongs to the offer selected by that reviewer. Opening another offer's rejection form starts a blank reason. The queue sends one moderation decision at a time. If the decision response cannot be confirmed, the queue hides review actions until a fresh read succeeds. A rejection draft is kept only for an offer that is still pending.
+  Submission and moderation validate the same food disclosure fields. Approval stays disabled when saved ingredients, allergens or storage instructions are incomplete, or when prepared food lacks its use-by or consumption date.
 - Passenger Mobility (C1 extension) — **PLANNING CANON / NOT LIVE / FAIL-CLOSED**; merged through PR #478, with execution governed by epic #460 and #453–#459; no delivery verification, driving licence or catalog visibility grants passenger authority;
 - Cooperative Hub (C1 extension) — **CANONICAL PRODUCT DIRECTION / PLANNING ONLY / NOT IMPLEMENTED**; owner-approved through PR #479, with legal, accounting, PSP, seller-of-record, product-category and organization/RBAC gates still required before implementation;
 - COS/C2 — ready/planned; user-facing governed-unavailable scaffolding is not operational completion;
@@ -111,7 +115,7 @@ Key state:
 
 ## 6. Current high-priority open gaps
 
-- #362 — PR #510 adds a future-only local calendar for Community Offer expiry and shows the stored expiry date and time in the current owner's history. Pending and approved offers display Expired once the deadline passes. Owners can refresh moderation status in place. The history distinguishes an empty result from a failed or paused read and offers a retry. The server still validates expiry. Android delivery and device acceptance, currency and saved-address/map capture remain open.
+- #362 — PR #510 adds a future-only local calendar for Community Offer expiry and shows the stored expiry date and time in the current owner's history. Pending and approved offers display Expired once the deadline passes. Owners can refresh moderation status in place. The history distinguishes an empty result from a failed or paused read and offers a retry. The server still validates expiry. The standalone test APK has been delivered. Device acceptance, currency and saved-address/map capture remain open.
   The offer and its photos are rolled back if expiry is reached during the save. The form keeps the draft and refreshes the expiry state so the seller can choose a new date.
   The existing Close offer action reports when closure cannot be confirmed and refreshes owner history. The row changes to closed after the server acknowledges the request.
   The server only closes pending or approved offers belonging to the authenticated owner. If moderation has already rejected the offer, history shows the changed status after refresh. A repeated request for an already closed offer acknowledges the saved state without a second closure audit event.

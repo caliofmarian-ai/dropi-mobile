@@ -41,10 +41,62 @@ test("P2P media route is public only for approved unexpired listings", () => {
 
 test("P2P moderation requests protected media with the authenticated session token", () => {
   const moderation = source("app/admin/p2p-moderation.tsx");
-  const mediaUrl = source("lib/p2p-media-url.ts");
   assert.match(moderation, /const \{ user, token \} = useDropiAuth\(\)/);
   assert.match(moderation, /p2pMediaSource\(url, token, apiBaseUrl\)/);
-  assert.match(mediaUrl, /Authorization: `Bearer \$\{token\}`/);
+  assert.match(moderation, /p2pMediaSource\(preview\.url, token, apiBaseUrl\)/);
+});
+
+test("only the canonical DROPi media route receives the moderator session token", () => {
+  const apiBaseUrl = "https://api.dropi.example";
+  const mediaPath = "/api/p2p-media/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+  const uri = `${apiBaseUrl}${mediaPath}`;
+  const token = "test-session";
+  const authenticated = { uri, headers: { Authorization: "Bearer test-session" } };
+
+  assert.deepEqual(p2pMediaSource(mediaPath, token, `${apiBaseUrl}/`), authenticated);
+  assert.deepEqual(p2pMediaSource(uri, token, apiBaseUrl), authenticated);
+  assert.deepEqual(p2pMediaSource(mediaPath, null, apiBaseUrl), { uri });
+
+  for (const url of [
+    `https://legacy.example${mediaPath}`,
+    `${apiBaseUrl}.example${mediaPath}`,
+    `${apiBaseUrl}/photos/legacy.jpg`,
+  ]) {
+    assert.deepEqual(p2pMediaSource(url, token, apiBaseUrl), { uri: url });
+  }
+
+  assert.equal(p2pMediaSource("file:///private/photo.jpg", token, apiBaseUrl), null);
+  assert.equal(p2pMediaSource(null, token, apiBaseUrl), null);
+});
+
+test("moderators can open complete photo evidence and close it with Android Back", () => {
+  const moderation = source("app/admin/p2p-moderation.tsx");
+  assert.match(moderation, /onOpen=\{\(\) => setPreview/);
+  assert.match(moderation, /<Modal[^>]*onRequestClose=\{onClose\}/);
+  assert.match(moderation, /resizeMode="contain"/);
+  assert.match(moderation, /onError=\{\(\) => setFailed\(true\)\}/);
+  assert.match(moderation, /Photo unavailable/);
+});
+
+test("a failed moderation photo can retry the same scoped source inside the preview", () => {
+  const moderation = source("app/admin/p2p-moderation.tsx");
+  const preview = moderation.slice(
+    moderation.indexOf("function ModerationPhotoPreview("),
+    moderation.indexOf("export default function P2pModerationScreen("),
+  );
+  assert.match(preview, /source && !failed \? \([\s\S]*?source=\{source\}[\s\S]*?onError=\{\(\) => setFailed\(true\)\}/);
+  assert.match(preview, /Photo unavailable[\s\S]*?\{source && \([\s\S]*?onPress=\{\(\) => setFailed\(false\)\}[\s\S]*?Retry photo/);
+  assert.doesNotMatch(preview, /refetch\(|mutate\(|mutateAsync\(/);
+});
+
+test("the enlarged moderation photo must still belong to an item in the current queue", () => {
+  const moderation = source("app/admin/p2p-moderation.tsx");
+  assert.match(moderation, /const offers = queueReady \? pending\.data : \[\]/);
+  assert.match(moderation, /previewAvailable = preview !== null && offers\.some/);
+  assert.match(moderation, /listing\.id === preview\.listingId && listing\.imageUrls\?\.\[preview\.number - 1\] === preview\.url/);
+  assert.match(moderation, /setPreview\(\{ listingId: listing\.id, url, number: index \+ 1 \}\)/);
+  assert.match(moderation, /if \(!previewAvailable\) setPreview\(null\)/);
+  assert.match(moderation, /preview && previewAvailable && \([\s\S]*?<ModerationPhotoPreview/);
 });
 
 test("offer history loads protected item photos with the owner session at the configured API", () => {

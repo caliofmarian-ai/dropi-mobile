@@ -22,6 +22,33 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Integrate the Community Offer moderation queue (#364, PR #516)
+
+Reconciled the moderator queue with the owner expiry and protected photo handling from #510. Moderators can see why a pending listing cannot be approved, inspect photos and saved seller declarations, and retry a failed queue read. The decision still requires the current moderator session. The server rechecks expiry and listing state when writing. Phone acceptance uses an authorized moderator and an existing QA listing. Leave the offer pending. Governed buyer acknowledgement remains open.
+
+### 2026-12-04 — Refresh Community Offer approval at expiry (#364, PR #516)
+
+The review queue refreshes its approval state at the next recorded offer expiry and when Android returns to the foreground. The shared policy still validates each approval at tap time and on the server.
+
+After an authorized Android release, open **Review P2P Community Offers** with an authorized QA role and a synthetic pending offer near expiry. Leave the queue open or background Android until expiry, then verify the blocking reason and disabled **Approve** while leaving the listing pending. Promotion remains subject to #476.
+
+### 2026-12-03 — Retry moderation photo evidence in place (#364, PR #516)
+
+An authorized moderator can retry an image load inside its expanded preview after a connection failure. The retry requests the same photo through the existing authenticated media source. Offers whose photo source is unavailable still report **Photo unavailable**.
+
+After verified Android publication, open **Marketplace administration → Review P2P Community Offers** with a synthetic offer. Interrupt only its photo response, open the photo preview, then restore the test feed and press **Retry photo**. Confirm that the same photo appears and that the offer remains pending for review.
+
+### 2026-12-03 — Reconcile an unconfirmed moderation decision (#364, PR #516)
+
+An unconfirmed decision triggers a fresh read of the current reviewer’s queue. Review controls stay hidden until that read succeeds. A rejection draft can reappear when the offer remains pending. Retry reads the queue, while the moderator chooses whether to send another decision.
+
+After verified publication, open Marketplace administration → Review P2P Community Offers. Use an authorized synthetic fixture to test a lost decision response. If the fixture decision was saved, the offer disappears after refresh. If the fixture remains pending, its review actions return and the rejection reason stays available. A failed refresh offers Retry.
+
+### 2026-12-03 — Keep the rejection reason on its offer (#364, PR #516)
+
+In P2P Community Moderation, each newly opened rejection form starts blank. The app checks that the reason belongs to the selected offer before sending the decision and ignores a second submission while the first is running.
+
+After publication, open the queue as a test moderator with two synthetic offers. Start a rejection reason for the first offer and then open Reject on the second. Its reason field should be blank. Confirm the second with a distinct reason and verify that the decision contains that reason and the second offer's ID.
 ### 2026-12-04 — Dedicated Gmail sender on Railway Pro
 
 The owner uses the free Railway web address and the existing DROPi Google mailbox. The `gmail_smtp` transport connects directly to Gmail using the Railway Pro service credentials and the same verification and recovery templates. See [sender configuration and the production receipt check](../docs/GMAIL_TEST_SENDER.md). Production activation and inbox receipt must be verified against a deployed version.
@@ -613,6 +640,40 @@ Dacă userul a introdus emailul exact lowercase (`dropi.deliveries@gmail.com`), 
 ---
 
 ## 3. Pasul Următor Concret
+
+### 2026-11-30 — Community Offer moderation readiness (#364)
+
+The moderation candidate on base `5921203` distinguishes an unavailable queue
+from an empty result. It shows offer expiry and the server policy's blocking
+reason for missing evidence or expired listings. Reviewers can still reject
+pending items under the existing workflow. A decision changes only a still-pending
+listing, and approval also checks expiry at the write. If the decision loses that
+check, the Android screen refreshes the queue. Verify the PR head and #476 before
+promotion, then verify Railway and Android separately. On the owner device,
+open **Marketplace administration → Review P2P Community Offers** with a
+permitted QA account and inspect an existing expired or incomplete QA offer
+without approving or rejecting live data. Open **View seller declarations**
+to check the stored policy version, attestation time and individual responses.
+Missing or unconfirmed declarations block approval. Open an existing QA photo to check
+that its full frame is visible and that Close and Android Back return to the
+queue. An inaccessible photo shows an unavailable state. The consumer path in
+#513 remains a separate candidate.
+
+On 2026-12-01 PR #516 added pull-to-refresh and retry for a paused or failed queue
+read. The expanded photo closes when it no longer matches an image in a current
+pending listing. After publication, use the authorized QA queue to check a
+refresh and retry after restoring connectivity. Leave the listings unchanged.
+
+On 2026-12-02 PR #516 scoped the moderation queue and review form to the
+signed-in reviewer. Switch between authorized QA moderator accounts with a
+photo or rejection form open. After the switch, the queue loads for the current
+account and the previous preview and draft are gone. Marketplace administration
+shows **Unavailable** when the pending count cannot be read.
+
+The same candidate validates saved food declarations before approval. In the
+authorized QA moderation queue, inspect an existing synthetic listing with
+incomplete declarations and a prepared listing missing its use-by date. Check
+that the reason appears and **Approve** is disabled in both cases.
 
 **Pasul imediat următor:**
 
