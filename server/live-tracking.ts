@@ -116,7 +116,10 @@ function parsePositionMessage(
   }
 
   const rawVehicleType = typeof msg.vehicleType === "string" ? msg.vehicleType : "auto";
-  const vehicleType = ALLOWED_VEHICLE_TYPES.has(rawVehicleType) ? rawVehicleType : "auto";
+  const vehicleType = authorization.target === "order"
+    ? authorization.marketplaceVehicleType
+    : ALLOWED_VEHICLE_TYPES.has(rawVehicleType) ? rawVehicleType : "auto";
+  if (!vehicleType) return null;
 
   return {
     target: authorization.target,

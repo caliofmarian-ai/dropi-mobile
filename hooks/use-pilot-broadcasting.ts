@@ -4,12 +4,13 @@
  * The pilot authenticates with the existing DROPi session. Pilot identity is
  * derived server-side and is never supplied as a route/query parameter.
  */
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useMemo } from "react";
 import { Platform } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useFocusEffect } from "expo-router";
 import { getRequiredApiBaseUrl } from "@/constants/oauth";
+import { useDropiAuth } from "@/lib/auth-context";
 
-let Location: any = null;
+let Location: typeof import("expo-location") | null = null;
 if (Platform.OS !== "web") {
   try {
     Location = require("expo-location");
@@ -19,43 +20,50 @@ if (Platform.OS !== "web") {
 export type PilotTrackingTarget = "order" | "b2b";
 
 export interface BroadcastState {
+  isStarting: boolean;
   isBroadcasting: boolean;
   lastPosition: { lat: number; lng: number; speed: number; heading: number; altitude?: number } | null;
   error: string | null;
   connected: boolean;
   updateCount: number;
-  deliveryCompleted: boolean;
 }
 
 interface UsePilotBroadcastingOptions {
   deliveryId: number;
   target?: PilotTrackingTarget;
-  vehicleType?: string;
+  vehicleType: string | null | undefined;
   dropoffLat?: number;
   dropoffLng?: number;
 }
 
-const TOKEN_KEY = "@dropi_token";
+const INITIAL_BROADCAST_STATE: BroadcastState = {
+  isStarting: false,
+  isBroadcasting: false,
+  lastPosition: null,
+  error: null,
+  connected: false,
+  updateCount: 0,
+};
+const BROADCAST_START_TIMEOUT_MS = 15_000;
 
 export function usePilotBroadcasting({
   deliveryId,
   target = "b2b",
-  vehicleType = "drone",
+  vehicleType,
   dropoffLat,
   dropoffLng,
 }: UsePilotBroadcastingOptions) {
-  const [state, setState] = useState<BroadcastState>({
-    isBroadcasting: false,
-    lastPosition: null,
-    error: null,
-    connected: false,
-    updateCount: 0,
-    deliveryCompleted: false,
-  });
+  const { token, user } = useDropiAuth();
+  const viewerId = user?.id;
+  const scope = useMemo(() => ({
+    deliveryId, target, vehicleType, dropoffLat, dropoffLng, token, viewerId,
+  }), [deliveryId, target, vehicleType, dropoffLat, dropoffLng, token, viewerId]);
+  const [state, setState] = useState(INITIAL_BROADCAST_STATE);
 
+  type BroadcastAttempt = { scope: typeof scope; timeout: ReturnType<typeof setTimeout> | null };
+  const attemptRef = useRef<BroadcastAttempt | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
-  const locationSubRef = useRef<any>(null);
-  const updateCountRef = useRef(0);
+  const locationSubRef = useRef<{ remove: () => void } | null>(null);
 
   const stopLocationWatch = useCallback(() => {
     if (locationSubRef.current) {
@@ -64,9 +72,26 @@ export function usePilotBroadcasting({
     }
   }, []);
 
+  const stopBroadcasting = useCallback(() => {
+    const timeout = attemptRef.current?.timeout;
+    if (timeout != null) clearTimeout(timeout);
+    attemptRef.current = null;
+    stopLocationWatch();
+    const socket = wsRef.current;
+    wsRef.current = null;
+    socket?.close();
+    setState(INITIAL_BROADCAST_STATE);
+  }, [stopLocationWatch]);
+
   const startBroadcasting = useCallback(async () => {
+    if (attemptRef.current) return;
+    const { deliveryId, target, vehicleType, dropoffLat, dropoffLng, token, viewerId } = scope;
     if (!Number.isSafeInteger(deliveryId) || deliveryId <= 0) {
       setState((s) => ({ ...s, error: "A valid assigned delivery is required for broadcasting." }));
+      return;
+    }
+    if (!vehicleType) {
+      setState((s) => ({ ...s, error: "An authoritative vehicle assignment is required for broadcasting." }));
       return;
     }
     if (Platform.OS === "web") {
@@ -77,23 +102,34 @@ export function usePilotBroadcasting({
       setState((s) => ({ ...s, error: "expo-location not available" }));
       return;
     }
+    if (!token || viewerId == null) {
+      setState((s) => ({ ...s, error: "Authentication required for live tracking." }));
+      return;
+    }
+
+    const locationApi = Location;
+    const attempt: BroadcastAttempt = { scope, timeout: null };
+    attemptRef.current = attempt;
+    setState({ ...INITIAL_BROADCAST_STATE, isStarting: true });
+
+    const failAttempt = (error: string) => {
+      if (attemptRef.current !== attempt) return;
+      stopBroadcasting();
+      setState((s) => ({ ...s, error }));
+    };
 
     try {
-      const token = await AsyncStorage.getItem(TOKEN_KEY);
-      if (!token) {
-        setState((s) => ({ ...s, error: "Authentication required for live tracking." }));
-        return;
-      }
-
-      const { status } = await Location.requestForegroundPermissionsAsync();
+      const { status } = await locationApi.requestForegroundPermissionsAsync();
+      if (attemptRef.current !== attempt) return;
       if (status !== "granted") {
-        setState((s) => ({ ...s, error: "Location permission denied. Enable in Settings." }));
+        failAttempt("Location permission denied. Enable in Settings.");
         return;
       }
 
-      const servicesEnabled = await Location.hasServicesEnabledAsync();
+      const servicesEnabled = await locationApi.hasServicesEnabledAsync();
+      if (attemptRef.current !== attempt) return;
       if (!servicesEnabled) {
-        setState((s) => ({ ...s, error: "Location services are disabled. Please enable GPS." }));
+        failAttempt("Location services are disabled. Please enable GPS.");
         return;
       }
 
@@ -110,109 +146,84 @@ export function usePilotBroadcasting({
       const wsUrl = `${apiUrl.replace(/^http/, "ws")}/ws/tracking?${params.toString()}`;
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
+      const currentSocket = () => attemptRef.current === attempt && wsRef.current === ws;
+      let authenticated = false;
+
+      attempt.timeout = setTimeout(() => {
+        if (currentSocket()) failAttempt("GPS startup timed out. Check your connection and try again.");
+      }, BROADCAST_START_TIMEOUT_MS);
 
       ws.onopen = () => {
-        ws.send(JSON.stringify({ type: "authenticate", mode: "pilot", token }));
+        if (currentSocket()) ws.send(JSON.stringify({ type: "authenticate", mode: "pilot", token }));
       };
 
       ws.onmessage = async (event) => {
+        if (!currentSocket()) return;
         try {
           const data = JSON.parse(event.data as string);
 
           if (data.type === "authenticated") {
+            if (authenticated) return;
+            authenticated = true;
             setState((s) => ({ ...s, connected: true, error: null }));
 
-            if (!locationSubRef.current) {
-              const subscriber = await Location.watchPositionAsync(
-                {
-                  accuracy: Location.Accuracy.High,
-                  timeInterval: 3000,
-                  distanceInterval: 5,
-                },
-                (location: any) => {
-                  const { latitude, longitude, speed, heading, altitude } = location.coords;
-                  const positionMsg = {
-                    type: "position",
-                    lat: latitude,
-                    lng: longitude,
-                    speed: speed || 0,
-                    heading: heading || 0,
-                    altitude: altitude ?? undefined,
-                    vehicleType,
-                  };
-
-                  if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-                    wsRef.current.send(JSON.stringify(positionMsg));
-                  }
-
-                  updateCountRef.current++;
-                  setState((s) => ({
-                    ...s,
-                    lastPosition: {
-                      lat: latitude,
-                      lng: longitude,
-                      speed: speed || 0,
-                      heading: heading || 0,
-                      altitude: altitude ?? undefined,
-                    },
-                    updateCount: updateCountRef.current,
-                  }));
-                },
-              );
-              locationSubRef.current = subscriber;
-              setState((s) => ({ ...s, isBroadcasting: true, error: null }));
+            const subscriber = await locationApi.watchPositionAsync(
+              { accuracy: locationApi.Accuracy.High, timeInterval: 3000, distanceInterval: 5 },
+              (location) => {
+                if (!currentSocket() || ws.readyState !== WebSocket.OPEN) return;
+                const { latitude, longitude, speed, heading, altitude } = location.coords;
+                const position = {
+                  lat: latitude,
+                  lng: longitude,
+                  speed: speed || 0,
+                  heading: heading || 0,
+                  altitude: altitude ?? undefined,
+                };
+                ws.send(JSON.stringify({ type: "position", ...position, vehicleType }));
+                setState((s) => ({ ...s, lastPosition: position, updateCount: s.updateCount + 1 }));
+              },
+            );
+            if (!currentSocket()) {
+              subscriber.remove();
+              return;
             }
+            if (attempt.timeout != null) clearTimeout(attempt.timeout);
+            attempt.timeout = null;
+            locationSubRef.current = subscriber;
+            setState((s) => ({ ...s, isStarting: false, isBroadcasting: true, error: null }));
           } else if (data.type === "error") {
-            setState((s) => ({ ...s, error: data.message || "Live tracking authorization failed." }));
-            if (["AUTH_REQUIRED", "AUTH_INVALID", "ACCOUNT_INACTIVE", "FORBIDDEN", "PILOT_NOT_VERIFIED", "TARGET_NOT_FOUND"].includes(data.code)) {
-              stopLocationWatch();
-              ws.close();
+            const error = data.message || "Live tracking authorization failed.";
+            if (["AUTH_REQUIRED", "AUTH_INVALID", "AUTH_TIMEOUT", "ACCOUNT_INACTIVE", "FORBIDDEN", "PILOT_NOT_VERIFIED", "TARGET_NOT_FOUND"].includes(data.code)) {
+              failAttempt(error);
+            } else {
+              setState((s) => ({ ...s, error }));
             }
-          } else if (data.type === "completion_confirmed") {
-            stopLocationWatch();
-            setState((s) => ({ ...s, deliveryCompleted: true, isBroadcasting: false, connected: false }));
           }
-        } catch {
-          setState((s) => ({ ...s, error: "Invalid live tracking response." }));
+        } catch (error) {
+          failAttempt(error instanceof Error ? error.message : "Broadcasting stopped.");
         }
       };
 
       ws.onerror = () => {
-        stopLocationWatch();
-        setState((s) => ({ ...s, error: "WebSocket connection error", connected: false, isBroadcasting: false }));
+        if (currentSocket()) failAttempt("WebSocket connection error");
       };
 
       ws.onclose = () => {
-        stopLocationWatch();
-        setState((s) => ({ ...s, connected: false, isBroadcasting: false }));
-        wsRef.current = null;
+        if (currentSocket()) failAttempt("Tracking connection closed. Start broadcasting again to reconnect.");
       };
-    } catch (e: any) {
-      stopLocationWatch();
-      setState((s) => ({ ...s, error: e.message || "Failed to start broadcasting", connected: false, isBroadcasting: false }));
+    } catch (error) {
+      failAttempt(error instanceof Error ? error.message : "Failed to start broadcasting.");
     }
-  }, [deliveryId, target, vehicleType, dropoffLat, dropoffLng, stopLocationWatch]);
+  }, [scope, stopBroadcasting]);
 
-  const stopBroadcasting = useCallback(() => {
-    stopLocationWatch();
-    if (wsRef.current) {
-      wsRef.current.close();
-      wsRef.current = null;
-    }
-    setState((s) => ({ ...s, isBroadcasting: false, connected: false }));
-  }, [stopLocationWatch]);
-
-  const completeDelivery = useCallback(() => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: "delivery_complete" }));
-    }
-    stopLocationWatch();
-  }, [stopLocationWatch]);
+  useFocusEffect(useCallback(() => () => {
+    if (attemptRef.current?.scope === scope) stopBroadcasting();
+    if (!attemptRef.current) setState(INITIAL_BROADCAST_STATE);
+  }, [scope, stopBroadcasting]));
 
   return {
     ...state,
     startBroadcasting,
     stopBroadcasting,
-    completeDelivery,
   };
 }
