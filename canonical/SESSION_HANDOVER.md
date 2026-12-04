@@ -22,6 +22,11 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Public notice for account email (#78)
+
+The public privacy page takes the account email provider from the same configuration resolver as verification and recovery. Both Gmail transports identify Google and the Resend transport identifies Resend. The privacy contact still comes from the owner's public contact setting. Provider credentials and the sender mailbox are never inserted as contact information.
+
+
 ### 2026-12-04 — Private parcel address confirmation on Android and web (#519)
 
 Reconciled the existing parcel draft with the customer-scoped Community Offer history and expiry workflow. A customer who selects a saved address that would replace entered text can keep the draft or confirm in the expanded parcel row on either platform. Editing an address, leaving the row or changing customer clears the pending choice.
