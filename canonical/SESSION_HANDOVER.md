@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Refresh Community Offer approval at expiry (#364, PR #516)
+
+The review queue refreshes its approval state at the next recorded offer expiry and when Android returns to the foreground. The shared policy still validates each approval at tap time and on the server.
+
+After an authorized Android release, open **Review P2P Community Offers** with an authorized QA role and a synthetic pending offer near expiry. Leave the queue open or background Android until expiry, then verify the blocking reason and disabled **Approve** while leaving the listing pending. Promotion remains subject to #476.
+
 ### 2026-12-03 — Retry moderation photo evidence in place (#364, PR #516)
 
 An authorized moderator can retry an image load inside its expanded preview after a connection failure. The retry requests the same photo through the existing authenticated media source. Offers whose photo source is unavailable still report **Photo unavailable**.

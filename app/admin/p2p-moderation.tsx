@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Image, Modal, RefreshControl, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, Image, Modal, RefreshControl, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { TRPCClientError } from "@trpc/client";
 import { ScreenContainer } from "@/components/screen-container";
@@ -125,12 +125,25 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
     listing.id === preview.listingId && listing.imageUrls?.[preview.number - 1] === preview.url,
   );
   const reviewTime = new Date(Math.max(clock, pending.dataUpdatedAt));
+  const nextExpiry = offers.reduce((next, listing) => {
+    const expiry = new Date(listing.expiresAt).getTime();
+    return expiry > reviewTime.getTime() ? Math.min(next, expiry) : next;
+  }, Infinity);
   const apiBaseUrl = getApiBaseUrl();
 
   useEffect(() => {
     if (!hasOffers) return;
-    const timer = setInterval(() => setClock(Date.now()), 15_000);
-    return () => clearInterval(timer);
+    const delay = Math.min(15_000, Math.max(0, nextExpiry - Date.now()));
+    const timer = setTimeout(() => setClock(Date.now()), delay);
+    return () => clearTimeout(timer);
+  }, [clock, hasOffers, nextExpiry]);
+
+  useEffect(() => {
+    if (!hasOffers) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") setClock(Date.now());
+    });
+    return () => subscription.remove();
   }, [hasOffers]);
 
   useEffect(() => {
