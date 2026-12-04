@@ -61,6 +61,7 @@ export default function P2pScreen() {
   const [expiryDate, setExpiryDate] = useState("");
   const [category, setCategory] = useState("");
   const [priceCurrency, setPriceCurrency] = useState<CommunityOfferCurrency>();
+  const [pendingPriceCurrency, setPendingPriceCurrency] = useState<CommunityOfferCurrency>();
   const [itemCondition, setItemCondition] = useState<(typeof MARKETPLACE_ITEM_CONDITIONS)[number]>("other");
   const [selectedImages, setSelectedImages] = useState<SelectedImage[]>([]);
   const [ingredients, setIngredients] = useState("");
@@ -92,7 +93,16 @@ export default function P2pScreen() {
   const currency = offerType === "fixed_price" ? priceCurrency : undefined;
   const priceIncomplete = offerType === "fixed_price" && (price === undefined || !currency);
   const offerSubmitDisabled = createOffer.isPending || title.trim().length < 2 || !expiryDate.trim()
-    || !category || selectedImages.length < 1 || !allAttested || priceIncomplete;
+    || !category || selectedImages.length < 1 || !allAttested || pendingPriceCurrency !== undefined || priceIncomplete;
+
+  function selectPriceCurrency(next: CommunityOfferCurrency) {
+    if (currency && price !== undefined && next !== currency) {
+      setPendingPriceCurrency(next);
+      return;
+    }
+    setPendingPriceCurrency(undefined);
+    setPriceCurrency(next);
+  }
 
   async function addPhoto(source: "gallery" | "camera") {
     if (selectedImages.length >= MARKETPLACE_MAX_LISTING_IMAGES) {
@@ -125,11 +135,13 @@ export default function P2pScreen() {
     setTitle(""); setDescription(""); setFixedPrice(""); setExpiryDate(""); setOfferType("donation");
     setCategory(""); setItemCondition("other"); setSelectedImages([]);
     setPriceCurrency(undefined);
+    setPendingPriceCurrency(undefined);
     setIngredients(""); setAllergens(""); setStorageInstructions(""); setUseByDate("");
     setAttestation({ rulesAccepted: false, truthfulListing: false, authorizedToOffer: false, notProhibitedRestricted: false, moderationAcknowledged: false });
   }
 
   async function submitOffer() {
+    if (pendingPriceCurrency !== undefined) return;
     if (!zone) return Alert.alert("Operating zone required");
     if (!category) return Alert.alert("Category required", "Choose the Marketplace category before submission.");
     if (offerType === "fixed_price") {
@@ -224,7 +236,7 @@ export default function P2pScreen() {
           <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground }}>Community offer</Text>
           <Text style={{ fontSize: 11, color: colors.muted, marginTop: 4 }}>Maximum 3 active offers. Every physical listing requires item evidence, declarations and moderation before it can become public.</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 12 }}>
-            {(["donation", "free_transfer", "fixed_price"] as OfferType[]).map((type) => <TouchableOpacity key={type} onPress={() => setOfferType(type)} style={{ backgroundColor: offerType === type ? colors.primary : colors.background, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginRight: 6, marginBottom: 6 }}><Text style={{ color: offerType === type ? "#fff" : colors.foreground, fontSize: 11, fontWeight: "600" }}>{type.replace("_", " ")}</Text></TouchableOpacity>)}
+            {(["donation", "free_transfer", "fixed_price"] as OfferType[]).map((type) => <TouchableOpacity key={type} onPress={() => { setOfferType(type); setPendingPriceCurrency(undefined); }} style={{ backgroundColor: offerType === type ? colors.primary : colors.background, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginRight: 6, marginBottom: 6 }}><Text style={{ color: offerType === type ? "#fff" : colors.foreground, fontSize: 11, fontWeight: "600" }}>{type.replace("_", " ")}</Text></TouchableOpacity>)}
           </View>
           <TextInput value={title} onChangeText={setTitle} placeholder="Offer title" placeholderTextColor={colors.muted} style={inputStyle} />
           <TextInput value={description} onChangeText={setDescription} placeholder="Description (optional)" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 70, textAlignVertical: "top" }} />
@@ -240,7 +252,7 @@ export default function P2pScreen() {
                       accessibilityRole="radio"
                       accessibilityLabel={`${name} (${code})`}
                       accessibilityState={{ checked: selected }}
-                      onPress={() => setPriceCurrency(code)}
+                      onPress={() => selectPriceCurrency(code)}
                       style={{ minWidth: 54, minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.primary : colors.background, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }}
                     >
                       <Text style={{ color: selected ? "#fff" : colors.foreground, fontWeight: "700" }}>
@@ -253,7 +265,7 @@ export default function P2pScreen() {
               <TextInput
                 accessibilityLabel={priceCurrency ? `Fixed price in ${priceCurrency}` : "Fixed price"}
                 value={fixedPrice}
-                onChangeText={setFixedPrice}
+                onChangeText={(value) => { setFixedPrice(value); setPendingPriceCurrency(undefined); }}
                 placeholder={priceCurrency ? `Fixed price (${priceCurrency})` : "Fixed price"}
                 placeholderTextColor={colors.muted}
                 keyboardType="decimal-pad"
@@ -266,6 +278,25 @@ export default function P2pScreen() {
                     ? "Enter a positive price with up to eight whole digits and two decimal places."
                     : `Offer price ${formatCommunityOfferPrice(price, currency)}`}
               </Text>
+              {pendingPriceCurrency && currency && price !== undefined && (
+                <View style={{ marginTop: 8 }}>
+                  <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>
+                    Change {formatCommunityOfferPrice(price, currency)} to {formatCommunityOfferPrice(price, pendingPriceCurrency)}? The amount stays the same.
+                  </Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                    <TouchableOpacity accessibilityRole="button" onPress={() => setPendingPriceCurrency(undefined)} style={{ minHeight: 44, justifyContent: "center" }}>
+                      <Text style={{ color: colors.primary, fontWeight: "600" }}>Keep {currency}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      onPress={() => { setPriceCurrency(pendingPriceCurrency); setPendingPriceCurrency(undefined); }}
+                      style={{ minHeight: 44, justifyContent: "center" }}
+                    >
+                      <Text style={{ color: colors.primary, fontWeight: "600" }}>Use {pendingPriceCurrency}</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
             </View>
           )}
 

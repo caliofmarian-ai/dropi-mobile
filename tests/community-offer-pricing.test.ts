@@ -54,7 +54,7 @@ test("the seller selects currency before submission and sees the persisted price
   const screen = readFileSync("app/p2p.tsx", "utf8");
   const submit = screen.slice(screen.indexOf("async function submitOffer()"), screen.indexOf("async function submitParcel()"));
   assert.match(screen, /useState<CommunityOfferCurrency>\(\)/);
-  assert.match(screen, /onPress=\{\(\) => setPriceCurrency\(code\)\}/);
+  assert.match(screen, /onPress=\{\(\) => selectPriceCurrency\(code\)\}/);
   assert.match(screen, /const currency = offerType === "fixed_price" \? priceCurrency : undefined/);
   assert.match(submit, /if \(!currency\) return Alert.alert\("Currency required"[\s\S]*?createOffer\.mutateAsync\(\{[\s\S]*?currency,[\s\S]*?fixedPrice: price/);
   assert.match(screen, /offer\.offerType === "fixed_price" && \([\s\S]*?formatStoredCommunityOfferPrice\(offer\.fixedPrice, offer\.currency\)/);
@@ -68,6 +68,17 @@ test("the price preview and submission gate use the same validated amount and cu
   assert.match(screen, /disabled=\{offerSubmitDisabled\}/);
   assert.match(screen, /\x60Offer price \$\{formatCommunityOfferPrice\(price, currency\)\}\x60/);
   assert.match(screen, /currency,\s*fixedPrice: price,/);
+});
+
+test("changing an entered price currency shows both amounts before applying the selection", () => {
+  const screen = readFileSync("app/p2p.tsx", "utf8");
+  assert.match(screen, /function selectPriceCurrency[\s\S]*?if \(currency && price !== undefined && next !== currency\) \{\s*setPendingPriceCurrency\(next\);\s*return;/);
+  assert.match(screen, /Change \{formatCommunityOfferPrice\(price, currency\)\} to \{formatCommunityOfferPrice\(price, pendingPriceCurrency\)\}\? The amount stays the same\./);
+  assert.match(screen, /onPress=\{\(\) => setPendingPriceCurrency\(undefined\)\}[\s\S]*?Keep \{currency\}/);
+  assert.match(screen, /onPress=\{\(\) => \{ setPriceCurrency\(pendingPriceCurrency\); setPendingPriceCurrency\(undefined\); \}\}[\s\S]*?Use \{pendingPriceCurrency\}/);
+  assert.match(screen, /offerSubmitDisabled = [\s\S]*?\|\| pendingPriceCurrency !== undefined \|\| priceIncomplete/);
+  assert.match(screen, /async function submitOffer\(\) \{\s*if \(pendingPriceCurrency !== undefined\) return;/);
+  assert.match(screen, /onChangeText=\{\(value\) => \{ setFixedPrice\(value\); setPendingPriceCurrency\(undefined\); \}\}/);
 });
 
 test("owner history and Marketplace present the recorded price or an unavailable state", () => {

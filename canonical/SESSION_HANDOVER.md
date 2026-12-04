@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Confirm a currency change for an entered Community Offer price (#362, PR #517)
+
+Choosing a different currency after entering a valid fixed price displays the old and proposed amounts. The seller can keep the current currency or apply the new one. The numeric amount stays the same, amount edits dismiss the pending change, and the draft cannot be submitted while that choice is pending.
+
+After an authorized Android release, open **Marketplace → P2P → Community offer**, select **fixed price**, choose a currency and enter a synthetic amount. Select another currency and check both the keep and apply paths without submitting the form. Promotion remains subject to #476.
+
 ### 2026-12-03 — Show the original Community Offer price during moderation (#362, PR #517)
 
 Moderation displays the saved amount and currency on fixed-price cards, using the same locale-aware formatter as seller history and Marketplace. A missing or malformed historical value is marked **Offer price unavailable**. Donation and free-transfer cards have no price line.
