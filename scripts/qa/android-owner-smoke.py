@@ -39,18 +39,42 @@ def wait_for_label(label, evidence, screen):
     raise RuntimeError(f"Android did not display {label!r} in {PACKAGE}")
 
 
+def capture_failure(evidence):
+    probes = {
+        "failure-screen.png": ("exec-out", "screencap", "-p"),
+        "failure-activity.txt": ("shell", "dumpsys", "activity", "top"),
+        "failure-crash.txt": ("logcat", "-d", "-b", "crash", "-t", "100"),
+    }
+    for name, command in probes.items():
+        try:
+            (evidence / name).write_bytes(adb(*command))
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f"Could not capture {name}: {error}", file=sys.stderr)
+    try:
+        adb("shell", "rm", "-f", UI_PATH)
+        adb("shell", "uiautomator", "dump", UI_PATH)
+        (evidence / "failure-screen.xml").write_bytes(adb("exec-out", "cat", UI_PATH))
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"Could not capture failure UI: {error}", file=sys.stderr)
+
+
 def main():
     evidence = Path(sys.argv[1])
-    adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
-    register = wait_for_label("Register →", evidence, "01-login")
-    bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", register.get("bounds", ""))
-    if bounds is None:
-        raise ValueError("Android did not report the registration control's bounds")
-    left, top, right, bottom = map(int, bounds.groups())
-    adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
-    wait_for_label("Join the DROPi logistics platform", evidence, "02-registration")
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    wait_for_label("Register →", evidence, "03-back-to-login")
+    try:
+        launch = adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+        (evidence / "launch.txt").write_bytes(launch)
+        register = wait_for_label("Register →", evidence, "01-login")
+        bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", register.get("bounds", ""))
+        if bounds is None:
+            raise ValueError("Android did not report the registration control's bounds")
+        left, top, right, bottom = map(int, bounds.groups())
+        adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+        wait_for_label("Join the DROPi logistics platform", evidence, "02-registration")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        wait_for_label("Register →", evidence, "03-back-to-login")
+    except Exception:
+        capture_failure(evidence)
+        raise
     print("Standalone app displayed login, opened registration, and returned to login on Android.")
 
 
