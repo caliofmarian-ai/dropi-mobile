@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
+import { formatStoredCommunityOfferPrice } from "@/lib/community-offer-pricing";
 import { p2pMediaSource } from "@/lib/p2p-media-url";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
@@ -49,11 +50,19 @@ export default function P2pModerationScreen() {
 
         {pending.data?.map((listing) => {
           const images = Array.isArray(listing.imageUrls) ? listing.imageUrls : [];
+          const recordedPrice = listing.offerType === "fixed_price"
+            ? formatStoredCommunityOfferPrice(listing.fixedPrice, listing.currency)
+            : undefined;
           const governed = Boolean(listing.category && listing.itemCondition && listing.policyVersion && listing.attestedAt && images.length > 0);
           return (
             <View key={listing.id} style={{ backgroundColor: colors.surface, borderWidth: 0.5, borderColor: colors.border, borderRadius: 14, padding: 14, marginTop: 14 }}>
               <Text style={{ color: colors.foreground, fontWeight: "800", fontSize: 17 }}>{listing.title}</Text>
               <Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>{listing.offerType.replace("_", " ")} · {listing.category || "LEGACY / UNCLASSIFIED"} · {listing.itemCondition || "condition missing"}</Text>
+              {listing.offerType === "fixed_price" && (
+                <Text style={{ color: colors.foreground, fontWeight: "600", marginTop: 4 }}>
+                  {recordedPrice ? `Original price: ${recordedPrice}` : "Offer price unavailable"}
+                </Text>
+              )}
               {listing.description ? <Text style={{ color: colors.foreground, marginTop: 8 }}>{listing.description}</Text> : null}
 
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>

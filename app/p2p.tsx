@@ -6,6 +6,7 @@ import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
+import { COMMUNITY_OFFER_CURRENCIES, formatCommunityOfferPrice, formatStoredCommunityOfferPrice, parseCommunityOfferPrice, type CommunityOfferCurrency } from "@/lib/community-offer-pricing";
 import {
   MARKETPLACE_CATEGORY_POLICIES,
   MARKETPLACE_ITEM_CONDITIONS,
@@ -59,6 +60,8 @@ export default function P2pScreen() {
   const [fixedPrice, setFixedPrice] = useState("");
   const [expiryDate, setExpiryDate] = useState("");
   const [category, setCategory] = useState("");
+  const [priceCurrency, setPriceCurrency] = useState<CommunityOfferCurrency>();
+  const [pendingPriceCurrency, setPendingPriceCurrency] = useState<CommunityOfferCurrency>();
   const [itemCondition, setItemCondition] = useState<(typeof MARKETPLACE_ITEM_CONDITIONS)[number]>("other");
   const [selectedImages, setSelectedImages] = useState<SelectedImage[]>([]);
   const [ingredients, setIngredients] = useState("");
@@ -86,6 +89,20 @@ export default function P2pScreen() {
   const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation();
   const isFood = category === "Food & Groceries";
   const allAttested = ATTESTATIONS.every(({ key }) => attestation[key]);
+  const price = offerType === "fixed_price" ? parseCommunityOfferPrice(fixedPrice) : undefined;
+  const currency = offerType === "fixed_price" ? priceCurrency : undefined;
+  const priceIncomplete = offerType === "fixed_price" && (price === undefined || !currency);
+  const offerSubmitDisabled = createOffer.isPending || title.trim().length < 2 || !expiryDate.trim()
+    || !category || selectedImages.length < 1 || !allAttested || pendingPriceCurrency !== undefined || priceIncomplete;
+
+  function selectPriceCurrency(next: CommunityOfferCurrency) {
+    if (currency && price !== undefined && next !== currency) {
+      setPendingPriceCurrency(next);
+      return;
+    }
+    setPendingPriceCurrency(undefined);
+    setPriceCurrency(next);
+  }
 
   async function addPhoto(source: "gallery" | "camera") {
     if (selectedImages.length >= MARKETPLACE_MAX_LISTING_IMAGES) {
@@ -117,13 +134,20 @@ export default function P2pScreen() {
   function resetOfferForm() {
     setTitle(""); setDescription(""); setFixedPrice(""); setExpiryDate(""); setOfferType("donation");
     setCategory(""); setItemCondition("other"); setSelectedImages([]);
+    setPriceCurrency(undefined);
+    setPendingPriceCurrency(undefined);
     setIngredients(""); setAllergens(""); setStorageInstructions(""); setUseByDate("");
     setAttestation({ rulesAccepted: false, truthfulListing: false, authorizedToOffer: false, notProhibitedRestricted: false, moderationAcknowledged: false });
   }
 
   async function submitOffer() {
+    if (pendingPriceCurrency !== undefined) return;
     if (!zone) return Alert.alert("Operating zone required");
     if (!category) return Alert.alert("Category required", "Choose the Marketplace category before submission.");
+    if (offerType === "fixed_price") {
+      if (!currency) return Alert.alert("Currency required", "Choose the currency for this offer.");
+      if (price === undefined) return Alert.alert("Invalid price", "Enter a positive price with up to eight digits before the decimal separator and two after it.");
+    }
     if (selectedImages.length < 1) return Alert.alert("Photo required", "Attach at least one real photo of the item before moderation.");
     if (!allAttested) return Alert.alert("Marketplace declarations required", "Confirm every posting declaration before submission.");
     if (isFood && (!ingredients.trim() || !allergens.trim() || !storageInstructions.trim())) {
@@ -137,20 +161,17 @@ export default function P2pScreen() {
       return Alert.alert("Invalid expiry", "Use YYYY-MM-DD. Community offers must expire.");
     }
     if (expiresAt <= new Date()) return Alert.alert("Invalid expiry", "Choose a future expiry date.");
-    const price = offerType === "fixed_price" ? Number(fixedPrice) : undefined;
-    if (offerType === "fixed_price" && (!Number.isFinite(price) || price! <= 0)) {
-      return Alert.alert("Price required", "Enter a positive fixed price.");
-    }
     try {
       const images = await Promise.all(selectedImages.map(async (image) => ({
         fileBase64: await imageToBase64(image),
         contentType: image.contentType,
         fileName: image.fileName,
       })));
-      await createOffer.mutateAsync({
+      const savedOffer = await createOffer.mutateAsync({
         title: title.trim(),
         description: description.trim() || undefined,
         offerType,
+        currency,
         fixedPrice: price,
         expiresAt,
         zone,
@@ -173,7 +194,11 @@ export default function P2pScreen() {
       });
       resetOfferForm();
       await utils.p2p.myCommunityOffers.invalidate();
-      Alert.alert("Submitted for moderation", "The item, photos and declarations are now available to moderation. The offer is not public until approved.");
+      const savedPrice = savedOffer.savedPrice
+        ? formatStoredCommunityOfferPrice(savedOffer.savedPrice.amount, savedOffer.savedPrice.currency)
+        : undefined;
+      const confirmation = "The item, photos and declarations are now available to moderation. The offer is not public until approved.";
+      Alert.alert("Submitted for moderation", savedPrice ? `Saved price is ${savedPrice}. ${confirmation}` : confirmation);
     } catch (error) {
       Alert.alert("Offer could not be created", error instanceof Error ? error.message : "Request failed.");
     }
@@ -211,11 +236,69 @@ export default function P2pScreen() {
           <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground }}>Community offer</Text>
           <Text style={{ fontSize: 11, color: colors.muted, marginTop: 4 }}>Maximum 3 active offers. Every physical listing requires item evidence, declarations and moderation before it can become public.</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 12 }}>
-            {(["donation", "free_transfer", "fixed_price"] as OfferType[]).map((type) => <TouchableOpacity key={type} onPress={() => setOfferType(type)} style={{ backgroundColor: offerType === type ? colors.primary : colors.background, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginRight: 6, marginBottom: 6 }}><Text style={{ color: offerType === type ? "#fff" : colors.foreground, fontSize: 11, fontWeight: "600" }}>{type.replace("_", " ")}</Text></TouchableOpacity>)}
+            {(["donation", "free_transfer", "fixed_price"] as OfferType[]).map((type) => <TouchableOpacity key={type} onPress={() => { setOfferType(type); setPendingPriceCurrency(undefined); }} style={{ backgroundColor: offerType === type ? colors.primary : colors.background, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginRight: 6, marginBottom: 6 }}><Text style={{ color: offerType === type ? "#fff" : colors.foreground, fontSize: 11, fontWeight: "600" }}>{type.replace("_", " ")}</Text></TouchableOpacity>)}
           </View>
           <TextInput value={title} onChangeText={setTitle} placeholder="Offer title" placeholderTextColor={colors.muted} style={inputStyle} />
           <TextInput value={description} onChangeText={setDescription} placeholder="Description (optional)" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 70, textAlignVertical: "top" }} />
-          {offerType === "fixed_price" && <TextInput value={fixedPrice} onChangeText={setFixedPrice} placeholder="Fixed price" placeholderTextColor={colors.muted} keyboardType="decimal-pad" style={inputStyle} />}
+          {offerType === "fixed_price" && (
+            <View>
+              <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 14 }}>Price currency *</Text>
+              <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 7 }}>
+                {COMMUNITY_OFFER_CURRENCIES.map(({ code, name }) => {
+                  const selected = priceCurrency === code;
+                  return (
+                    <TouchableOpacity
+                      key={code}
+                      accessibilityRole="radio"
+                      accessibilityLabel={`${name} (${code})`}
+                      accessibilityState={{ checked: selected }}
+                      onPress={() => selectPriceCurrency(code)}
+                      style={{ minWidth: 54, minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.primary : colors.background, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }}
+                    >
+                      <Text style={{ color: selected ? "#fff" : colors.foreground, fontWeight: "700" }}>
+                        {selected ? `✓ ${code}` : code}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <TextInput
+                accessibilityLabel={priceCurrency ? `Fixed price in ${priceCurrency}` : "Fixed price"}
+                value={fixedPrice}
+                onChangeText={(value) => { setFixedPrice(value); setPendingPriceCurrency(undefined); }}
+                placeholder={priceCurrency ? `Fixed price (${priceCurrency})` : "Fixed price"}
+                placeholderTextColor={colors.muted}
+                keyboardType="decimal-pad"
+                style={inputStyle}
+              />
+              <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, marginTop: 6 }}>
+                {!currency
+                  ? "Choose a currency."
+                  : price === undefined
+                    ? "Enter a positive price with up to eight whole digits and two decimal places."
+                    : `Offer price ${formatCommunityOfferPrice(price, currency)}`}
+              </Text>
+              {pendingPriceCurrency && currency && price !== undefined && (
+                <View style={{ marginTop: 8 }}>
+                  <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>
+                    Change {formatCommunityOfferPrice(price, currency)} to {formatCommunityOfferPrice(price, pendingPriceCurrency)}? The amount stays the same.
+                  </Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                    <TouchableOpacity accessibilityRole="button" onPress={() => setPendingPriceCurrency(undefined)} style={{ minHeight: 44, justifyContent: "center" }}>
+                      <Text style={{ color: colors.primary, fontWeight: "600" }}>Keep {currency}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      onPress={() => { setPriceCurrency(pendingPriceCurrency); setPendingPriceCurrency(undefined); }}
+                      style={{ minHeight: 44, justifyContent: "center" }}
+                    >
+                      <Text style={{ color: colors.primary, fontWeight: "600" }}>Use {pendingPriceCurrency}</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+            </View>
+          )}
 
           <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 14 }}>Category *</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
@@ -244,11 +327,42 @@ export default function P2pScreen() {
             {ATTESTATIONS.map(({ key, label }) => <TouchableOpacity key={key} onPress={() => setAttestation((current) => ({ ...current, [key]: !current[key] }))} style={{ flexDirection: "row", alignItems: "flex-start", marginTop: 10 }}><View style={{ width: 22, height: 22, borderRadius: 5, borderWidth: 1, borderColor: attestation[key] ? colors.primary : colors.border, backgroundColor: attestation[key] ? colors.primary : colors.background, alignItems: "center", justifyContent: "center", marginRight: 9 }}><Text style={{ color: "#fff", fontWeight: "800" }}>{attestation[key] ? "✓" : ""}</Text></View><Text style={{ color: colors.foreground, fontSize: 12, flex: 1 }}>{label}</Text></TouchableOpacity>)}
           </View>
 
-          <TouchableOpacity disabled={createOffer.isPending || title.trim().length < 2 || !expiryDate.trim() || !category || selectedImages.length < 1 || !allAttested} onPress={() => void submitOffer()} style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 14, opacity: createOffer.isPending || title.trim().length < 2 || !expiryDate.trim() || !category || selectedImages.length < 1 || !allAttested ? 0.5 : 1 }}>{createOffer.isPending ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#fff", fontWeight: "700" }}>Submit complete listing for moderation</Text>}</TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Submit complete listing for moderation"
+            accessibilityState={{ busy: createOffer.isPending, disabled: offerSubmitDisabled }}
+            disabled={offerSubmitDisabled}
+            onPress={() => void submitOffer()}
+            style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 14, opacity: offerSubmitDisabled ? 0.5 : 1 }}
+          >
+            {createOffer.isPending
+              ? <ActivityIndicator color="#fff" />
+              : <Text style={{ color: "#fff", fontWeight: "700" }}>Submit complete listing for moderation</Text>}
+          </TouchableOpacity>
         </View>
 
         <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 18, marginBottom: 6 }}>My community offers</Text>
-        {offersQuery.data?.map((offer) => <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text><Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{offer.status} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"} • expires {new Date(offer.expiresAt).toLocaleDateString()}</Text>{Array.isArray(offer.imageUrls) && offer.imageUrls[0] ? <Image source={{ uri: offer.imageUrls[0] }} style={{ width: 88, height: 88, borderRadius: 10, marginTop: 8 }} /> : null}{(offer.status === "pending_review" || offer.status === "approved") && <TouchableOpacity onPress={() => void closeOffer.mutateAsync({ listingId: offer.id }).then(() => utils.p2p.myCommunityOffers.invalidate())} style={{ marginTop: 8 }}><Text style={{ color: colors.error, fontWeight: "600", fontSize: 12 }}>Close offer</Text></TouchableOpacity>}</View>)}
+        {offersQuery.data?.map((offer) => (
+          <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}>
+            <Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text>
+            <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
+              {offer.status} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"} • expires {new Date(offer.expiresAt).toLocaleDateString()}
+            </Text>
+            {offer.offerType === "fixed_price" && (
+              <Text style={{ color: colors.foreground, fontWeight: "600", marginTop: 4 }}>
+                {formatStoredCommunityOfferPrice(offer.fixedPrice, offer.currency) ?? "Offer price unavailable"}
+              </Text>
+            )}
+            {Array.isArray(offer.imageUrls) && offer.imageUrls[0] ? (
+              <Image source={{ uri: offer.imageUrls[0] }} style={{ width: 88, height: 88, borderRadius: 10, marginTop: 8 }} />
+            ) : null}
+            {(offer.status === "pending_review" || offer.status === "approved") && (
+              <TouchableOpacity onPress={() => void closeOffer.mutateAsync({ listingId: offer.id }).then(() => utils.p2p.myCommunityOffers.invalidate())} style={{ marginTop: 8 }}>
+                <Text style={{ color: colors.error, fontWeight: "600", fontSize: 12 }}>Close offer</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        ))}
 
         <View style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 16, marginTop: 20, borderWidth: 0.5, borderColor: colors.border }}>
           <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground }}>Private parcel</Text>
