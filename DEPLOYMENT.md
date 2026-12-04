@@ -30,25 +30,21 @@ Deployment-ul curent este cloud-first:
 
 ## 5. Protecția promovării în `main` (#476)
 
-Configurația propusă este în [main-promotion-ruleset.json](docs/security/main-promotion-ruleset.json). Activarea se confirmă din GitHub. Prezența fișierului în repository nu activează regula.
+Din 4 decembrie 2026, GitHub aplică regula [DROPi main promotion #28746677](https://github.com/caliofmarian-ai/dropi-mobile/rules/28746677) pe `refs/heads/main`. Regula cere pull request, o ramură la zi cu `main` și verificarea obligatorie `Run DROPi test suites` de la GitHub Actions (ID `15368`). Se aplică inclusiv PR-urilor de documentație. Blochează ștergerea și force push-ul. Lista de excepții este goală. Configurația urmărită în repository este [main-promotion-ruleset.json](docs/security/main-promotion-ruleset.json).
 
-Suita `pnpm test` verifică asocierea dintre configurația propusă și jobul obligatoriu, declanșarea pe toate PR-urile către `main` și numele distincte ale celor două verificări Privacy. Verificarea locală acoperă configurația din repository. Dovada activării rămâne starea regulii din GitHub.
+### Revizie și dovadă înainte de merge
 
-Regula vizează `refs/heads/main` și păstrează pull request-ul ca singura cale de promovare. Cere o aprobare în GitHub, invalidează aprobările vechi când apar schimbări evaluabile și verifică ramura la zi cu `main`. Verificarea obligatorie `Run DROPi test suites` vine de la aplicația GitHub Actions (`15368`) și rulează pentru toate PR-urile către `main`, inclusiv cele de documentație. Regula blochează ștergerea și force push-ul pe `main`, cu lista de excepții goală.
+1. Agentul verifică diferențele față de baza curentă și consemnează în PR SHA-ul complet al reviziei, rezultatul analizei, constatările rămase și dovezile testelor aplicabile. Pentru proiectul cu un singur cont, GitHub cere zero aprobări de la alte conturi. Revizia tehnică documentată rămâne parte din procesul de livrare.
+2. Verifică rezultatele controalelor pe același SHA. Pe lângă suita obligatorie, verifică fluxurile specifice modificării, inclusiv C1, Operational Safety, audit sau securitate, când se aplică. Cele două verificări Privacy rulează la fiecare PR. Identifică-le după workflow și run pe reviziile mai vechi unde ambele poartă numele `validate`.
+3. Recitește SHA-ul înainte de merge. Dacă ramura sau baza s-a schimbat, reia verificările și actualizează concluzia în PR pentru revizia rezultată. Promovarea așteaptă remedierea constatărilor care împiedică livrarea și încheierea cu succes a verificărilor aplicabile.
 
-Verificările specifice fișierelor modificate, inclusiv C1, Operational Safety, audit și securitate, se verifică pe ultima revizie a PR-ului când sunt aplicabile. `DROPi Privacy controls` și `DROPi Privacy rights reporting` rulează la fiecare PR și se verifică separat înainte de merge. Pe ramurile bazate pe versiunea anterioară a workflow-urilor, identifică rezultatele denumite `validate` după workflow și run până la actualizarea ramurii. O verificare specifică unei căi nu intră în lista globală dacă PR-urile fără acea cale ar aștepta un rezultat care nu vine.
-
-### Activare și dovadă
-
-1. Confirmă că PR-urile scrise din contul curent au un reviewer eligibil cu drept de scriere și identitate diferită de autor. Confirmă venirea verificării `Run DROPi test suites` pe un PR de documentație și pe un PR de cod care țintesc `main`. Revizuiește eventualele reguli GitHub deja active.
-2. Administratorul poate configura setările din **Settings → Rules → Rulesets**, folosind valorile din JSON. Pentru API, fișierul este corpul cererii GitHub **Create a repository ruleset**, care cere permisiunea `Administration: write`. Verifică publicarea regulii și păstrează linkul către configurația activă în [#476](https://github.com/caliofmarian-ai/dropi-mobile/issues/476).
-3. Citește regulile aplicabile cu `gh api repos/caliofmarian-ai/dropi-mobile/rules/branches/main`. Folosește ID-ul returnat pentru a deschide configurația din `repos/caliofmarian-ai/dropi-mobile/rulesets/{ruleset_id}`. Confirmă domeniul `refs/heads/main`, `enforcement: active`, aprobarea, verificarea cu sursa GitHub Actions și protecția împotriva ștergerii sau rescrierii. Verifică lista de excepții din setările regulii și confirmă din pagina PR-ului că GitHub afișează cerințele. Atașează în #476 exemplele de CI și dovada setărilor. Folosește aceste citiri pentru verificare, fără un push de probă către `main`.
+Pentru starea efectivă a protecției, citește `gh api repos/caliofmarian-ai/dropi-mobile/rules/branches/main` și `gh api repos/caliofmarian-ai/dropi-mobile/rulesets/28746677`. Verifică domeniul, modul `active`, regulile și lista de excepții. Păstrează dovezile de activare și exemplele CI în [#476](https://github.com/caliofmarian-ai/dropi-mobile/issues/476).
 
 Pentru rezultatele CI, citește din GitHub SHA-ul curent al PR-ului și verifică
 starea, concluzia și sursa fiecărui control pe acel SHA.
 
 ```bash
-pr_number=510
+pr_number=520
 pr_head=$(gh pr view "$pr_number" --repo caliofmarian-ai/dropi-mobile --json headRefOid --jq .headRefOid)
 gh api "repos/caliofmarian-ai/dropi-mobile/commits/$pr_head/check-runs?filter=latest&per_page=100" \
   --paginate --jq '.check_runs[] | [.head_sha, .name, .status, .conclusion, .app.id, .details_url] | @tsv'
@@ -56,7 +52,7 @@ gh api "repos/caliofmarian-ai/dropi-mobile/commits/$pr_head/check-runs?filter=la
 
 ### PR-uri care se suprapun
 
-Promovează mai întâi #510 după ce trece porțile de mai sus. La actualizarea
+Pentru grupul de PR-uri P2P, începe cu #510 după revizie și verificări. La actualizarea
 #517 și #519 pe noul `main`, rezolvă explicit suprapunerea din `app/p2p.tsx`.
 Păstrează selectorul de expirare și blocarea trimiterilor repetate din #510,
 validarea sumei și monedei din #517 și istoricul per cont din #519. Dacă #513
@@ -80,7 +76,7 @@ listează fișierele în conflict fără să mute o ramură. Folosește SHA-ul n
 
 La conflictele din fișierele canonice, păstrează dovezile istorice și actualizează
 checkpointul cu ordinea și starea verificate. După actualizarea unui PR, verifică
-aprobarea și rezultatele CI pe noul SHA înainte de a continua.
+revizia tehnică și rezultatele CI pe noul SHA înainte de a continua.
 
 ### Repetiția P2P din 3 decembrie 2026
 
@@ -114,7 +110,7 @@ Verifică îndeosebi aceste puncte:
 Commitul local `159b27f6ab6cc589adec0d72d0c4d8009bcc400d` a trecut comanda
 din `pnpm test` (579 teste trecute, unul omis), verificarea TypeScript,
 bundling-ul serverului și exportul JavaScript offline pentru Android. Pentru
-promovare, verifică din nou fiecare revizie și aprobarea independentă. Pentru
+promovare, reconfirmă revizia tehnică documentată și verificările pe fiecare SHA. Pentru
 acceptare, verifică apoi publicarea potrivită APK-ului instalat și rezultatul
 pe telefon.
 
@@ -147,13 +143,13 @@ Commitul local `ea12cfcddf6a6abe50daffd46819949f97c708ae` a trecut comanda
 din `pnpm test` (598 teste trecute, unul omis), TypeScript, bundling-ul
 serverului, exportul JavaScript offline pentru Android și `git diff --check`.
 Rezultatele atestă reconcilierea locală. Publicarea și acceptarea pe telefon
-se verifică după promovare. La revalidare, GitHub raporta `main` neprotejat
-și #510 aștepta review independent. Următoarea promovare începe cu #510
-după confirmarea ambelor porți, folosind SHA-urile curente.
+se verifică după promovare. La momentul acestei repetiții, protecția pentru
+`main` era încă în pregătire. Regula activată ulterior în aceeași zi este
+descrisă la începutul secțiunii 5.
 
 ### Recuperare după incident
 
-Ownerul consemnează incidentul și decide revizia de revenire sau remedierea înainte. O revenire de cod folosește un PR de revert cu aprobare și CI. Dacă platforma de CI nu este disponibilă, păstrează promovarea în așteptare și reia la revenirea acesteia. Pentru recuperarea runtime-ului, folosește numai procedura aprobată pentru serviciul afectat. Înregistrează motivul, ownerul, commiturile și reviziile live, verificările de după recuperare și PR-ul care reconciliază `main`. Protecția ramurii rămâne activă pe durata incidentului.
+Ownerul consemnează incidentul și decide revizia de revenire sau remedierea înainte. O revenire de cod folosește un PR de revert cu revizie tehnică documentată pe SHA și CI. Dacă platforma de CI nu este disponibilă, păstrează promovarea în așteptare și reia la revenirea acesteia. Pentru recuperarea runtime-ului, folosește numai procedura aprobată pentru serviciul afectat. Înregistrează motivul, ownerul, commiturile și reviziile live, verificările de după recuperare și PR-ul care reconciliază `main`. Protecția ramurii rămâne activă pe durata incidentului.
 
 Referințe GitHub pentru [reguli disponibile](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) și [API-ul de reguli](https://docs.github.com/en/rest/repos/rules).
 

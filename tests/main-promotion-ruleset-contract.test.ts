@@ -5,7 +5,7 @@ import test from "node:test";
 const ruleset = JSON.parse(readFileSync("docs/security/main-promotion-ruleset.json", "utf8"));
 const workflow = (filename: string) => readFileSync(`.github/workflows/${filename}.yml`, "utf8");
 
-test("the proposed main ruleset preserves PR review, check identity and history protection", () => {
+test("the main ruleset requires a PR and strict GitHub Actions checks for a single maintainer", () => {
   assert.equal(ruleset.target, "branch");
   assert.equal(ruleset.enforcement, "active");
   assert.deepEqual(ruleset.bypass_actors, []);
@@ -14,7 +14,10 @@ test("the proposed main ruleset preserves PR review, check identity and history 
   assert.ok(ruleset.rules.some(({ type }: { type: string }) => type === "non_fast_forward"));
 
   const review = ruleset.rules.find(({ type }: { type: string }) => type === "pull_request");
-  assert.ok(review?.parameters.required_approving_review_count >= 1);
+  assert.ok(review, "main requires a pull request");
+  assert.equal(review.parameters.required_approving_review_count, 0);
+  assert.equal(review.parameters.require_code_owner_review, false);
+  assert.equal(review.parameters.require_last_push_approval, false);
   assert.equal(review.parameters.dismiss_stale_reviews_on_push, true);
 
   const checks = ruleset.rules.find(({ type }: { type: string }) => type === "required_status_checks");

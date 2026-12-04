@@ -22,6 +22,10 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Activate main promotion rules (#476, PR #512)
+
+GitHub activated [ruleset #28746677](https://github.com/caliofmarian-ai/dropi-mobile/rules/28746677) at 12:37 UTC. A pull request based on the latest `main` and a successful `Run DROPi test suites` from GitHub Actions are required. The ruleset has no bypass actors and blocks branch deletion and force pushes. The owner selected the single-maintainer process with zero required external approvals. Record the technical findings and test evidence in the PR on its exact head before merge. This supersedes the pending activation and independent-approval steps in the earlier handovers below.
+
 ### 2026-12-04 — Rehearse P2P with the moderation queue (#476, PR #512)
 
 Rehearsed the current #510, #513, #516, #517 and #519 together on main `5921203b7d1475bb088b01ca57f34a4bef73d573`. The [deployment runbook](../DEPLOYMENT.md#repetiția-p2p-din-4-decembrie-2026) records the exact revisions and the resolutions for account-scoped offer confirmation, public discovery, private parcels and moderation price evidence. The combined local tree passed 598 tests with one existing skip, TypeScript, server bundling and the Android JS export.
