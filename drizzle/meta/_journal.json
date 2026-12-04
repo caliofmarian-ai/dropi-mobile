@@ -26,6 +26,7 @@
     { "idx": 21, "version": "5", "when": 1788685000000, "tag": "0021_dropi_account_media", "breakpoints": true },
     { "idx": 22, "version": "5", "when": 1788693000000, "tag": "0022_verification_evidence_attachments", "breakpoints": true },
     { "idx": 23, "version": "5", "when": 1788697200000, "tag": "0023_usernames", "breakpoints": true },
-    { "idx": 24, "version": "5", "when": 1796385156894, "tag": "0024_email_verification_digest", "breakpoints": true }
+    { "idx": 24, "version": "5", "when": 1796385156894, "tag": "0024_email_verification_digest", "breakpoints": true },
+    { "idx": 25, "version": "5", "when": 1796404689423, "tag": "0025_community_food_acknowledgements", "breakpoints": true }
   ]
 }

@@ -125,7 +125,7 @@ Key state:
   The server only closes pending or approved offers belonging to the authenticated owner. If moderation has already rejected the offer, history shows the changed status after refresh. A repeated request for an already closed offer acknowledges the saved state without a second closure audit event.
   The open form and owner history schedule the next clock refresh for the closest visible expiry when it falls before the regular periodic recheck.
   Closing a pending or approved offer from its history card requires a separate confirmation. The owner can keep the offer without sending a change.
-- #364 — P2P consumable transaction consumer-side safety disclosure/acknowledgement + remaining live acceptance.
+- #364 — the food panel now records a separate, versioned buyer reading receipt tied to the exact seller declarations. The database stores the receipt and required audit together, with duplicate, account, zone, expiry and personal-session checks. Subject export and buyer/seller erasure cover the new snapshots. Governed acquisition and remaining Android/live acceptance are still open; see [the implementation contract](../docs/implementation/COMMUNITY_FOOD_ACKNOWLEDGEMENT.md).
 - #425 — remove synthetic transport authority such as unknown state becoming `auto`.
 - #396 / #426 — map-first live tracking and authoritative private fixed-point/fallback data contract.
 - #468 — Logistics Network unavailable state; standalone build verified, owner device acceptance pending.
@@ -138,7 +138,7 @@ Key state:
 
 ## 7. Current truthfulness rules
 
-The #364 disclosure slice uses the existing approved Community Offer read in Marketplace. The food panel displays seller-declared ingredients, allergens, storage and any applicable use-by information. The list and open panel respect the stored expiry while the app is open and on foreground return. A failed Community Offer read has a retry action and is displayed separately from an empty result. Consumer acknowledgement, governed acquisition and owner Android verification remain open in #364.
+The #364 disclosure slice uses the existing approved Community Offer read in Marketplace. The food panel displays seller-declared ingredients, allergens, storage and any applicable use-by information. The list and open panel respect the stored expiry while the app is open and on foreground return. A failed Community Offer read has a retry action and is displayed separately from an empty result. A signed-in human customer can explicitly save a reading receipt for the displayed revision; it does not reserve, purchase or certify the offer. Governed acquisition and owner Android verification remain open in #364.
 
 PR #513 rechecks the zone-scoped discovery result when a food panel opens or comes back to the foreground. The panel hides the previous declarations while checking. A paused or failed read can be retried directly in the panel.
 
