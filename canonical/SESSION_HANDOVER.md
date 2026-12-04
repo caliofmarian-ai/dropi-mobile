@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Restore authenticated Community Offer photo review and queue refresh (#364)
+
+A mobile Chromium run against the DROPi server and an isolated migrated MariaDB database reproduced two moderation defects. Private image requests lost their authorization header on web. A recorded moderation decision left the resolved offer visible because invalidation missed the active reviewer query key. The moderation thumbnails and expanded photos now use the same authenticated Expo Image approach as owner history, with image caching disabled. An acknowledged decision refreshes the exact active reviewer query.
+
+A synthetic moderator verified seller declarations, private photo preview and retry after interruption, approval, rejection with a reason, the expiry block, and the persisted moderator audit events. A separate customer was denied access to the pending media and the moderator queue. Physical Android acceptance and consumer acknowledgement remain open.
+
 ### 2026-12-04 — Public notice for account email (#78)
 
 The public privacy page takes the account email provider from the same configuration resolver as verification and recovery. Both Gmail transports identify Google and the Resend transport identifies Resend. The privacy contact still comes from the owner's public contact setting. Provider credentials and the sender mailbox are never inserted as contact information.
