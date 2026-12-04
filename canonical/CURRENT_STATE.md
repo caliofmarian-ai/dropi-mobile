@@ -134,6 +134,16 @@ Key state:
 
 ## 7. Current truthfulness rules
 
+The #364 disclosure slice uses the existing approved Community Offer read in Marketplace. The food panel displays seller-declared ingredients, allergens, storage and any applicable use-by information. The list and open panel respect the stored expiry while the app is open and on foreground return. A failed Community Offer read has a retry action and is displayed separately from an empty result. Consumer acknowledgement, governed acquisition and owner Android verification remain open in #364.
+
+PR #513 rechecks the zone-scoped discovery result when a food panel opens or comes back to the foreground. The panel hides the previous declarations while checking. A paused or failed read can be retried directly in the panel.
+
+The food panel uses a listing-specific filter on the approved, unexpired discovery read. New entries can change the first page without hiding the selected offer. The panel keeps its own expiry and retry state. The selection belongs to the current Marketplace visit, account and zone. Leaving that context clears it.
+
+The food panel confirms that the current listing is still in the food category. Closing the panel via its Close button or Android Back revalidates the Marketplace page. The offer cards wait for the refreshed page, with the established retry state if the read fails.
+
+The Community Offers list also rechecks the current zone on Marketplace focus and when the focused app returns to the foreground. It shows a loading state during refresh so withdrawn offers disappear from the list as soon as the refreshed result arrives.
+
 1. `PROTOTYPE`, `MOCK`, `GOVERNED DATA UNAVAILABLE` and `LIVE` are different states and must never be conflated.
 2. UI existence does not equal backend authority.
 3. Static station/fleet/alert fixtures must not be presented as live operations.

@@ -271,17 +271,19 @@ export const p2pRouter = router({
   publicCommunityOffers: publicProcedure
     .input(z.object({
       zone: z.string().trim().min(1).max(100),
+      listingId: z.number().int().positive().optional(),
       limit: z.number().int().min(1).max(50).default(20),
       offset: z.number().int().min(0).default(0),
     }))
     .query(async ({ input }) => {
       const db = await getDb();
-      if (!db) return { offers: [], total: 0 };
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Community offers are unavailable." });
       const zone = normalizeMarketplaceZone(input.zone);
       const where = and(
         eq(p2pCommunityListings.status, "approved"),
         eq(p2pCommunityListings.zone, zone),
         gt(p2pCommunityListings.expiresAt, new Date()),
+        input.listingId === undefined ? undefined : eq(p2pCommunityListings.id, input.listingId),
       );
       const offers = await db.select({
         id: p2pCommunityListings.id,

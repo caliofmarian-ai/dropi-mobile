@@ -22,6 +22,30 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Show Community Offer expiry with its time in Marketplace (#364, PR #513)
+
+Community Offer cards and the food declarations panel show the recorded offer expiry in the phone's local date and time. The seller's use-by or consumption date remains a separately labelled declaration.
+
+After an authorized Android release, open **Marketplace → Community offers → View food declarations** on an approved synthetic food offer. Compare the card and panel expiry with the stored instant in the phone's timezone and verify that the food date appears under its own label. This read-only display adds no service or native dependency. Promotion remains subject to #476.
+
+### 2026-12-03 — Make missing seller food declarations visible (#364, PR #513)
+
+Marketplace food disclosures now flag missing required details on eligible legacy offers and label blank values as **Not provided**. A prepared item still displays its use-by field when the seller left it blank. An absent optional date on other food offers is omitted. The panel retains the seller's recorded values and the existing offer eligibility checks.
+
+After verified Android publication, open **Marketplace → Community offers → View food declarations** on an authorized synthetic fixture with missing allergen information. Check that the warning appears and Allergens shows **Not provided**. Compare with a complete fixture and a non-prepared item with no use-by date.
+
+### 2026-12-03 — Clear food declarations when leaving their Marketplace context (#364, PR #513)
+
+Food declarations stay scoped to the Marketplace visit, account and zone in which the consumer opened them. Returning to Marketplace shows the current offer list. The consumer can reopen the panel for a currently visible offer, which starts a listing-specific check.
+
+After publication, open food declarations for a synthetic approved offer. Leave Marketplace and reopen it. Verify that the list is visible without the old panel. Repeat with another authorized account in the same zone and with a different zone. Open a currently eligible offer and confirm the panel checks the selected listing again.
+
+### 2026-12-02 — Marketplace return from food declarations (#364, PR #513)
+
+The listing detail must still resolve to an approved, unexpired food offer in the current zone. Dismissing the panel refreshes the Marketplace Community Offers page so an offer removed while the panel was open is also removed from discovery. Regression coverage includes the Close button, Android Back and suppression of the cached cards during refresh.
+
+After promotion and Android delivery, verify on a test account and synthetic fixtures. Open Marketplace → Community offers → View food declarations, withdraw the fixture through test moderation, return to the foreground and check that the panel reports the offer unavailable. Close the panel and verify that the withdrawn offer also disappears from the list. Record Android acceptance in #364.
+
 ### 2026-12-04 — Integrate the Community Offer moderation queue (#364, PR #516)
 
 Reconciled the moderator queue with the owner expiry and protected photo handling from #510. Moderators can see why a pending listing cannot be approved, inspect photos and saved seller declarations, and retry a failed queue read. The decision still requires the current moderator session. The server rechecks expiry and listing state when writing. Phone acceptance uses an authorized moderator and an existing QA listing. Leave the offer pending. Governed buyer acknowledgement remains open.
@@ -773,6 +797,18 @@ that the reason appears and **Approve** is disabled in both cases.
 - **Backend deploy:** Railway (24/7, auto-deploy din GitHub)
 - **Mobile updates:** EAS Updates via GitHub Actions (la fiecare commit pe `main`)
 - **AI Agents:** sistem intern de orchestrare implementat
+
+---
+
+### 2026-11-30 — Community Offer food declarations (#364)
+
+The candidate adds read-only **View food declarations** to the existing Community Offer discovery on base `5921203`. The list uses the expiry from `publicCommunityOffers`. An offer reaching expiry drops out of the list and an open panel shows that it is unavailable, including on return from the background. A failed discovery read displays **Retry community offers** and hides any stale disclosure. A successful empty result has its own message. Acquisition and acknowledgement remain in #364. After Railway and Android publication, use an existing approved food QA offer in the configured zone to verify seller attribution, the displayed fields and Android Back. If an existing QA offer is near expiry, leave its panel open through expiry. Verify retry by restoring the test device's connection. Record the EAS or APK release and the physical phone result separately.
+
+On 2026-12-01 PR #513 added a fresh discovery read when the declaration panel opens or returns to the foreground. After a read is paused or fails, restore connectivity and tap **Retry community offers** in the open panel. Verify declarations appear only for an offer still present in the current discovery result.
+
+On 2026-12-02 the panel switched to an exact listing lookup. With an authorized QA offer open, verify that declarations remain available after newer fixtures move it off the first page. When the selected offer closes or expires, the panel shows it as unavailable.
+
+For list acceptance, leave **Marketplace** or background the app and then return. With an authorized QA offer withdrawn during the absence, the Community Offers list should refresh automatically and omit it. Product browsing remains available while Community Offers recheck their zone.
 
 ---
 

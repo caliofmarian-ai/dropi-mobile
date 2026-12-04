@@ -5,6 +5,8 @@ on:
     branches:
       - main
     paths:
+      - lib/community-offer-visibility.ts
+      - tests/community-offer-discovery.test.ts
       - app/(tabs)/marketplace.tsx
       - app/(tabs)/active.tsx
       - app/admin/p2p-moderation.tsx
@@ -81,6 +83,7 @@ jobs:
           tests/order-state-machine.test.ts
           tests/order-transition-notifications.test.ts
           tests/order-management-integration-contract.test.ts
+          tests/community-offer-discovery.test.ts
           tests/community-offer-history.test.ts
           tests/community-offer-expiry-persistence.test.ts
           tests/push-state-notifications.test.ts
