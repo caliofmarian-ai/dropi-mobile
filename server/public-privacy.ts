@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Express, Response } from "express";
 import { z } from "zod";
+import { resolveMailTransportConfig } from "./_core/mail";
 import { deletionScript } from "./public-deletion-script";
 import { PRIVACY_PURPOSES, PRIVACY_RETENTION_POLICIES } from "../shared/privacy-policy";
 
@@ -25,7 +26,22 @@ function emailLink(address: string, subject: string, label: string) {
   return `<a href="${html(href)}">${html(label)}</a>`;
 }
 
-export function registerPublicPrivacyPages(app: Express, contactEmail = process.env.DROPI_PRIVACY_CONTACT_EMAIL) {
+const mailProviderNames = {
+  resend: "Resend",
+  gmail: "Google (Gmail)",
+  gmail_smtp: "Google (Gmail)",
+} satisfies Record<NonNullable<ReturnType<typeof resolveMailTransportConfig>>["mode"], string>;
+
+export function registerPublicPrivacyPages(
+  app: Express,
+  contactEmail = process.env.DROPI_PRIVACY_CONTACT_EMAIL,
+  mailEnv: Readonly<Record<string, string | undefined>> = process.env,
+) {
+  const mode = resolveMailTransportConfig(mailEnv)?.mode;
+  const providerName = mode && mailProviderNames[mode];
+  const emailDisclosure = providerName
+    ? `${providerName} handles account verification and recovery emails, including the recipient address and message.`
+    : "DROPi currently has no email provider configured to send account verification or recovery messages.";
   const parsed = z.email().safeParse(contactEmail?.trim());
   const address = parsed.success ? parsed.data : undefined;
   const status = address ? 200 : 503;
@@ -64,7 +80,7 @@ export function registerPublicPrivacyPages(app: Express, contactEmail = process.
       <p><a href="/delete-account">Request deletion of your account and data</a></p>
       <h2>How DROPi uses data</h2><dl>${purposes}</dl>
       <p>You can choose to take a photo or share one from your photo library. If you upload a profile photo, people with its link can view it. Approved community listings and their photos can be viewed while the listing is available. If you apply for a delivery role, authorized reviewers handle the qualifications and documents you submit. Account owners and authorized administrators can access verification media.</p>
-      <h2>Who receives data</h2><p>DROPi runs its backend and database on Railway. Resend handles account verification and recovery emails, including the recipient address and message. When device push notifications are used, Firebase Cloud Messaging or the Expo push service handles the device token and notification content. Delivery and store participants receive the information needed for their role in an order. Authorized platform personnel review account verifications and operational records. Where a store has configured a delivery integration, its service can receive delivery status, order identifiers and tracking codes. Where the platform runs an AI operations task, the configured model service processes the task instructions and operational context; the default integration uses Manus Forge.</p>
+      <h2>Who receives data</h2><p>DROPi runs its backend and database on Railway. ${emailDisclosure} When device push notifications are used, Firebase Cloud Messaging or the Expo push service handles the device token and notification content. Delivery and store participants receive the information needed for their role in an order. Authorized platform personnel review account verifications and operational records. Where a store has configured a delivery integration, its service can receive delivery status, order identifiers and tracking codes. Where the platform runs an AI operations task, the configured model service processes the task instructions and operational context; the default integration uses Manus Forge.</p>
       <h2>Safeguards and retention</h2><p>Production API traffic uses HTTPS. DROPi stores password hashes and checks access to private records using account roles. Sessions and temporary credentials expire. Account and service records follow the account and erasure process. DROPi applies the following retention windows to its audit records.</p><ul>${auditRetention}</ul>
       <h2>Access and deletion</h2><p>Signed-in users can export their personal data in Profile → Privacy &amp; Data Use. To remove an account, see <a href="/delete-account">account and data deletion</a> for the steps and retained records.</p>
       <h2>Contact</h2>${contact}`, status);

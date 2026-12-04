@@ -6,10 +6,10 @@ import express from "express";
 import { strictCorsMiddleware } from "../server/security-http";
 import { registerPublicPrivacyPages } from "../server/public-privacy";
 
-async function withPages(contact: string, run: (base: URL) => Promise<void>) {
+async function withPages(contact: string, run: (base: URL) => Promise<void>, mailEnv: Record<string, string> = {}) {
   const app = express();
   app.use(strictCorsMiddleware({ isProduction: true }));
-  registerPublicPrivacyPages(app, contact);
+  registerPublicPrivacyPages(app, contact, mailEnv);
   app.post("/api/trpc/:name", (_req, res) => res.sendStatus(204));
   const server = createServer(app);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -40,6 +40,28 @@ test("the public privacy notice links to a standalone deletion request without s
     assert.match(deletionHtml, /without|uninstalled/);
     assert.match(deletionHtml, /ten years/i);
   });
+});
+
+test("the public notice names the configured email service and never renders its credentials", async () => {
+  const secret = "local-test-secret-only";
+  const senders: [Record<string, string>, string | null][] = [
+    [{ RESEND_FROM: "sender@example.invalid", RESEND_API_KEY: secret }, "Resend"],
+    [{ MAIL_PROVIDER: "gmail", GMAIL_CLIENT_ID: "qa-client", GMAIL_CLIENT_SECRET: secret, GMAIL_REFRESH_TOKEN: secret }, "Google (Gmail)"],
+    [{ MAIL_PROVIDER: "gmail_smtp", SMTP_USER: "dropi.deliveries@gmail.com", GMAIL_APP_PASSWORD: secret }, "Google (Gmail)"],
+    [{ MAIL_PROVIDER: "gmail_smtp", RESEND_API_KEY: secret, RESEND_FROM: "sender@example.invalid" }, null],
+  ];
+  for (const [env, expected] of senders) {
+    await withPages("privacy@example.invalid", async (base) => {
+      const response = await fetch(new URL("/privacy", base));
+      assert.equal(response.status, 200);
+      const html = await response.text();
+      for (const provider of ["Google (Gmail)", "Resend"]) {
+        assert.equal(html.includes(provider + " handles account verification and recovery emails"), provider === expected);
+      }
+      assert.equal(html.includes("no email provider configured"), expected === null);
+      assert.ok(!html.includes(secret));
+    }, env);
+  }
 });
 
 test("a missing contact keeps the policy unavailable and preserves password-account erasure", async () => {
