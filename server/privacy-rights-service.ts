@@ -23,6 +23,7 @@ import {
   verifications,
   webhookEndpoints,
 } from "../drizzle/schema";
+import { dropiAccountMedia } from "../drizzle/account-media-schema";
 import { p2pCommunityListings, p2pParcelRequests } from "../drizzle/p2p-schema";
 import {
   PRIVACY_ERASURE_RETENTION_NOTICE,
@@ -319,6 +320,8 @@ export async function executePrivacyErasure(input: {
   await db.transaction(async (tx) => {
     await tx.delete(sessions).where(eq(sessions.userId, input.userId));
     await tx.delete(verifications).where(eq(verifications.userId, input.userId));
+    // Deleting verifications first releases the attachment foreign keys.
+    await tx.delete(dropiAccountMedia).where(eq(dropiAccountMedia.ownerId, input.userId));
     await tx.delete(pushTokens).where(eq(pushTokens.userId, input.userId));
     await tx.delete(inAppNotifications).where(eq(inAppNotifications.userId, input.userId));
     await tx.delete(notificationPreferences).where(eq(notificationPreferences.userId, input.userId));
@@ -382,6 +385,7 @@ export async function executePrivacyErasure(input: {
       openId: tombstoneOpenId,
       name: null,
       email: null,
+      username: null,
       loginMethod: "erased",
       zone: null,
       isActive: false,
