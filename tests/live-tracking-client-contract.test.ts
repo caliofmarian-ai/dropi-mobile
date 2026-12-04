@@ -125,12 +125,20 @@ describe("live-tracking client wiring", () => {
 
   it("retries the Marketplace vehicle read before exposing GPS controls", () => {
     const screen = source("app/pilot/broadcast.tsx");
-    const unavailable = screen.slice(screen.indexOf("if (!vehicleType)"), screen.indexOf("{/* Main Control Button */}"));
+    const unavailable = screen.slice(screen.indexOf("if (!vehicleType ||"), screen.indexOf("{/* Main Control Button */}"));
     expect(screen).toMatch(/const activeOrder = marketplaceOrders\.isSuccess && !marketplaceOrders\.isPaused\s*\? marketplaceOrders\.data\.orders\.find/);
     expect(screen).toMatch(/order\.id === deliveryId && order\.status === "in_execution"/);
     expect(screen).toMatch(/const vehicleType = target === "order"\s*\? marketplaceVehicle\s*:\s*params\.vehicleType/);
-    expect(unavailable).toMatch(/target === "order" && \([\s\S]*?disabled=\{marketplaceOrders\.isFetching\}[\s\S]*?marketplaceOrders\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?Retry vehicle assignment/);
+    expect(unavailable).toMatch(/target === "order" && \([\s\S]*?disabled=\{checkingMarketplaceAssignment\}[\s\S]*?marketplaceOrders\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?Retry vehicle assignment/);
     expect(unavailable).not.toContain("startBroadcasting");
+  });
+
+  it("keeps Marketplace start behind a fresh assignment check without hiding Stop", () => {
+    const screen = source("app/pilot/broadcast.tsx");
+    expect(screen).toMatch(/refetchOnMount: "always"/);
+    expect(screen).toMatch(/const checkingMarketplaceAssignment = target === "order" && \([\s\S]*?marketplaceOrders\.isFetching \|\|\s*\(!marketplaceOrders\.isFetchedAfterMount && !marketplaceOrders\.isError && !marketplaceOrders\.isPaused\)/);
+    expect(screen).toMatch(/if \(!vehicleType \|\| \(checkingMarketplaceAssignment && !canStopBroadcasting\)\) \{[\s\S]*?Checking vehicle assignment/);
+    expect(screen).toContain("onPress={canStopBroadcasting ? stopBroadcasting : startBroadcasting}");
   });
 
   it("routes Marketplace and B2B delivery completion through their proof forms", () => {

@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Confirm the Marketplace vehicle before a new GPS start (#425, PR #515)
+
+The broadcasting route shows **Checking vehicle assignment…** while its fresh Marketplace assignment read is pending, even when a cached vehicle exists. **Start** becomes available after a successful read finds the recorded vehicle for the active order. An already available **Stop** or **Cancel** control remains reachable during the check.
+
+After verified Android publication, open broadcasting from an authorized synthetic Marketplace assignment, reopen the screen with a delayed test feed, and confirm that **Start** is absent until the read succeeds. Compare with a successful response where the vehicle is absent. Verify that returning the matching active assignment restores **Start** without commencing a GPS broadcast.
+
 ### 2026-12-03 — Retry the vehicle assignment from Marketplace broadcasting (#425, PR #515)
 
 The Marketplace broadcasting screen offers a read-only retry when it cannot confirm the recorded vehicle. A successful read must identify the active order and its vehicle before the start control appears.

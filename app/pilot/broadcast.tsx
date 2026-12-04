@@ -24,6 +24,10 @@ export default function PilotBroadcastScreen() {
     enabled: target === "order" && validDeliveryId,
     refetchOnMount: "always",
   });
+  const checkingMarketplaceAssignment = target === "order" && (
+    marketplaceOrders.isFetching ||
+    (!marketplaceOrders.isFetchedAfterMount && !marketplaceOrders.isError && !marketplaceOrders.isPaused)
+  );
   const activeOrder = marketplaceOrders.isSuccess && !marketplaceOrders.isPaused
     ? marketplaceOrders.data.orders.find((order) => order.id === deliveryId && order.status === "in_execution")
     : undefined;
@@ -56,17 +60,17 @@ export default function PilotBroadcastScreen() {
     );
   }
 
-  if (!vehicleType) {
+  if (!vehicleType || (checkingMarketplaceAssignment && !canStopBroadcasting)) {
     return (
       <ScreenContainer className="items-center justify-center px-6" edges={["top", "left", "right", "bottom"]}>
         <Text accessibilityLiveRegion="polite" className="text-lg font-semibold text-foreground text-center">
-          {marketplaceOrders.isFetching ? "Checking vehicle assignment…" : "Vehicle assignment unavailable"}
+          {checkingMarketplaceAssignment ? "Checking vehicle assignment…" : "Vehicle assignment unavailable"}
         </Text>
         {target === "order" && (
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: marketplaceOrders.isFetching }}
-            disabled={marketplaceOrders.isFetching}
+            accessibilityState={{ disabled: checkingMarketplaceAssignment }}
+            disabled={checkingMarketplaceAssignment}
             className="mt-4 min-h-11 justify-center px-3"
             onPress={() => void marketplaceOrders.refetch({ cancelRefetch: false })}
           >
