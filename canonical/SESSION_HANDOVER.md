@@ -22,6 +22,24 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Scope B2B mission details to the signed-in viewer (#425, PR #518)
+
+Mission Details reads are keyed by both the mission and the active account. A supplied viewer must match the authenticated session before the server reads the mission. Existing clients can omit the viewer and keep their original authorization checks.
+
+After verified Railway and Android publication, open an assigned synthetic B2B mission as its authorized courier. Switch to a different QA account and verify that the previous mission's saved status, mode and addresses are absent. Return to the eligible account and confirm that the mission reads normally. No operational action is required for this check.
+
+### 2026-12-03 — Confirm Active Deliveries is empty only after the feeds respond (#425, PR #518)
+
+The assignment APIs return an unavailable error when either database read cannot be completed. Active Deliveries uses the existing per-feed retry path instead of showing zero assignments. A successful empty read still returns the original response shape.
+
+After release, use an authorized synthetic courier test account to compare a successful empty result with an unavailable feed. In Active Deliveries, the unavailable feed offers Retry. The empty state appears after both reads succeed and confirm there are no assignments.
+
+### 2026-12-02 — Active Deliveries partial availability (#425, PR #518)
+
+The courier Active tab distinguishes unavailable reads from a confirmed empty list. A failed or paused feed hides its own cached cards and offers a targeted retry. The other feed can continue to show its results.
+
+After publication, verify with a courier test account and synthetic assignments. Open Active, make one test feed unavailable, and check that its retry appears while the other feed still shows assignments. Restore it and retry. With both feeds working and empty, confirm that No Active Delivery is shown.
+
 ### 2026-11-30 — Logistics Network (#468)
 
 The #468 change uses a governed-unavailable state in the existing Logistics tab.
@@ -552,6 +570,33 @@ Dacă userul a introdus emailul exact lowercase (`dropi.deliveries@gmail.com`), 
 ---
 
 ## 5. Contexte Importante
+
+### 2026-11-30 — B2B delivery mode in role lists and mission details (#425)
+
+The merchant B2B Orders list and the delivery-partner Active Deliveries list
+show the stored transport mode or an unavailable state. The active list reads
+`recordedDeliveryMode` from the existing pilot missions query. Mission Details
+also read the persisted mode and show **Vehicle assignment unavailable** until
+there is a concrete vehicle assignment. After promotion, confirm the Railway
+revision, then check both lists and **Open mission** on Android using existing QA
+records with a missing mode and a recorded terrestrial mode. Verify the mode
+label and the absence of acceptance or start controls without changing a mission.
+
+On 2026-12-01 PR #518 added a retry for an unavailable mission read. After
+publication, open an existing authorized QA mission with the test device
+offline. Restore connectivity and tap **Retry Mission Data**. Check that the
+recorded mode and assignment state return after a successful read.
+
+On 2026-12-02 PR #518 aligned incident feedback with the persisted failed
+status. In an authorized synthetic mission, open the STOP and fallback dialogs
+and check that both describe incident reporting. Cancel to leave the record
+unchanged. Verify the acknowledged failed state only in a QA environment
+authorized for writes.
+
+The same PR displays the saved delivery status under **Mission Details**.
+Open existing authorized synthetic missions with recorded transit, delivered,
+cancelled and failed states. Verify the status label even when vehicle
+assignment is unavailable.
 
 ### GitHub Actions Workflows
 | Workflow | Fișier | Trigger | Scop |

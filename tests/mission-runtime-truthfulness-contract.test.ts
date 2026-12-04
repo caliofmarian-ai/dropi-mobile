@@ -4,6 +4,21 @@ import { readFileSync } from "node:fs";
 
 const missionSource = () => readFileSync("app/mission/[id].tsx", "utf8");
 
+test("Active shows independent read errors and requires both feeds to confirm an empty list", () => {
+  const active = readFileSync("app/(tabs)/active.tsx", "utf8");
+
+  assert.match(active, /marketplaceUnavailable = marketplaceQuery\.isError \|\| marketplaceQuery\.isPaused/);
+  assert.match(active, /b2bUnavailable = b2bQuery\.isError \|\| b2bQuery\.isPaused/);
+  assert.match(active, /hasMarketplaceResult = marketplaceQuery\.isSuccess && !marketplaceUnavailable/);
+  assert.match(active, /hasB2bResult = b2bQuery\.isSuccess && !b2bUnavailable/);
+  assert.match(active, /marketplaceDeliveries = hasMarketplaceResult \? marketplaceQuery\.data\.orders : \[\]/);
+  assert.match(active, /b2bMissions = hasB2bResult\s*\? b2bQuery\.data\.missions\.filter[\s\S]*?: \[\]/);
+  assert.match(active, /hasCompleteResult = hasMarketplaceResult && hasB2bResult/);
+  assert.match(active, /hasCompleteResult && assignedCount === 0[\s\S]*?No Active Delivery/);
+  assert.match(active, /label="Marketplace deliveries"[\s\S]*?onRetry=\{\(\) => void marketplaceQuery\.refetch/);
+  assert.match(active, /label="B2B missions"[\s\S]*?onRetry=\{\(\) => void b2bQuery\.refetch/);
+});
+
 test("mission supervision cannot present demo telemetry as LIVE operational state", () => {
   const mission = missionSource();
 
@@ -25,13 +40,16 @@ test("mission hooks remain stable across loading and resolved renders", () => {
   const mission = missionSource();
   const mutationHook = mission.indexOf("trpc.b2bDelivery.pilotUpdateStatus.useMutation");
   const trackingHook = mission.indexOf("useLiveTracking({");
-  const loadingReturn = mission.indexOf("if (missionQuery.isLoading)");
+  const checklistEffect = mission.indexOf("useEffect(() => {");
+  const unavailableMissionReturn = mission.indexOf("if (!mission)");
 
   assert.ok(mutationHook >= 0, "pilot status mutation hook must exist");
   assert.ok(trackingHook >= 0, "live tracking hook must exist");
-  assert.ok(loadingReturn >= 0, "loading guard must exist");
-  assert.ok(mutationHook < loadingReturn, "mutation hook must be declared before loading return");
-  assert.ok(trackingHook < loadingReturn, "tracking hook must be declared before loading return");
+  assert.ok(checklistEffect >= 0, "checklist effect must exist");
+  assert.ok(unavailableMissionReturn >= 0, "mission read guard must exist");
+  assert.ok(mutationHook < unavailableMissionReturn, "mutation hook must be declared before the mission read return");
+  assert.ok(trackingHook < unavailableMissionReturn, "tracking hook must be declared before the mission read return");
+  assert.ok(checklistEffect < unavailableMissionReturn, "checklist effect must be declared before the mission read return");
 });
 
 test("preflight checklist resets from the resolved mission vehicle", () => {
@@ -62,4 +80,13 @@ test("mission state transitions fail closed without a persisted B2B delivery id"
   assert.match(mission, /Number\.isSafeInteger\(deliveryId\)/);
   assert.match(mission, /Mission is missing a persisted B2B delivery identifier/);
   assert.doesNotMatch(mission, /if \(!mission\?\.orderId\) return/);
+});
+
+test("mission incident feedback reflects the recorded failed status", () => {
+  const mission = missionSource();
+  assert.match(mission, /await syncStatusToServer\("failed", \{ failureReason: "Emergency stop reported by pilot", incidentType: "stop" \}\);\s*setPhase\("incidentRecorded"\);/);
+  assert.match(mission, /await syncStatusToServer\("failed", \{\s*failureReason: "Fallback reported by pilot",\s*incidentType: "fallback",\s*\}\);\s*setPhase\("incidentRecorded"\);/);
+  assert.match(mission, /Mission marked failed[\s\S]*?The incident was recorded for this mission/);
+  assert.match(mission, /pathname: "\/pilot\/complete-mission"/);
+  assert.doesNotMatch(mission, /Vehicle Stopped|immediately stop the|will return to|Mission Complete|Post-mission report/);
 });

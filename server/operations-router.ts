@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, not, or } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { b2bDeliveries, deliveries, orders, stores, users } from "../drizzle/schema";
 import { deliveryProofAttestations, deliveryProofs } from "../drizzle/operational-trace-schema";
@@ -168,7 +169,7 @@ export const operationsRouter = router({
     if (rows.length === 0) return { orders: [] };
 
     const db = await getDb();
-    if (!db) return { orders: [] };
+    if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace deliveries unavailable" });
     const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
     const merchants = await db.select().from(users).where(inArray(users.id, merchantIds));
     const merchantNames = new Map(merchants.map((merchant) => [merchant.id, merchant.name || merchant.email || `Merchant #${merchant.id}`]));
@@ -434,7 +435,7 @@ export const operationsRouter = router({
 
   myPilotMissions: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
-    if (!db) return { missions: [] };
+    if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "B2B missions unavailable" });
 
     const user = ctx.user as any;
     const isAdmin = user.role === "admin" || user.dropiRole === "system_administrator";
@@ -479,6 +480,7 @@ export const operationsRouter = router({
           estimatedTime: 0,
           merchantName: storeNameById.get(row.storeId) || `Store #${row.storeId}`,
           status,
+          recordedDeliveryMode: row.deliveryMode,
           vehicleType,
           deliveryMode: mode,
         };
@@ -487,14 +489,17 @@ export const operationsRouter = router({
   }),
 
   myPilotMissionById: protectedProcedure
-    .input(z.object({ id: z.number() }))
+    .input(z.object({ id: z.number(), viewerId: z.number().int().positive().optional() }))
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) return null;
-
-      const user = ctx.user as any;
+      const user = ctx.user!;
+      if (input.viewerId !== undefined && input.viewerId !== user.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Mission read does not match the current account" });
+      }
       const isAdmin = user.role === "admin" || user.dropiRole === "system_administrator";
       if (!isAdmin && user.dropiRole !== "delivery_partner") return null;
+
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Mission data unavailable" });
 
       const rows = await db.select().from(b2bDeliveries).where(eq(b2bDeliveries.id, input.id)).limit(1);
       if (rows.length === 0) return null;
@@ -506,8 +511,6 @@ export const operationsRouter = router({
 
       const storeRows = await db.select().from(stores).where(eq(stores.id, row.storeId)).limit(1);
 
-      const mode: MobileDeliveryMode = row.deliveryMode === "drone" || row.preferredMode === "drone" ? "drone" : "auto";
-      const vehicleType: Exclude<MobileVehicleType, null> = mode === "drone" ? "drone" : "auto";
       const status =
         row.status === "pending"
           ? "available"
@@ -525,8 +528,11 @@ export const operationsRouter = router({
         estimatedTime: 0,
         merchantName: storeRows[0]?.name || `Store #${row.storeId}`,
         status,
-        vehicleType,
-        deliveryMode: mode,
+        recordedDeliveryStatus: row.status,
+        recordedDeliveryMode: row.deliveryMode,
+        deliveryMode: row.deliveryMode === "drone" ? ("drone" as const) : null,
+        // The B2B delivery row stores a pilot and a mode, but no concrete vehicle assignment.
+        vehicleType: null as MobileVehicleType,
       };
     }),
 
