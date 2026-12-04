@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Rehearse P2P with the moderation queue (#476, PR #512)
+
+Rehearsed the current #510, #513, #516, #517 and #519 together on main `5921203b7d1475bb088b01ca57f34a4bef73d573`. The [deployment runbook](../DEPLOYMENT.md#repetiția-p2p-din-4-decembrie-2026) records the exact revisions and the resolutions for account-scoped offer confirmation, public discovery, private parcels and moderation price evidence. The combined local tree passed 598 tests with one existing skip, TypeScript, server bundling and the Android JS export.
+
+GitHub still reported main as unprotected and #510 had no review. Verify both gates on the current revisions before promoting #510. The previously delivered Logistics APK remains tied to the same main revision. Physical acceptance remains open in #468.
+
 ### 2026-12-03 — Validate the combined P2P candidates (#476, PR #512)
 
 Rehearsed the current #510, #513, #517 and #519 together on main `5921203b7d1475bb088b01ca57f34a4bef73d573`. The [deployment runbook](../DEPLOYMENT.md#repetiția-p2p-din-3-decembrie-2026) records the exact revisions and how to reconcile expiry, public offer revalidation, saved price and account-scoped parcel controls. The rehearsal passed 579 tests with one existing skip, TypeScript, server bundling and the Android JS export.

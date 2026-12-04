@@ -74,6 +74,7 @@ listează fișierele în conflict fără să mute o ramură. Folosește SHA-ul n
 |---|---|
 | #510 cu #517 sau #519 | În `app/p2p.tsx`, păstrează calendarul, prețul validat în moneda aleasă și izolarea istoricului și a anulării coletului pe cont. |
 | #513 cu #517 | În Marketplace, păstrează revalidarea ofertei selectate și a listei publice, plus afișarea localizată a prețului salvat. |
+| #516 cu #517 | În Moderation, păstrează prețul original lângă poze, declarații și expirare, împreună cu blocarea aprobării și recuperarea după erori de încărcare sau de decizie. |
 | #514 cu #518 | În supervizarea misiunii B2B, păstrează verificarea vehiculului atribuit, starea înregistrată a misiunii și reconectarea la telemetrie pentru ținta validă. |
 | #514 cu #515 | În testele de tracking, păstrează atât regresiile abonatului la telemetrie, cât și pe cele ale transmiterii poziției cu vehiculul atribuit. |
 
@@ -116,6 +117,39 @@ bundling-ul serverului și exportul JavaScript offline pentru Android. Pentru
 promovare, verifică din nou fiecare revizie și aprobarea independentă. Pentru
 acceptare, verifică apoi publicarea potrivită APK-ului instalat și rezultatul
 pe telefon.
+
+### Repetiția P2P din 4 decembrie 2026
+
+Pe baza comună `5921203b7d1475bb088b01ca57f34a4bef73d573`, repetiția a
+pornit de la #519 și a integrat #510, #513, #517 și #516, în această ordine.
+
+| PR | SHA verificat | Verificări CI trecute pe SHA |
+|---|---|---:|
+| #510 | `8d8d3dc0c5122a2ebddba3cae48bd8ba630a4fd4` | 7 |
+| #513 | `62214e4f30fa6316c86a429c60de762bbb47226b` | 6 |
+| #516 | `6c36d964f9548bae8a829661c35f543e8ccafaab` | 7 |
+| #517 | `acb2fec21f3bae8f6c3d6f636c42c8f9036b2651` | 6 |
+| #519 | `ef03a419042dbab33d994416a7d67f0f3330117c` | 8 |
+
+- În `app/p2p.tsx`, păstrează verificarea expirării după pregătirea pozelor
+  și invalidarea istoricului pe cheia exactă a contului. Verifică dacă ecranul
+  contului mai este activ imediat înainte de confirmarea care afișează prețul
+  salvat.
+- În Marketplace, păstrează revalidarea ofertei și a declarațiilor selectate,
+  precum și prețul formatat din suma și moneda stocate.
+- În `app/admin/p2p-moderation.tsx`, îmbină afișarea prețului original cu
+  expirarea, condițiile de aprobare, redeschiderea cozii după o eroare și
+  motivul respingerii asociat ofertei. În workflow-ul C1/P2P păstrează ambele
+  căi pentru media de moderare și adresele private, plus testele celor două
+  fluxuri.
+
+Commitul local `ea12cfcddf6a6abe50daffd46819949f97c708ae` a trecut comanda
+din `pnpm test` (598 teste trecute, unul omis), TypeScript, bundling-ul
+serverului, exportul JavaScript offline pentru Android și `git diff --check`.
+Rezultatele atestă reconcilierea locală. Publicarea și acceptarea pe telefon
+se verifică după promovare. La revalidare, GitHub raporta `main` neprotejat
+și #510 aștepta review independent. Următoarea promovare începe cu #510
+după confirmarea ambelor porți, folosind SHA-urile curente.
 
 ### Recuperare după incident
 
