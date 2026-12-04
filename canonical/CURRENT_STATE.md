@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+Customer registration and email confirmation reached `main` in [PR #520](https://github.com/caliofmarian-ai/dropi-mobile/pull/520) at `038fef761d58ef2e94996c3bec9ba03435ab9ff3`. All 15 checks passed before merge. The [standalone Android build](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47336791763) uses this revision. Physical-device acceptance remains open.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.

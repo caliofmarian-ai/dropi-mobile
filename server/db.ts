@@ -113,6 +113,7 @@ export async function createUser(data: {
   email: string;
   name: string;
   passwordHash: string;
+  emailVerification?: { digest: string; expires: Date };
   dropiRole: string;
   channel: string;
   zone?: string;
@@ -130,6 +131,8 @@ export async function createUser(data: {
     email: data.email,
     name: data.name,
     passwordHash: data.passwordHash,
+    emailVerifyToken: data.emailVerification?.digest,
+    emailVerifyExpires: data.emailVerification?.expires,
     dropiRole: data.dropiRole as any,
     channel: data.channel as any,
     zone: data.zone || null,

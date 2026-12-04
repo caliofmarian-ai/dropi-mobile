@@ -22,6 +22,14 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Restore email verification during customer registration
+
+Registration with the previously migrated schema inserted an account and then returned HTTP 500 while writing its 69-character verification digest. Migration `0024_email_verification_digest` widens the nullable token column. Initial registration now writes the identity, digest and expiry together. A previously created customer can log in and request a new verification email.
+
+An isolated SQL database and the HTTP router exercised registration, email verification, login, and resend after failed initial delivery. The mail adapter captured messages locally. After reviewed promotion, verify the migration in Railway and repeat the flow on Android using the authorized QA mailbox. Account responses now share an explicit profile field list across registration, sign-in, current user, profile edits, the user directory and Phantom session switching. The HTTP regression checks the returned field set using disposable accounts.
+
+In mobile-width Chromium, a customer registered through the Expo interface, confirmed the captured email code, opened their dashboard, refreshed, signed out and signed back in. The browser now sends the active DROPi session with authenticated API requests. A late verification response can update only its originating session. This run used an isolated database and captured mail. Physical Android acceptance is pending.
+
 ### 2026-12-04 — Activate main promotion rules (#476, PR #512)
 
 GitHub activated [ruleset #28746677](https://github.com/caliofmarian-ai/dropi-mobile/rules/28746677) at 12:37 UTC. A pull request based on the latest `main` and a successful `Run DROPi test suites` from GitHub Actions are required. The ruleset has no bypass actors and blocks branch deletion and force pushes. The owner selected the single-maintainer process with zero required external approvals. Record the technical findings and test evidence in the PR on its exact head before merge. This supersedes the pending activation and independent-approval steps in the earlier handovers below.

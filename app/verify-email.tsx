@@ -6,15 +6,25 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useDropiAuth } from "@/lib/auth-context";
 import { trpc } from "@/lib/trpc";
 
+function showVerificationMessage(title: string, message: string, onContinue?: () => void) {
+  if (Platform.OS === "web") {
+    window.alert(`${title}\n\n${message}`);
+    onContinue?.();
+    return;
+  }
+  Alert.alert(title, message, onContinue ? [{ text: "Continue", onPress: onContinue }] : undefined);
+}
+
 export default function VerifyEmailScreen() {
   const router = useRouter();
-  const { user } = useDropiAuth();
+  const { user, token, isCurrentSession, markEmailVerified } = useDropiAuth();
 
   const [code, setCode] = useState(["", "", "", "", "", ""]);
   const [cooldown, setCooldown] = useState(0);
@@ -47,19 +57,21 @@ export default function VerifyEmailScreen() {
   const handleVerify = async () => {
     const fullCode = code.join("");
     if (fullCode.length !== 6) {
-      Alert.alert("Error", "Please enter the full 6-digit code");
+      showVerificationMessage("Error", "Please enter the full 6-digit code");
       return;
     }
 
     try {
       await verifyEmailMutation.mutateAsync({ code: fullCode });
-      Alert.alert(
+      if (!user || !isCurrentSession(token)) return;
+      markEmailVerified(user.id, token);
+      showVerificationMessage(
         "Email Verified!",
         "Your email has been verified successfully. Welcome to DROPi!",
-        [{ text: "Continue", onPress: () => router.replace("/(tabs)") }]
+        () => { if (isCurrentSession(token)) router.replace("/(tabs)"); }
       );
     } catch (err: any) {
-      Alert.alert("Verification Failed", err.message || "Invalid or expired code. Please try again.");
+      showVerificationMessage("Verification Failed", err.message || "Invalid or expired code. Please try again.");
       setCode(["", "", "", "", "", ""]);
       inputRefs.current[0]?.focus();
     }
@@ -69,7 +81,7 @@ export default function VerifyEmailScreen() {
     if (cooldown > 0) return;
     try {
       await resendVerificationMutation.mutateAsync();
-      Alert.alert("Code Sent", "A new verification code has been sent to your email.");
+      showVerificationMessage("Code Sent", "A new verification code has been sent to your email.");
       // Start cooldown (60 seconds)
       setCooldown(60);
       const interval = setInterval(() => {
@@ -82,7 +94,7 @@ export default function VerifyEmailScreen() {
         });
       }, 1000);
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to resend code");
+      showVerificationMessage("Error", err.message || "Failed to resend code");
     }
   };
 
