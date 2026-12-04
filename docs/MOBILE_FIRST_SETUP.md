@@ -181,6 +181,29 @@ Tu (pe telefon):
 
 ---
 
+## Verificarea APK-ului și livrarea AAB-ului
+
+Workflow-ul `Test standalone DROPi APK on Android` preia APK-ul produs de un build reușit pe `main`, îl instalează cu ABI ARM64 pe un emulator Android 11 și verifică navigarea de la autentificare la înregistrare și înapoi. Arhiva `android-owner-apk-emulator-evidence` leagă capturile de ecran de commit și de amprenta APK-ului. Testarea pe telefon și verificarea mesajului de confirmare au probe separate.
+
+Workflow-ul manual `Build signed DROPi Android App Bundle` verifică întâi planul Expo Free, cota Android rămasă și amprenta certificatului existent. GitHub pornește un job Expo `build` pe commitul solicitat. EAS compilează și semnează profilul `production` cu cheia păstrată în EAS. Dacă Play Console are deja o cheie de încărcare înregistrată, configurează amprenta publică SHA-256 în variabila GitHub `ANDROID_UPLOAD_CERT_SHA256` pentru comparare automată. Workflow-ul validează pachetul și semnătura și livrează AAB-ul criptat. Publicarea în Google Play se face separat.
+
+Pentru o livrare privată, generează un certificat temporar de transfer într-un director privat, în afara repository-ului. Păstrează fișierul `recipient.key` până la verificarea descărcării. Trimite workflow-ului numai certificatul public afișat de ultima comandă.
+
+```sh
+umask 077
+openssl req -new -x509 -newkey rsa:3072 -nodes -days 14 -subj '/CN=DROPi bundle recipient' -keyout recipient.key -out recipient.pem
+openssl x509 -in recipient.pem -outform DER | openssl base64 -A
+```
+
+La terminarea build-ului, extrage `dropi-encrypted-play-bundle` și decriptează pachetul. Compară amprenta rezultată cu `bundle_sha256` din `verification.txt`. Raportul include și `version_code`, commitul și amprenta certificatului de semnare.
+
+```sh
+openssl cms -decrypt -binary -inform DER -in DROPi-release.aab.cms -recip recipient.pem -inkey recipient.key -out DROPi-release.aab
+sha256sum DROPi-release.aab
+```
+
+---
+
 ## Troubleshooting
 
 ### EAS Update eșuează în GitHub Actions
