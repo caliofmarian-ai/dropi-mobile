@@ -22,6 +22,12 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Refresh Community Offer history after an acknowledged write (#362, PR #510)
+
+In a mobile-width Chromium run with a migrated, isolated MariaDB instance, submitting a synthetic donation returned a listing ID but the owner’s history stayed empty. Refreshing manually showed the row and its stored local expiry, while the thumbnail requested the web host and returned HTTP 404. The app now invalidates the signed-in owner's history using the tRPC input key after creation and closure. Its history thumbnail uses the configured P2P media endpoint and the signed-in session. Historical external HTTP(S) photo URLs receive no session header.
+
+On the corrected branch, Chromium at 390 × 844 selected the next day in Asia/Manila and submitted a synthetic donation with a photo. Owner history refreshed automatically and the private thumbnail loaded. A second customer’s history excluded the row. Another fixture crossed its eleven-second deadline while the page was open. The owner's card changed to Expired and the public API stopped listing it. Keeping an offer preserved its status, confirming closure updated it, and retrying an interrupted history read restored the rows. The calendar exposes the selected date and expanded control to web assistive technology. Physical Android acceptance is still open.
+
 ### 2026-12-04 — Package the standalone APK for ARM phones and the x86-64 emulator
 
 The [startup diagnostics](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47349492481) showed SoLoader searching for `lib/x86_64/libreactnative.so` after an ARM-only APK was installed on the x86-64 emulator. The standalone workflow adds x86-64 alongside both existing ARM architectures and verifies each library before upload. The smoke workflow installs for the emulator's primary ABI. Android device acceptance still requires installing the same APK on an authorized physical ARM phone.
@@ -73,6 +79,61 @@ The next promotion starts with #510 after the ruleset and independent review are
 Pairwise Git merges confirmed code or test overlaps between #510 and #517/#519, #513 and #517, and #514 and #515/#518. The deployment runbook records the behavior to preserve in each case. The exact heads and rehearsal results are recorded in #512.
 
 Verify active rules on main and an eligible independent approval before promotion. After the first merge, rerun the rehearsal with the new main and the latest head of the candidate being reconciled.
+
+### 2026-12-04 — Keep Community Offer closure with the confirming customer (#362, PR #510)
+
+The app includes the confirming customer in the closure request. The server checks it against the authenticated session before reading or writing listings. Older clients still use the authenticated owner's existing closure path. If the account changes while the request is in flight, its error stays off the new customer's screen.
+
+After an authorized Android release, use approved synthetic accounts in **Marketplace → P2P → My community offers**. Confirm closure and check that the original owner sees the persisted status. If the request fails while switching accounts, the newly signed-in customer should see neither the previous offer nor its error. Verify #476 before promotion and record device acceptance separately.
+
+### 2026-12-04 — Restore Marketplace coverage in C1 certification (#362, PR #510)
+
+The C1 certification workflow now runs the existing Marketplace policy and controls contract suites in its Node test step. Both test files trigger certification when changed. Vitest had accepted the previous command even though two obsolete Marketplace paths matched no files.
+
+Before promoting #510, verify the current CI results, the active main ruleset in #476 and an eligible independent approval. Preserve both Marketplace suites in the C1 workflow when reconciling the remaining P2P candidates. This workflow change requires no separate Android build.
+
+### 2026-12-03 — Keep Community Offer drafts with the signed-in customer (#362, PR #510)
+
+The P2P screen starts a fresh draft when the customer changes. A photo selection or preparation that finishes after the old screen unmounts cannot submit that draft. New Android requests include the draft's customer ID and the server matches it against the authenticated session before writing. Older clients can still omit that field and use their authenticated account.
+
+After an authorized Android release, open **Community Offers** with a synthetic customer account. Set an expiry and attach a photo, then switch to a second synthetic customer. Verify the form starts empty and that the second account has no offer from the previous draft. Return to the first account and verify the normal moderation submission using only approved synthetic data.
+
+### 2026-12-03 — Confirm closure from Community Offer history (#362, PR #510)
+
+The Close offer button opens an inline confirmation on the owner's card. Keep offer dismisses the prompt. Confirm closure uses the existing owner-scoped operation and refreshes the recorded state.
+
+After publication, verify both paths using a synthetic pending or approved offer in My community offers. Check that Keep offer preserves the recorded state and Confirm closure displays Closed.
+
+### 2026-11-30 — Community Offer expiry (#362)
+
+The existing Customer → Marketplace → P2P → Community offer form uses a local date picker. Past dates are disabled, a selected date expires at 23:59:59 in the device timezone at selection, and the client checks the instant again after photo preparation before sending it via `createCommunityOffer`. The server retains its strict future-instant validation. This slice requires no native dependency. Other #362 requirements remain open.
+
+PR #510 also locks expiry selection and repeated submit taps from the start of photo preparation through the mutation. The lock clears on success, preparation failure, or an expiry that passes during preparation. Verify the C1 and full test workflows on the current PR head and the promotion rules in #476 before merge. For Android acceptance, open **Offer expiry**, check that earlier days are disabled, then pick and change a future date without submitting a real listing. Record the installed channel/runtime or standalone artifact and the owner’s phone result separately.
+
+In **My community offers**, use an existing QA offer to verify the local date
+and time of its saved expiry. A pending or approved offer shows **Expired**
+once its deadline passes, including when the app returns to the foreground.
+Verify that each authorized QA account sees only its own history. After a
+failed read, restore connectivity and use **Retry offer history**. An
+empty, successfully loaded history has a separate message.
+Closed and rejected offers retain their recorded status.
+
+On 2026-12-01 PR #510 added **Refresh offer history** beside the owner history
+heading. It rereads moderation status and refreshes the expiry clock without
+changing the draft. A paused or failed read shows **Retry offer history**.
+
+On 2026-12-01 PR #510 added a final expiry check inside the existing offer and photo transaction. When saving reaches the deadline, the transaction aborts and the draft stays on screen. Exercise the boundary with the synthetic clock regression. On Android, verify that an expiry error leaves the fields available for editing only in an authorized QA flow.
+
+The same PR gives feedback for **Close offer** in owner history. With an authorized synthetic listing, verify the in-progress label and recorded closed status after acknowledgement. If the response cannot be confirmed, check the refreshed status or use **Retry offer history** after reconnecting.
+
+On 2026-12-02 PR #510 scheduled refresh at the closest displayed expiry.
+With an existing authorized QA offer close to expiry, leave the form open
+and check that the saved offer changes to **Expired** at its deadline.
+
+On the same candidate, use an authorized synthetic listing to verify a stale
+owner history after moderation rejects the listing. **Close offer** should show
+**Offer status changed**, then the refreshed history should show the rejection.
+A repeated close for an already closed listing acknowledges the stored closure.
 
 ### 2026-11-30 — Logistics Network (#468)
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { p2pMediaSource } from "../lib/p2p-media-url";
 
 function source(path: string) {
   return readFileSync(resolve(process.cwd(), path), "utf8");
@@ -42,6 +43,20 @@ test("P2P moderation requests protected media with the authenticated session tok
   const moderation = source("app/admin/p2p-moderation.tsx");
   const mediaUrl = source("lib/p2p-media-url.ts");
   assert.match(moderation, /const \{ user, token \} = useDropiAuth\(\)/);
-  assert.match(moderation, /p2pMediaSource\(url, token\)/);
+  assert.match(moderation, /p2pMediaSource\(url, token, apiBaseUrl\)/);
   assert.match(mediaUrl, /Authorization: `Bearer \$\{token\}`/);
+});
+
+test("offer history loads protected item photos with the owner session at the configured API", () => {
+  const base = "https://dropi.example.invalid";
+  const path = "/api/p2p-media/12345678-1234-1234-1234-123456789abc";
+  const token = "synthetic-session";
+  for (const value of [path, base + path]) {
+    assert.deepEqual(p2pMediaSource(value, token, base), { uri: base + path, headers: { Authorization: `Bearer ${token}` } });
+  }
+  const legacy = "https://images.example.invalid" + path;
+  assert.deepEqual(p2pMediaSource(legacy, token, base), { uri: legacy });
+  assert.equal(p2pMediaSource("//images.example.invalid" + path, token, base), null);
+  const form = source("app/p2p.tsx");
+  assert.match(form, /<OfferHistoryPhoto url=\{offer\.imageUrls\[0\]\}/);
 });

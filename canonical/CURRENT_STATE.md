@@ -6,7 +6,7 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
-Customer registration and email confirmation reached `main` in [PR #520](https://github.com/caliofmarian-ai/dropi-mobile/pull/520) at `038fef761d58ef2e94996c3bec9ba03435ab9ff3`. All 15 checks passed before merge. The [standalone Android build](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47336791763) uses this revision. Physical-device acceptance remains open.
+Customer registration was repaired in [PR #520](https://github.com/caliofmarian-ai/dropi-mobile/pull/520). [PR #524](https://github.com/caliofmarian-ai/dropi-mobile/pull/524) added honest email delivery status and recovery on the same account. The verified standalone Android baseline is `49d5fc2e90ce956876754dff957cbd6457347dd3`, with [APK and emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/pull/528#issuecomment-7414372194) and a successful Railway deployment at the same revision. The emulator verified installation and navigation to registration. Physical-device acceptance and receipt at an authorized QA inbox remain open.
 
 ## 1. Project isolation
 
@@ -27,6 +27,10 @@ For a new working session:
 Repository code/contracts remain the implementation source of truth. Canon remains the strategic/governance authority. Conflicts are documented and reconciled rather than silently ignored.
 
 ## 3. Canonical main checkpoint
+
+Verified release baseline on 2026-11-30: `5921203b7d1475bb088b01ca57f34a4bef73d573` is the #508 commit on `main` and the revision of successful Railway deployment `275fcc87-f31c-411f-8abc-7f9828b0a4e9`. The public `/api/health` returned HTTP 200. PR #509 restored `pnpm test` on this baseline.
+
+The standalone owner Android APK from [run 46332749053](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/46332749053) contains the embedded JavaScript bundle for this revision. Its manifest uses the EAS project update URL and does not configure a `development` channel header. The [development OTA run 46332708629](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/46332708629) published EAS update group `3d5d6338-35ff-42d4-8e0c-77deb80865f5` for runtime `1.0.3` on `development`. Owner device acceptance for Logistics remains open in #468.
 
 Passenger Mobility integration checkpoint:
 
@@ -105,11 +109,16 @@ Key state:
 
 ## 6. Current high-priority open gaps
 
-- #362 — Marketplace/Profile localization, currency, saved-address/map capture and related experience gaps.
+- #362 — PR #510 adds a future-only local calendar for Community Offer expiry and shows the stored expiry date and time in the current owner's history. Pending and approved offers display Expired once the deadline passes. Owners can refresh moderation status in place. The history distinguishes an empty result from a failed or paused read and offers a retry. The server still validates expiry. Android delivery and device acceptance, currency and saved-address/map capture remain open.
+  The offer and its photos are rolled back if expiry is reached during the save. The form keeps the draft and refreshes the expiry state so the seller can choose a new date.
+  The existing Close offer action reports when closure cannot be confirmed and refreshes owner history. The row changes to closed after the server acknowledges the request.
+  The server only closes pending or approved offers belonging to the authenticated owner. If moderation has already rejected the offer, history shows the changed status after refresh. A repeated request for an already closed offer acknowledges the saved state without a second closure audit event.
+  The open form and owner history schedule the next clock refresh for the closest visible expiry when it falls before the regular periodic recheck.
+  Closing a pending or approved offer from its history card requires a separate confirmation. The owner can keep the offer without sending a change.
 - #364 — P2P consumable transaction consumer-side safety disclosure/acknowledgement + remaining live acceptance.
 - #425 — remove synthetic transport authority such as unknown state becoming `auto`.
 - #396 / #426 — map-first live tracking and authoritative private fixed-point/fallback data contract.
-- #468 — Logistics Network unavailable state; verify Android release and device acceptance.
+- #468 — Logistics Network unavailable state; standalone build verified, owner device acceptance pending.
 - #258 / #259 — real multimodal fleet registry and availability/assignment/location.
 - #461 — controlled future Express 5 migration; Express major is not routine dependency maintenance.
 - #475 — repository/public metadata still uses obsolete drone-only / `not a marketplace` identity and must be reconciled to current multimodal canon without rewriting historical archives.
