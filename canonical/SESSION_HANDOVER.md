@@ -22,6 +22,10 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Existing QA accounts and release evidence (#379, #364)
+
+The release check for `dc39954b` verified the production health endpoint and a normal login plus protected profile read for `human.customer`. The server returned the matching C1 customer and a verified email flag. The QA inbox separately received a recovery message. See the [production verification on #516](https://github.com/caliofmarian-ai/dropi-mobile/pull/516) and the [QA sender run](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47368876847). The physical Android buyer/moderator checks and the Delivery Partner reset have their own acceptance criteria. Continue with existing canonical roles and approved QA data.
+
 ### 2026-12-04 — Show Community Offer expiry with its time in Marketplace (#364, PR #513)
 
 Community Offer cards and the food declarations panel show the recorded offer expiry in the phone's local date and time. The seller's use-by or consumption date remains a separately labelled declaration.
