@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq, and, desc, gte, lte, like, or, sql } from "drizzle-orm";
+import { eq, and, desc, gt, gte, isNull, lte, like, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { InsertUser, users, sessions, auditLogs, InsertAuditLog, InsertSession } from "../drizzle/schema";
 import { type AuditChannel } from "./audit-policy";
@@ -113,6 +113,7 @@ export async function createUser(data: {
   email: string;
   name: string;
   passwordHash: string;
+  emailVerification?: { digest: string; expires: Date };
   dropiRole: string;
   channel: string;
   zone?: string;
@@ -130,6 +131,8 @@ export async function createUser(data: {
     email: data.email,
     name: data.name,
     passwordHash: data.passwordHash,
+    emailVerifyToken: data.emailVerification?.digest,
+    emailVerifyExpires: data.emailVerification?.expires,
     dropiRole: data.dropiRole as any,
     channel: data.channel as any,
     zone: data.zone || null,
@@ -374,19 +377,38 @@ export async function getAuditStats(opts: { channel: AuditChannel; from?: Date; 
 
 // ===== EMAIL VERIFICATION HELPERS =====
 
-export async function setEmailVerifyToken(userId: number, token: string, expiry: Date) {
-  const db = await getDb();
-  if (!db) throw new Error("Database not available");
-  await db.update(users).set({ emailVerifyToken: token, emailVerifyExpires: expiry }).where(eq(users.id, userId));
+type VerificationCredential = Pick<typeof users.$inferSelect, "emailVerifyToken" | "emailVerifyExpires">;
+
+function pendingCredential(userId: number, expected: VerificationCredential) {
+  return and(
+    eq(users.id, userId),
+    eq(users.emailVerified, false),
+    expected.emailVerifyToken === null ? isNull(users.emailVerifyToken) : eq(users.emailVerifyToken, expected.emailVerifyToken),
+    expected.emailVerifyExpires === null ? isNull(users.emailVerifyExpires) : eq(users.emailVerifyExpires, expected.emailVerifyExpires),
+  );
 }
 
-export async function clearEmailVerifyToken(userId: number) {
+function activeVerificationSession(userId: number, sessionId: number) {
+  return and(eq(users.isActive, true), sql`EXISTS (
+    SELECT 1 FROM ${sessions}
+    WHERE ${sessions.id} = ${sessionId} AND ${sessions.userId} = ${userId}
+      AND ${sessions.expiresAt} > CURRENT_TIMESTAMP
+  )`);
+}
+
+export async function setEmailVerifyToken(userId: number, token: string, expiry: Date, previous: VerificationCredential, sessionId: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db
-    .update(users)
-    .set({ emailVerifyToken: null, emailVerifyExpires: null })
-    .where(eq(users.id, userId));
+  const [write] = await db.update(users).set({ emailVerifyToken: token, emailVerifyExpires: expiry })
+    .where(and(pendingCredential(userId, previous), activeVerificationSession(userId, sessionId)));
+  return write.affectedRows === 1;
+}
+
+export async function clearEmailVerifyToken(userId: number, expected: VerificationCredential) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(users).set({ emailVerifyToken: null, emailVerifyExpires: null })
+    .where(pendingCredential(userId, expected));
 }
 
 export async function getUserByEmailVerifyToken(token: string) {
@@ -396,8 +418,13 @@ export async function getUserByEmailVerifyToken(token: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-export async function markEmailVerified(userId: number) {
+export async function markEmailVerified(userId: number, expected: VerificationCredential, sessionId: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.update(users).set({ emailVerified: true, emailVerifyToken: null, emailVerifyExpires: null }).where(eq(users.id, userId));
+  const [write] = await db.update(users).set({ emailVerified: true, emailVerifyToken: null, emailVerifyExpires: null })
+    .where(and(
+      pendingCredential(userId, expected), activeVerificationSession(userId, sessionId),
+      gt(users.emailVerifyExpires, sql`CURRENT_TIMESTAMP`),
+    ));
+  return write.affectedRows === 1;
 }

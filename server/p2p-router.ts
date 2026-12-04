@@ -106,6 +106,7 @@ function prepareListingImages(images: z.infer<typeof listingImageSchema>[]): Pre
 export const p2pRouter = router({
   createCommunityOffer: protectedProcedure
     .input(z.object({
+      viewerId: z.number().int().positive().optional(),
       title: z.string().trim().min(2).max(200),
       description: z.string().trim().max(2000).optional(),
       offerType: z.enum(["donation", "free_transfer", "fixed_price"]),
@@ -120,10 +121,13 @@ export const p2pRouter = router({
       attestation: listingAttestationSchema,
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const actor = actorFromContext(ctx.user);
       assertP2pActor(actor);
+      if (input.viewerId !== undefined && input.viewerId !== actor.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "The active account changed. Start a new Community Offer from the current account." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const zone = normalizeMarketplaceZone(input.zone);
       const category = normalizeMarketplaceCategory(input.category);
       assertMarketplaceListingAttestation(input.attestation);
@@ -192,6 +196,10 @@ export const p2pRouter = router({
           dataBase64: image.dataBase64,
         })));
 
+        if (normalized.expiresAt <= new Date()) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "The offer expiry passed while saving. Choose a future date and try again." });
+        }
+
         return createdListingId;
       });
 
@@ -216,29 +224,47 @@ export const p2pRouter = router({
       return { listingId, status: "pending_review" as const };
     }),
 
-  myCommunityOffers: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
-    if (!db) return [];
-    const actor = actorFromContext(ctx.user);
-    assertP2pActor(actor);
-    return db.select().from(p2pCommunityListings)
-      .where(eq(p2pCommunityListings.ownerId, actor.id))
-      .orderBy(desc(p2pCommunityListings.createdAt));
-  }),
-
-  closeCommunityOffer: protectedProcedure
-    .input(z.object({ listingId: z.number().int().positive() }))
-    .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+  myCommunityOffers: protectedProcedure
+    .input(z.object({ viewerId: z.number().int().positive() }).optional())
+    .query(async ({ ctx, input }) => {
       const actor = actorFromContext(ctx.user);
       assertP2pActor(actor);
-      const [listing] = await db.select().from(p2pCommunityListings)
-        .where(and(eq(p2pCommunityListings.id, input.listingId), eq(p2pCommunityListings.ownerId, actor.id)))
-        .limit(1);
-      if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
-      await db.update(p2pCommunityListings).set({ status: "closed" }).where(eq(p2pCommunityListings.id, listing.id));
-      await audit({ user: ctx.user, session: ctx.session, action: "p2p.community_offer.closed", resourceType: "p2p_community_offer", resourceId: String(listing.id) });
+      if (input && input.viewerId !== actor.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Offer history belongs to the signed-in account." });
+      }
+      const db = await getDb();
+      if (!db) {
+        throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Offer history is unavailable." });
+      }
+      return db.select().from(p2pCommunityListings)
+        .where(eq(p2pCommunityListings.ownerId, actor.id))
+        .orderBy(desc(p2pCommunityListings.createdAt));
+    }),
+
+  closeCommunityOffer: protectedProcedure
+    .input(z.object({ listingId: z.number().int().positive(), viewerId: z.number().int().positive().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const actor = actorFromContext(ctx.user);
+      assertP2pActor(actor);
+      if (input.viewerId !== undefined && input.viewerId !== actor.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Offer closure belongs to the account that confirmed it." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const ownerFilter = and(eq(p2pCommunityListings.id, input.listingId), eq(p2pCommunityListings.ownerId, actor.id));
+      const [result] = await db.update(p2pCommunityListings).set({ status: "closed" }).where(and(
+        ownerFilter,
+        inArray(p2pCommunityListings.status, ["pending_review", "approved"]),
+      ));
+      if (result.affectedRows !== 1) {
+        const [listing] = await db.select({ status: p2pCommunityListings.status }).from(p2pCommunityListings)
+          .where(ownerFilter)
+          .limit(1);
+        if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
+        if (listing.status === "closed") return { success: true };
+        throw new TRPCError({ code: "CONFLICT", message: "This offer has changed and can no longer be closed." });
+      }
+      await audit({ user: ctx.user, session: ctx.session, action: "p2p.community_offer.closed", resourceType: "p2p_community_offer", resourceId: String(input.listingId) });
       return { success: true };
     }),
 

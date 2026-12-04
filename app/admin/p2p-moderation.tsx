@@ -3,9 +3,9 @@ import { ActivityIndicator, Alert, AppState, Image, Modal, RefreshControl, Scrol
 import { useRouter } from "expo-router";
 import { TRPCClientError } from "@trpc/client";
 import { ScreenContainer } from "@/components/screen-container";
-import { getApiBaseUrl } from "@/constants/oauth";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
+import { getApiBaseUrl } from "@/constants/oauth";
 import { p2pMediaSource } from "@/lib/p2p-media-url";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";

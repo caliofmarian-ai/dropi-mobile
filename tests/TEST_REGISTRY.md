@@ -5,6 +5,16 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Community Offer expiry (#362)
+
+- `tests/community-offer-expiry.test.ts` covers calendar alignment and leap day, strict future validation, Manila and Dublin DST, and wiring of the calendar and pre-mutation expiry check.
+- `tests/community-offer-expiry-persistence.test.ts` exercises the transaction boundary during synthetic photo saves and verifies that a success audit only follows a committed, still-valid offer.
+- `tests/community-offer-history.test.ts` verifies the owner-scoped closure, rejected-state conflict, and idempotent retry.
+- `tests/p2p-policy.test.ts` covers the existing server expiry rule.
+- Owner Android check pending. Open **Marketplace → P2P → Community offer → Offer expiry** to verify disabled past days, date changes and the local expiry display.
+
+---
+
 ## Sprint E — B2B Logistic API (Retroactive)
 
 ### Tests for: API Key Management

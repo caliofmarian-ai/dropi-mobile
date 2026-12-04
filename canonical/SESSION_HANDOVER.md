@@ -22,6 +22,10 @@
 
 ## 1. Ultima Sesiune
 
+### 2026-12-04 — Integrate the Community Offer moderation queue (#364, PR #516)
+
+Reconciled the moderator queue with the owner expiry and protected photo handling from #510. Moderators can see why a pending listing cannot be approved, inspect photos and saved seller declarations, and retry a failed queue read. The decision still requires the current moderator session. The server rechecks expiry and listing state when writing. Phone acceptance uses an authorized moderator and an existing QA listing. Leave the offer pending. Governed buyer acknowledgement remains open.
+
 ### 2026-12-04 — Refresh Community Offer approval at expiry (#364, PR #516)
 
 The review queue refreshes its approval state at the next recorded offer expiry and when Android returns to the foreground. The shared policy still validates each approval at tap time and on the server.
@@ -45,6 +49,122 @@ After verified publication, open Marketplace administration → Review P2P Commu
 In P2P Community Moderation, each newly opened rejection form starts blank. The app checks that the reason belongs to the selected offer before sending the decision and ignores a second submission while the first is running.
 
 After publication, open the queue as a test moderator with two synthetic offers. Start a rejection reason for the first offer and then open Reject on the second. Its reason field should be blank. Confirm the second with a distinct reason and verify that the decision contains that reason and the second offer's ID.
+### 2026-12-04 — Dedicated Gmail sender on Railway Pro
+
+The owner uses the free Railway web address and the existing DROPi Google mailbox. The `gmail_smtp` transport connects directly to Gmail using the Railway Pro service credentials and the same verification and recovery templates. See [sender configuration and the production receipt check](../docs/GMAIL_TEST_SENDER.md). Production activation and inbox receipt must be verified against a deployed version.
+
+### 2026-12-04 — Refresh Community Offer history after an acknowledged write (#362, PR #510)
+
+In a mobile-width Chromium run with a migrated, isolated MariaDB instance, submitting a synthetic donation returned a listing ID but the owner’s history stayed empty. Refreshing manually showed the row and its stored local expiry, while the thumbnail requested the web host and returned HTTP 404. The app now invalidates the signed-in owner's history using the tRPC input key after creation and closure. Its history thumbnail uses the configured P2P media endpoint and the signed-in session. Historical external HTTP(S) photo URLs receive no session header.
+
+On the corrected branch, Chromium at 390 × 844 selected the next day in Asia/Manila and submitted a synthetic donation with a photo. Owner history refreshed automatically and the private thumbnail loaded. A second customer’s history excluded the row. Another fixture crossed its eleven-second deadline while the page was open. The owner's card changed to Expired and the public API stopped listing it. Keeping an offer preserved its status, confirming closure updated it, and retrying an interrupted history read restored the rows. The calendar exposes the selected date and expanded control to web assistive technology. Physical Android acceptance is still open.
+
+### 2026-12-04 — Package the standalone APK for ARM phones and the x86-64 emulator
+
+The [startup diagnostics](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47349492481) showed SoLoader searching for `lib/x86_64/libreactnative.so` after an ARM-only APK was installed on the x86-64 emulator. The standalone workflow adds x86-64 alongside both existing ARM architectures and verifies each library before upload. The smoke workflow installs for the emulator's primary ABI. Android device acceptance still requires installing the same APK on an authorized physical ARM phone.
+
+### 2026-12-04 — Capture Android startup evidence after a smoke assertion fails
+
+The [rerun after #526](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47347983727) booted Android and reported a successful installation of the standalone APK from `76b1a98c`. The smoke script timed out waiting for **Register →**. The next rerun keeps the failing assertion and attaches the launch response, screenshot, UI tree, foreground activity and crash buffer from the clean emulator. Reuse the same APK to identify what the application displayed before considering another build.
+
+### 2026-12-04 — Android emulator discovery for the standalone APK
+
+The [owner APK smoke run](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47340439377) downloaded the exact APK, then timed out before installation because the emulator could not find `dropi-smoke`. The workflow gives the Android tools one shared temporary AVD directory and checks discovery before waiting for a device. Use the existing owner APK build when testing this change. Retain the APK hash and emulator evidence, and record physical Android acceptance separately in #468.
+
+### 2026-12-04 — Verification email delivery feedback
+
+Registration reports whether the email provider accepted its verification message. A rejected message leaves the new account available for another request. A signed-in, unverified user can reopen verification from Profile, including after signing out and back in. Clients talking to an older server show neutral instructions. Accounts requiring operator approval keep their existing activation gate. Concurrent retries reserve the next verification credential by checking the previous digest, expiry, unverified status and persisted session. Delayed failures clean up only the exact credential that failed. Provider diagnostics use fixed categories and omit the response text, recipient, credentials and message contents. An HTTP success on signup or an accepted email does not establish inbox delivery.
+
+On the Android release containing this change, use an authorized isolated customer account. After a controlled sender rejection, verify that **Verify Your Email** explains that the account already exists. Sign out and sign back in to the same account, then open **Profile → Verify email address → Request a new code**. Complete verification with a code received in the authorized QA mailbox after the DROPi sender is verified. Record the app build, device, inbox result and whether the Profile verification action disappears.
+
+### 2026-12-04 — Public privacy and account deletion resources
+
+The backend serves the public DROPi policy at `/privacy` and a first-party authenticated erasure form at `/delete-account`. The form uses the same DROPi login and protected erasure procedures as the app and keeps the session only in memory. Set `DROPI_PRIVACY_CONTACT_EMAIL` to an owner-confirmed, monitored address for receiving these requests. Without a valid address the policy returns HTTP 503, and password-account users can still complete erasure from the website. Externally requested erasure needs ownership verification and fulfillment by the operator. A request email alone does not erase records. The signed-in app also provides self-service erasure. That transaction removes the username and account-owned media bytes, including photos and verification documents. In isolated MariaDB and Chromium, a password user completed erasure from the public page with the email unset. The media regression confirms the erased user’s photo URL returns 404 while another account’s photo still returns 200. For release acceptance, verify receipt and fulfillment of a controlled request in the deployed service, actual recipients and retention for enabled features, and the applicable processor and prior-storage erasure arrangements.
+
+### 2026-12-04 — Restore email verification during customer registration
+
+Registration with the previously migrated schema inserted an account and then returned HTTP 500 while writing its 69-character verification digest. Migration `0024_email_verification_digest` widens the nullable token column. Initial registration now writes the identity, digest and expiry together. A previously created customer can log in and request a new verification email.
+
+An isolated SQL database and the HTTP router exercised registration, email verification, login, and resend after failed initial delivery. The mail adapter captured messages locally. After reviewed promotion, verify the migration in Railway and repeat the flow on Android using the authorized QA mailbox. Account responses now share an explicit profile field list across registration, sign-in, current user, profile edits, the user directory and Phantom session switching. The HTTP regression checks the returned field set using disposable accounts.
+
+In mobile-width Chromium, a customer registered through the Expo interface, confirmed the captured email code, opened their dashboard, refreshed, signed out and signed back in. The browser now sends the active DROPi session with authenticated API requests. A late verification response can update only its originating session. This run used an isolated database and captured mail. Physical Android acceptance is pending.
+
+### 2026-12-04 — Activate main promotion rules (#476, PR #512)
+
+GitHub activated [ruleset #28746677](https://github.com/caliofmarian-ai/dropi-mobile/rules/28746677) at 12:37 UTC. A pull request based on the latest `main` and a successful `Run DROPi test suites` from GitHub Actions are required. The ruleset has no bypass actors and blocks branch deletion and force pushes. The owner selected the single-maintainer process with zero required external approvals. Record the technical findings and test evidence in the PR on its exact head before merge. This supersedes the pending activation and independent-approval steps in the earlier handovers below.
+
+### 2026-12-04 — Rehearse P2P with the moderation queue (#476, PR #512)
+
+Rehearsed the current #510, #513, #516, #517 and #519 together on main `5921203b7d1475bb088b01ca57f34a4bef73d573`. The [deployment runbook](../DEPLOYMENT.md#repetiția-p2p-din-4-decembrie-2026) records the exact revisions and the resolutions for account-scoped offer confirmation, public discovery, private parcels and moderation price evidence. The combined local tree passed 598 tests with one existing skip, TypeScript, server bundling and the Android JS export.
+
+GitHub still reported main as unprotected and #510 had no review. Verify both gates on the current revisions before promoting #510. The previously delivered Logistics APK remains tied to the same main revision. Physical acceptance remains open in #468.
+
+### 2026-12-03 — Validate the combined P2P candidates (#476, PR #512)
+
+Rehearsed the current #510, #513, #517 and #519 together on main `5921203b7d1475bb088b01ca57f34a4bef73d573`. The [deployment runbook](../DEPLOYMENT.md#repetiția-p2p-din-3-decembrie-2026) records the exact revisions and how to reconcile expiry, public offer revalidation, saved price and account-scoped parcel controls. The rehearsal passed 579 tests with one existing skip, TypeScript, server bundling and the Android JS export.
+
+The next promotion starts with #510 after the ruleset and independent review are verified. The last published standalone APK continues to correspond to the Logistics checkpoint. Physical acceptance remains open in #468.
+
+### 2026-12-03 — Rehearse overlaps in the M1 promotion queue (#476, PR #512)
+
+Pairwise Git merges confirmed code or test overlaps between #510 and #517/#519, #513 and #517, and #514 and #515/#518. The deployment runbook records the behavior to preserve in each case. The exact heads and rehearsal results are recorded in #512.
+
+Verify active rules on main and an eligible independent approval before promotion. After the first merge, rerun the rehearsal with the new main and the latest head of the candidate being reconciled.
+
+### 2026-12-04 — Keep Community Offer closure with the confirming customer (#362, PR #510)
+
+The app includes the confirming customer in the closure request. The server checks it against the authenticated session before reading or writing listings. Older clients still use the authenticated owner's existing closure path. If the account changes while the request is in flight, its error stays off the new customer's screen.
+
+After an authorized Android release, use approved synthetic accounts in **Marketplace → P2P → My community offers**. Confirm closure and check that the original owner sees the persisted status. If the request fails while switching accounts, the newly signed-in customer should see neither the previous offer nor its error. Verify #476 before promotion and record device acceptance separately.
+
+### 2026-12-04 — Restore Marketplace coverage in C1 certification (#362, PR #510)
+
+The C1 certification workflow now runs the existing Marketplace policy and controls contract suites in its Node test step. Both test files trigger certification when changed. Vitest had accepted the previous command even though two obsolete Marketplace paths matched no files.
+
+Before promoting #510, verify the current CI results, the active main ruleset in #476 and an eligible independent approval. Preserve both Marketplace suites in the C1 workflow when reconciling the remaining P2P candidates. This workflow change requires no separate Android build.
+
+### 2026-12-03 — Keep Community Offer drafts with the signed-in customer (#362, PR #510)
+
+The P2P screen starts a fresh draft when the customer changes. A photo selection or preparation that finishes after the old screen unmounts cannot submit that draft. New Android requests include the draft's customer ID and the server matches it against the authenticated session before writing. Older clients can still omit that field and use their authenticated account.
+
+After an authorized Android release, open **Community Offers** with a synthetic customer account. Set an expiry and attach a photo, then switch to a second synthetic customer. Verify the form starts empty and that the second account has no offer from the previous draft. Return to the first account and verify the normal moderation submission using only approved synthetic data.
+
+### 2026-12-03 — Confirm closure from Community Offer history (#362, PR #510)
+
+The Close offer button opens an inline confirmation on the owner's card. Keep offer dismisses the prompt. Confirm closure uses the existing owner-scoped operation and refreshes the recorded state.
+
+After publication, verify both paths using a synthetic pending or approved offer in My community offers. Check that Keep offer preserves the recorded state and Confirm closure displays Closed.
+
+### 2026-11-30 — Community Offer expiry (#362)
+
+The existing Customer → Marketplace → P2P → Community offer form uses a local date picker. Past dates are disabled, a selected date expires at 23:59:59 in the device timezone at selection, and the client checks the instant again after photo preparation before sending it via `createCommunityOffer`. The server retains its strict future-instant validation. This slice requires no native dependency. Other #362 requirements remain open.
+
+PR #510 also locks expiry selection and repeated submit taps from the start of photo preparation through the mutation. The lock clears on success, preparation failure, or an expiry that passes during preparation. Verify the C1 and full test workflows on the current PR head and the promotion rules in #476 before merge. For Android acceptance, open **Offer expiry**, check that earlier days are disabled, then pick and change a future date without submitting a real listing. Record the installed channel/runtime or standalone artifact and the owner’s phone result separately.
+
+In **My community offers**, use an existing QA offer to verify the local date
+and time of its saved expiry. A pending or approved offer shows **Expired**
+once its deadline passes, including when the app returns to the foreground.
+Verify that each authorized QA account sees only its own history. After a
+failed read, restore connectivity and use **Retry offer history**. An
+empty, successfully loaded history has a separate message.
+Closed and rejected offers retain their recorded status.
+
+On 2026-12-01 PR #510 added **Refresh offer history** beside the owner history
+heading. It rereads moderation status and refreshes the expiry clock without
+changing the draft. A paused or failed read shows **Retry offer history**.
+
+On 2026-12-01 PR #510 added a final expiry check inside the existing offer and photo transaction. When saving reaches the deadline, the transaction aborts and the draft stays on screen. Exercise the boundary with the synthetic clock regression. On Android, verify that an expiry error leaves the fields available for editing only in an authorized QA flow.
+
+The same PR gives feedback for **Close offer** in owner history. With an authorized synthetic listing, verify the in-progress label and recorded closed status after acknowledgement. If the response cannot be confirmed, check the refreshed status or use **Retry offer history** after reconnecting.
+
+On 2026-12-02 PR #510 scheduled refresh at the closest displayed expiry.
+With an existing authorized QA offer close to expiry, leave the form open
+and check that the saved offer changes to **Expired** at its deadline.
+
+On the same candidate, use an authorized synthetic listing to verify a stale
+owner history after moderation rejects the listing. **Close offer** should show
+**Offer status changed**, then the refreshed history should show the rejection.
+A repeated close for an already closed listing acknowledges the stored closure.
 
 ### 2026-11-30 — Logistics Network (#468)
 
@@ -688,3 +808,21 @@ Ultima actualizare: 2026-09-12
 Actualizat de: Codex — corpus juridic canonic versionat, trasabilitate sursă–cerință–control, porți independente companie/partener și registru explicit de blocaje; versiune incrementată la v1.24.0.
 
 > **REAMINTIRE:** Orice agent care lucrează pe DROPi TREBUIE să actualizeze acest fișier la sfârșitul sesiunii. Fără actualizare = next agent pornește orb.
+
+## 9. 2026-11-30 — Main promotion (#476)
+
+The proposed GitHub rule targets `main` with a reviewed PR and `Run DROPi test suites` from GitHub Actions for all PRs to `main`. The deployment guide records how to verify the rule and recover through the reviewed PR path. At `5921203`, GitHub still returned no active rules. Recent PR review histories did not identify an independent approver. Confirm an eligible reviewer and record active ruleset evidence before promoting #510, then revalidate #511 against the resulting `main`.
+
+On 2026-12-01 PR #512 added local checks for the proposed main rules, the
+always-running required job and both distinct Privacy check names. The checks
+do not apply repository settings. Verify the effective rules in GitHub before
+promotion.
+
+PR #512 also names `DROPi Privacy controls` and `DROPi Privacy rights reporting`
+so each always-running check can be identified on the current PR head. Existing
+heads can still show `validate` until refreshed on the updated workflow files.
+
+On 2026-12-02 a local rehearsal confirmed that #510 conflicts with both #517
+and #519 in `app/p2p.tsx`. Follow the overlapping-PR instructions in Deployment
+after #510 lands. The PR #512 checkpoint records the tested revisions and
+local results. Rebuild the evidence from the updated PR heads before promotion.

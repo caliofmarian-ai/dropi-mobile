@@ -6,6 +6,11 @@ on:
       - main
     paths:
       - server/_core/mail.ts
+      - server/_core/gmail-mail.ts
+      - server/_core/gmail-smtp.ts
+      - tests/mail.gmail-smtp.test.ts
+      - scripts/mail/**
+      - tests/mail.gmail.test.ts
       - tests/mail.resend.test.ts
       - tests/mail.password-recovery-template.test.ts
       - .env.example
@@ -30,14 +35,10 @@ jobs:
           node-version: 22.x
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Resend transport and recovery-template tests
-        run: pnpm exec vitest run tests/mail.resend.test.ts tests/mail.password-recovery-template.test.ts
-      - name: Reject SMTP/Gmail fallback in canonical mail module
-        run: |
-          if grep -E 'nodemailer|SMTP_HOST|SMTP_PASS|GMAIL_APP_PASSWORD|smtp\.gmail\.com' server/_core/mail.ts; then
-            echo "FAIL: canonical DROPi mail transport must remain Resend-only"
-            exit 1
-          fi
+      - name: Transactional mail transports and recovery template
+        run: pnpm exec vitest run tests/mail.gmail-smtp.test.ts tests/mail.gmail.test.ts tests/mail.resend.test.ts tests/mail.password-recovery-template.test.ts
+      - name: Owner authorization helper
+        run: python3 -m unittest discover -s scripts/mail -p 'test_*.py'
       - name: TypeScript
         run: pnpm check
       - name: Whitespace

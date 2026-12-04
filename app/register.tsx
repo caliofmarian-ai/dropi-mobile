@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import { Text, View, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
 import { useRouter } from "expo-router";
+import { PrivacyPolicyLink } from "@/components/privacy-policy-link";
 import { ScreenContainer } from "@/components/screen-container";
 import { useDropiAuth } from "@/lib/auth-context";
 import { safeGoBack } from "@/lib/safe-back";
@@ -33,6 +34,7 @@ export default function RegisterScreen() {
   const [merchantSubType, setMerchantSubType] = useState<MerchantSubType>("verified_business");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [awaitingApproval, setAwaitingApproval] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
   const handleRegister = useCallback(async () => {
@@ -75,12 +77,28 @@ export default function RegisterScreen() {
     });
     setLoading(false);
 
-    if (result.success) {
+    if (result.accountPendingApproval) {
+      setAwaitingApproval(true);
+    } else if (result.success) {
       router.replace("/verify-email");
     } else {
       setError(result.error || "Registration failed");
     }
   }, [name, email, password, confirmPassword, zone, accountType, merchantSubType, register, router]);
+
+  if (awaitingApproval) {
+    return (
+      <ScreenContainer className="p-6 justify-center">
+        <Text accessibilityRole="header" className="text-xl font-bold text-foreground">Application submitted</Text>
+        <Text accessibilityLiveRegion="polite" className="my-4 text-foreground">
+          Your account is waiting for administrator approval. You can sign in once it is approved.
+        </Text>
+        <TouchableOpacity accessibilityRole="button" onPress={() => router.replace("/login")}>
+          <Text className="text-primary font-medium">Back to sign in</Text>
+        </TouchableOpacity>
+      </ScreenContainer>
+    );
+  }
 
   return (
     <ScreenContainer edges={["top", "bottom", "left", "right"]} className="p-6">
@@ -187,6 +205,7 @@ export default function RegisterScreen() {
               </View>
             </TouchableOpacity>
 
+            <PrivacyPolicyLink />
             <View className="flex-row justify-center mt-4">
               <Text className="text-muted text-sm">Already have an account? </Text>
               <TouchableOpacity onPress={() => safeGoBack(router)}>

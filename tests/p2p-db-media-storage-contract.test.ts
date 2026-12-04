@@ -98,3 +98,17 @@ test("the enlarged moderation photo must still belong to an item in the current 
   assert.match(moderation, /if \(!previewAvailable\) setPreview\(null\)/);
   assert.match(moderation, /preview && previewAvailable && \([\s\S]*?<ModerationPhotoPreview/);
 });
+
+test("offer history loads protected item photos with the owner session at the configured API", () => {
+  const base = "https://dropi.example.invalid";
+  const path = "/api/p2p-media/12345678-1234-1234-1234-123456789abc";
+  const token = "synthetic-session";
+  for (const value of [path, base + path]) {
+    assert.deepEqual(p2pMediaSource(value, token, base), { uri: base + path, headers: { Authorization: `Bearer ${token}` } });
+  }
+  const legacy = "https://images.example.invalid" + path;
+  assert.deepEqual(p2pMediaSource(legacy, token, base), { uri: legacy });
+  assert.equal(p2pMediaSource("//images.example.invalid" + path, token, base), null);
+  const form = source("app/p2p.tsx");
+  assert.match(form, /<OfferHistoryPhoto url=\{offer\.imageUrls\[0\]\}/);
+});

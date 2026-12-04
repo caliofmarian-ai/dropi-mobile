@@ -8,6 +8,7 @@ permissions:
 
 jobs:
   validate:
+    name: DROPi Privacy controls
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
