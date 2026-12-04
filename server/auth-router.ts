@@ -7,6 +7,7 @@ import { sdk } from "./_core/sdk";
 import { maskEmail, sendPlatformEmail } from "./_core/mail";
 import * as db from "./db";
 import { createAuditLog } from "./db";
+import { accountProfile } from "./account-profile";
 import { requirePhantomAdminId } from "./audit-policy";
 import { DROPI_TEST_BASE_INBOX, TEST_ROLE_IDENTITIES } from "../shared/test-role-accounts";
 import {
@@ -289,7 +290,7 @@ export const dropiAuthRouter = router({
 
     const user = await db.getUserById(id);
     return {
-      user,
+      user: user && accountProfile(user),
       token,
       emailVerificationRequired: !requiresApproval,
       accountPendingApproval: requiresApproval,
@@ -385,7 +386,7 @@ export const dropiAuthRouter = router({
       details: { identifierType },
     });
 
-    return { user, token };
+    return { user: accountProfile(user), token };
   }),
 
   logout: protectedProcedure.mutation(async ({ ctx }) => {
@@ -411,7 +412,7 @@ export const dropiAuthRouter = router({
   }),
 
   me: protectedProcedure.query(async ({ ctx }) => {
-    return ctx.user;
+    return ctx.user && accountProfile(ctx.user);
   }),
 
   forgotPassword: publicProcedure.input(forgotPasswordSchema).mutation(async ({ input, ctx }) => {
@@ -694,7 +695,7 @@ export const dropiAuthRouter = router({
       await db2.update(users).set(updateData).where(eq(users.id, ctx.user!.id));
     }
     const updated = await db.getUserById(ctx.user!.id);
-    return updated;
+    return updated && accountProfile(updated);
   }),
 
   uploadProfilePhoto: protectedProcedure.input(z.object({
@@ -743,7 +744,8 @@ export const adminAuthRouter = router({
     page: z.number().min(1).default(1),
     limit: z.number().min(1).max(100).default(50),
   }).default({ page: 1, limit: 50 })).query(async ({ input }) => {
-    return db.listUsers(input);
+    const page = await db.listUsers(input);
+    return { users: page.users.map(accountProfile), total: page.total };
   }),
 
   phantomLogin: adminProcedure.input(z.object({
@@ -790,7 +792,7 @@ export const adminAuthRouter = router({
       details: { targetUser: targetUser.email, targetRole: targetUser.dropiRole },
     });
 
-    return { token, user: targetUser };
+    return { token, user: accountProfile(targetUser) };
   }),
 
   exitPhantom: phantomProcedure.mutation(async ({ ctx }) => {
@@ -846,7 +848,7 @@ export const adminAuthRouter = router({
       },
     });
 
-    return { token, user: adminUser };
+    return { token, user: accountProfile(adminUser) };
   }),
 
   toggleUserActive: adminProcedure.input(z.object({

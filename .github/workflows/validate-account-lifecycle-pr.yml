@@ -10,7 +10,9 @@ on:
       - drizzle/0024_email_verification_digest.sql
       - scripts/qa/registration.mysql.test.ts
       - server/account-lifecycle.ts
+      - server/account-profile.ts
       - server/auth-router.ts
+      - server/routers.ts
       - server/db.ts
       - lib/auth-context.tsx
       - app/forgot-password.tsx
