@@ -681,6 +681,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                 key={key}
                 accessibilityRole="checkbox"
                 accessibilityLabel={label}
+                aria-checked={attestation[key]}
                 accessibilityState={{ checked: attestation[key] }}
                 onPress={() => setAttestation((current) => ({ ...current, [key]: !current[key] }))}
                 style={{ flexDirection: "row", alignItems: "center", marginTop: 4, minHeight: 44 }}

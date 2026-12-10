@@ -89,5 +89,5 @@ test("the displayed requirements, button and submit handler use the same draft",
   assert.match(screen, /disabled=\{offerSubmitDisabled\}/);
   assert.match(screen, /async function submitOffer\(\)[\s\S]*?communityOfferRequirements\(offerDraft, now\)[\s\S]*?await Promise\.all\(selectedImages/);
   assert.match(screen, /useByDate: itemCondition === "prepared" \? useByDate.trim\(\) : undefined/);
-  assert.match(screen, /accessibilityRole="checkbox"[\s\S]*?accessibilityState=\{\{ checked: attestation\[key\] \}\}/);
+  assert.match(screen, /accessibilityRole="checkbox"[\s\S]*?aria-checked=\{attestation\[key\]\}[\s\S]*?accessibilityState=\{\{ checked: attestation\[key\] \}\}/);
 });
