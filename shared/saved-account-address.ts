@@ -1,0 +1,3 @@
+export const SAVED_ADDRESS_LIMIT = 12;
+export const SAVED_ADDRESS_LABEL_MAX_LENGTH = 48;
+export const SAVED_ADDRESS_MAX_LENGTH = 1000;

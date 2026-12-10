@@ -303,3 +303,15 @@ test("private parcel cancellation confirms the server result and refreshes owner
   assert.match(file, /disabled=\{cancelParcel\.isPending\}\s*onPress=\{\(\) => void cancelPrivateParcel\(parcel.id\)\}[\s\S]*?Confirm cancellation/);
   assert.match(file, /onPress=\{\(\) => setParcelToCancel\(\{ requestId: parcel\.id, viewerId: parcel\.ownerId \}\)\}[\s\S]*?Cancel request/);
 });
+
+test("a chosen saved address changes one editable private parcel field after confirmation", () => {
+  const screen = source("app/p2p.tsx");
+  const picker = source("components/parcel-saved-address-picker.tsx");
+  assert.match(picker, /if \(!selected \|\| disabled \|\| !isCurrentSession\(token\)\) return;/);
+  assert.match(picker, /selectedId === item.id[\s\S]*?item.address/);
+  assert.match(picker, /onUse\(selected.address\)/);
+  assert.doesNotMatch(picker, /createPrivateParcel|\.mutate/);
+  assert.match(screen, /onUse=\{\(address\) => editParcelAddress\("pickupAddress", address\)\}/);
+  assert.match(screen, /onUse=\{\(address\) => editParcelAddress\("deliveryAddress", address\)\}/);
+  assert.match(screen, /\[PARCEL_LOCATION_FIELDS\[field\]\]: undefined/);
+});

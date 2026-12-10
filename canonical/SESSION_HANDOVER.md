@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-10 — Reuse addresses from the private account address book (#362)
+
+On a compatible Android build, open **Profil → Saved addresses** to add, edit or remove a named address. In **Shop → P2P → Private parcel**, choose a saved pickup or delivery address, review the text and apply it to that field. The copied address remains editable. Applying an address removes the field's old coordinates and leaves the other endpoint untouched. Addresses are available to the direct personal account session and subject export. Erasure deletes the book. Earlier parcel requests keep the values they were created with.
+
+Use the existing authorized roles and synthetic addresses for physical acceptance. Verify CRUD, reopen, isolated account access, independent endpoint selection, editable copy, and preservation of old parcel details after editing the book. Android device acceptance and genuine map selection remain open in #362.
+
 ## 2026-12-10 — Attach device coordinates to a private parcel (#362)
 
 On a compatible Android build, open **Shop → P2P → Private parcel**, enter a pickup or delivery address, then choose **Use current location for pickup** or **Use current location for delivery** when at that address. The app requests foreground location on demand and stops sampling after the first fresh usable position, backgrounding, cancellation or timeout. A denial leaves manual entry available. Changing or reusing an address clears its previous point. On the existing initiation flow, the typed address and its optional coordinate pair are saved together. The signed-in owner can expand **My private parcels → View private addresses** and inspect the saved points.
