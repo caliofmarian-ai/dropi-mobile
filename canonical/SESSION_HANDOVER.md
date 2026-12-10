@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-10 — Save a personal display currency (#362)
+
+Registration offers PHP, EUR, USD and RON. Travel, device language or an operating-zone label never assigns a preference. A Philippine device region provides a suggestion only. The existing **Profile → Display currency** card loads and can change or clear the preference on the signed-in personal account. Existing clients can register without the field, and existing accounts have no preference until they choose one. The profile read and mutation require the same authenticated personal account; subject export includes the value and erasure clears it.
+
+Verify on a compatible Android build using existing QA identities. In Profile, save one currency on an existing account, relaunch or sign in again, and verify it persists. Sign in with a different QA account and verify its preference remains independent. Return to the first account, choose **No preference**, and verify the cleared value persists. Inspect registration from the guest screen without submitting a new shared QA account. Compare an already authorized synthetic offer before and after the preference change. The isolated HTTP integration covers registration persistence. Conversion and physical-device acceptance remain open in #362.
+
 ## 2026-12-10 — Preserve the original currency of Community Offers (#362, PR #517)
 
 Reconciled the existing PR with `cab3ded` while preserving the offer expiry calendar, account-scoped history, close confirmation, moderation declarations and buyer acknowledgement. Select **Shop → P2P → Community offer → fixed price** and choose PHP, EUR, USD or RON. The preview uses local decimal formatting. A currency change for a valid entered amount requires confirmation. The server requires the explicit currency, preserves the amount at the stored precision and acknowledges it after saving.

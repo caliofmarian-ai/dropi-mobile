@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ActivityIndicator, Text, View, TouchableOpacity, ScrollView, Alert, Image, Platform } from "react-native";
 import { useRouter } from "expo-router";
+import { AccountDisplayCurrency } from "@/components/account-display-currency";
 import { ScreenContainer } from "@/components/screen-container";
 import { useDropiAuth } from "@/lib/auth-context";
 import { getRoleConfig, CHANNEL_INFO } from "@/shared/types";
@@ -9,7 +10,7 @@ import { ProfilePhotoModal } from "@/components/profile-photo-modal";
 import { resolveDropiMediaUrl } from "@/lib/media-url";
 
 export default function ProfileScreen() {
-  const { user, logout, isDemo, isPhantom } = useDropiAuth();
+  const { user, token, logout, isDemo, isPhantom } = useDropiAuth();
   const router = useRouter();
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
@@ -207,6 +208,10 @@ export default function ProfileScreen() {
             <Text className="text-muted text-xs">→</Text>
           </TouchableOpacity>
         </View>
+
+        {token && !isDemo && !isPhantom && (
+          <AccountDisplayCurrency key={`${user.id}:${token}`} userId={user.id} />
+        )}
 
         <View className="bg-surface border border-border rounded-xl p-4 mb-6">
           <Text className="text-xs font-medium text-muted mb-1">Audit Info</Text>

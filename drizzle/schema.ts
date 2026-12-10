@@ -1,5 +1,7 @@
 import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, decimal, json, boolean } from "drizzle-orm/mysql-core";
 
+import type { FiatCurrency } from "../shared/fiat-currency";
+
 // ===== ALL 29 DROPI ROLES =====
 const ALL_DROPI_ROLES = [
   // C1 Marketplace (9)
@@ -55,6 +57,7 @@ export const users = mysqlTable("users", {
   failedLoginAttempts: int("failedLoginAttempts").default(0).notNull(),
   lockedUntil: timestamp("lockedUntil"),
   // Profile
+  displayCurrency: varchar("displayCurrency", { length: 3 }).$type<FiatCurrency>(),
   profilePhotoUrl: varchar("profilePhotoUrl", { length: 512 }),
   // Timestamps
   createdAt: timestamp("createdAt").defaultNow().notNull(),

@@ -1,11 +1,5 @@
-export const COMMUNITY_OFFER_CURRENCIES = [
-  { code: "PHP", name: "Philippine peso" },
-  { code: "EUR", name: "Euro" },
-  { code: "USD", name: "US dollar" },
-  { code: "RON", name: "Romanian leu" },
-] as const;
-
-export type CommunityOfferCurrency = (typeof COMMUNITY_OFFER_CURRENCIES)[number]["code"];
+export { FIAT_CURRENCIES as COMMUNITY_OFFER_CURRENCIES } from "../shared/fiat-currency";
+export type { FiatCurrency as CommunityOfferCurrency } from "../shared/fiat-currency";
 
 export function parseCommunityOfferPrice(input: string): number | undefined {
   const value = input.trim();
