@@ -1,4 +1,4 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, decimal, json, boolean } from "drizzle-orm/mysql-core";
+import { int, mysqlEnum, mysqlTable, index, text, timestamp, varchar, decimal, json, boolean } from "drizzle-orm/mysql-core";
 
 import type { FiatCurrency } from "../shared/fiat-currency";
 
@@ -67,6 +67,13 @@ export const users = mysqlTable("users", {
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
+
+export const savedAccountAddresses = mysqlTable("savedAccountAddresses", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  ownerId: int("ownerId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  label: varchar("label", { length: 48 }).notNull(),
+  address: text("address").notNull(),
+}, (table) => [index("saved_account_addresses_owner").on(table.ownerId)]);
 
 /**
  * Sessions table — tracks active login sessions.

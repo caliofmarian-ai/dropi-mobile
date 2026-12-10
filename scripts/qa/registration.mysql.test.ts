@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { eq } from "drizzle-orm";
-import { users } from "../../drizzle/schema";
+import { savedAccountAddresses, users } from "../../drizzle/schema";
 import bcrypt from "bcryptjs";
 import { createTRPCClient, httpLink } from "@trpc/client";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -228,6 +228,33 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   const directLogin = await client().dropiAuth.login.mutate({ identifier: email, password });
   const direct = client(directLogin.token);
+  const saveAddress = {
+    ...targetScope, action: "save" as const, label: " Test address ", address: " Synthetic lane 7 ",
+  };
+  expect(await direct.dropiAuth.savedAddresses.query(targetScope)).toEqual([]);
+  await expect(client().dropiAuth.savedAddresses.query(targetScope)).rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
+  await expect(admin.dropiAuth.changeSavedAddress.mutate(saveAddress)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+
+  const replies = await Promise.all([
+    direct.dropiAuth.changeSavedAddress.mutate(saveAddress),
+    direct.dropiAuth.changeSavedAddress.mutate(saveAddress),
+  ]);
+  expect(replies[0]).toEqual(replies[1]);
+  expect(replies[0]).toHaveLength(1);
+  const [bookAddress] = replies[0];
+  expect(bookAddress).toMatchObject({ label: "Test address", address: "Synthetic lane 7" });
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({ ...saveAddress, label: "test ADDRESS", address: "Other synthetic lane" }))
+    .rejects.toMatchObject({ data: { code: "CONFLICT" } });
+  const updatedAddress = "Synthetic lane 9";
+  expect(await direct.dropiAuth.changeSavedAddress.mutate({ ...saveAddress, id: bookAddress.id, address: updatedAddress }))
+    .toContainEqual({ ...bookAddress, address: updatedAddress });
+  expect(await direct.dropiAuth.savedAddresses.query(targetScope)).toContainEqual({ ...bookAddress, address: updatedAddress });
+  expect(JSON.parse((await direct.privacy.subjectExport.query()).content).savedAddresses)
+    .toContainEqual({ label: bookAddress.label, address: updatedAddress });
+  const [removable] = (await direct.dropiAuth.changeSavedAddress.mutate({ ...saveAddress, label: "Alternate" }))
+    .filter(({ label }) => label === "Alternate");
+  expect(await direct.dropiAuth.changeSavedAddress.mutate({ ...targetScope, action: "remove", id: removable.id }))
+    .toEqual([{ ...bookAddress, address: updatedAddress }]);
   const parcel = {
     viewerId: customer.id, pickupAddress: "Synthetic pickup", deliveryAddress: "Synthetic delivery",
     packageDescription: "Synthetic contents", zone: "Isolated parcel location QA", weightGrams: 100,
@@ -241,6 +268,10 @@ it("keeps account profiles consistent in the directory and when switching sessio
   expectAccountProfile(viewing.user, email);
   expect(viewing.user).toMatchObject({ id: customer.id, dropiRole: "customer", channel: "C1" });
   const phantom = client(viewing.token);
+  await expect(phantom.dropiAuth.savedAddresses.query(targetScope)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(phantom.dropiAuth.changeSavedAddress.mutate({ ...targetScope, action: "remove", id: bookAddress.id }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  expect(JSON.parse((await phantom.privacy.subjectExport.query()).content).savedAddresses).toEqual([]);
   await expect(phantom.p2p.createPrivateParcel.mutate(parcel)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   expect(await phantom.p2p.myPrivateParcels.query({ viewerId: customer.id, includeLocations: true })).toContainEqual(
     expect.objectContaining({ requestUid: saved.requestUid, pickupLocation: null, deliveryLocation: null }),
@@ -255,4 +286,8 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const returned = await phantom.adminAuth.exitPhantom.mutate();
   expectAccountProfile(returned.user, adminEmail);
   expect(returned.user).toMatchObject({ id: login.user.id, dropiRole: "system_administrator", channel: "ADMIN" });
+  await direct.p2p.cancelPrivateParcel.mutate({ requestId: saved.requestId, viewerId: customer.id });
+  await direct.privacy.eraseAccount.mutate({ confirm: "ERASE_MY_DROPI_ACCOUNT", currentPassword: password });
+  const store = (await getDb())!;
+  expect(await store.select().from(savedAccountAddresses).where(eq(savedAccountAddresses.ownerId, customer.id))).toEqual([]);
 });

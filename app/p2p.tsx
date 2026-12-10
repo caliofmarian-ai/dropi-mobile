@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { Image as ExpoImage } from "expo-image";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { p2pMediaSource } from "@/lib/p2p-media-url";
+import { ParcelSavedAddressPicker } from "@/components/parcel-saved-address-picker";
 import { CommunityOfferCalendar } from "@/components/community-offer-calendar";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
@@ -86,7 +87,8 @@ export default function P2pScreen() {
 
 function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["user"] }) {
   const { token, isDemo, isPhantom, isCurrentSession } = useDropiAuth();
-  const canAttachParcelLocation = !!token && !isDemo && !isPhantom && Platform.OS !== "web";
+  const canUseSavedAddresses = !!token && !isDemo && !isPhantom;
+  const canAttachParcelLocation = canUseSavedAddresses && Platform.OS !== "web";
   const colors = useColors();
   const router = useRouter();
   const utils = trpc.useUtils();
@@ -796,8 +798,16 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           )}
           <TextInput editable={!createParcel.isPending} value={pickupAddress} onChangeText={(value) => editParcelAddress("pickupAddress", value)} placeholder="Pickup address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
           {renderParcelLocation("pickupAddress", pickupAddress)}
+          {canUseSavedAddresses && (
+            <ParcelSavedAddressPicker key={`${token}:pickup`} userId={user.id} endpoint="pickup"
+              disabled={createParcel.isPending} onUse={(address) => editParcelAddress("pickupAddress", address)} />
+          )}
           <TextInput editable={!createParcel.isPending} value={deliveryAddress} onChangeText={(value) => editParcelAddress("deliveryAddress", value)} placeholder="Delivery address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
           {renderParcelLocation("deliveryAddress", deliveryAddress)}
+          {canUseSavedAddresses && (
+            <ParcelSavedAddressPicker key={`${token}:delivery`} userId={user.id} endpoint="delivery"
+              disabled={createParcel.isPending} onUse={(address) => editParcelAddress("deliveryAddress", address)} />
+          )}
           <TextInput editable={!createParcel.isPending} value={packageDescription} onChangeText={setPackageDescription} placeholder="Package description" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
           <TextInput editable={!createParcel.isPending} value={weightGrams} onChangeText={setWeightGrams} placeholder="Weight in grams" placeholderTextColor={colors.muted} keyboardType="number-pad" style={inputStyle} />
           <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>{PARCEL_WEIGHT_GUIDANCE}</Text>

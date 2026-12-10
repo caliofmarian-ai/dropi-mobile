@@ -92,6 +92,8 @@ export async function logProcedureCall(opts: {
     "p2p.createPrivateParcel",
     "dropiAuth.currencyPreference",
     "dropiAuth.setCurrencyPreference",
+    "dropiAuth.savedAddresses",
+    "dropiAuth.changeSavedAddress",
   ].includes(path) ? null : input;
   const sanitizedInput = sanitizeAuditInput(auditInput);
   const isAIAction = Boolean((ctx.user as any).isAIAgent);

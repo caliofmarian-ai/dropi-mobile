@@ -29,6 +29,7 @@
     { "idx": 24, "version": "5", "when": 1796385156894, "tag": "0024_email_verification_digest", "breakpoints": true },
     { "idx": 25, "version": "5", "when": 1796404689423, "tag": "0025_community_food_acknowledgements", "breakpoints": true },
     { "idx": 26, "version": "5", "when": 1796909800000, "tag": "0026_account_display_currency", "breakpoints": true },
-    { "idx": 27, "version": "5", "when": 1796914200000, "tag": "0027_private_parcel_locations", "breakpoints": true }
+    { "idx": 27, "version": "5", "when": 1796914200000, "tag": "0027_private_parcel_locations", "breakpoints": true },
+    { "idx": 28, "version": "5", "when": 1796916600000, "tag": "0028_saved_account_addresses", "breakpoints": true }
   ]
 }

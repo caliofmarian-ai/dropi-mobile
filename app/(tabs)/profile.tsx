@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ActivityIndicator, Text, View, TouchableOpacity, ScrollView, Alert, Image, Platform } from "react-native";
 import { useRouter } from "expo-router";
+import { AccountSavedAddresses } from "@/components/account-saved-addresses";
 import { AccountDisplayCurrency } from "@/components/account-display-currency";
 import { ScreenContainer } from "@/components/screen-container";
 import { useDropiAuth } from "@/lib/auth-context";
@@ -210,7 +211,10 @@ export default function ProfileScreen() {
         </View>
 
         {token && !isDemo && !isPhantom && (
-          <AccountDisplayCurrency key={`${user.id}:${token}`} userId={user.id} />
+          <View key={`${user.id}:${token}`}>
+            <AccountDisplayCurrency userId={user.id} />
+            <AccountSavedAddresses userId={user.id} />
+          </View>
         )}
 
         <View className="bg-surface border border-border rounded-xl p-4 mb-6">

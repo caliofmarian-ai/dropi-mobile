@@ -24,6 +24,7 @@ import {
   webhookEndpoints,
 } from "../drizzle/schema";
 import { dropiAccountMedia } from "../drizzle/account-media-schema";
+import { savedAccountAddresses } from "../drizzle/schema";
 import { p2pCommunityListings, p2pFoodAcknowledgements, p2pParcelRequests } from "../drizzle/p2p-schema";
 import {
   PRIVACY_ERASURE_RETENTION_NOTICE,
@@ -101,7 +102,7 @@ export async function getPrivacyErasurePreview(userId: number) {
   };
 }
 
-export async function buildPrivacySubjectExport(userId: number, includePrivateParcelLocations = false) {
+export async function buildPrivacySubjectExport(userId: number, includePersonalAddresses = false) {
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");
 
@@ -131,6 +132,7 @@ export async function buildPrivacySubjectExport(userId: number, includePrivatePa
     p2pFoodAcknowledgementRows,
     auditRows,
     b2bRows,
+    personalSavedAddresses,
   ] = await Promise.all([
     db.select({
       id: sessions.id,
@@ -227,8 +229,11 @@ export async function buildPrivacySubjectExport(userId: number, includePrivatePa
           updatedAt: b2bDeliveries.updatedAt,
         }).from(b2bDeliveries).where(inArray(b2bDeliveries.storeId, ownedStoreIds))
       : Promise.resolve([]),
+    includePersonalAddresses
+      ? db.select({ label: savedAccountAddresses.label, address: savedAccountAddresses.address })
+          .from(savedAccountAddresses).where(eq(savedAccountAddresses.ownerId, userId)).orderBy(savedAccountAddresses.label)
+      : Promise.resolve([]),
   ]);
-
   const payload = {
     schema: "DROPi_PRIVACY_SUBJECT_EXPORT",
     schemaVersion: PRIVACY_EXPORT_SCHEMA_VERSION,
@@ -236,6 +241,7 @@ export async function buildPrivacySubjectExport(userId: number, includePrivatePa
     subjectId: userId,
     scopeNotice: "The export includes data directly attributable to this account. Authentication secrets and third-party contact data are excluded or minimized.",
     identity: omitSecretsForSubjectExport(user as unknown as Record<string, unknown>),
+    savedAddresses: personalSavedAddresses,
     authenticationSessions: sessionRows,
     privacyConsents: consentRows,
     marketplace: {
@@ -259,7 +265,7 @@ export async function buildPrivacySubjectExport(userId: number, includePrivatePa
     },
     p2p: {
       communityListings: p2pListingRows,
-      privateParcelRequests: includePrivateParcelLocations ? p2pParcelRows
+      privateParcelRequests: includePersonalAddresses ? p2pParcelRows
         : p2pParcelRows.map((parcel) => ({ ...parcel, pickupLocation: null, deliveryLocation: null })),
       foodAcknowledgements: p2pFoodAcknowledgementRows,
     },
@@ -359,6 +365,7 @@ export async function executePrivacyErasure(input: {
     ));
     await tx.delete(p2pCommunityListings).where(eq(p2pCommunityListings.ownerId, input.userId));
     await tx.delete(p2pParcelRequests).where(eq(p2pParcelRequests.ownerId, input.userId));
+    await tx.delete(savedAccountAddresses).where(eq(savedAccountAddresses.ownerId, input.userId));
 
     await tx.update(roleApplications).set({
       motivation: null,

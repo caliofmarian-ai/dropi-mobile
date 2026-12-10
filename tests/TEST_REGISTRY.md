@@ -5,6 +5,14 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Saved addresses for private parcels (#362)
+
+- `scripts/qa/registration.mysql.test.ts` covers the isolated MySQL HTTP round-trip, idempotent concurrent adds, duplicate labels, edit/remove, owner and phantom boundaries, subject export and erasure.
+- `tests/c1-checkout-p2p-contract.test.ts` and `tests/private-parcel-audit.test.ts` cover explicit selection, preservation of a separately editable parcel draft and exclusion of address inputs from generic audit logs.
+- Physical Android acceptance is separate. Use synthetic address entries and the existing QA accounts to exercise **Profil → Saved addresses** and choosing each endpoint in **Shop → P2P → Private parcel**.
+
+---
+
 ## M1 — Private parcel device location (#362)
 
 - `tests/private-parcel-location.test.ts` covers denial, fresh position validation, cancellation, timeout, backgrounding and watcher cleanup using simulated device callbacks.
