@@ -244,8 +244,12 @@ it("returns only recorded B2B stops to the current in-progress delivery particip
   await expect(client(phantom.token).operations.myB2bTrackingStops.query(scope(owner.id)))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(read(outsider)).resolves.toBeNull();
-  const ownerDeliveries = await owner.api.b2bDelivery.list.query();
+  const ownerDeliveries = await owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "in_transit" });
   expect(ownerDeliveries.deliveries).toEqual([expect.objectContaining({ id: mission.id, status: "in_transit" })]);
+  await expect(owner.api.b2bDelivery.list.query()).resolves.toEqual(ownerDeliveries);
+  await expect(outsider.api.b2bDelivery.list.query({ viewerId: outsider.id })).resolves.toEqual({ deliveries: [], total: 0 });
+  await expect(outsider.api.b2bDelivery.list.query({ viewerId: owner.id })).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(client(phantom.token).b2bDelivery.list.query({ viewerId: owner.id })).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(read(owner)).resolves.toEqual(expected);
   await expect(read(courier)).resolves.toEqual(expected);
 
