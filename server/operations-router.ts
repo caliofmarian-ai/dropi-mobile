@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, not, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { b2bDeliveries, deliveries, orders, stores, users, type Delivery, type Order } from "../drizzle/schema";
+import { b2bDeliveries, deliveries, orders, stores, users } from "../drizzle/schema";
 import { deliveryProofAttestations, deliveryProofs } from "../drizzle/operational-trace-schema";
 import { getDb } from "./db";
 import { protectedProcedure, router } from "./_core/trpc";
@@ -14,7 +14,7 @@ import {
 } from "./order-management-service";
 import { isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
 import { RECEPTION_METHODS } from "../shared/operational-trace-policy";
-import { readOwnerQaMissionMetadata } from "../shared/owner-qa-mission-fixtures";
+import { loadLatestCourierDeliveries, readCourierTransport, readMarketplaceTransportAssignment } from "./marketplace-courier-transport";
 import { attestDeliveryProof, getOperationalTrace } from "./operational-trace-service";
 
 const ORDER_STATUS_VALUES = [
@@ -64,20 +64,6 @@ function inferVehicleType(orderStatus: string, deliveryRow?: { droneId: string |
   return null;
 }
 
-function readMarketplaceTransportAssignment(order: Pick<Order, "status" | "pilotId">, delivery?: Delivery) {
-  const droneId = delivery?.droneId?.trim();
-  if (!delivery || !droneId) return null;
-
-  const completedLeg = order.status === "completed" && delivery.status === "completed";
-  const assignedLeg = order.pilotId === delivery.pilotId && (
-    (order.status === "accepted" && delivery.status === "pre_flight") ||
-    (order.status === "in_execution" && delivery.status === "in_flight")
-  );
-  if (!completedLeg && !assignedLeg) return null;
-
-  return { deliveryMode: "drone", vehicleType: "drone", vehicleId: droneId } as const;
-}
-
 const orderReadViewer = z.object({ viewerId: z.number().int().positive().optional() });
 
 function assertOrderReadViewer(viewerId: number | undefined, authenticatedUserId: number) {
@@ -106,13 +92,8 @@ function parseOrderItems(raw: unknown): Array<{ name: string; quantity: number; 
 function toMarketplacePilotCard(
   row: typeof orders.$inferSelect,
   merchantName: string,
+  transport: ReturnType<typeof readCourierTransport>,
 ) {
-  const ownerQaFixture = readOwnerQaMissionMetadata(row.items);
-  const deliveryMode: MobileDeliveryMode = ownerQaFixture
-    ? ownerQaFixture.deliveryMode === "drone" ? "drone" : "van"
-    : "auto";
-  const vehicleType: MobileVehicleType = ownerQaFixture?.vehicleType ?? "auto";
-
   return {
     id: row.id,
     orderId: row.id,
@@ -124,11 +105,11 @@ function toMarketplacePilotCard(
     estimatedTime: row.estimatedTime ?? 0,
     merchantName,
     status: row.status,
-    vehicleType,
-    deliveryMode,
-    vehicleId: ownerQaFixture?.vehicleId ?? null,
-    isOwnerQaFixture: Boolean(ownerQaFixture),
-    ownerQaLabel: ownerQaFixture?.label ?? null,
+    vehicleType: transport?.vehicleType ?? null,
+    deliveryMode: transport?.vehicleType ?? null,
+    vehicleId: transport?.vehicleId ?? null,
+    isOwnerQaFixture: Boolean(transport?.fixture),
+    ownerQaLabel: transport?.fixture?.label ?? null,
   };
 }
 
@@ -173,21 +154,26 @@ export const operationsRouter = router({
       }),
     ),
 
-  availableMarketplaceOrders: protectedProcedure.query(async ({ ctx }) => {
-    const user = ctx.user as any;
-    const rows = await listReadyMarketplaceOrders(user);
-    if (rows.length === 0) return { orders: [] };
+  availableMarketplaceOrders: protectedProcedure
+    .input(orderReadViewer.optional())
+    .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input?.viewerId, ctx.user!.id);
+      const user = ctx.user as any;
+      const rows = await listReadyMarketplaceOrders(user);
+      if (rows.length === 0) return { orders: [] };
 
-    const db = await getDb();
-    if (!db) return { orders: [] };
-    const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
-    const merchants = await db.select().from(users).where(inArray(users.id, merchantIds));
-    const merchantNames = new Map(merchants.map((merchant) => [merchant.id, merchant.name || merchant.email || `Merchant #${merchant.id}`]));
+      const db = await getDb();
+      if (!db) return { orders: [] };
+      const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
+      const merchants = await db.select().from(users).where(inArray(users.id, merchantIds));
+      const merchantNames = new Map(merchants.map((merchant) => [merchant.id, merchant.name || merchant.email || `Merchant #${merchant.id}`]));
 
-    return {
-      orders: rows.map((row) => toMarketplacePilotCard(row, merchantNames.get(row.merchantId) || `Merchant #${row.merchantId}`)),
-    };
-  }),
+      return {
+        orders: rows.map((row) => toMarketplacePilotCard(
+          row, merchantNames.get(row.merchantId) || `Merchant #${row.merchantId}`, readCourierTransport(row),
+        )),
+      };
+    }),
 
   myMarketplacePilotOrders: protectedProcedure
     .input(orderReadViewer.optional())
@@ -200,11 +186,18 @@ export const operationsRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace deliveries unavailable" });
       const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
-      const merchants = await db.select().from(users).where(inArray(users.id, merchantIds));
+      const [merchants, deliveryByOrderId] = await Promise.all([
+        db.select().from(users).where(inArray(users.id, merchantIds)),
+        loadLatestCourierDeliveries(db, rows.map((row) => row.id)),
+      ]);
       const merchantNames = new Map(merchants.map((merchant) => [merchant.id, merchant.name || merchant.email || `Merchant #${merchant.id}`]));
 
       return {
-        orders: rows.map((row) => toMarketplacePilotCard(row, merchantNames.get(row.merchantId) || `Merchant #${row.merchantId}`)),
+        orders: rows.map((row) => toMarketplacePilotCard(
+          row,
+          merchantNames.get(row.merchantId) || `Merchant #${row.merchantId}`,
+          readCourierTransport(row, deliveryByOrderId.get(row.id)),
+        )),
       };
     }),
 

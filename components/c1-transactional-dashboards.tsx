@@ -171,19 +171,24 @@ function MerchantDashboard({ viewerId }: { viewerId: number }) {
 
 function DeliveryPartnerDashboard() {
   const router = useRouter();
-  const { user } = useDropiAuth();
-  const marketplaceAvailableQuery = trpc.operations.availableMarketplaceOrders.useQuery();
-  const marketplaceAssignedQuery = trpc.operations.myMarketplacePilotOrders.useQuery();
+  const { user, loading, token } = useDropiAuth();
+  const viewerId = user?.id;
+  const canReadMissions = !loading && Boolean(token) && viewerId != null;
+  const marketplaceAvailableQuery = trpc.operations.availableMarketplaceOrders.useQuery({ viewerId }, { enabled: canReadMissions });
+  const marketplaceAssignedQuery = trpc.operations.myMarketplacePilotOrders.useQuery({ viewerId }, { enabled: canReadMissions });
   const transitionMarketplaceOrder = trpc.operations.transitionOrder.useMutation({
     onSuccess: async () => {
       await Promise.all([marketplaceAvailableQuery.refetch(), marketplaceAssignedQuery.refetch()]);
     },
   });
-  const marketplaceAvailable = marketplaceAvailableQuery.data?.orders ?? [];
-  const marketplaceAssigned = marketplaceAssignedQuery.data?.orders ?? [];
+  const marketplaceAvailable = canReadMissions && marketplaceAvailableQuery.isSuccess && !marketplaceAvailableQuery.isPaused
+    ? marketplaceAvailableQuery.data.orders : [];
+  const marketplaceAssigned = canReadMissions && marketplaceAssignedQuery.isSuccess && !marketplaceAssignedQuery.isPaused
+    ? marketplaceAssignedQuery.data.orders : [];
   const onRefresh = useCallback(async () => {
+    if (!canReadMissions) return;
     await Promise.all([marketplaceAvailableQuery.refetch(), marketplaceAssignedQuery.refetch()]);
-  }, [marketplaceAvailableQuery, marketplaceAssignedQuery]);
+  }, [canReadMissions, marketplaceAvailableQuery, marketplaceAssignedQuery]);
   const isUnverified = user && !(user as any).isVerified;
 
   return (
@@ -231,7 +236,8 @@ function DeliveryPartnerDashboard() {
                           <Text className="text-xs text-primary font-bold mt-1">{(item as any).ownerQaLabel}</Text>
                         ) : null}
                         <Text className="text-xs text-muted mt-1">
-                          {VEHICLE_ICONS[(item as any).vehicleType || "auto"]} {(item as any).vehicleType || "auto"} · {item.status.replace(/_/g, " ").toUpperCase()}
+                          {item.vehicleType ? `${VEHICLE_ICONS[item.vehicleType]} ${item.vehicleType}` : "Vehicle assignment unavailable"}
+                          {" · "}{item.status.replace(/_/g, " ").toUpperCase()}
                         </Text>
                       </View>
                       {(item.status === "accepted" || item.status === "in_execution") && (
@@ -252,7 +258,7 @@ function DeliveryPartnerDashboard() {
                         <Text className="text-white text-sm font-bold">Confirm pickup & start delivery</Text>
                       </TouchableOpacity>
                     )}
-                    {item.status === "in_execution" && (
+                    {item.status === "in_execution" && item.vehicleType && (
                       <TouchableOpacity
                         className="bg-primary/10 border border-primary rounded-lg py-2 items-center mt-3"
                         onPress={() => router.push({
@@ -260,7 +266,6 @@ function DeliveryPartnerDashboard() {
                           params: {
                             deliveryId: String(item.id),
                             target: "order",
-                            vehicleType: (item as any).vehicleType || "auto",
                           },
                         } as any)}
                       >
@@ -299,8 +304,8 @@ function DeliveryPartnerDashboard() {
               <Text className="text-xs text-primary font-bold mt-2">{(item as any).ownerQaLabel}</Text>
             ) : null}
             <Text className="text-xs text-muted mt-1">
-              {VEHICLE_ICONS[(item as any).vehicleType || "auto"]} {(item as any).vehicleType || "auto"}
-              {(item as any).vehicleId ? ` · ${(item as any).vehicleId}` : ""}
+              {item.vehicleType ? `${VEHICLE_ICONS[item.vehicleType]} ${item.vehicleType}` : "Vehicle assignment pending"}
+              {item.vehicleId ? ` · ${item.vehicleId}` : ""}
               {` · ${item.packageWeight} kg · ETA ${item.estimatedTime} min`}
             </Text>
             <Text className="text-xs text-muted mt-1">{item.pickupZone} → {item.deliveryZone}</Text>

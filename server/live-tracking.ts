@@ -111,7 +111,10 @@ function parsePositionMessage(
   }
 
   const rawVehicleType = typeof msg.vehicleType === "string" ? msg.vehicleType : "auto";
-  const vehicleType = ALLOWED_VEHICLE_TYPES.has(rawVehicleType) ? rawVehicleType : "auto";
+  const vehicleType = authorization.target === "order"
+    ? authorization.marketplaceVehicleType
+    : ALLOWED_VEHICLE_TYPES.has(rawVehicleType) ? rawVehicleType : "auto";
+  if (!vehicleType) return null;
 
   return {
     target: authorization.target,
@@ -301,6 +304,8 @@ export function initLiveTracking(): WebSocketServer {
             mode: authMessage.mode,
           });
           clearTimeout(authTimeout);
+          // Assignment lookup may finish after the authentication timeout or a disconnect.
+          if (ws.readyState !== WebSocket.OPEN) return;
 
           if (authorization.mode === "subscriber") {
             subscriberStreamKey = attachSubscriber(ws, authorization);

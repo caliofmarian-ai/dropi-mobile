@@ -1,9 +1,10 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { User } from "../drizzle/schema";
 import { b2bDeliveries, orders, stores } from "../drizzle/schema";
 import * as db from "./db";
 import { isOperationalPilotVerified } from "./pilot-operational-verification";
 import { sdk } from "./_core/sdk";
+import { loadLatestCourierDeliveries, readCourierTransport } from "./marketplace-courier-transport";
 
 export type TrackingTarget = "order" | "b2b";
 export type TrackingMode = "pilot" | "subscriber";
@@ -30,6 +31,7 @@ export type TrackingAuthorization = {
   mode: TrackingMode;
   pilotId: number | null;
   notificationRecipientId: number | null;
+  marketplaceVehicleType: "drone" | "van" | null;
 };
 
 export class TrackingAccessError extends Error {
@@ -40,7 +42,8 @@ export class TrackingAccessError extends Error {
       | "ACCOUNT_INACTIVE"
       | "TARGET_NOT_FOUND"
       | "FORBIDDEN"
-      | "PILOT_NOT_VERIFIED",
+      | "PILOT_NOT_VERIFIED"
+      | "VEHICLE_ASSIGNMENT_UNAVAILABLE",
     message: string,
   ) {
     super(message);
@@ -54,6 +57,7 @@ type AccessDependencies = {
   verifySession: (token: string) => Promise<VerifiedSession>;
   getUserByOpenId: (openId: string) => Promise<User | undefined>;
   loadResource: (target: TrackingTarget, resourceId: number) => Promise<TrackingResource | null>;
+  loadMarketplacePilotVehicle: (orderId: number, pilotId: number) => Promise<TrackingAuthorization["marketplaceVehicleType"]>;
   // Tests can omit this and exercise legacy fixtures through the persisted flag.
   // Production DEFAULT_DEPENDENCIES always supplies the evidence-derived resolver.
   isOperationalPilotVerified?: (userId: number) => Promise<boolean>;
@@ -92,10 +96,26 @@ async function loadTrackingResource(target: TrackingTarget, resourceId: number):
   };
 }
 
+async function loadMarketplacePilotVehicle(orderId: number, pilotId: number) {
+  const database = await db.getDb();
+  if (!database) return null;
+
+  const [order] = await database.select().from(orders).where(and(
+    eq(orders.id, orderId),
+    eq(orders.pilotId, pilotId),
+    eq(orders.status, "in_execution"),
+  )).limit(1);
+  if (!order) return null;
+
+  const latestDeliveries = await loadLatestCourierDeliveries(database, [orderId]);
+  return readCourierTransport(order, latestDeliveries.get(orderId))?.vehicleType ?? null;
+}
+
 const DEFAULT_DEPENDENCIES: AccessDependencies = {
   verifySession: sdk.verifySession.bind(sdk),
   getUserByOpenId: db.getUserByOpenId,
   loadResource: loadTrackingResource,
+  loadMarketplacePilotVehicle,
   isOperationalPilotVerified,
 };
 
@@ -171,11 +191,21 @@ export async function authorizeTrackingSession(
     throw new TrackingAccessError("TARGET_NOT_FOUND", "Tracking target was not found.");
   }
 
+  let marketplaceVehicleType: TrackingAuthorization["marketplaceVehicleType"] = null;
   if (input.mode === "pilot") {
     const operationallyVerified = dependencies.isOperationalPilotVerified
       ? await dependencies.isOperationalPilotVerified(user.id)
       : Boolean(user.isVerified);
     assertPilotAccess(user, resource, operationallyVerified);
+    if (resource.target === "order") {
+      marketplaceVehicleType = await dependencies.loadMarketplacePilotVehicle(resource.id, user.id);
+      if (!marketplaceVehicleType) {
+        throw new TrackingAccessError(
+          "VEHICLE_ASSIGNMENT_UNAVAILABLE",
+          "An active delivery with a recorded vehicle assignment is required for live broadcasting.",
+        );
+      }
+    }
   } else if (!canSubscribe(user, resource)) {
     throw new TrackingAccessError("FORBIDDEN", "This account is not allowed to subscribe to this tracking target.");
   }
@@ -194,5 +224,6 @@ export async function authorizeTrackingSession(
     mode: input.mode,
     pilotId: input.mode === "pilot" ? user.id : null,
     notificationRecipientId,
+    marketplaceVehicleType,
   };
 }

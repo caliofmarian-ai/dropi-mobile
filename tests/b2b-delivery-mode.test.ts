@@ -82,6 +82,7 @@ describe("B2B delivery mode display", () => {
   it("rejects both assignment feeds for a different viewer before accessing the database", async () => {
     getDb.mockClear();
     const api = missionReader(11);
+    await expect(api.availableMarketplaceOrders({ viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(api.myMarketplacePilotOrders({ viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(api.myPilotMissions({ viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(getDb).not.toHaveBeenCalled();

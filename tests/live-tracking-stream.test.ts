@@ -1,14 +1,15 @@
 import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
-import { initLiveTracking } from "../server/live-tracking";
-import type { authorizeTrackingSession } from "../server/live-tracking-access";
+import { getTrackingStats, initLiveTracking } from "../server/live-tracking";
+import { authorizeTrackingSession, type TrackingAuthorization } from "../server/live-tracking-access";
 import { recordTelemetrySample } from "../server/operational-trace-service";
 
 vi.mock("../server/live-tracking-access", () => ({
   authorizeTrackingSession: vi.fn(async (request: Parameters<typeof authorizeTrackingSession>[0]) => ({
     ...request,
     pilotId: request.mode === "pilot" ? 9 : null,
+    marketplaceVehicleType: request.mode === "pilot" ? "van" : null,
   })),
 }));
 vi.mock("../server/operational-trace-service", () => ({
@@ -63,8 +64,9 @@ it("keeps a pending sample out of replay and live updates after its broadcaster 
       finishPersistence = resolve;
     });
     vi.mocked(recordTelemetrySample).mockReturnValueOnce(persistence);
-    const pending = pilot.receive({ type: "position", lat: 1, lng: 1, vehicleType: "van" });
+    const pending = pilot.receive({ type: "position", lat: 1, lng: 1, vehicleType: "drone" });
     expect(recordTelemetrySample).toHaveBeenCalledOnce();
+    expect(recordTelemetrySample).toHaveBeenCalledWith(expect.objectContaining({ vehicleType: "van" }));
     const subscriber = await connect("subscriber");
     expect(subscriber.messages.map(({ type }) => type)).toEqual(["waiting", "authenticated"]);
 
@@ -75,8 +77,32 @@ it("keeps a pending sample out of replay and live updates after its broadcaster 
     expect(subscriber.messages.map(({ type }) => type)).toEqual(["waiting", "authenticated", "pilot_disconnected"]);
 
     const replacement = await connect("pilot");
-    await replacement.receive({ type: "position", lat: 2, lng: 2, vehicleType: "van" });
-    expect(subscriber.messages.at(-1)).toMatchObject({ type: "position", data: { lat: 2, lng: 2 } });
+    await replacement.receive({ type: "position", lat: 2, lng: 2, vehicleType: "drone" });
+    expect(subscriber.messages.at(-1)).toMatchObject({ type: "position", data: { lat: 2, lng: 2, vehicleType: "van" } });
+  } finally {
+    server.close();
+  }
+});
+
+it("does not register a broadcaster after its assignment lookup finishes on a closed socket", async () => {
+  const server = initLiveTracking();
+  const socket = new TrackingSocket();
+  sockets.push(socket);
+  server.emit("connection", socket, { url: "/ws/tracking?target=order&deliveryId=7", headers: { host: "localhost" } });
+  let finishAuthorization!: (authorization: TrackingAuthorization) => void;
+  vi.mocked(authorizeTrackingSession).mockReturnValueOnce(new Promise((resolve) => {
+    finishAuthorization = resolve;
+  }));
+
+  try {
+    const pending = socket.receive({ type: "authenticate", mode: "pilot", token: "pilot" });
+    socket.close();
+    finishAuthorization({
+      user: {} as TrackingAuthorization["user"], target: "order", resourceId: 7, mode: "pilot",
+      pilotId: 9, notificationRecipientId: null, marketplaceVehicleType: "van",
+    });
+    await pending;
+    expect(getTrackingStats()).toEqual({ activeDeliveries: 0, totalSubscribers: 0, activePilots: 0 });
   } finally {
     server.close();
   }

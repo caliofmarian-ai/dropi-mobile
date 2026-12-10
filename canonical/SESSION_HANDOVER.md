@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-10 — Use recorded Marketplace courier assignments for GPS (#425, PR #515)
+
+Reconciled the existing PR with `4bc9014`. Marketplace courier cards and the GPS start screen use account-scoped reads. The broadcaster cannot start until its fresh read identifies a vehicle for the current active order. The server authenticates and resolves the Marketplace vehicle independently; the same active drone-leg rule is used for order display and courier assignment. Read-only tracking remains available under its existing role and target rules. The latest B2B standalone and emulator evidence are recorded in [CURRENT_STATE](CURRENT_STATE.md).
+
+For an authorized synthetic courier assignment, open **Mission Radar → My Marketplace Deliveries → Broadcast Position**. Compare the unassigned or unavailable state with an active recorded assignment. Check **Cancel** while starting and **Stop** after a queued sample. Leave the screen or background the app and confirm that the authorized subscriber receives no fresh sample after the connection closes. Confirm **Last position queued** only describes the sender's device. The B2B completion shortcut opens the existing proof form. Record exact-head checks and separate Android evidence on the PR. Physical acceptance and remaining #425 criteria stay open.
+
 ## 2026-12-10 — Read recorded transport and status in B2B (#425, PR #518)
 
 Reconciled the existing B2B candidate with `96a119f4`. On Android, a delivery partner can open **Active Deliveries → B2B Logistics → Open mission**. The mode and status reflect the saved record. An in-progress mission with a persisted delivery ID can open the existing authenticated **Live Tracking** subscriber without a concrete vehicle assignment. Acceptance and start still require a supported vehicle assignment. The merchant sees the same saved mode in **B2B Orders**.
@@ -61,6 +67,24 @@ Mobile Chromium verified guest entry, registration and recovery links and back n
 ---
 
 ## 1. Ultima Sesiune
+
+### 2026-12-04 — Clear the pilot's last queued position when broadcasting ends (#425, PR #515)
+
+The pilot screen clears the queued position and resets the count when broadcasting stops or the tracking connection drops. Recovery guidance appears immediately below the broadcast control.
+
+After verified Android publication, open **Mission Radar → Broadcast Position** for an authorized synthetic Marketplace assignment. Wait for a queued sample, then tap **Stop** and verify that the position disappears and the count returns to zero. Repeat with a controlled test connection closure and verify that the reconnect message appears beside **Start**. Phone acceptance is pending.
+
+### 2026-12-04 — Confirm the Marketplace vehicle before a new GPS start (#425, PR #515)
+
+The broadcasting route shows **Checking vehicle assignment…** while its fresh Marketplace assignment read is pending, even when a cached vehicle exists. **Start** becomes available after a successful read finds the recorded vehicle for the active order. An already available **Stop** or **Cancel** control remains reachable during the check.
+
+After verified Android publication, open broadcasting from an authorized synthetic Marketplace assignment, reopen the screen with a delayed test feed, and confirm that **Start** is absent until the read succeeds. Compare with a successful response where the vehicle is absent. Verify that returning the matching active assignment restores **Start** without commencing a GPS broadcast.
+
+### 2026-12-03 — Retry the vehicle assignment from Marketplace broadcasting (#425, PR #515)
+
+The Marketplace broadcasting screen offers a read-only retry when it cannot confirm the recorded vehicle. A successful read must identify the active order and its vehicle before the start control appears.
+
+After publication, verify with an authorized synthetic Marketplace assignment. Interrupt the assignment read, open the broadcasting screen, then restore the test feed and choose Retry vehicle assignment. Confirm that Start appears only for the matching active order with a recorded vehicle and that the retry itself does not start GPS.
 
 ### 2026-12-04 — Scope B2B mission details to the signed-in viewer (#425, PR #518)
 
@@ -355,6 +379,44 @@ Verify the exact PR commit and the Android delivery path. The EAS development
 channel and the standalone owner APK require separate evidence. For Android
 acceptance, use a role that sees **Logistics** and check for **Live network
 unavailable**, with no live station figures or dispatch controls.
+
+### 2026-11-30 — C1 courier transport and GPS broadcasting (#425)
+
+The Mission Radar now reads the recorded C1 courier vehicle. An ordinary order
+without a matching persisted assignment shows an unavailable or pending vehicle.
+The designated #380 fixtures preserve their explicit QA vehicles. The C1 pilot
+WebSocket checks the active order and its recorded vehicle before accepting
+broadcasts, and attributes telemetry to that server-side vehicle.
+GPS startup can be cancelled while the app waits for permission, socket
+authorization or the location watch. Leaving the broadcaster or changing
+session stops the socket and location watch. A cancelled watch that resolves
+later is removed before it can transmit.
+
+Local TypeScript and 526 tests passed with one existing skip.
+Verify the Railway revision first, then Android delivery and the owner device.
+Compare a regular unassigned C1 order with the designated QA van and drone.
+Check that the ordinary order offers no vehicle-specific broadcast action, and
+that the QA delivery still broadcasts with its recorded type. The B2B vehicle
+contract and legacy order-view cleanup remain open in #425.
+Also cancel a pending startup and verify it stays off. Leave the screen during
+an authorized QA broadcast and verify that the subscriber stops receiving
+fresh positions.
+
+On 2026-12-01 PR #515 bounded the socket and location-watch startup to 15
+seconds. If either stalls, the screen shows the timeout and makes Start
+available again. A watch that resolves after timeout is removed. Verify this
+in the authorized QA flow after Android publication.
+
+On 2026-12-02 PR #515 redirected the B2B broadcaster's completion action
+to **Record delivery proof**. After publication, open the proof form from an
+authorized synthetic broadcast, verify the existing reception-method options,
+then go back without submitting a completion.
+
+On the same candidate, use an authorized synthetic broadcast with a delayed
+first GPS fix. Verify **WAITING FOR GPS**, then **GPS ON** and **Last position
+queued**. When the test connection closes unexpectedly, verify **OFF** and
+the reconnect message. A manual stop closes the socket without showing a
+connection error.
 
 | Câmp | Valoare |
 |------|---------|
