@@ -15,6 +15,9 @@ on:
       - app/product/[id].tsx
       - app/store/[id].tsx
       - app/register.tsx
+      - lib/community-offer-pricing.ts
+      - tests/community-offer-pricing.test.ts
+      - tests/p2p-currency-enforcement.test.ts
       - drizzle.config.ts
       - drizzle/0014_c1_p2p.sql
       - tests/private-parcel-audit.test.ts
@@ -79,6 +82,7 @@ jobs:
           tests/p2p-db-media-storage-contract.test.ts
           tests/marketplace-review-policy.test.ts
           tests/marketplace-experience-contract.test.ts
+          tests/community-offer-pricing.test.ts
           tests/marketplace-policy.test.ts
           tests/marketplace-controls-contract.test.ts
 
@@ -89,6 +93,7 @@ jobs:
           tests/private-parcel-history.test.ts
           tests/order-state-machine.test.ts
           tests/order-transition-notifications.test.ts
+          tests/p2p-currency-enforcement.test.ts
           tests/order-management-integration-contract.test.ts
           tests/community-offer-discovery.test.ts
           tests/community-offer-history.test.ts

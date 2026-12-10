@@ -306,6 +306,12 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 #### Manual Verification (QA)
 - [ ] On Android, sign in with an operations role and open **Logistics**. Verify the unavailable message is readable and there are no station totals or request, transfer or maintenance buttons.
 
+### Tests for: Community Offer original currency (#362)
+
+- `tests/community-offer-pricing.test.ts` covers decimal entry, currency confirmation, exact stored amount formatting and the seller, moderator and Marketplace display contracts.
+- `tests/p2p-currency-enforcement.test.ts` verifies that fixed-price calls lacking an eligible currency cannot open a write transaction and that the server acknowledges the same decimal amount and currency passed to persistence.
+- [ ] Physical Android acceptance using an authorized synthetic listing and the existing roles. Compare the acknowledged original price, the seller history, the moderation queue and public discovery after eligible approval.
+
 ### Tests for: Marketplace order transport display (#425)
 
 - `tests/marketplace-order-transport.test.ts` exercises both order reads with absent, blank and persisted drone evidence, tests the existing access boundary and guards the three order views against reading legacy fabricated values.

@@ -7,6 +7,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { CommunityFoodAcknowledgement } from "@/components/community-food-acknowledgement";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
+import { formatStoredCommunityOfferPrice } from "@/lib/community-offer-pricing";
 import { communityOfferExpiryLabel, visibleCommunityOffers } from "@/lib/community-offer-visibility";
 import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
 import { trpc } from "@/lib/trpc";
@@ -323,8 +324,8 @@ export default function MarketplaceScreen() {
                     <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 0.5, borderColor: colors.border }}>
                       <Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text>
                       <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{offer.offerType.replace("_", " ")} • {communityOfferExpiryLabel(offer.expiresAt)}</Text>
-                      {offer.offerType === "fixed_price" && offer.fixedPrice != null && (
-                        <Text style={{ color: colors.primary, fontWeight: "700", marginTop: 4 }}>{offer.currency} {Number(offer.fixedPrice).toFixed(2)}</Text>
+                      {offer.offerType === "fixed_price" && (
+                        <Text style={{ color: colors.primary, fontWeight: "700", marginTop: 4 }}>{formatStoredCommunityOfferPrice(offer.fixedPrice, offer.currency) ?? "Offer price unavailable"}</Text>
                       )}
                       {offer.category && getMarketplaceCategoryPolicy(offer.category)?.id === "food-groceries" && (
                         <TouchableOpacity

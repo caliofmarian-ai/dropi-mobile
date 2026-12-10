@@ -40,7 +40,7 @@ test("donation and free transfer cannot carry a price", () => {
 
 test("occasional sale is fixed-price only and positive", () => {
   const expiresAt = new Date("2030-01-01T00:00:00Z");
-  assert.equal(normalizeP2pCommunityOffer({ offerType: "fixed_price", fixedPrice: 12.5, expiresAt, now: new Date("2029-01-01T00:00:00Z") }).fixedPrice, "12.50");
+  assert.equal(normalizeP2pCommunityOffer({ offerType: "fixed_price", fixedPrice: 12.5, currency: "PHP", expiresAt, now: new Date("2029-01-01T00:00:00Z") }).fixedPrice, "12.50");
   assert.throws(() => normalizeP2pCommunityOffer({ offerType: "fixed_price", fixedPrice: 0, expiresAt, now: new Date("2029-01-01T00:00:00Z") }), /positive fixed price/i);
 });
 

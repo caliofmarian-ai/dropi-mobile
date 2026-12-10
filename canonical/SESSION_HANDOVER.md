@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-10 — Preserve the original currency of Community Offers (#362, PR #517)
+
+Reconciled the existing PR with `cab3ded` while preserving the offer expiry calendar, account-scoped history, close confirmation, moderation declarations and buyer acknowledgement. Select **Shop → P2P → Community offer → fixed price** and choose PHP, EUR, USD or RON. The preview uses local decimal formatting. A currency change for a valid entered amount requires confirmation. The server requires the explicit currency, preserves the amount at the stored precision and acknowledges it after saving.
+
+The seller, moderator and buyer see the original saved amount and currency in their respective lists. Continue to require eligible synthetic listings and existing authorized QA roles for acceptance. The PR records the exact checks and Android release evidence. Physical acceptance, currency preferences, conversion and address/map work remain open in #362.
+
 ## 2026-12-10 — Use recorded Marketplace courier assignments for GPS (#425, PR #515)
 
 Reconciled the existing PR with `4bc9014`. Marketplace courier cards and the GPS start screen use account-scoped reads. The broadcaster cannot start until its fresh read identifies a vehicle for the current active order. The server authenticates and resolves the Marketplace vehicle independently; the same active drone-leg rule is used for order display and courier assignment. Read-only tracking remains available under its existing role and target rules. The latest B2B standalone and emulator evidence are recorded in [CURRENT_STATE](CURRENT_STATE.md).
@@ -67,6 +73,30 @@ Mobile Chromium verified guest entry, registration and recovery links and back n
 ---
 
 ## 1. Ultima Sesiune
+
+### 2026-12-04 — Confirm a currency change for an entered Community Offer price (#362, PR #517)
+
+Choosing a different currency after entering a valid fixed price displays the old and proposed amounts. The seller can keep the current currency or apply the new one. The numeric amount stays the same, amount edits dismiss the pending change, and the draft cannot be submitted while that choice is pending.
+
+After an authorized Android release, open **Marketplace → P2P → Community offer**, select **fixed price**, choose a currency and enter a synthetic amount. Select another currency and check both the keep and apply paths without submitting the form. Promotion remains subject to #476.
+
+### 2026-12-03 — Show the original Community Offer price during moderation (#362, PR #517)
+
+Moderation displays the saved amount and currency on fixed-price cards, using the same locale-aware formatter as seller history and Marketplace. A missing or malformed historical value is marked **Offer price unavailable**. Donation and free-transfer cards have no price line.
+
+After verified Android publication, open **Marketplace administration → Review P2P Community Offers** with authorized synthetic fixtures. Compare the original amount and currency of a pending fixed-price offer with the seller's recorded history, then verify that a donation has no price line.
+
+### 2026-12-03 — Confirm the saved fixed price after Community Offer submission (#362, PR #517)
+
+Once the server accepts the listing for moderation, the confirmation can show the accepted amount and currency. It uses the same localized formatter as the seller's recorded history. Unpriced offers and servers that omit price evidence use the standard confirmation.
+
+After verified Railway and Android publication, open Marketplace → P2P → Community offer. For an authorized synthetic fixed-price test, compare the amount and currency in Submitted for moderation with My community offers. Check that the donation confirmation has no price. Device acceptance remains pending.
+
+### 2026-12-03 — Local decimal display for Community Offers (#362, PR #517)
+
+The seller preview and the two stored-price views share locale-aware formatting. For example, a 125.50 Philippine peso offer appears as PHP 125,50 on a Romanian locale and PHP 125.50 on an English Philippine locale. The submitted amount and currency stay the same.
+
+After publication, verify the preview and stored amounts with a synthetic fixed-price offer in My community offers and Marketplace on the two device locales. The expiry calendar and the address flow have their own PRs.
 
 ### 2026-12-04 — Clear the pilot's last queued position when broadcasting ends (#425, PR #515)
 
@@ -970,6 +1000,37 @@ that the reason appears and **Approve** is disabled in both cases.
 ---
 
 ## 4. Decizii Importante Luate
+
+### 2026-11-30 — Community Offer original price (#362)
+
+The fixed-price offer form requires the seller to select PHP, EUR, USD or RON and
+checks that the amount fits the existing two-decimal price column. It uses the
+existing currency field and displays the stored price in My community offers.
+The server rejects fixed-price submissions without a currency and amounts that
+exceed the price column's scale or range. Older Android clients without a
+currency selector must update before submitting fixed-price offers after this
+server revision goes live. Account preference and conversion remain open.
+Promote the calendar in #510 first. When updating the currency
+candidate against that baseline, keep the calendar checks and submit lock along
+with the new currency and amount validation. After Android publication, open **Marketplace → P2P → Community
+offer → fixed price**. Verify that no currency is selected initially, select PHP,
+enter a decimal amount, and check the currency label without submitting a real
+listing. An existing QA offer can verify the owner-list display.
+
+On 2026-12-01 PR #517 added a price preview and disabled submission for incomplete
+fixed-price inputs. In a dry run, select PHP and enter `125,50`. The form
+should show **Offer price PHP 125.50**. Enter more than two decimal places to
+verify that the form keeps submission disabled. Leave the offer unsubmitted.
+
+On 2026-12-02 PR #517 aligned fixed-price readback in owner history and
+Marketplace. Use an existing approved QA listing with a recorded price and
+verify the same amount and currency in both views. A fixed-price QA fixture
+without usable stored pricing should show **Offer price unavailable**.
+
+The server validates new fixed-price offers against the currency selector.
+Check the four choices in an Android dry run. Verify a previously saved QA
+offer in another currency still displays its original price. The automated
+check covers rejection before the server creates an offer.
 
 > Aceste decizii NU se rediscută fără justificare puternică.
 

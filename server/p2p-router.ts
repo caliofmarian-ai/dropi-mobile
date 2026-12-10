@@ -163,12 +163,13 @@ export const p2pRouter = router({
         ));
       assertP2pActiveListingLimit(Number(countRow?.count || 0));
 
-      const normalized = normalizeP2pCommunityOffer({
-        offerType: input.offerType,
-        fixedPrice: input.fixedPrice,
-        currency: input.currency,
-        expiresAt: input.expiresAt,
-      });
+      let normalized: ReturnType<typeof normalizeP2pCommunityOffer>;
+      try {
+        normalized = normalizeP2pCommunityOffer(input);
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        throw new TRPCError({ code: "BAD_REQUEST", message: error.message, cause: error });
+      }
       const preparedImages = prepareListingImages(input.images);
       const imageUrls = preparedImages.map((image) => p2pMediaPath(image.mediaUid));
       const attestedAt = new Date();
@@ -231,7 +232,15 @@ export const p2pRouter = router({
           expiresAt: input.expiresAt.toISOString(),
         },
       });
-      return { listingId, status: "pending_review" as const };
+      const confirmation: {
+        listingId: number;
+        status: "pending_review";
+        savedPrice?: { amount: string; currency: string };
+      } = { listingId, status: "pending_review" };
+      if (normalized.fixedPrice !== null) {
+        confirmation.savedPrice = { amount: normalized.fixedPrice, currency: normalized.currency };
+      }
+      return confirmation;
     }),
 
   myCommunityOffers: protectedProcedure
