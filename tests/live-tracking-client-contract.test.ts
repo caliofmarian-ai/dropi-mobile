@@ -42,6 +42,15 @@ describe("live-tracking server wiring", () => {
 });
 
 describe("live-tracking client wiring", () => {
+  it("loads recorded Marketplace stops separately from the live telemetry socket", () => {
+    const screen = source("app/pilot/live-tracking.tsx");
+    expect(screen).toMatch(/target === "order" && isFocused && user\?\.channel === "C1" && token && !isDemo && !isPhantom/);
+    expect(screen).toMatch(/trpc\.operations\.myMarketplaceTrackingStops\.useQuery\(\s*\{ orderId, viewerId \}/);
+    expect(screen).toMatch(/useRefreshOnForeground\(true, refresh\)/);
+    expect(screen).toMatch(/isError \|\| isPaused[\s\S]*?isFetching \|\| isPending[\s\S]*?data\.pickup \?\? "Pickup not recorded"/);
+    expect(screen).not.toContain("LiveTrackingMap");
+  });
+
   it("distinguishes GPS startup, the first queued sample, and unexpected closure", () => {
     const hook = source("hooks/use-pilot-broadcasting.ts");
     const screen = source("app/pilot/broadcast.tsx");

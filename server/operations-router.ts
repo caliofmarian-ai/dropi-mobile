@@ -4,7 +4,7 @@ import { z } from "zod";
 import { b2bDeliveries, deliveries, orders, stores, users } from "../drizzle/schema";
 import { deliveryProofAttestations, deliveryProofs } from "../drizzle/operational-trace-schema";
 import { getDb } from "./db";
-import { protectedProcedure, router } from "./_core/trpc";
+import { protectedProcedure, rbacProcedure, router } from "./_core/trpc";
 import {
   createMarketplaceOrder,
   getMarketplaceOrderTimeline,
@@ -16,6 +16,7 @@ import { isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
 import { RECEPTION_METHODS } from "../shared/operational-trace-policy";
 import { loadLatestCourierDeliveries, readCourierTransport, readMarketplaceTransportAssignment } from "./marketplace-courier-transport";
 import { attestDeliveryProof, getOperationalTrace } from "./operational-trace-service";
+import { hasPersonalParcelSession } from "./p2p-policy";
 
 const ORDER_STATUS_VALUES = [
   "initiated",
@@ -455,6 +456,33 @@ export const operationsRouter = router({
         vehicleId: delivery?.droneId || null,
         vehicleType,
       };
+    }),
+
+  myMarketplaceTrackingStops: rbacProcedure({
+    channels: ["C1"],
+    roles: ["customer", "merchant", "delivery_partner"],
+    allowPlatformAdmin: false,
+  })
+    .input(z.object({ orderId: z.number().int().positive(), viewerId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const viewerId = ctx.user?.id;
+      if (viewerId == null || !hasPersonalParcelSession(ctx)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "A personal account session is required" });
+      }
+      assertOrderReadViewer(input.viewerId, viewerId);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Delivery stops unavailable" });
+
+      const [stops] = await db.select({
+        pickup: orders.pickupAddress,
+        destination: orders.deliveryAddress,
+      }).from(orders).where(and(
+        eq(orders.id, input.orderId),
+        eq(orders.status, "in_execution"),
+        or(eq(orders.customerId, viewerId), eq(orders.merchantId, viewerId), eq(orders.pilotId, viewerId)),
+      )).limit(1);
+
+      return stops ? { pickup: stops.pickup?.trim() || null, destination: stops.destination?.trim() || null } : null;
     }),
 
   myPilotMissions: protectedProcedure

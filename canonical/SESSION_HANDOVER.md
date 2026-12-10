@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-10 — Show recorded Marketplace delivery stops in Live Tracking (#426)
+
+Open **My Deliveries → an active Marketplace order → Open live tracking** with the corresponding authorized test account. The **Delivery stops** card uses the two values saved on the order even while the screen waits for courier telemetry. A blank endpoint has its own message. The card refreshes on foreground return and hides data until the current read succeeds. The assigned courier can also reach the card from **Active Deliveries**. B2B uses its existing tracking flow.
+
+The private read requires a direct C1 participant session and restricts the database query to the active order and its recorded participants. The response includes only the stop text and does not infer a point from a merchant name or typed address. See [the test registry](../tests/TEST_REGISTRY.md) for the automated coverage and the physical retest. Persisted coordinate provenance and eligible fallback locations remain open in #426.
+
 ## 2026-12-10 — Reuse addresses from the private account address book (#362)
 
 On a compatible Android build, open **Profil → Saved addresses** to add, edit or remove a named address. In **Shop → P2P → Private parcel**, choose a saved pickup or delivery address, review the text and apply it to that field. The copied address remains editable. Applying an address removes the field's old coordinates and leaves the other endpoint untouched. Addresses are available to the direct personal account session and subject export. Erasure deletes the book. Earlier parcel requests keep the values they were created with.

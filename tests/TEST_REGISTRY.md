@@ -5,6 +5,14 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Recorded Marketplace stops in Live Tracking (#426)
+
+- `scripts/qa/registration.mysql.test.ts` uses the existing synthetic session fixtures and isolated MySQL to verify the two-field response, independent missing values, signed-out access, account mismatch, admin and Phantom denial, participant removal and the completed state.
+- `tests/live-tracking-client-contract.test.ts` verifies that the address read stays separate from the GPS stream and that the app handles read errors, missing values and foreground refresh.
+- For physical acceptance, use an existing authorized QA account and an active synthetic order. Open **Live Tracking** with telemetry off and check both stops. Return after a read failure or after the order ceases to be active. Check another existing QA account and confirm the first order's stops are unavailable. Record the exact APK, device and outcome in #426.
+
+---
+
 ## M1 — Saved addresses for private parcels (#362)
 
 - `scripts/qa/registration.mysql.test.ts` covers the isolated MySQL HTTP round-trip, idempotent concurrent adds, duplicate labels, edit/remove, owner and phantom boundaries, subject export and erasure.

@@ -8,13 +8,18 @@
  * This screen never substitutes a transport type, position, route, or live
  * state when the tracking source does not provide it.
  */
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Text, View, Pressable, ScrollView } from "react-native";
+import { useIsFocused } from "@react-navigation/native";
+import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { ScreenContainer } from "@/components/screen-container";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
 import { useLiveTracking } from "@/hooks/use-live-tracking";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
+import { useDropiAuth } from "@/lib/auth-context";
 import { safeGoBack } from "@/lib/safe-back";
+import { trpc } from "@/lib/trpc";
 
 /** Format speed from m/s to km/h */
 function formatSpeed(speedMs: number): string {
@@ -28,9 +33,52 @@ function headingToCompass(heading: number): string {
   return dirs[idx];
 }
 
+function MarketplaceTrackingStops({ orderId, viewerId }: { orderId: number; viewerId: number }) {
+  const { data, isPending, isFetching, isError, isPaused, refetch } = trpc.operations.myMarketplaceTrackingStops.useQuery(
+    { orderId, viewerId },
+    {
+      gcTime: 0,
+      staleTime: 0,
+      refetchOnMount: "always",
+      networkMode: "always",
+      retry: false,
+      trpc: { abortOnUnmount: true },
+    },
+  );
+  const refresh = useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]);
+  useRefreshOnForeground(true, refresh);
+
+  return (
+    <View className="w-full max-w-[360px] mb-5 rounded-2xl border border-border bg-background p-4">
+      <Text className="text-base font-semibold text-foreground">Delivery stops</Text>
+      {isError || isPaused ? (
+        <MarketplaceOrderReadFeedback loading={isFetching} loadingMessage="Checking delivery stops…"
+          unavailableMessage="Delivery stops couldn’t be loaded" onRetry={refresh} />
+      ) : isFetching || isPending ? (
+        <Text accessibilityLiveRegion="polite" className="mt-2 text-sm text-muted">Checking delivery stops…</Text>
+      ) : data ? (
+        <View className="gap-3 mt-3">
+          <View>
+            <Text className="text-xs text-muted">Recorded pickup</Text>
+            <Text className="text-sm text-foreground">{data.pickup ?? "Pickup not recorded"}</Text>
+          </View>
+          <View>
+            <Text className="text-xs text-muted">Recorded destination</Text>
+            <Text className="text-sm text-foreground">{data.destination ?? "Destination not recorded"}</Text>
+          </View>
+        </View>
+      ) : (
+        <Text className="mt-2 text-sm text-muted">Delivery stops unavailable</Text>
+      )}
+    </View>
+  );
+}
+
 export default function LiveTrackingScreen() {
   const router = useRouter();
   const colors = useColors();
+  const isFocused = useIsFocused();
+  const { user, token, isDemo, isPhantom } = useDropiAuth();
   const params = useLocalSearchParams<{ deliveryId: string; target?: string }>();
   const deliveryId = typeof params.deliveryId === "string" && /^[1-9]\d*$/.test(params.deliveryId)
     ? Number(params.deliveryId)
@@ -94,6 +142,9 @@ export default function LiveTrackingScreen() {
         style={{ flex: 1, backgroundColor: colors.surface }}
         contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", padding: 20 }}
       >
+        {target === "order" && isFocused && user?.channel === "C1" && token && !isDemo && !isPhantom && (
+          <MarketplaceTrackingStops key={`${user.id}:${deliveryId}`} orderId={deliveryId} viewerId={user.id} />
+        )}
         {position ? (
           <View style={{ alignItems: "center", gap: 16 }}>
             <Text style={{ fontSize: 56 }}>📍</Text>
