@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Keyboard, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
+import { filterSavedParcelAddresses } from "@/lib/private-parcel-addresses";
 import { trpc } from "@/lib/trpc";
 import type { PrivateParcelLocation } from "@/shared/private-parcel-policy";
 
@@ -14,18 +16,27 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
   onUse: (address: string, location?: PrivateParcelLocation) => void;
 }) {
   const { token, isCurrentSession } = useDropiAuth();
+  const colors = useColors();
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const addresses = trpc.dropiAuth.savedAddresses.useQuery(
     { expectedUserId: userId },
     { enabled: open && !disabled, staleTime: 0, networkMode: "always" },
   );
-  const selected = addresses.isSuccess && !addresses.isFetching
-    ? addresses.data.find(({ id }) => id === selectedId) : undefined;
+  const matches = addresses.isSuccess && !addresses.isFetching
+    ? filterSavedParcelAddresses(addresses.data, query) : [];
+  const selected = matches.find(({ id }) => id === selectedId);
   const savedLocation = allowLocation ? selected?.location : undefined;
 
   function close() {
     setOpen(false);
+    setQuery("");
+    setSelectedId(null);
+  }
+
+  function changeSearch(value: string) {
+    setQuery(value);
     setSelectedId(null);
   }
 
@@ -55,9 +66,32 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
             <Text className="text-muted">Add an address in Profile → Saved addresses.</Text>
           ) : (
             <>
-              {addresses.data.map((item) => (
+              <TextInput
+                accessibilityLabel={`Search saved ${endpoint} addresses`}
+                placeholder="Search saved addresses"
+                placeholderTextColor={colors.muted}
+                value={query}
+                onChangeText={changeSearch}
+                editable={!disabled}
+                autoCorrect={false}
+                returnKeyType="search"
+                className="text-foreground min-h-11 px-2 border border-border rounded-lg"
+              />
+              {matches.length === 0 && (
+                <View>
+                  <Text accessibilityLiveRegion="polite" className="text-muted mt-2">No matching saved addresses.</Text>
+                  <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={disabled}
+                    onPress={() => changeSearch("")}>
+                    <Text className="text-primary">Clear search</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+              {matches.map((item) => (
                 <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityState={{ selected: selectedId === item.id }}
-                  className={ACTION_STYLE} disabled={disabled} onPress={() => setSelectedId(item.id)}>
+                  className={ACTION_STYLE} disabled={disabled} onPress={() => {
+                    setSelectedId(item.id);
+                    Keyboard.dismiss();
+                  }}>
                   <Text className="text-foreground font-semibold">{item.label}</Text>
                   {selectedId === item.id && <Text className="text-foreground">{item.address}</Text>}
                 </TouchableOpacity>
