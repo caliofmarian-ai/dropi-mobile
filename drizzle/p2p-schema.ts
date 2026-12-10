@@ -1,4 +1,5 @@
 import { decimal, index, int, json, longtext, mysqlEnum, mysqlTable, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
+import type { PrivateParcelLocation } from "../shared/private-parcel-policy";
 import type { CommunityFoodDisclosureSnapshot } from "../shared/community-food-acknowledgement";
 
 /**
@@ -89,6 +90,8 @@ export const p2pParcelRequests = mysqlTable("p2pParcelRequests", {
   ownerId: int("ownerId").notNull(),
   pickupAddress: text("pickupAddress").notNull(),
   deliveryAddress: text("deliveryAddress").notNull(),
+  pickupLocation: json("pickupLocation").$type<PrivateParcelLocation>(),
+  deliveryLocation: json("deliveryLocation").$type<PrivateParcelLocation>(),
   packageDescription: text("packageDescription").notNull(),
   weightGrams: int("weightGrams").notNull(),
   zone: varchar("zone", { length: 100 }).notNull(),

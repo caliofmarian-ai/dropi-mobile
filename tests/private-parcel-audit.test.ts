@@ -21,6 +21,8 @@ describe("private parcel audit minimization", () => {
         pickupAddress: "Example pickup",
         deliveryAddress: "Example destination",
         packageDescription: "Example contents",
+        pickupLocation: { latitude: 10, longitude: 20 },
+        deliveryLocation: { latitude: 30, longitude: 40 },
         weightGrams: 500,
       },
     });

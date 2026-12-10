@@ -212,14 +212,14 @@ test("private parcel addresses are disclosed only in the owner's parcel history"
 
   assert.match(history, /protectedProcedure\s*\.input\(z.object\(\{ viewerId:[\s\S]*?\.optional\(\)\)\s*\.query/);
   assert.match(history, /eq\(p2pParcelRequests.ownerId, actor.id\)/);
-  assert.doesNotMatch(discovery, /pickupAddress|deliveryAddress|p2pParcelRequests/);
+  assert.doesNotMatch(discovery, /pickupAddress|deliveryAddress|pickupLocation|deliveryLocation|p2pParcelRequests/);
   assert.match(screen, /filter\(\(parcel\) => parcel.ownerId === user\?\.id\)/);
   assert.match(screen, /expanded && \([\s\S]*?\{parcel.pickupAddress\}[\s\S]*?\{parcel.deliveryAddress\}/);
 });
 
 test("private parcel history supports refresh and retry with the current account query", () => {
   const screen = source("app/p2p.tsx");
-  assert.match(screen, /parcelHistoryInput = user \? \{ viewerId: user.id \} : undefined/);
+  assert.match(screen, /parcelHistoryInput = user \? \{ viewerId: user.id, includeLocations: canAttachParcelLocation \} : undefined/);
   assert.match(screen, /myPrivateParcels\.useQuery\(parcelHistoryInput/);
   assert.match(screen, /parcelHistoryUnavailable = parcelsQuery\.isError \|\| parcelsQuery\.isPaused/);
   assert.match(screen, /parcelHistoryReady = parcelsQuery\.isSuccess && !parcelHistoryUnavailable/);

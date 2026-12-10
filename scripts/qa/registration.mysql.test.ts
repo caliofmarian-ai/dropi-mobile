@@ -112,6 +112,43 @@ it.each([true, false])("registers and verifies a customer when first delivery su
     .toEqual({ displayCurrency: null });
   expect(await reopened.dropiAuth.currencyPreference.query(scope)).toEqual({ displayCurrency: null });
   expect((await getUserById(scope.expectedUserId))?.displayCurrency).toBeNull();
+
+  if (firstDeliverySucceeds) {
+    const parcel = {
+      viewerId: scope.expectedUserId,
+      pickupAddress: "Synthetic pickup address",
+      deliveryAddress: "Synthetic delivery address",
+      packageDescription: "Synthetic parcel",
+      zone: "Isolated parcel location QA",
+      weightGrams: 250,
+    };
+    const pickupLocation = { latitude: 0, longitude: 123.123456 };
+    const deliveryLocation = { latitude: -30.123456, longitude: 0 };
+    await expect(reopened.p2p.createPrivateParcel.mutate({ ...parcel, pickupLocation: { latitude: 91, longitude: 20 } }))
+      .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
+    await expect(reopened.p2p.createPrivateParcel.mutate({ ...parcel, viewerId: undefined, pickupLocation }))
+      .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+    const saved = await reopened.p2p.createPrivateParcel.mutate({ ...parcel, pickupLocation, deliveryLocation });
+    const historyKey = { viewerId: parcel.viewerId, includeLocations: true };
+    const history = await reopened.p2p.myPrivateParcels.query(historyKey);
+    expect(history).toContainEqual(expect.objectContaining({
+      requestUid: saved.requestUid,
+      pickupAddress: parcel.pickupAddress,
+      deliveryAddress: parcel.deliveryAddress,
+      pickupLocation: { latitude: 0, longitude: 123.12346 },
+      deliveryLocation: { latitude: -30.12346, longitude: 0 },
+    }));
+    expect(await reopened.p2p.myPrivateParcels.query()).toContainEqual(expect.objectContaining({
+      requestUid: saved.requestUid, pickupLocation: null, deliveryLocation: null,
+    }));
+    await expect(client().p2p.myPrivateParcels.query(historyKey)).rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
+    expect((await client().p2p.publicCommunityOffers.query({ zone: parcel.zone })).offers).toEqual([]);
+
+    const legacy = await reopened.p2p.createPrivateParcel.mutate({ ...parcel, viewerId: undefined });
+    expect(await reopened.p2p.myPrivateParcels.query(historyKey)).toContainEqual(expect.objectContaining({
+      requestUid: legacy.requestUid, pickupLocation: null, deliveryLocation: null,
+    }));
+  }
   expect(await getUserById(registration.user!.id)).toMatchObject({ emailVerifyToken: null, emailVerifyExpires: null });
 });
 
@@ -189,10 +226,28 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(admin.dropiAuth.currencyPreference.query(targetScope)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(admin.dropiAuth.setCurrencyPreference.mutate({ ...targetScope, displayCurrency: "USD" }))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  const directLogin = await client().dropiAuth.login.mutate({ identifier: email, password });
+  const direct = client(directLogin.token);
+  const parcel = {
+    viewerId: customer.id, pickupAddress: "Synthetic pickup", deliveryAddress: "Synthetic delivery",
+    packageDescription: "Synthetic contents", zone: "Isolated parcel location QA", weightGrams: 100,
+    pickupLocation: { latitude: 10, longitude: 20 },
+  };
+  const saved = await direct.p2p.createPrivateParcel.mutate(parcel);
+  expect(JSON.parse((await direct.privacy.subjectExport.query()).content).p2p.privateParcelRequests).toContainEqual(
+    expect.objectContaining({ requestUid: saved.requestUid, pickupLocation: parcel.pickupLocation }),
+  );
   const viewing = await admin.adminAuth.phantomLogin.mutate({ targetUserId: customer.id });
   expectAccountProfile(viewing.user, email);
   expect(viewing.user).toMatchObject({ id: customer.id, dropiRole: "customer", channel: "C1" });
   const phantom = client(viewing.token);
+  await expect(phantom.p2p.createPrivateParcel.mutate(parcel)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  expect(await phantom.p2p.myPrivateParcels.query({ viewerId: customer.id, includeLocations: true })).toContainEqual(
+    expect.objectContaining({ requestUid: saved.requestUid, pickupLocation: null, deliveryLocation: null }),
+  );
+  expect(JSON.parse((await phantom.privacy.subjectExport.query()).content).p2p.privateParcelRequests).toContainEqual(
+    expect.objectContaining({ requestUid: saved.requestUid, pickupLocation: null, deliveryLocation: null }),
+  );
   await expect(phantom.dropiAuth.currencyPreference.query(targetScope)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(phantom.dropiAuth.setCurrencyPreference.mutate({ ...targetScope, displayCurrency: "USD" }))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });

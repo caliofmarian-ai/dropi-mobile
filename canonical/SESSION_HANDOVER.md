@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-10 — Attach device coordinates to a private parcel (#362)
+
+On a compatible Android build, open **Shop → P2P → Private parcel**, enter a pickup or delivery address, then choose **Use current location for pickup** or **Use current location for delivery** when at that address. The app requests foreground location on demand and stops sampling after the first fresh usable position, backgrounding, cancellation or timeout. A denial leaves manual entry available. Changing or reusing an address clears its previous point. On the existing initiation flow, the typed address and its optional coordinate pair are saved together. The signed-in owner can expand **My private parcels → View private addresses** and inspect the saved points.
+
+The server rounds each coordinate to five decimal places, validates both axes, and serializes creation with account erasure. Only a personal owner session can supply the points or include them in history and subject export. Older clients can continue address-only initiation. No public catalog entry or operational route is created. For physical acceptance use the existing authorized accounts and synthetic parcel addresses, verify both permission paths, edit/remove behavior and owner-only readback. The account address book, map-pin selection and reference currency conversion remain open in #362.
+
 ## 2026-12-10 — Save a personal display currency (#362)
 
 Registration offers PHP, EUR, USD and RON. Travel, device language or an operating-zone label never assigns a preference. A Philippine device region provides a suggestion only. The existing **Profile → Display currency** card loads and can change or clear the preference on the signed-in personal account. Existing clients can register without the field, and existing accounts have no preference until they choose one. The profile read and mutation require the same authenticated personal account; subject export includes the value and erasure clears it.

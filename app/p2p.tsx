@@ -17,6 +17,7 @@ import {
   isFutureCommunityOfferExpiry,
 } from "@/lib/community-offer-expiry";
 import { safeGoBack } from "@/lib/safe-back";
+import { readPrivateParcelDeviceLocation } from "@/lib/private-parcel-location";
 import { trpc } from "@/lib/trpc";
 import { COMMUNITY_OFFER_CURRENCIES, formatCommunityOfferPrice, formatStoredCommunityOfferPrice, parseCommunityOfferPrice, type CommunityOfferCurrency } from "@/lib/community-offer-pricing";
 import {
@@ -25,10 +26,12 @@ import {
   MARKETPLACE_LISTING_POLICY_VERSION,
   MARKETPLACE_MAX_LISTING_IMAGES,
 } from "@/shared/marketplace-policy";
-import { parsePrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "@/shared/private-parcel-policy";
+import { parsePrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS, type PrivateParcelLocation } from "@/shared/private-parcel-policy";
 
 type OfferType = "donation" | "free_transfer" | "fixed_price";
-type OwnedParcelAddresses = ParcelAddresses & { ownerId: number };
+const PARCEL_LOCATION_FIELDS = { pickupAddress: "pickupLocation", deliveryAddress: "deliveryLocation" } as const;
+type ParcelLocations = Partial<Record<(typeof PARCEL_LOCATION_FIELDS)[ParcelAddressField], PrivateParcelLocation>>;
+type OwnedParcelAddresses = ParcelAddresses & ParcelLocations & { ownerId: number };
 const PARCEL_WEIGHT_GUIDANCE = `Enter 1 to ${PRIVATE_PARCEL_MAX_WEIGHT_GRAMS} grams using digits only.`;
 const EMPTY_PARCEL_ADDRESSES: ParcelAddresses = { pickupAddress: "", deliveryAddress: "" };
 const PARCEL_ADDRESS_REUSE_OPTIONS = [
@@ -82,6 +85,8 @@ export default function P2pScreen() {
 }
 
 function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["user"] }) {
+  const { token, isDemo, isPhantom, isCurrentSession } = useDropiAuth();
+  const canAttachParcelLocation = !!token && !isDemo && !isPhantom && Platform.OS !== "web";
   const colors = useColors();
   const router = useRouter();
   const utils = trpc.useUtils();
@@ -120,6 +125,9 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const { pickupAddress, deliveryAddress } = parcelAddresses && parcelAddresses.ownerId === user?.id
     ? parcelAddresses
     : EMPTY_PARCEL_ADDRESSES;
+  const parcelLocationRequest = useRef<{ controller: AbortController; field: ParcelAddressField } | null>(null);
+  const [capturingLocation, setCapturingLocation] = useState<ParcelAddressField | null>(null);
+  const [locationFeedback, setLocationFeedback] = useState<{ field: ParcelAddressField; message: string } | null>(null);
   const [packageDescription, setPackageDescription] = useState("");
   const [weightGrams, setWeightGrams] = useState("");
   const [addressReplacement, setAddressReplacement] = useState<{ requestId: number; field?: ParcelAddressField } | null>(null);
@@ -130,7 +138,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
 
   const offerHistoryInput = user ? { viewerId: user.id } : undefined;
   const offersQuery = trpc.p2p.myCommunityOffers.useQuery(offerHistoryInput, { enabled: user?.dropiRole === "customer" });
-  const parcelHistoryInput = user ? { viewerId: user.id } : undefined;
+  const parcelHistoryInput = user ? { viewerId: user.id, includeLocations: canAttachParcelLocation } : undefined;
   const parcelsQuery = trpc.p2p.myPrivateParcels.useQuery(parcelHistoryInput, { enabled: user?.dropiRole === "customer" });
   const parcelHistoryUnavailable = parcelsQuery.isError || parcelsQuery.isPaused;
   const parcelHistoryReady = parcelsQuery.isSuccess && !parcelHistoryUnavailable;
@@ -171,6 +179,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     accountScreenActive.current = true;
     return () => { accountScreenActive.current = false; };
   }, []);
+
+  useEffect(() => {
+    return () => parcelLocationRequest.current?.controller.abort();
+  }, [token]);
 
   useEffect(() => {
     if (!watchExpiry) return;
@@ -349,17 +361,66 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     }
   }
 
-  function editParcelAddress(field: keyof ParcelAddresses, value: string) {
+  function stopParcelLocation(field?: ParcelAddressField) {
+    const active = parcelLocationRequest.current;
+    if (active && (!field || active.field === field)) {
+      parcelLocationRequest.current = null;
+      active.controller.abort();
+      setCapturingLocation(null);
+    }
+    setLocationFeedback((current) => !field || current?.field === field ? null : current);
+  }
+
+  async function attachParcelLocation(field: ParcelAddressField, address: string) {
+    if (!user || !canAttachParcelLocation || !isCurrentSession(token) || !accountScreenActive.current
+      || parcelLocationRequest.current || parcelSubmissionInFlight.current || !address.trim()) return;
+
+    const controller = new AbortController();
+    parcelLocationRequest.current = { controller, field };
+    setCapturingLocation(field);
+    setLocationFeedback(null);
+    const isCurrent = () => accountScreenActive.current && isCurrentSession(token)
+      && parcelLocationRequest.current?.controller === controller;
+    try {
+      const location = await readPrivateParcelDeviceLocation(controller.signal);
+      if (!location || !isCurrent() || parcelSubmissionInFlight.current) return;
+      setParcelAddresses((current) => {
+        if (current?.ownerId !== user.id || current[field] !== address) return current;
+        return { ...current, [PARCEL_LOCATION_FIELDS[field]]: location };
+      });
+    } catch (error) {
+      if (isCurrent()) {
+        setLocationFeedback({ field, message: error instanceof Error ? error.message : "Current location is unavailable." });
+      }
+    } finally {
+      if (parcelLocationRequest.current?.controller === controller) {
+        parcelLocationRequest.current = null;
+        if (accountScreenActive.current) setCapturingLocation(null);
+      }
+    }
+  }
+
+  function removeParcelLocation(field: ParcelAddressField) {
+    if (!user || parcelSubmissionInFlight.current) return;
+    stopParcelLocation(field);
+    setParcelAddresses((current) => current?.ownerId === user.id
+      ? { ...current, [PARCEL_LOCATION_FIELDS[field]]: undefined }
+      : current);
+  }
+
+  function editParcelAddress(field: ParcelAddressField, value: string) {
     if (!user || parcelSubmissionInFlight.current) return;
     setAddressReplacement(null);
+    stopParcelLocation(field);
     setParcelAddresses((current) => ({
       ...(current?.ownerId === user.id ? current : EMPTY_PARCEL_ADDRESSES),
       ownerId: user.id,
       [field]: value,
+      [PARCEL_LOCATION_FIELDS[field]]: undefined,
     }));
   }
 
-  function reuseParcelAddresses(parcel: OwnedParcelAddresses & { id: number }, field?: ParcelAddressField, confirmed = false) {
+  function reuseParcelAddresses(parcel: ParcelAddresses & { id: number; ownerId: number }, field?: ParcelAddressField, confirmed = false) {
     if (parcel.ownerId !== user?.id) return;
     const { changes, replacesEnteredAddress } = planParcelAddressReuse(
       { pickupAddress, deliveryAddress },
@@ -373,15 +434,21 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     }
     if (confirmed && (addressReplacement?.requestId !== parcel.id || addressReplacement.field !== field)) return;
     setAddressReplacement(null);
+    stopParcelLocation(field);
     setParcelAddresses((current) => {
       if (current && current.ownerId !== parcel.ownerId) return current;
-      return { ...(current ?? EMPTY_PARCEL_ADDRESSES), ...changes, ownerId: parcel.ownerId };
+      return {
+        ...(current ?? EMPTY_PARCEL_ADDRESSES), ...changes, ownerId: parcel.ownerId,
+        pickupLocation: changes.pickupAddress === undefined ? current?.pickupLocation : undefined,
+        deliveryLocation: changes.deliveryAddress === undefined ? current?.deliveryLocation : undefined,
+      };
     });
     screenScroll.current?.scrollTo({ y: parcelFormTop.current, animated: true });
   }
 
   async function submitParcel() {
     if (!accountScreenActive.current || !parcelHistoryInput || parcelSubmissionInFlight.current) return;
+    if (parcelLocationRequest.current) return;
     if (!zone) return Alert.alert("Operating zone required");
     if (!pickupAddress.trim() || !deliveryAddress.trim()) {
       return Alert.alert("Addresses required", "Enter both the pickup and delivery addresses.");
@@ -397,6 +464,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       await createParcel.mutateAsync({
         ...parcelHistoryInput,
         pickupAddress: pickupAddress.trim(), deliveryAddress: deliveryAddress.trim(),
+        pickupLocation: canAttachParcelLocation && parcelAddresses?.ownerId === parcelHistoryInput.viewerId
+          ? parcelAddresses.pickupLocation : undefined,
+        deliveryLocation: canAttachParcelLocation && parcelAddresses?.ownerId === parcelHistoryInput.viewerId
+          ? parcelAddresses.deliveryLocation : undefined,
         packageDescription: packageDescription.trim(), weightGrams: weight, zone,
       });
       if (!accountScreenActive.current) return;
@@ -410,6 +481,47 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       void utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput, { exact: true });
       parcelSubmissionInFlight.current = false;
     }
+  }
+
+  function renderParcelLocation(field: ParcelAddressField, address: string) {
+    if (!canAttachParcelLocation) return null;
+    const endpoint = field === "pickupAddress" ? "pickup" : "delivery";
+    const capturing = capturingLocation === field;
+    const location = parcelAddresses?.ownerId === user?.id
+      ? parcelAddresses?.[PARCEL_LOCATION_FIELDS[field]] : undefined;
+    const disabled = createParcel.isPending || (!capturing && (!!capturingLocation || !address.trim()));
+    return (
+      <View>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ disabled, busy: capturing }}
+            disabled={disabled}
+            onPress={() => capturing ? stopParcelLocation(field) : void attachParcelLocation(field, address)}
+            style={{ minHeight: 44, justifyContent: "center", opacity: disabled ? 0.5 : 1 }}
+          >
+            <Text style={{ color: colors.primary, fontWeight: "600" }}>
+              {capturing ? "Cancel location capture" : `Use current location for ${endpoint}`}
+            </Text>
+          </TouchableOpacity>
+          {location && (
+            <TouchableOpacity accessibilityRole="button" disabled={createParcel.isPending}
+              onPress={() => removeParcelLocation(field)} style={{ minHeight: 44, justifyContent: "center" }}>
+              <Text style={{ color: colors.primary }}>Remove {endpoint} location</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+        {capturing && <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>Finding current location…</Text>}
+        {location && (
+          <Text style={{ color: colors.foreground }}>
+            Attached {endpoint} coordinates: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
+          </Text>
+        )}
+        {locationFeedback?.field === field && (
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>{locationFeedback.message}</Text>
+        )}
+      </View>
+    );
   }
 
   async function cancelPrivateParcel(requestId: number) {
@@ -677,15 +789,22 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         >
           <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground }}>Private parcel</Text>
           <Text style={{ fontSize: 11, color: colors.muted, marginTop: 4 }}>Addresses stay private. This request never appears in public Marketplace discovery.</Text>
+          {canAttachParcelLocation && (
+            <Text style={{ fontSize: 12, color: colors.muted, marginTop: 6 }}>
+              Enter the address first. Attach your current location only if you are at that address.
+            </Text>
+          )}
           <TextInput editable={!createParcel.isPending} value={pickupAddress} onChangeText={(value) => editParcelAddress("pickupAddress", value)} placeholder="Pickup address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
+          {renderParcelLocation("pickupAddress", pickupAddress)}
           <TextInput editable={!createParcel.isPending} value={deliveryAddress} onChangeText={(value) => editParcelAddress("deliveryAddress", value)} placeholder="Delivery address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
+          {renderParcelLocation("deliveryAddress", deliveryAddress)}
           <TextInput editable={!createParcel.isPending} value={packageDescription} onChangeText={setPackageDescription} placeholder="Package description" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
           <TextInput editable={!createParcel.isPending} value={weightGrams} onChangeText={setWeightGrams} placeholder="Weight in grams" placeholderTextColor={colors.muted} keyboardType="number-pad" style={inputStyle} />
           <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>{PARCEL_WEIGHT_GUIDANCE}</Text>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityState={{ busy: createParcel.isPending, disabled: createParcel.isPending }}
-            disabled={createParcel.isPending}
+            accessibilityState={{ busy: createParcel.isPending, disabled: createParcel.isPending || capturingLocation !== null }}
+            disabled={createParcel.isPending || capturingLocation !== null}
             onPress={() => void submitParcel()}
             style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 12, opacity: createParcel.isPending ? 0.5 : 1 }}
           >
@@ -744,8 +863,18 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                 <View style={{ backgroundColor: colors.background, borderRadius: 10, padding: 10, gap: 4 }}>
                   <Text style={{ color: colors.muted, fontSize: 12 }}>Pickup address</Text>
                   <Text style={{ color: colors.foreground }}>{parcel.pickupAddress}</Text>
+                  {parcel.pickupLocation && canAttachParcelLocation && (
+                    <Text style={{ color: colors.muted }}>
+                      Saved coordinates: {parcel.pickupLocation.latitude.toFixed(5)}, {parcel.pickupLocation.longitude.toFixed(5)}
+                    </Text>
+                  )}
                   <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>Delivery address</Text>
                   <Text style={{ color: colors.foreground }}>{parcel.deliveryAddress}</Text>
+                  {parcel.deliveryLocation && canAttachParcelLocation && (
+                    <Text style={{ color: colors.muted }}>
+                      Saved coordinates: {parcel.deliveryLocation.latitude.toFixed(5)}, {parcel.deliveryLocation.longitude.toFixed(5)}
+                    </Text>
+                  )}
                   {addressReplacement?.requestId === parcel.id ? (
                     <View>
                       <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>

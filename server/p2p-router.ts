@@ -14,7 +14,8 @@ import {
   normalizeMarketplaceCategory,
   normalizeMarketplaceZone,
 } from "../shared/marketplace-policy";
-import { PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
+import { users } from "../drizzle/schema";
+import { normalizePrivateParcelLocation, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { buildAuditAttribution, type AuditSessionLike } from "./audit-policy";
 import { createAuditLog, getDb } from "./db";
@@ -22,6 +23,7 @@ import {
   assertP2pActiveListingLimit,
   assertP2pActor,
   assertPrivateParcel,
+  hasPersonalParcelSession,
   normalizeP2pCommunityOffer,
 } from "./p2p-policy";
 import { p2pMediaPath } from "./p2p-media";
@@ -34,6 +36,11 @@ const communityFoodAcknowledgementTargetSchema = z.object({
   disclosureRevision: z.string().regex(/^[a-f0-9]{64}$/),
   policyVersion: z.string().trim().min(1).max(80),
 });
+
+const parcelLocationSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+}).transform((location) => normalizePrivateParcelLocation(location)!);
 
 const listingImageSchema = z.object({
   fileBase64: z.string().min(1),
@@ -358,6 +365,8 @@ export const p2pRouter = router({
       viewerId: z.number().int().positive().optional(),
       pickupAddress: z.string().trim().min(1).max(1000),
       deliveryAddress: z.string().trim().min(1).max(1000),
+      pickupLocation: parcelLocationSchema.optional(),
+      deliveryLocation: parcelLocationSchema.optional(),
       packageDescription: z.string().trim().min(1).max(2000),
       weightGrams: z.number().int().positive().max(PRIVATE_PARCEL_MAX_WEIGHT_GRAMS),
       zone: z.string().trim().min(1).max(100),
@@ -368,25 +377,36 @@ export const p2pRouter = router({
       if (input.viewerId !== undefined && input.viewerId !== actor.id) {
         throw new TRPCError({ code: "FORBIDDEN", message: "The parcel draft belongs to a different account." });
       }
+      if ((input.pickupLocation || input.deliveryLocation) &&
+          (input.viewerId !== actor.id || !hasPersonalParcelSession(ctx))) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Parcel locations require your own account session." });
+      }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       assertPrivateParcel(input);
       const zone = normalizeMarketplaceZone(input.zone);
-      if (actor.zone && normalizeMarketplaceZone(actor.zone).toLowerCase() !== zone.toLowerCase()) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Private parcel must use the account operating zone." });
-      }
       const requestUid = randomUUID();
-      const inserted = await db.insert(p2pParcelRequests).values({
-        requestUid,
-        ownerId: actor.id,
-        pickupAddress: input.pickupAddress,
-        deliveryAddress: input.deliveryAddress,
-        packageDescription: input.packageDescription,
-        weightGrams: input.weightGrams,
-        zone,
-        status: "initiated",
-      }).$returningId();
-      const requestId = inserted[0]?.id;
+      // Erasure takes the same account lock before removing private parcels.
+      const requestId = await db.transaction(async (tx) => {
+        const [owner] = await tx.select({ isActive: users.isActive, zone: users.zone }).from(users)
+          .where(eq(users.id, actor.id)).for("update");
+        if (!owner?.isActive || (owner.zone && normalizeMarketplaceZone(owner.zone).toLowerCase() !== zone.toLowerCase())) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Private parcel must use the active account and its operating zone." });
+        }
+        const [inserted] = await tx.insert(p2pParcelRequests).values({
+          requestUid,
+          ownerId: actor.id,
+          pickupAddress: input.pickupAddress,
+          deliveryAddress: input.deliveryAddress,
+          pickupLocation: input.pickupLocation ?? null,
+          deliveryLocation: input.deliveryLocation ?? null,
+          packageDescription: input.packageDescription,
+          weightGrams: input.weightGrams,
+          zone,
+          status: "initiated",
+        }).$returningId();
+        return inserted?.id;
+      });
       if (!requestId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Private parcel request could not be created" });
       await audit({
         user: ctx.user,
@@ -400,7 +420,7 @@ export const p2pRouter = router({
     }),
 
   myPrivateParcels: protectedProcedure
-    .input(z.object({ viewerId: z.number().int().positive() }).optional())
+    .input(z.object({ viewerId: z.number().int().positive(), includeLocations: z.boolean().optional() }).optional())
     .query(async ({ ctx, input }) => {
       const actor = actorFromContext(ctx.user);
       assertP2pActor(actor);
@@ -409,9 +429,11 @@ export const p2pRouter = router({
       }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Private parcels unavailable" });
-      return db.select().from(p2pParcelRequests)
+      const parcels = await db.select().from(p2pParcelRequests)
         .where(eq(p2pParcelRequests.ownerId, actor.id))
         .orderBy(desc(p2pParcelRequests.createdAt));
+      if (input?.includeLocations && hasPersonalParcelSession(ctx)) return parcels;
+      return parcels.map((parcel) => ({ ...parcel, pickupLocation: null, deliveryLocation: null }));
     }),
 
   cancelPrivateParcel: protectedProcedure
