@@ -1,13 +1,14 @@
 import { useState, useCallback } from "react";
 import { Text, View, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
-import { useRouter } from "expo-router";
+import { useNavigation } from "expo-router";
+import type { NavigationProp } from "@react-navigation/native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useDropiAuth, DEMO_ACCOUNTS } from "@/lib/auth-context";
 import { useBiometricEnrollment } from "@/hooks/use-biometric-enrollment";
 import { CHANNEL_INFO, getRolesForChannel, type Channel } from "@/shared/types";
 
 export default function LoginScreen() {
-  const router = useRouter();
+  const navigation = useNavigation<NavigationProp<{ register: undefined; "forgot-password": undefined }>>();
   const { login, enterDemoMode } = useDropiAuth();
   const biometric = useBiometricEnrollment();
 
@@ -28,17 +29,10 @@ export default function LoginScreen() {
     setError("");
     const result = await login(email, password);
     setLoading(false);
-    if (result.success) {
-      router.replace("/(tabs)");
-    } else {
+    if (!result.success) {
       setError(result.error || "Login failed");
     }
-  }, [email, password, login, router]);
-
-  const handleDemoLogin = useCallback(async (demoEmail: string) => {
-    await enterDemoMode(demoEmail);
-    router.replace("/(tabs)");
-  }, [enterDemoMode, router]);
+  }, [email, password, login]);
 
   if (showDemo) {
     return (
@@ -105,7 +99,7 @@ export default function LoginScreen() {
                   return (
                     <TouchableOpacity
                       key={rc.role}
-                      onPress={() => demoEmail && handleDemoLogin(demoEmail)}
+                      onPress={() => { if (demoEmail) void enterDemoMode(demoEmail); }}
                       activeOpacity={0.7}
                     >
                       <View className="bg-surface border border-border rounded-lg p-3 flex-row items-center justify-between">
@@ -202,10 +196,10 @@ export default function LoginScreen() {
             </TouchableOpacity>
 
             <View className="flex-row justify-between mt-4">
-              <TouchableOpacity onPress={() => router.push("/forgot-password" as any)}>
+              <TouchableOpacity onPress={() => navigation.navigate("forgot-password")}>
                 <Text className="text-primary text-sm">Forgot password?</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => router.push("/register" as any)}>
+              <TouchableOpacity onPress={() => navigation.navigate("register")}>
                 <Text className="text-primary text-sm font-medium">Register →</Text>
               </TouchableOpacity>
             </View>

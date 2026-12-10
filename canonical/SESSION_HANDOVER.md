@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-10 — Correct the first Android guest navigation after #511
+
+The #511 owner APK (run 48517264676) reached login. The first Register tap crashed in Expo Router before the root navigation reference was ready (run 48519698805). Keep that binary withheld. The root Stack now mounts during session restoration, with a blocking loading layer. Login and the authenticated tabs follow session state. Registration and recovery open from the mounted login navigator.
+
+The native smoke now also opens password recovery directly after a guest cold restart and verifies Android Back, before exercising visual-demo entry and restoration. Record exact-head PR checks and the replacement APK SHA before release. Physical provider/QA acceptance remains separate.
+
 ## 2026-12-10 — Verify recorded transport in Marketplace orders (#425, PR #511)
 
 Reconciled the existing #511 candidate with the released Live Tracking work. The customer and merchant order reads check that the latest delivery record supports the order state and current courier before displaying an active drone assignment. A completed order with a completed drone leg retains recorded vehicle evidence. A failed list or detail read offers retry, and focused detail screens refresh when Android returns to the foreground. Tracking opens through the authenticated route. The server keeps existing legacy response fields during rollout.

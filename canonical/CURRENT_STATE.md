@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+The #511 source was integrated at `270f57b10342d85853fe578e78f171217b0b76b7` and deployed to Railway. All 15 applicable PR checks passed. The first owner APK (run `48517264676`) started but crashed when the Android emulator opened Register immediately after startup ([native evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48519698805)). Hold that binary. The follow-up mounts the root navigator during session restoration and routes the first registration or recovery tap from the mounted login screen. Verify a replacement APK before distributing the #511 client changes.
+
 The [#514 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/514#issuecomment-7580859179) verifies main and Railway at `fb3c8a9621508a6d630463300dfa9f600926d866`, and the standalone APK from build `48507507675` with Android 11 smoke run `48510252288`. That APK contains the Live Tracking freshness and retry changes. It uses its embedded bundle, separately from the development OTA for runtime `1.0.3`. Physical acceptance of the authenticated tracking flow remains open.
 
 Verified on 2026-12-10: `408f703459aacfaa7ead9b6f86dfd7ed3e4714cc` was the main revision and the successful Railway production deployment (`a37c6d00-965c-42fa-88d4-b8332d9e2740`). The public health endpoint returned HTTP 200. This revision includes the Android cold-start correction (#534) and buyer food reading receipts (#535).
