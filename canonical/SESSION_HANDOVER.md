@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-10 — Show outstanding Community Offer moderation requirements (#364)
+
+In **Shop → P2P → Community offer**, check **Before submitting** above the moderation button. Complete the missing fields and posting declarations to enable the button. **Food & Groceries** requires the existing food declarations. **Prepared** also requires use-by information. Review the change with a synthetic draft and an existing authorized C1 customer on the compatible Android release. Authenticated physical acceptance remains open.
+
 ## 2026-12-10 — Search private saved addresses in the parcel form (#362)
 
 In **Shop → P2P → Private parcel**, open **Choose saved pickup address** or the delivery equivalent. Search using a label or words from a street address in the signed-in account's book. Searches ignore letter case and common diacritics. Select a match and apply the address to that endpoint, with its saved GPS point if chosen and available. Changing the query clears the selection. A blank result offers **Clear search**. Search stays on the device. External address lookup, map selection and authenticated physical acceptance remain open.

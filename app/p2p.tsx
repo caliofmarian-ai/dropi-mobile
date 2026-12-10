@@ -18,6 +18,7 @@ import {
   isFutureCommunityOfferExpiry,
 } from "@/lib/community-offer-expiry";
 import { safeGoBack } from "@/lib/safe-back";
+import { communityOfferRequirements } from "@/lib/community-offer-readiness";
 import { readPrivateParcelDeviceLocation } from "@/lib/private-parcel-location";
 import { trpc } from "@/lib/trpc";
 import { COMMUNITY_OFFER_CURRENCIES, formatCommunityOfferPrice, formatStoredCommunityOfferPrice, parseCommunityOfferPrice, type CommunityOfferCurrency } from "@/lib/community-offer-pricing";
@@ -152,13 +153,16 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const parcelSubmissionInFlight = useRef(false);
   const parcelCancellationInFlight = useRef(false);
   const isFood = category === "Food & Groceries";
-  const allAttested = ATTESTATIONS.every(({ key }) => attestation[key]);
   const price = offerType === "fixed_price" ? parseCommunityOfferPrice(fixedPrice) : undefined;
   const currency = offerType === "fixed_price" ? priceCurrency : undefined;
-  const priceIncomplete = offerType === "fixed_price" && (price === undefined || !currency);
   const hasFutureExpiry = isFutureCommunityOfferExpiry(expiryDate, expiryClock);
-  const offerSubmitDisabled = isSubmittingOffer || title.trim().length < 2 || !hasFutureExpiry
-    || !category || selectedImages.length < 1 || !allAttested || pendingPriceCurrency !== undefined || priceIncomplete;
+  const offerDraft = {
+    title, description, zone, category, itemCondition, photoCount: selectedImages.length, attestation,
+    expiresAt: expiryDate, offerType, price, currency, pendingPriceCurrency,
+    ingredients, allergens, storageInstructions, useByDate,
+  };
+  const offerRequirements = communityOfferRequirements(offerDraft, expiryClock);
+  const offerSubmitDisabled = isSubmittingOffer || offerRequirements.length > 0;
   const offerHistoryUnavailable = offersQuery.isError || offersQuery.isPaused;
   const offerHistory = offersQuery.isSuccess && !offerHistoryUnavailable ? offersQuery.data : [];
   const ownOffers = offerHistory.filter((offer) => offer.ownerId === user?.id).map((offer) => ({
@@ -283,26 +287,13 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   }
 
   async function submitOffer() {
-    if (pendingPriceCurrency !== undefined) return;
     if (!offerHistoryInput || !accountScreenActive.current || offerSubmission.current) return;
-    if (!zone) return Alert.alert("Operating zone required");
-    if (!category) return Alert.alert("Category required", "Choose the Marketplace category before submission.");
-    if (offerType === "fixed_price") {
-      if (!currency) return Alert.alert("Currency required", "Choose the currency for this offer.");
-      if (price === undefined) return Alert.alert("Invalid price", "Enter a positive price with up to eight digits before the decimal separator and two after it.");
-    }
-    if (selectedImages.length < 1) return Alert.alert("Photo required", "Attach at least one real photo of the item before moderation.");
-    if (!allAttested) return Alert.alert("Marketplace declarations required", "Confirm every posting declaration before submission.");
-    if (isFood && (!ingredients.trim() || !allergens.trim() || !storageInstructions.trim())) {
-      return Alert.alert("Food safety information required", "Provide ingredients, allergen information and storage instructions.");
-    }
-    if (isFood && itemCondition === "prepared" && !useByDate.trim()) {
-      return Alert.alert("Use-by information required", "Prepared food needs a use-by or consumption date before moderation.");
-    }
+    const now = new Date();
     const expiresAt = expiryDate;
-    if (!isFutureCommunityOfferExpiry(expiresAt, new Date())) {
-      setExpiryClock(new Date());
-      return Alert.alert("Invalid expiry", "Choose a future expiry date.");
+    const requirements = communityOfferRequirements(offerDraft, now);
+    if (requirements.length > 0 || !isFutureCommunityOfferExpiry(expiresAt, now)) {
+      setExpiryClock(now);
+      return Alert.alert("Before submitting", requirements.join("\n"));
     }
     // Lock synchronously because a second tap may arrive before React renders the busy state.
     offerSubmission.current = true;
@@ -335,7 +326,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           ingredients: ingredients.trim(),
           allergens: allergens.trim(),
           storageInstructions: storageInstructions.trim(),
-          useByDate: useByDate.trim() || undefined,
+          useByDate: itemCondition === "prepared" ? useByDate.trim() : undefined,
         } : undefined,
         attestation: {
           rulesAccepted: true,
@@ -685,9 +676,32 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           <View style={{ marginTop: 14, borderTopWidth: 0.5, borderColor: colors.border, paddingTop: 12 }}>
             <Text style={{ color: colors.foreground, fontWeight: "700" }}>Marketplace posting declarations *</Text>
             <Text style={{ color: colors.muted, fontSize: 10, marginTop: 3 }}>Policy version: {MARKETPLACE_LISTING_POLICY_VERSION}. Acceptance is recorded for audit and does not replace moderation.</Text>
-            {ATTESTATIONS.map(({ key, label }) => <TouchableOpacity key={key} onPress={() => setAttestation((current) => ({ ...current, [key]: !current[key] }))} style={{ flexDirection: "row", alignItems: "flex-start", marginTop: 10 }}><View style={{ width: 22, height: 22, borderRadius: 5, borderWidth: 1, borderColor: attestation[key] ? colors.primary : colors.border, backgroundColor: attestation[key] ? colors.primary : colors.background, alignItems: "center", justifyContent: "center", marginRight: 9 }}><Text style={{ color: "#fff", fontWeight: "800" }}>{attestation[key] ? "✓" : ""}</Text></View><Text style={{ color: colors.foreground, fontSize: 12, flex: 1 }}>{label}</Text></TouchableOpacity>)}
+            {ATTESTATIONS.map(({ key, label }) => (
+              <TouchableOpacity
+                key={key}
+                accessibilityRole="checkbox"
+                accessibilityLabel={label}
+                aria-checked={attestation[key]}
+                accessibilityState={{ checked: attestation[key] }}
+                onPress={() => setAttestation((current) => ({ ...current, [key]: !current[key] }))}
+                style={{ flexDirection: "row", alignItems: "center", marginTop: 4, minHeight: 44 }}
+              >
+                <View style={{ width: 22, height: 22, borderRadius: 5, borderWidth: 1, borderColor: attestation[key] ? colors.primary : colors.border, backgroundColor: attestation[key] ? colors.primary : colors.background, alignItems: "center", justifyContent: "center", marginRight: 9 }}>
+                  <Text style={{ color: "#fff", fontWeight: "800" }}>{attestation[key] ? "✓" : ""}</Text>
+                </View>
+                <Text style={{ color: colors.foreground, fontSize: 12, flex: 1 }}>{label}</Text>
+              </TouchableOpacity>
+            ))}
           </View>
 
+          {offerRequirements.length > 0 && (
+            <View style={{ marginTop: 14, gap: 5 }}>
+              <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700" }}>Before submitting</Text>
+              {offerRequirements.map((requirement) => (
+                <Text key={requirement} style={{ color: colors.muted }}>• {requirement}</Text>
+              ))}
+            </View>
+          )}
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Submit complete listing for moderation"

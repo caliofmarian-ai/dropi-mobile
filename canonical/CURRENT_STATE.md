@@ -32,7 +32,9 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
-The [#546 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/546#issuecomment-7600632398) verifies recorded B2B delivery times on Railway revision `f770ae5e0a8e8c40138d9ded8b2dcdf2203853b5` and the development OTA for runtime `1.0.3`. The current owner standalone APK predates this change.
+The [#547 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/547#issuecomment-7602085063) verifies the grouped #546 and #547 standalone Android APK at `926696d`, the matching Railway revision and the development OTA. The [exact APK passed guest navigation on Android 11](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48658060390). Authenticated physical acceptance remains open.
+
+The [#546 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/546#issuecomment-7600632398) verifies recorded B2B delivery times on Railway revision `f770ae5e0a8e8c40138d9ded8b2dcdf2203853b5` and the development OTA for runtime `1.0.3`. At that checkpoint, the owner standalone APK still predated the change.
 
 The [#545 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/545#issuecomment-7600269465) verifies the grouped #544 and #545 standalone APK on revision `607e9f87d012d6fc3fe34cd06e515da8f4e45f1d`. The [Android 11 emulator test](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48645229517) covered cold start and guest navigation on the exact APK. Railway and the development OTA reached the same revision. Authenticated physical acceptance remains open.
 
@@ -208,6 +210,8 @@ Merchant order details show that in-app issue reporting is unavailable. The prev
 The #364 disclosure slice uses the existing approved Community Offer read in Marketplace. The food panel displays seller-declared ingredients, allergens, storage and any applicable use-by information. The list and open panel respect the stored expiry while the app is open and on foreground return. A failed Community Offer read has a retry action and is displayed separately from an empty result. A signed-in human customer can explicitly save a reading receipt for the displayed revision; it does not reserve, purchase or certify the offer. Governed acquisition and owner Android verification remain open in #364.
 
 PR #513 rechecks the zone-scoped discovery result when a food panel opens or comes back to the foreground. The panel hides the previous declarations while checking. A paused or failed read can be retried directly in the panel.
+
+The seller's existing Community Offer form lists the requirements still outstanding before submission. It applies the existing food declaration limits, requires use-by information for prepared food and distinguishes a pending currency change. The client checks the same draft when the button is pressed. The server continues to validate the submission and keep it pending until moderation. Full Android acceptance of the seller and moderator roles remains open in #364.
 
 The food panel uses a listing-specific filter on the approved, unexpired discovery read. New entries can change the first page without hiding the selected offer. The panel keeps its own expiry and retry state. The selection belongs to the current Marketplace visit, account and zone. Leaving that context clears it.
 
