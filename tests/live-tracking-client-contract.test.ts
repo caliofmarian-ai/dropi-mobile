@@ -42,13 +42,20 @@ describe("live-tracking server wiring", () => {
 });
 
 describe("live-tracking client wiring", () => {
-  it("loads recorded Marketplace stops separately from the live telemetry socket", () => {
+  it("loads scoped Marketplace and B2B stops separately from the live telemetry socket", () => {
     const screen = source("app/pilot/live-tracking.tsx");
-    expect(screen).toMatch(/target === "order" && isFocused && user\?\.channel === "C1" && token && !isDemo && !isPhantom/);
+    const merchantOrders = source("app/merchant/orders.tsx");
+    expect(screen).toMatch(/canReadStops = isFocused && user\?\.channel === "C1" && token && !isDemo && !isPhantom/);
+    expect(screen).toMatch(/target === "order" && canReadStops[\s\S]*?<MarketplaceTrackingStops/);
+    expect(screen).toMatch(/target === "b2b" && canReadStops && \(user\.dropiRole === "merchant" \|\| user\.dropiRole === "delivery_partner"\)[\s\S]*?<B2bTrackingStops/);
     expect(screen).toMatch(/trpc\.operations\.myMarketplaceTrackingStops\.useQuery\(\s*\{ orderId, viewerId \}/);
+    expect(screen).toMatch(/trpc\.operations\.myB2bTrackingStops\.useQuery\(\s*\{ deliveryId, viewerId \}/);
+    expect(screen.match(/<DeliveryTrackingStops/g)).toHaveLength(2);
     expect(screen).toMatch(/useRefreshOnForeground\(true, refresh\)/);
     expect(screen).toMatch(/isError \|\| isPaused[\s\S]*?isFetching \|\| isPending[\s\S]*?data\.pickup \?\? "Pickup not recorded"/);
     expect(screen).not.toContain("LiveTrackingMap");
+    expect(merchantOrders).toMatch(/canOpenTracking = user\?\.channel === "C1" && user\.dropiRole === "merchant" && !!token && !isDemo && !isPhantom/);
+    expect(merchantOrders).toMatch(/canOpenTracking && isB2bDeliveryInProgress\(item\.status\)[\s\S]*?pathname: "\/pilot\/live-tracking",\s*params: \{ deliveryId: String\(item\.id\), target: "b2b" \}/);
   });
 
   it("distinguishes GPS startup, the first queued sample, and unexpected closure", () => {

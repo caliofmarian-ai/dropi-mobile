@@ -33,18 +33,25 @@ function headingToCompass(heading: number): string {
   return dirs[idx];
 }
 
-function MarketplaceTrackingStops({ orderId, viewerId }: { orderId: number; viewerId: number }) {
-  const { data, isPending, isFetching, isError, isPaused, refetch } = trpc.operations.myMarketplaceTrackingStops.useQuery(
-    { orderId, viewerId },
-    {
-      gcTime: 0,
-      staleTime: 0,
-      refetchOnMount: "always",
-      networkMode: "always",
-      retry: false,
-      trpc: { abortOnUnmount: true },
-    },
-  );
+const TRACKING_STOPS_READ_OPTIONS = {
+  gcTime: 0,
+  staleTime: 0,
+  refetchOnMount: "always",
+  networkMode: "always",
+  retry: false,
+  trpc: { abortOnUnmount: true },
+} as const;
+
+type TrackingStopsRead = {
+  data: { pickup: string | null; destination: string | null } | null | undefined;
+  isPending: boolean;
+  isFetching: boolean;
+  isError: boolean;
+  isPaused: boolean;
+  refetch: (options: { cancelRefetch: false }) => Promise<unknown>;
+};
+
+function DeliveryTrackingStops({ data, isPending, isFetching, isError, isPaused, refetch }: TrackingStopsRead) {
   const refresh = useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]);
   useRefreshOnForeground(true, refresh);
 
@@ -74,6 +81,16 @@ function MarketplaceTrackingStops({ orderId, viewerId }: { orderId: number; view
   );
 }
 
+function MarketplaceTrackingStops({ orderId, viewerId }: { orderId: number; viewerId: number }) {
+  const query = trpc.operations.myMarketplaceTrackingStops.useQuery({ orderId, viewerId }, TRACKING_STOPS_READ_OPTIONS);
+  return <DeliveryTrackingStops {...query} />;
+}
+
+function B2bTrackingStops({ deliveryId, viewerId }: { deliveryId: number; viewerId: number }) {
+  const query = trpc.operations.myB2bTrackingStops.useQuery({ deliveryId, viewerId }, TRACKING_STOPS_READ_OPTIONS);
+  return <DeliveryTrackingStops {...query} />;
+}
+
 export default function LiveTrackingScreen() {
   const router = useRouter();
   const colors = useColors();
@@ -85,6 +102,7 @@ export default function LiveTrackingScreen() {
     : 0;
   const target = params.target === "b2b" || params.target === "order" ? params.target : undefined;
   const hasTrackingTarget = target !== undefined && Number.isSafeInteger(deliveryId) && deliveryId > 0;
+  const canReadStops = isFocused && user?.channel === "C1" && token && !isDemo && !isPhantom;
   const trackingKey = `${target}:${deliveryId}`;
   const [diagnosticTarget, setDiagnosticTarget] = useState<string | null>(null);
   const showDiagnostics = diagnosticTarget === trackingKey;
@@ -142,8 +160,11 @@ export default function LiveTrackingScreen() {
         style={{ flex: 1, backgroundColor: colors.surface }}
         contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", padding: 20 }}
       >
-        {target === "order" && isFocused && user?.channel === "C1" && token && !isDemo && !isPhantom && (
+        {target === "order" && canReadStops && (
           <MarketplaceTrackingStops key={`${user.id}:${deliveryId}`} orderId={deliveryId} viewerId={user.id} />
+        )}
+        {target === "b2b" && canReadStops && (user.dropiRole === "merchant" || user.dropiRole === "delivery_partner") && (
+          <B2bTrackingStops key={`${user.id}:${deliveryId}`} deliveryId={deliveryId} viewerId={user.id} />
         )}
         {position ? (
           <View style={{ alignItems: "center", gap: 16 }}>

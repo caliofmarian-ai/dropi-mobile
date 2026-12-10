@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { eq } from "drizzle-orm";
-import { orders, savedAccountAddresses, users } from "../../drizzle/schema";
+import { b2bDeliveries, orders, savedAccountAddresses, stores, users } from "../../drizzle/schema";
 import bcrypt from "bcryptjs";
 import { createTRPCClient, httpLink } from "@trpc/client";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -207,6 +207,56 @@ it("keeps operational applicants signed out when verification email fails", asyn
   expect(result).toMatchObject({ accountPendingApproval: true, emailVerificationRequired: false, emailVerificationSent: false, token: null });
   expect(result.user).toMatchObject({ isActive: false, email });
   await expect(client().dropiAuth.login.mutate({ identifier: email, password })).rejects.toThrow();
+});
+
+it("returns only recorded B2B stops to the current in-progress delivery participants", async () => {
+  const password = `Qa1${randomBytes(18).toString("hex")}`;
+  const passwordHash = await bcrypt.hash(password, 4);
+  const zone = "Isolated B2B tracking QA";
+  async function session(dropiRole: string, channel: string = "C1") {
+    const email = `qa-b2b-${randomUUID()}@example.invalid`;
+    const user = await createUser({ email, name: "Synthetic B2B tracking identity", passwordHash, dropiRole, channel, zone });
+    const login = await client().dropiAuth.login.mutate({ identifier: email, password });
+    return { id: user.id, api: client(login.token) };
+  }
+  const [owner, courier, outsider, crossChannel, admin] = await Promise.all([
+    session("merchant"), session("delivery_partner"), session("merchant"),
+    session("delivery_partner", "C2"), session("system_administrator", "ADMIN"),
+  ]);
+  const db = (await getDb())!;
+  const [store] = await db.insert(stores).values({ ownerId: owner.id, name: "Synthetic B2B store", type: "external", zone, category: "Other" }).$returningId();
+  const [mission] = await db.insert(b2bDeliveries).values({
+    storeId: store.id, externalOrderId: randomUUID(), trackingCode: randomUUID(),
+    pickupAddress: " Synthetic B2B pickup ", deliveryAddress: "Synthetic B2B destination",
+    pickupContactName: "Synthetic contact", deliveryNotes: "Synthetic notes",
+    status: "in_transit", assignedPilotId: courier.id,
+  }).$returningId();
+  const scope = (viewerId: number) => ({ deliveryId: mission.id, viewerId });
+  const read = ({ api, id }: typeof owner) => api.operations.myB2bTrackingStops.query(scope(id));
+  const expected = { pickup: "Synthetic B2B pickup", destination: "Synthetic B2B destination" };
+
+  await expect(client().operations.myB2bTrackingStops.query(scope(owner.id)))
+    .rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
+  await expect(owner.api.operations.myB2bTrackingStops.query(scope(courier.id)))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(read(admin)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  const phantom = await admin.api.adminAuth.phantomLogin.mutate({ targetUserId: owner.id });
+  await expect(client(phantom.token).operations.myB2bTrackingStops.query(scope(owner.id)))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(read(outsider)).resolves.toBeNull();
+  const ownerDeliveries = await owner.api.b2bDelivery.list.query();
+  expect(ownerDeliveries.deliveries).toEqual([expect.objectContaining({ id: mission.id, status: "in_transit" })]);
+  await expect(read(owner)).resolves.toEqual(expected);
+  await expect(read(courier)).resolves.toEqual(expected);
+
+  await db.update(b2bDeliveries).set({ assignedPilotId: crossChannel.id, deliveryAddress: " " })
+    .where(eq(b2bDeliveries.id, mission.id));
+  await expect(read(crossChannel)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(read(courier)).resolves.toBeNull();
+  await expect(read(owner)).resolves.toEqual({ pickup: expected.pickup, destination: null });
+  await db.update(b2bDeliveries).set({ assignedPilotId: courier.id, status: "delivered" }).where(eq(b2bDeliveries.id, mission.id));
+  await expect(read(owner)).resolves.toBeNull();
+  await expect(read(courier)).resolves.toBeNull();
 });
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {

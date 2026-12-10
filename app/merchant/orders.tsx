@@ -8,10 +8,11 @@ import { useState, useCallback } from "react";
 import { Text, View, TouchableOpacity, ScrollView, RefreshControl, ActivityIndicator, FlatList } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
+import { useDropiAuth } from "@/lib/auth-context";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
 import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
-import { B2B_DELIVERY_STATUS_LABELS } from "@/shared/b2b-delivery-status";
+import { B2B_DELIVERY_STATUS_LABELS, isB2bDeliveryInProgress } from "@/shared/b2b-delivery-status";
 
 type DeliveryStatus = keyof typeof B2B_DELIVERY_STATUS_LABELS;
 
@@ -36,6 +37,8 @@ const FILTER_OPTIONS: { value: DeliveryStatus | "all"; label: string }[] = [
 
 export default function MerchantOrdersScreen() {
   const router = useRouter();
+  const { user, token, isDemo, isPhantom } = useDropiAuth();
+  const canOpenTracking = user?.channel === "C1" && user.dropiRole === "merchant" && !!token && !isDemo && !isPhantom;
   const [statusFilter, setStatusFilter] = useState<DeliveryStatus | "all">("all");
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -64,12 +67,12 @@ export default function MerchantOrdersScreen() {
     const isExpanded = expandedId === item.id;
 
     return (
-      <TouchableOpacity
-        activeOpacity={0.7}
-        onPress={() => setExpandedId(isExpanded ? null : item.id)}
-        style={{ marginBottom: 8 }}
-      >
-        <View className="bg-surface border border-border rounded-xl p-4">
+      <View style={{ marginBottom: 8 }}>
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={() => setExpandedId(isExpanded ? null : item.id)}
+          className="bg-surface border border-border rounded-xl p-4"
+        >
           {/* Header Row */}
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center flex-1">
@@ -157,8 +160,20 @@ export default function MerchantOrdersScreen() {
               </View>
             </View>
           )}
-        </View>
-      </TouchableOpacity>
+        </TouchableOpacity>
+        {canOpenTracking && isB2bDeliveryInProgress(item.status) && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            className="mt-2 self-start rounded-lg border border-border px-3 py-2"
+            onPress={() => router.push({
+              pathname: "/pilot/live-tracking",
+              params: { deliveryId: String(item.id), target: "b2b" },
+            })}
+          >
+            <Text className="text-sm font-semibold text-primary">Open live tracking</Text>
+          </TouchableOpacity>
+        )}
+      </View>
     );
   };
 
