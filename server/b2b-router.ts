@@ -524,6 +524,8 @@ export const b2bDeliveryRouter = router({
           quotedPrice: d.quotedPrice,
           finalPrice: d.finalPrice,
           currency: d.currency,
+          actualPickupAt: d.actualPickupAt?.toISOString() ?? null,
+          actualDeliveryAt: d.actualDeliveryAt?.toISOString() ?? null,
           createdAt: d.createdAt.toISOString(),
           updatedAt: d.updatedAt.toISOString(),
         })),

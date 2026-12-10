@@ -2,7 +2,7 @@
  * Merchant Orders Screen — Sprint E++
  *
  * Real-time B2B delivery list with status filters, tracking codes,
- * expandable detail with delivery timeline, pilot info, and webhook status.
+ * expandable details with recorded delivery times.
  */
 import { useState, useCallback } from "react";
 import { Text, View, TouchableOpacity, ScrollView, RefreshControl, ActivityIndicator, FlatList } from "react-native";
@@ -106,6 +106,8 @@ function MerchantOrders({ viewerId }: { viewerId: number }) {
       <View style={{ marginBottom: 8 }}>
         <TouchableOpacity
           activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: isExpanded }}
           onPress={() => setExpandedId(isExpanded ? null : item.id)}
           className="bg-surface border border-border rounded-xl p-4"
         >
@@ -155,20 +157,17 @@ function MerchantOrders({ viewerId }: { viewerId: number }) {
           {/* Expanded Detail */}
           {isExpanded && (
             <View className="mt-3 pt-3 border-t border-border">
-              {/* Delivery Timeline */}
-              <Text className="text-xs font-semibold text-foreground mb-2">Delivery Timeline</Text>
+              <Text className="text-xs font-semibold text-foreground mb-2">Recorded delivery times</Text>
               <View className="gap-1.5 mb-3">
-                {getTimeline(item).map((step, i) => (
-                  <View key={i} className="flex-row items-center">
-                    <View style={{
-                      width: 16, height: 16, borderRadius: 8,
-                      backgroundColor: step.completed ? config.color + "30" : "#E5E7EB",
-                      alignItems: "center", justifyContent: "center", marginRight: 8,
-                    }}>
-                      {step.completed && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: config.color }} />}
-                    </View>
-                    <Text className={`text-xs ${step.completed ? "text-foreground" : "text-muted"}`}>{step.label}</Text>
-                    {step.time && <Text className="text-xs text-muted ml-auto">{step.time}</Text>}
+                {([
+                  ["Order received", item.createdAt],
+                  ["Pickup", item.actualPickupAt],
+                  ["Delivery", item.actualDeliveryAt],
+                  ["Last updated", item.updatedAt],
+                ] as const).map(([label, at]) => (
+                  <View key={label} className="flex-row flex-wrap justify-between gap-x-3">
+                    <Text className="text-xs text-muted">{label}</Text>
+                    <Text className="text-xs text-foreground">{at ? new Date(at).toLocaleString() : "Not recorded"}</Text>
                   </View>
                 ))}
               </View>
@@ -185,15 +184,6 @@ function MerchantOrders({ viewerId }: { viewerId: number }) {
                 </View>
               )}
 
-              {/* Timestamps */}
-              <View className="flex-row justify-between">
-                <Text className="text-xs text-muted">Created</Text>
-                <Text className="text-xs text-foreground">{new Date(item.createdAt).toLocaleString()}</Text>
-              </View>
-              <View className="flex-row justify-between mt-1">
-                <Text className="text-xs text-muted">Last Updated</Text>
-                <Text className="text-xs text-foreground">{new Date(item.updatedAt).toLocaleString()}</Text>
-              </View>
             </View>
           )}
         </TouchableOpacity>
@@ -298,26 +288,4 @@ function MerchantOrders({ viewerId }: { viewerId: number }) {
       </View>
     </ScreenContainer>
   );
-}
-
-/** Generate timeline steps based on delivery status */
-function getTimeline(delivery: { status: string; createdAt: string; updatedAt: string }) {
-  const statusOrder: DeliveryStatus[] = ["pending", "assigned", "pickup_enroute", "picked_up", "in_transit", "delivered"];
-  const currentIndex = statusOrder.indexOf(delivery.status as DeliveryStatus);
-  const isFailed = delivery.status === "failed" || delivery.status === "cancelled";
-
-  const steps = [
-    { label: "Order Received", completed: true, time: new Date(delivery.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) },
-    { label: "Pilot Assigned", completed: currentIndex >= 1 || isFailed },
-    { label: "En Route to Pickup", completed: currentIndex >= 2 },
-    { label: "Package Picked Up", completed: currentIndex >= 3 },
-    { label: "In Transit", completed: currentIndex >= 4 },
-    { label: "Delivered", completed: currentIndex >= 5 },
-  ];
-
-  if (isFailed) {
-    steps.push({ label: delivery.status === "cancelled" ? "Cancelled" : "Failed", completed: true, time: new Date(delivery.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
-  }
-
-  return steps;
 }
