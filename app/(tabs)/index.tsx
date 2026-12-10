@@ -80,7 +80,7 @@ export default function HomeScreen() {
     if (user.dropiRole === "delivery_partner") {
       getDeliveryPartnerVerificationState(user);
     }
-    return <C1TransactionalDashboard role={user.dropiRole} />;
+    return <C1TransactionalDashboard role={user.dropiRole} viewerId={user.id} />;
   }
 
   if (isLiveC1Role(user.dropiRole)) {

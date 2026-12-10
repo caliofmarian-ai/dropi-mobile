@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+The [#514 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/514#issuecomment-7580859179) verifies main and Railway at `fb3c8a9621508a6d630463300dfa9f600926d866`, and the standalone APK from build `48507507675` with Android 11 smoke run `48510252288`. That APK contains the Live Tracking freshness and retry changes. It uses its embedded bundle, separately from the development OTA for runtime `1.0.3`. Physical acceptance of the authenticated tracking flow remains open.
+
 Verified on 2026-12-10: `408f703459aacfaa7ead9b6f86dfd7ed3e4714cc` was the main revision and the successful Railway production deployment (`a37c6d00-965c-42fa-88d4-b8332d9e2740`). The public health endpoint returned HTTP 200. This revision includes the Android cold-start correction (#534) and buyer food reading receipts (#535).
 
 The [owner APK build](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47388346307) embeds this revision. The APK SHA-256 `a49932a49a59848cfaf9f6faa7050580fc2f894f65488a7e0d14c1c245e57d65` matches the [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47391450758) for registration navigation, cold guest entry and local demo restoration. The [OTA](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47387935747) was published to EAS `development`, runtime `1.0.3`, group `644688ef-027e-44b4-851e-905c2aa62428`. The standalone manifest has no `development` channel header. Physical acceptance of the authenticated flows remains open.
@@ -141,6 +143,20 @@ Key state:
 - #476 — the main promotion ruleset is active. Verify applicable checks and record the technical review on the current PR head before merge.
 - #165 — source/live test-role infrastructure exists; owner Android/Phantom acceptance remains explicit.
 - #460 / #453–#459 — Passenger Mobility Phase 0 legal/entity/jurisdiction-pack decisions remain open; runtime and public exposure stay disabled.
+
+### #425 — Marketplace order transport display
+
+The customer delivery list and customer/merchant order details use the nullable `transportAssignment` in the `myOrders` and `myOrderById` responses. A persisted drone ID supplies an active assignment when the recorded leg matches the order state and its assigned courier, or historical evidence when both records are completed. Missing, stopped, mismatched and fallback assignments show as unavailable. Active customer orders link to authenticated Live Tracking. Older standalone clients still read the legacy fields during the compatibility window. Partner and B2B vehicle authority, the retirement of legacy fields and owner Android acceptance remain open in #425.
+
+PR #511 also distinguishes unavailable Marketplace order reads from successful empty or missing results in My Deliveries, Order Queue, History and customer/merchant order details. The Android screens offer a retry and hide stale counts and order actions when a read fails. The order endpoints report a database outage as unavailable. This candidate awaits promotion through #476 and Android acceptance.
+
+Customer order details in the same candidate show loading, unavailable and retry states independently for Verified History and Operational Evidence. Successful reads can show empty evidence. A failed or paused trace hides the proof and its receipt action until the trace can be read again.
+
+Customer and merchant order details support pull-to-refresh for the recorded status and assignment. The customer screen also refreshes Verified History and Operational Evidence in that gesture. Order detail, history and evidence reads use an account-specific cache key. The server verifies that scope against the authenticated account before reading, and still enforces the existing order access rules.
+
+Order Progress shows the recorded status for cancelled, fallback and completed orders. Verified History shows available events for those orders. The shared execution label is In Delivery across transport modes.
+
+Merchant order details show that in-app issue reporting is unavailable. The previous action displayed a confirmation without creating a report. A merchant reporting workflow requires an authorized channel that records the report and confirms receipt.
 
 ## 7. Current truthfulness rules
 

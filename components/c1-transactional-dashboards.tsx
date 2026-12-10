@@ -2,6 +2,7 @@ import { FlatList, RefreshControl, Text, TouchableOpacity, View } from "react-na
 import { useRouter } from "expo-router";
 import { useCallback } from "react";
 import { ScreenContainer } from "@/components/screen-container";
+import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { OnboardingNudgeBanner } from "@/components/onboarding-nudge-banner";
 import { useDropiAuth } from "@/lib/auth-context";
 import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
@@ -19,7 +20,9 @@ const VEHICLE_ICONS: Record<string, string> = {
   ebike: "🚲",
 };
 
-function DeliveryModeBadge({ mode }: { mode: DeliveryMode }) {
+function DeliveryModeBadge({ mode }: { mode: DeliveryMode | null }) {
+  if (!mode) return <Text className="text-xs text-muted">Transport assignment unavailable</Text>;
+
   const info = DELIVERY_MODE_INFO[mode];
   return (
     <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: info.color + "15", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, marginRight: 6 }}>
@@ -38,9 +41,11 @@ function StatusBadge({ status }: { status: OrderStatus }) {
   );
 }
 
-function CustomerDashboard() {
+function CustomerDashboard({ viewerId }: { viewerId: number }) {
   const router = useRouter();
-  const ordersQuery = trpc.operations.myOrders.useQuery({ includeCompleted: false });
+  const ordersQuery = trpc.operations.myOrders.useQuery({ includeCompleted: false, viewerId });
+  const unavailable = ordersQuery.isError || ordersQuery.isPaused;
+  const showOrders = !unavailable && !ordersQuery.isPending;
   const activeOrders = ordersQuery.data?.orders ?? [];
   const onRefresh = useCallback(async () => {
     await ordersQuery.refetch();
@@ -50,9 +55,9 @@ function CustomerDashboard() {
     <ScreenContainer className="px-4 pt-4">
       <OnboardingNudgeBanner />
       <Text className="text-2xl font-bold text-foreground mb-1">My Deliveries</Text>
-      <Text className="text-sm text-muted mb-4">{activeOrders.length} active</Text>
+      {showOrders && <Text className="text-sm text-muted mb-4">{activeOrders.length} active</Text>}
       <FlatList
-        data={activeOrders}
+        data={showOrders ? activeOrders : []}
         keyExtractor={(item) => item.id.toString()}
         refreshControl={<RefreshControl refreshing={ordersQuery.isFetching} onRefresh={onRefresh} />}
         contentContainerStyle={{ paddingBottom: 100 }}
@@ -70,33 +75,44 @@ function CustomerDashboard() {
               <Text className="text-sm font-medium text-foreground ml-2">₱{item.totalAmount}</Text>
             </View>
             <View className="flex-row items-center mt-2">
-              <DeliveryModeBadge mode={item.deliveryMode} />
-              {item.vehicleType && (
-                <Text style={{ fontSize: 10, color: "#6B7280" }}>{VEHICLE_ICONS[item.vehicleType]} {item.vehicleId}</Text>
+              <DeliveryModeBadge mode={item.transportAssignment?.deliveryMode ?? null} />
+              {item.transportAssignment && (
+                <Text style={{ fontSize: 10, color: "#6B7280" }}>{item.transportAssignment.vehicleId}</Text>
               )}
             </View>
             {item.status === "in_execution" && (
               <TouchableOpacity
-                className="mt-3 bg-primary/10 rounded-lg px-3 py-2"
+                accessibilityRole="button"
+                className="mt-3 min-h-11 justify-center bg-primary/10 rounded-lg px-3 py-2"
                 activeOpacity={0.7}
                 onPress={() => router.push({ pathname: "/pilot/live-tracking", params: { deliveryId: String(item.id), target: "order" } } as any)}
               >
                 <Text className="text-primary text-sm font-medium">
-                  {VEHICLE_ICONS[item.vehicleType || "drone"]} Live Tracking — ETA {item.estimatedTime} min →
+                  Open live tracking →
                 </Text>
               </TouchableOpacity>
             )}
           </TouchableOpacity>
         )}
-        ListEmptyComponent={<View className="items-center py-12"><Text className="text-muted text-base">No active deliveries</Text></View>}
+        ListEmptyComponent={showOrders ? (
+          <View className="items-center py-12"><Text className="text-muted text-base">No active deliveries</Text></View>
+        ) : (
+          <MarketplaceOrderReadFeedback
+            loading={!unavailable || ordersQuery.isFetching}
+            unavailableMessage="Deliveries unavailable"
+            onRetry={onRefresh}
+          />
+        )}
       />
     </ScreenContainer>
   );
 }
 
-function MerchantDashboard() {
+function MerchantDashboard({ viewerId }: { viewerId: number }) {
   const router = useRouter();
-  const ordersQuery = trpc.operations.myOrders.useQuery({ includeCompleted: true });
+  const ordersQuery = trpc.operations.myOrders.useQuery({ includeCompleted: true, viewerId });
+  const unavailable = ordersQuery.isError || ordersQuery.isPaused;
+  const showOrders = !unavailable && !ordersQuery.isPending;
   const allOrders = ordersQuery.data?.orders ?? [];
   const newOrders = allOrders.filter((o) => o.status === "initiated" || o.status === "validated");
   const preparingOrders = allOrders.filter((o) => o.status === "preparing");
@@ -114,12 +130,19 @@ function MerchantDashboard() {
     <ScreenContainer className="px-4 pt-4">
       <OnboardingNudgeBanner />
       <Text className="text-2xl font-bold text-foreground mb-1">Order Queue</Text>
-      <Text className="text-sm text-muted mb-4">{allOrders.length} loaded orders</Text>
+      {showOrders && <Text className="text-sm text-muted mb-4">{allOrders.length} loaded orders</Text>}
       <FlatList
-        data={sections}
+        data={showOrders ? sections : []}
         keyExtractor={(item) => item.title}
         refreshControl={<RefreshControl refreshing={ordersQuery.isFetching} onRefresh={onRefresh} />}
         contentContainerStyle={{ paddingBottom: 100 }}
+        ListEmptyComponent={(
+          <MarketplaceOrderReadFeedback
+            loading={!unavailable || ordersQuery.isFetching}
+            unavailableMessage="Order queue unavailable"
+            onRetry={onRefresh}
+          />
+        )}
         renderItem={({ item: section }) => (
           <View className="mb-5">
             <View className="flex-row items-center mb-2">
@@ -297,12 +320,12 @@ function DeliveryPartnerDashboard() {
   );
 }
 
-export function C1TransactionalDashboard({ role }: { role: C1TransactionalRole }) {
+export function C1TransactionalDashboard({ role, viewerId }: { role: C1TransactionalRole; viewerId: number }) {
   switch (role) {
     case "customer":
-      return <CustomerDashboard />;
+      return <CustomerDashboard viewerId={viewerId} />;
     case "merchant":
-      return <MerchantDashboard />;
+      return <MerchantDashboard viewerId={viewerId} />;
     case "delivery_partner":
       return <DeliveryPartnerDashboard />;
   }

@@ -210,8 +210,13 @@ export async function attestDeliveryProof(input: {
   return { evidenceHash, attestedAt };
 }
 
-export async function getOperationalTrace(channel: TraceChannel, targetType: TraceTargetType, targetId: number) {
-  const db = await getDb();
+export async function getOperationalTrace(
+  channel: TraceChannel,
+  targetType: TraceTargetType,
+  targetId: number,
+  database?: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+) {
+  const db = database ?? await getDb();
   if (!db) return { events: [], telemetry: [], proofs: [] };
   const [events, telemetry, proofs] = await Promise.all([
     db

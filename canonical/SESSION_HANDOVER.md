@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-10 — Verify recorded transport in Marketplace orders (#425, PR #511)
+
+Reconciled the existing #511 candidate with the released Live Tracking work. The customer and merchant order reads check that the latest delivery record supports the order state and current courier before displaying an active drone assignment. A completed order with a completed drone leg retains recorded vehicle evidence. A failed list or detail read offers retry, and focused detail screens refresh when Android returns to the foreground. Tracking opens through the authenticated route. The server keeps existing legacy response fields during rollout.
+
+On the compatible standalone Android build, open **My Deliveries**, **History**, or **Order Queue** with the corresponding authorized role. Verify the recorded vehicle on an assigned QA order and **Transport assignment unavailable** on an unassigned, stopped or fallback test order. Customer and merchant views should agree for the same order. Check that the **Open live tracking** link carries the correct order. These reads do not change the order. The M1 candidate remains subject to exact-head CI and release evidence. B2B and courier assignments remain separate changes.
+
 ## 2026-12-10 — Verify the existing Android release and refresh the Live Tracking candidate (#396, PR #514)
 
 Verified the existing owner APK on `408f7034` against its Android 11 smoke evidence and reconciled the Railway revision, development OTA and earlier signed Play bundle in [CURRENT_STATE](CURRENT_STATE.md). The emulator covers navigation and local session restoration. Authorized physical Android acceptance is still required for the tracking, food acknowledgement and Logistics flows.
@@ -41,6 +47,30 @@ Mobile Chromium verified guest entry, registration and recovery links and back n
 ---
 
 ## 1. Ultima Sesiune
+
+### 2026-12-04 — Refresh focused Marketplace order details on Android resume (#425, PR #511)
+
+Customer and merchant order details recheck the existing account-scoped reads when Android returns to the foreground while the detail screen is focused. The customer screen also rechecks its timeline and operational evidence. Pull to refresh and retry use those same reads.
+
+After authorized publication, open an existing synthetic order from **My Deliveries** or **Order Queue**. Background DROPi and return with the order open. Check that the details show the latest recorded status and assignment. Verify customer history and operational evidence where present. Leave the order unchanged. Promotion remains subject to #476.
+
+### 2026-12-03 — Scope Marketplace order lists to the signed-in account (#425, PR #511)
+
+My Deliveries, Order Queue and customer and merchant History cache their order lists by viewer ID. The order list API checks that a supplied viewer matches the authenticated account before reading. Existing clients can omit the viewer and keep their authenticated customer or merchant filters.
+
+After confirming the Railway revision and Android publication, open the relevant order list and History with an authorized synthetic account. Switch to another authorized account of the same role and verify that the previous account's orders and counts are absent. Return to the first account and refresh its list.
+
+### 2026-12-03 — Scope Marketplace order details to the current account (#425, PR #511)
+
+Customer and merchant detail data and customer history/evidence use an account-specific cache key. A request dispatched during account switching must match the authenticated account before reading. Existing clients can omit the account scope and retain their existing server authorization checks.
+
+Verify the Railway revision before publishing the Android update. Then open a synthetic order with its customer or merchant account. Sign in with a different QA account and verify the previous order details, timeline and proof are unavailable. Return to the permitted account and verify pull-to-refresh still reads its recorded assignment and evidence.
+
+### 2026-12-03 — Refresh recorded Marketplace order detail (#425, PR #511)
+
+Customer and merchant order details can reload the recorded order state without leaving the screen. The customer gesture also reloads the history and operational evidence. Existing unavailable and retry states still apply to failed reads.
+
+After publication, open synthetic customer and merchant order details, change the assignment or status in the test fixture, and pull down to refresh. Check the recorded assignment on both screens and the history/evidence on the customer screen.
 
 ### 2026-12-04 — Keep tracking interrupted until a newer live position arrives (#396, PR #514)
 
@@ -300,6 +330,20 @@ unavailable**, with no live station figures or dispatch controls.
 | **Data** | 2026-09-13 |
 | **Branch activ** | `main` (canonical base) — no active Passenger Mobility implementation branch |
 | **Agent** | Codex |
+
+### 2026-11-30 — Marketplace order transport display (#425)
+
+The candidate from `5921203` adds a nullable recorded transport assignment to the existing C1 order reads and uses it in customer and merchant views. The older standalone response shape still works. Missing assignment, including a fallback without a vehicle contract, uses neutral UI copy. Partner execution and B2B are outside this slice.
+
+Recheck the exact PR head and #476 before promotion. After release, open **My Deliveries** and an existing authorized test order as Customer, or open the order from **Order Queue** as Merchant. Verify the unavailable message for an unassigned order without submitting a test operation against real data. For an active customer QA order, open **Open live tracking** from the list and order detail. The status card reports that delivery is in progress. The tracking screen shows current ETA only when available from its stream.
+
+On 2026-12-01 PR #511 added order read recovery for those screens and **History**. Verify an existing authorized synthetic account or order with a healthy connection, then reopen or refresh offline and check the unavailable message with **Try again**. Restore connectivity and confirm that retry restores the authorized records. A successful empty list still shows its empty state. Use the PR checkpoint for exact checks and publication status.
+
+On the same candidate, open **Merchant → Order Queue → Order details** with an authorized synthetic order. The screen should explain that in-app issue reporting is unavailable. The existing preparation actions should appear according to the order status.
+
+On 2026-12-02 PR #511 added independent retry states for the two evidence sections in **Customer → My Deliveries → Order details**. With an authorized synthetic order, verify a successful empty history, then have the QA environment fail each evidence read while the order details remain available. Verify that only the affected section offers **Try again** and that retry restores its recorded evidence after recovery.
+
+In the same view, verify existing authorized QA orders in cancelled, fallback and completed states. Order Progress shows the saved status and Verified History shows available records. A terrestrial order in execution shows **In Delivery**.
 
 ### Sesiune curentă (C1 Passenger Mobility + corpus juridic canonic) — reconciliere post-merge 2026-09-13
 
