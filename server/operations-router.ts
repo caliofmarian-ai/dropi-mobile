@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, not, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { b2bDeliveries, deliveries, orders, stores, users } from "../drizzle/schema";
+import { b2bDeliveries, deliveries, orders, stores, users, type Delivery, type Order } from "../drizzle/schema";
 import { deliveryProofAttestations, deliveryProofs } from "../drizzle/operational-trace-schema";
 import { getDb } from "./db";
 import { protectedProcedure, router } from "./_core/trpc";
@@ -12,6 +12,7 @@ import {
   listReadyMarketplaceOrders,
   transitionMarketplaceOrder,
 } from "./order-management-service";
+import { isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
 import { RECEPTION_METHODS } from "../shared/operational-trace-policy";
 import { readOwnerQaMissionMetadata } from "../shared/owner-qa-mission-fixtures";
 import { attestDeliveryProof, getOperationalTrace } from "./operational-trace-service";
@@ -49,6 +50,8 @@ function toNumber(value: unknown, fallback = 0): number {
   return fallback;
 }
 
+// Legacy response fields are retained for installed clients that require a mode.
+// Current order views use transportAssignment, which only reflects persisted evidence.
 function inferDeliveryMode(orderStatus: string, deliveryRow?: { droneId: string | null } | null): MobileDeliveryMode {
   if (deliveryRow?.droneId) return "drone";
   if (orderStatus === "fallback") return "multimodal";
@@ -59,6 +62,29 @@ function inferVehicleType(orderStatus: string, deliveryRow?: { droneId: string |
   if (deliveryRow?.droneId) return "drone";
   if (["accepted", "in_execution", "completed", "fallback"].includes(orderStatus)) return "auto";
   return null;
+}
+
+function readMarketplaceTransportAssignment(order: Pick<Order, "status" | "pilotId">, delivery?: Delivery) {
+  const droneId = delivery?.droneId?.trim();
+  if (!delivery || !droneId) return null;
+
+  const completedLeg = order.status === "completed" && delivery.status === "completed";
+  const assignedLeg = order.pilotId === delivery.pilotId && (
+    (order.status === "accepted" && delivery.status === "pre_flight") ||
+    (order.status === "in_execution" && delivery.status === "in_flight")
+  );
+  if (!completedLeg && !assignedLeg) return null;
+
+  return { deliveryMode: "drone", vehicleType: "drone", vehicleId: droneId } as const;
+}
+
+const orderReadViewer = z.object({ viewerId: z.number().int().positive().optional() });
+
+function assertOrderReadViewer(viewerId: number | undefined, authenticatedUserId: number) {
+  // A request sent during an account switch must never fill another account's cache key.
+  if (viewerId !== undefined && viewerId !== authenticatedUserId) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Order read does not match the current account" });
+  }
 }
 
 function parseOrderItems(raw: unknown): Array<{ name: string; quantity: number; weight?: number }> {
@@ -163,31 +189,35 @@ export const operationsRouter = router({
     };
   }),
 
-  myMarketplacePilotOrders: protectedProcedure.query(async ({ ctx }) => {
-    const user = ctx.user as any;
-    const rows = await listAssignedMarketplaceOrders(user);
-    if (rows.length === 0) return { orders: [] };
+  myMarketplacePilotOrders: protectedProcedure
+    .input(orderReadViewer.optional())
+    .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input?.viewerId, ctx.user!.id);
+      const user = ctx.user as any;
+      const rows = await listAssignedMarketplaceOrders(user);
+      if (rows.length === 0) return { orders: [] };
 
-    const db = await getDb();
-    if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace deliveries unavailable" });
-    const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
-    const merchants = await db.select().from(users).where(inArray(users.id, merchantIds));
-    const merchantNames = new Map(merchants.map((merchant) => [merchant.id, merchant.name || merchant.email || `Merchant #${merchant.id}`]));
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace deliveries unavailable" });
+      const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
+      const merchants = await db.select().from(users).where(inArray(users.id, merchantIds));
+      const merchantNames = new Map(merchants.map((merchant) => [merchant.id, merchant.name || merchant.email || `Merchant #${merchant.id}`]));
 
-    return {
-      orders: rows.map((row) => toMarketplacePilotCard(row, merchantNames.get(row.merchantId) || `Merchant #${row.merchantId}`)),
-    };
-  }),
+      return {
+        orders: rows.map((row) => toMarketplacePilotCard(row, merchantNames.get(row.merchantId) || `Merchant #${row.merchantId}`)),
+      };
+    }),
 
   myOrderTimeline: protectedProcedure
-    .input(z.object({ orderId: z.number().int().positive() }))
+    .input(orderReadViewer.extend({ orderId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input.viewerId, ctx.user!.id);
       const db = await getDb();
-      if (!db) return { events: [] };
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Order history unavailable" });
 
       const rows = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
       const order = rows[0];
-      if (!order) return { events: [] };
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
 
       const user = ctx.user as any;
       const authorized =
@@ -198,7 +228,7 @@ export const operationsRouter = router({
         user.dropiRole === "system_administrator";
       if (!authorized) throw new Error("Order timeline not accessible for current user");
 
-      const events = await getMarketplaceOrderTimeline(order.id);
+      const events = await getMarketplaceOrderTimeline(order.id, db);
       return {
         events: events.map((event) => ({
           id: event.id,
@@ -212,17 +242,18 @@ export const operationsRouter = router({
     }),
 
   myOrderTrace: protectedProcedure
-    .input(z.object({ orderId: z.number().int().positive() }))
+    .input(orderReadViewer.extend({ orderId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input.viewerId, ctx.user!.id);
       const db = await getDb();
-      if (!db) return { events: [], telemetry: [], proofs: [] };
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Operational evidence unavailable" });
       const rows = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
       const order = rows[0];
-      if (!order) throw new Error("Order not found.");
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
       const user = ctx.user as any;
       const authorized = order.customerId === user.id || order.merchantId === user.id || order.pilotId === user.id || user.role === "admin" || user.dropiRole === "system_administrator" || user.dropiRole === "audit_manager";
       if (!authorized) throw new Error("Operational trace not accessible for current user");
-      const trace = await getOperationalTrace("C1", "order", order.id);
+      const trace = await getOperationalTrace("C1", "order", order.id, db);
       return {
         events: trace.events.map((event) => ({ ...event, occurredAt: event.occurredAt.toISOString(), createdAt: event.createdAt.toISOString() })),
         telemetry: trace.telemetry.map((sample) => ({
@@ -285,18 +316,10 @@ export const operationsRouter = router({
     }),
 
   myOrders: protectedProcedure
-    .input(
-      z
-        .object({
-          includeCompleted: z.boolean().optional(),
-        })
-        .optional(),
-    )
+    .input(orderReadViewer.extend({ includeCompleted: z.boolean().optional() }).optional())
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) return { orders: [] };
-
-      const user = ctx.user as any;
+      const user = ctx.user!;
+      assertOrderReadViewer(input?.viewerId, user.id);
       const includeCompleted = input?.includeCompleted ?? true;
 
       let roleFilter;
@@ -307,6 +330,9 @@ export const operationsRouter = router({
       } else {
         return { orders: [] };
       }
+
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Orders unavailable" });
 
       const filters: any[] = [roleFilter];
       if (!includeCompleted) {
@@ -329,7 +355,8 @@ export const operationsRouter = router({
 
       const [userRows, deliveryRows] = await Promise.all([
         userIds.length > 0 ? db.select().from(users).where(inArray(users.id, userIds)) : Promise.resolve([]),
-        db.select().from(deliveries).where(inArray(deliveries.orderId, orderIds)).orderBy(desc(deliveries.updatedAt)),
+        db.select().from(deliveries).where(inArray(deliveries.orderId, orderIds))
+          .orderBy(desc(deliveries.updatedAt), desc(deliveries.id)),
       ]);
 
       const namesByUserId = new Map<number, string>();
@@ -366,6 +393,7 @@ export const operationsRouter = router({
             estimatedTime: row.estimatedTime ?? 0,
             packageWeight: toNumber(row.packageWeight, 0),
             createdAt: row.createdAt.toISOString(),
+            transportAssignment: readMarketplaceTransportAssignment(row, deliveryRow),
             deliveryMode,
             fallbackMode: row.status === "fallback" ? "auto" : null,
             receptionType: null as string | null,
@@ -377,10 +405,11 @@ export const operationsRouter = router({
     }),
 
   myOrderById: protectedProcedure
-    .input(z.object({ id: z.number() }))
+    .input(orderReadViewer.extend({ id: z.number() }))
     .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input.viewerId, ctx.user!.id);
       const db = await getDb();
-      if (!db) return null;
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Order details unavailable" });
 
       const row = await db.select().from(orders).where(eq(orders.id, input.id)).limit(1);
       if (row.length === 0) return null;
@@ -401,7 +430,8 @@ export const operationsRouter = router({
       const [merchant, pilot, deliveryRow] = await Promise.all([
         db.select().from(users).where(eq(users.id, orderRow.merchantId)).limit(1),
         orderRow.pilotId ? db.select().from(users).where(eq(users.id, orderRow.pilotId)).limit(1) : Promise.resolve([]),
-        db.select().from(deliveries).where(eq(deliveries.orderId, orderRow.id)).orderBy(desc(deliveries.updatedAt)).limit(1),
+        db.select().from(deliveries).where(eq(deliveries.orderId, orderRow.id))
+          .orderBy(desc(deliveries.updatedAt), desc(deliveries.id)).limit(1),
       ]);
 
       const delivery = deliveryRow[0];
@@ -425,6 +455,7 @@ export const operationsRouter = router({
         estimatedTime: orderRow.estimatedTime ?? 0,
         packageWeight: toNumber(orderRow.packageWeight, 0),
         createdAt: orderRow.createdAt.toISOString(),
+        transportAssignment: readMarketplaceTransportAssignment(orderRow, delivery),
         deliveryMode,
         fallbackMode: orderRow.status === "fallback" ? "auto" : null,
         receptionType: null as string | null,
@@ -433,68 +464,69 @@ export const operationsRouter = router({
       };
     }),
 
-  myPilotMissions: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
-    if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "B2B missions unavailable" });
+  myPilotMissions: protectedProcedure
+    .input(orderReadViewer.optional())
+    .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input?.viewerId, ctx.user!.id);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "B2B missions unavailable" });
 
-    const user = ctx.user as any;
-    const isAdmin = user.role === "admin" || user.dropiRole === "system_administrator";
-    if (!isAdmin && user.dropiRole !== "delivery_partner") return { missions: [] };
+      const user = ctx.user as any;
+      const isAdmin = user.role === "admin" || user.dropiRole === "system_administrator";
+      if (!isAdmin && user.dropiRole !== "delivery_partner") return { missions: [] };
 
-    const rows = await db
-      .select()
-      .from(b2bDeliveries)
-      .where(
-        and(
-          inArray(b2bDeliveries.status, ["pending", "assigned", "pickup_enroute", "picked_up", "in_transit"]),
-          or(eq(b2bDeliveries.assignedPilotId, user.id), eq(b2bDeliveries.status, "pending")),
-        ),
-      )
-      .orderBy(desc(b2bDeliveries.createdAt))
-      .limit(100);
+      const rows = await db
+        .select()
+        .from(b2bDeliveries)
+        .where(
+          and(
+            inArray(b2bDeliveries.status, ["pending", "assigned", "pickup_enroute", "picked_up", "in_transit"]),
+            or(eq(b2bDeliveries.assignedPilotId, user.id), eq(b2bDeliveries.status, "pending")),
+          ),
+        )
+        .orderBy(desc(b2bDeliveries.createdAt))
+        .limit(100);
 
-    if (rows.length === 0) return { missions: [] };
+      if (rows.length === 0) return { missions: [] };
 
-    const storeIds = [...new Set(rows.map((row) => row.storeId))];
-    const storeRows = await db.select().from(stores).where(inArray(stores.id, storeIds));
-    const storeNameById = new Map(storeRows.map((store) => [store.id, store.name]));
+      const storeIds = [...new Set(rows.map((row) => row.storeId))];
+      const storeRows = await db.select().from(stores).where(inArray(stores.id, storeIds));
+      const storeNameById = new Map(storeRows.map((store) => [store.id, store.name]));
 
-    return {
-      missions: rows.map((row) => {
-        const mode: MobileDeliveryMode = row.deliveryMode === "drone" || row.preferredMode === "drone" ? "drone" : "auto";
-        const vehicleType: Exclude<MobileVehicleType, null> = mode === "drone" ? "drone" : "auto";
-        const status =
-          row.status === "pending"
-            ? "available"
-            : row.status === "in_transit" || row.status === "picked_up" || row.status === "pickup_enroute"
-              ? "in_progress"
-              : "accepted";
+      return {
+        missions: rows.map((row) => {
+          const mode: MobileDeliveryMode = row.deliveryMode === "drone" || row.preferredMode === "drone" ? "drone" : "auto";
+          const vehicleType: Exclude<MobileVehicleType, null> = mode === "drone" ? "drone" : "auto";
+          const status =
+            row.status === "pending"
+              ? "available"
+              : isB2bDeliveryInProgress(row.status)
+                ? "in_progress"
+                : "accepted";
 
-        return {
-          id: row.id,
-          orderId: row.id,
-          pickupZone: row.pickupAddress,
-          deliveryZone: row.deliveryAddress,
-          packageWeight: row.packageWeight ? row.packageWeight / 1000 : 0,
-          distance: 0,
-          estimatedTime: 0,
-          merchantName: storeNameById.get(row.storeId) || `Store #${row.storeId}`,
-          status,
-          recordedDeliveryMode: row.deliveryMode,
-          vehicleType,
-          deliveryMode: mode,
-        };
-      }),
-    };
-  }),
+          return {
+            id: row.id,
+            orderId: row.id,
+            pickupZone: row.pickupAddress,
+            deliveryZone: row.deliveryAddress,
+            packageWeight: row.packageWeight ? row.packageWeight / 1000 : 0,
+            distance: 0,
+            estimatedTime: 0,
+            merchantName: storeNameById.get(row.storeId) || `Store #${row.storeId}`,
+            status,
+            recordedDeliveryMode: row.deliveryMode,
+            vehicleType,
+            deliveryMode: mode,
+          };
+        }),
+      };
+    }),
 
   myPilotMissionById: protectedProcedure
-    .input(z.object({ id: z.number(), viewerId: z.number().int().positive().optional() }))
+    .input(orderReadViewer.extend({ id: z.number() }))
     .query(async ({ ctx, input }) => {
       const user = ctx.user!;
-      if (input.viewerId !== undefined && input.viewerId !== user.id) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Mission read does not match the current account" });
-      }
+      assertOrderReadViewer(input.viewerId, user.id);
       const isAdmin = user.role === "admin" || user.dropiRole === "system_administrator";
       if (!isAdmin && user.dropiRole !== "delivery_partner") return null;
 
@@ -514,7 +546,7 @@ export const operationsRouter = router({
       const status =
         row.status === "pending"
           ? "available"
-          : row.status === "in_transit" || row.status === "picked_up" || row.status === "pickup_enroute"
+          : isB2bDeliveryInProgress(row.status)
             ? "in_progress"
             : "accepted";
 

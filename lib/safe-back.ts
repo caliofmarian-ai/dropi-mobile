@@ -1,15 +1,10 @@
-/**
- * Safe navigation back utility.
- * Prevents "GO_BACK was not handled by any navigator" error
- * by falling back to the main tabs screen when there's no history.
- */
-import { Router } from "expo-router";
+import type { Href, Router } from "expo-router";
 
-export function safeGoBack(router: Router) {
+/** Return within the app, or open a reachable screen when a deep link has no history. */
+export function safeGoBack(router: Router, fallback: Href = "/(tabs)") {
   if (router.canGoBack()) {
     router.back();
   } else {
-    // Fallback to main tabs when no history exists
-    router.replace("/(tabs)");
+    router.replace(fallback);
   }
 }

@@ -7,6 +7,11 @@ const missionSource = () => readFileSync("app/mission/[id].tsx", "utf8");
 test("Active shows independent read errors and requires both feeds to confirm an empty list", () => {
   const active = readFileSync("app/(tabs)/active.tsx", "utf8");
 
+  for (const procedure of ["myMarketplacePilotOrders", "myPilotMissions"]) {
+    assert.ok(active.includes(`${procedure}.useQuery(
+    { viewerId }, { enabled: canReadDeliveries },`));
+  }
+  assert.ok(active.indexOf("if (!canReadDeliveries)") < active.indexOf("const marketplaceDeliveries"));
   assert.match(active, /marketplaceUnavailable = marketplaceQuery\.isError \|\| marketplaceQuery\.isPaused/);
   assert.match(active, /b2bUnavailable = b2bQuery\.isError \|\| b2bQuery\.isPaused/);
   assert.match(active, /hasMarketplaceResult = marketplaceQuery\.isSuccess && !marketplaceUnavailable/);

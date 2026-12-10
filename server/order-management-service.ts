@@ -433,10 +433,7 @@ export async function transitionMarketplaceOrder(input: {
   return { previousStatus, status: input.newStatus, pilotId, readyPilotNotifications, proofId: completionProofId };
 }
 
-export async function getMarketplaceOrderTimeline(orderId: number) {
-  const db = await getDb();
-  if (!db) return [];
-
+export async function getMarketplaceOrderTimeline(orderId: number, db: NonNullable<Awaited<ReturnType<typeof getDb>>>) {
   return db
     .select()
     .from(auditLogs)

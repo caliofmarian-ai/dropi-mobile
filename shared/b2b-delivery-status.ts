@@ -16,3 +16,7 @@ export const B2B_DELIVERY_STATUS_LABELS = {
 export function b2bDeliveryStatusLabel(status: B2bDeliveryStatus | null | undefined): string {
   return status ? B2B_DELIVERY_STATUS_LABELS[status] ?? "Status unavailable" : "Status unavailable";
 }
+
+export function isB2bDeliveryInProgress(status: B2bDeliveryStatus | null | undefined): boolean {
+  return status === "pickup_enroute" || status === "picked_up" || status === "in_transit";
+}

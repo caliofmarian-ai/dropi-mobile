@@ -1,4 +1,5 @@
-import { decimal, int, json, longtext, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import { decimal, index, int, json, longtext, mysqlEnum, mysqlTable, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
+import type { CommunityFoodDisclosureSnapshot } from "../shared/community-food-acknowledgement";
 
 /**
  * C1 occasional community offers for non-commercial users.
@@ -37,6 +38,25 @@ export const p2pCommunityListings = mysqlTable("p2pCommunityListings", {
 
 export type P2pCommunityListing = typeof p2pCommunityListings.$inferSelect;
 export type InsertP2pCommunityListing = typeof p2pCommunityListings.$inferInsert;
+
+/**
+ * A buyer's receipt for a specific seller disclosure. It does not reserve an
+ * offer, create an order, approve a seller, or certify the safety of food.
+ */
+export const p2pFoodAcknowledgements = mysqlTable("p2pFoodAcknowledgements", {
+  id: int("id").autoincrement().primaryKey(),
+  buyerId: int("buyerId").notNull(),
+  listingId: int("listingId").notNull().references(() => p2pCommunityListings.id, { onDelete: "cascade" }),
+  policyVersion: varchar("policyVersion", { length: 80 }).notNull(),
+  disclosureRevision: varchar("disclosureRevision", { length: 64 }).notNull(),
+  snapshot: json("snapshot").$type<CommunityFoodDisclosureSnapshot>().notNull(),
+  acknowledgedAt: timestamp("acknowledgedAt").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("p2pFoodAcknowledgements_buyer_revision_uidx").on(table.buyerId, table.listingId, table.policyVersion, table.disclosureRevision),
+  index("p2pFoodAcknowledgements_listing_idx").on(table.listingId),
+]);
+
+export type P2pFoodAcknowledgement = typeof p2pFoodAcknowledgements.$inferSelect;
 
 /**
  * P2P listing media persisted inside the canonical DROPi database for the

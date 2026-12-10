@@ -1,0 +1,268 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { deliveries, orders, users, type Delivery } from "../drizzle/schema";
+import type { TrpcContext } from "../server/_core/context";
+import { operationsRouter } from "../server/operations-router";
+import { ORDER_STATUS_LABELS } from "../shared/types";
+
+const { getDb } = vi.hoisted(() => ({ getDb: vi.fn() }));
+vi.mock("../server/db", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../server/db")>(),
+  getDb,
+}));
+vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockResolvedValue(undefined) }));
+
+function caller(id = 11, dropiRole: "customer" | "merchant" = "customer") {
+  return operationsRouter.createCaller({
+    user: { id, role: "user", dropiRole, channel: "C1", isActive: true } as TrpcContext["user"],
+    req: {} as TrpcContext["req"],
+    res: {} as TrpcContext["res"],
+  });
+}
+
+function useOrder(
+  status: string | null,
+  droneId?: string | null,
+  deliveryStatus: Delivery["status"] = "completed",
+  deliveryPilotId = 21,
+) {
+  const rowsByTable = new Map<object, object[]>([
+    [orders, status ? [{ id: 7, orderUid: "ORDER-7", status, customerId: 11, merchantId: 12, pilotId: 21, createdAt: new Date(0) }] : []],
+    [users, [{ id: 12, name: "Test merchant" }]],
+    [deliveries, droneId === undefined ? [] : [{ orderId: 7, droneId, status: deliveryStatus, pilotId: deliveryPilotId }]],
+  ]);
+  getDb.mockResolvedValue({
+    select: () => ({
+      from: (table: object) => ({
+        where: () => {
+          const rows = rowsByTable.get(table) ?? [];
+          const orderBy = () => Object.assign(Promise.resolve(rows), { limit });
+          const limit = (count: number) => Promise.resolve(rows.slice(0, count));
+          return Object.assign(Promise.resolve(rows), { orderBy, limit });
+        },
+      }),
+    }),
+  });
+}
+
+describe("Marketplace order transport authority", () => {
+  it.each([
+    { status: "ready", droneId: undefined, legacyMode: "auto" },
+    { status: "accepted", droneId: null, legacyMode: "auto" },
+    { status: "in_execution", droneId: " ", legacyMode: "drone" },
+    { status: "fallback", droneId: null, legacyMode: "multimodal" },
+  ])("keeps $status unassigned without persisted vehicle evidence", async ({ status, droneId, legacyMode }) => {
+    useOrder(status, droneId);
+    const api = caller();
+    const listed = await api.myOrders();
+    const detail = await api.myOrderById({ id: 7 });
+    expect(listed.orders[0]).toMatchObject({ deliveryMode: legacyMode, transportAssignment: null });
+    expect(detail).toMatchObject({ deliveryMode: legacyMode, transportAssignment: null });
+  });
+
+  it("preserves persisted drone evidence for the customer and merchant", async () => {
+    useOrder("completed", "DRONE-7");
+    const expected = { deliveryMode: "drone", vehicleType: "drone", vehicleId: "DRONE-7" };
+    for (const api of [caller(), caller(12, "merchant")]) {
+      expect((await api.myOrders()).orders[0].transportAssignment).toEqual(expected);
+      expect((await api.myOrderById({ id: 7 }))?.transportAssignment).toEqual(expected);
+    }
+  });
+
+  it.each([
+    { status: "accepted", deliveryStatus: "pre_flight", deliveryPilotId: 21, hasAssignment: true },
+    { status: "in_execution", deliveryStatus: "in_flight", deliveryPilotId: 21, hasAssignment: true },
+    { status: "in_execution", deliveryStatus: "in_flight", deliveryPilotId: 22, hasAssignment: false },
+    { status: "in_execution", deliveryStatus: "stopped", deliveryPilotId: 21, hasAssignment: false },
+    { status: "fallback", deliveryStatus: "fallback", deliveryPilotId: 21, hasAssignment: false },
+    { status: "cancelled", deliveryStatus: "in_flight", deliveryPilotId: 21, hasAssignment: false },
+    { status: "completed", deliveryStatus: "fallback", deliveryPilotId: 21, hasAssignment: false },
+  ] as const)("checks recorded evidence for $status with $deliveryStatus from pilot $deliveryPilotId", async ({
+    status, deliveryStatus, deliveryPilotId, hasAssignment,
+  }) => {
+    useOrder(status, "DRONE-7", deliveryStatus, deliveryPilotId);
+    const assignment = hasAssignment ? { deliveryMode: "drone", vehicleType: "drone", vehicleId: "DRONE-7" } : null;
+    for (const api of [caller(), caller(12, "merchant")]) {
+      expect((await api.myOrders()).orders[0].transportAssignment).toEqual(assignment);
+      expect((await api.myOrderById({ id: 7 }))?.transportAssignment).toEqual(assignment);
+    }
+  });
+
+  it("keeps transport evidence inside the existing order access boundary", async () => {
+    useOrder("completed", "DRONE-7");
+    await expect(caller(99).myOrderById({ id: 7 })).rejects.toThrow("Order not accessible for current user");
+  });
+
+  it("checks order read account scope before loading any record", async () => {
+    useOrder("completed", "DRONE-7");
+    const api = caller();
+    getDb.mockClear();
+    const wrongViewer = [
+      api.myOrders({ includeCompleted: true, viewerId: 12 }),
+      api.myOrderById({ id: 7, viewerId: 12 }),
+      api.myOrderTimeline({ orderId: 7, viewerId: 12 }),
+      api.myOrderTrace({ orderId: 7, viewerId: 12 }),
+    ];
+    const results = await Promise.allSettled(wrongViewer);
+    for (const result of results) {
+      expect(result).toMatchObject({ status: "rejected", reason: { code: "FORBIDDEN" } });
+    }
+    expect(getDb).not.toHaveBeenCalled();
+
+    await expect(api.myOrders({ includeCompleted: true, viewerId: 11 }))
+      .resolves.toMatchObject({ orders: [{ id: 7 }] });
+    await expect(caller(12, "merchant").myOrders({ includeCompleted: true, viewerId: 12 }))
+      .resolves.toMatchObject({ orders: [{ id: 7 }] });
+    await expect(api.myOrderById({ id: 7, viewerId: 11 })).resolves.toMatchObject({ id: 7 });
+    await expect(api.myOrderTimeline({ orderId: 7, viewerId: 11 })).resolves.toEqual({ events: [] });
+    await expect(api.myOrderTrace({ orderId: 7, viewerId: 11 })).resolves.toMatchObject({ proofs: [] });
+    await expect(caller(12, "merchant").myOrderById({ id: 7, viewerId: 12 })).resolves.toMatchObject({ id: 7 });
+  });
+
+  it("keys Android order details and evidence by account and hides them while signed out", () => {
+    const customer = readFileSync("app/order/[id].tsx", "utf8");
+    const merchant = readFileSync("app/merchant-order/[id].tsx", "utf8");
+    for (const view of [customer, merchant]) {
+      expect(view).toContain("const viewerId = user?.id;");
+      expect(view).toContain("const canReadOrder = viewerId != null");
+      expect(view).toMatch(/myOrderById\.useQuery\(\s*\{ id: orderId, viewerId \},\s*\{ enabled: canReadOrder \}/);
+      expect(view).toContain("if (!canReadOrder || showOrderFeedback || !order)");
+    }
+    for (const route of ["myOrderTimeline", "myOrderTrace"]) {
+      expect(customer).toContain(`trpc.operations.${route}.useQuery(`);
+      expect(customer.split(`trpc.operations.${route}.useQuery(`)[1]).toMatch(/^\s*\{ orderId, viewerId \},\s*\{ enabled: canReadOrder \}/);
+    }
+  });
+
+  it("keys Android order lists by the signed-in customer or merchant", () => {
+    const home = readFileSync("app/(tabs)/index.tsx", "utf8");
+    const dashboards = readFileSync("components/c1-transactional-dashboards.tsx", "utf8");
+    const history = readFileSync("app/(tabs)/history.tsx", "utf8");
+    expect(home).toContain("<C1TransactionalDashboard role={user.dropiRole} viewerId={user.id} />");
+    expect(dashboards).toContain("<CustomerDashboard viewerId={viewerId} />");
+    expect(dashboards).toContain("<MerchantDashboard viewerId={viewerId} />");
+    expect(dashboards.match(/myOrders\.useQuery\(\{ includeCompleted: (?:true|false), viewerId \}\)/g))
+      .toHaveLength(2);
+    expect(history).toContain("const canReadOrders = viewerId != null");
+    expect(history).toMatch(/myOrders\.useQuery\(\s*\{ includeCompleted: true, viewerId \},\s*\{ enabled: canReadOrders \}/);
+  });
+
+  it("only returns empty or missing orders when the database read succeeded", async () => {
+    getDb.mockResolvedValue(null);
+    for (const api of [caller(), caller(12, "merchant")]) {
+      await expect(api.myOrders()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+      await expect(api.myOrderById({ id: 7 })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    }
+
+    useOrder(null);
+    for (const api of [caller(), caller(12, "merchant")]) {
+      await expect(api.myOrders()).resolves.toEqual({ orders: [] });
+      await expect(api.myOrderById({ id: 7 })).resolves.toBeNull();
+    }
+  });
+
+  it("reports evidence reads as unavailable when the database is down", async () => {
+    getDb.mockResolvedValue(null);
+    const api = caller();
+    await expect(api.myOrderTimeline({ orderId: 7 })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    await expect(api.myOrderTrace({ orderId: 7 })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  });
+
+  it("returns empty evidence only after reading an accessible order and its evidence", async () => {
+    useOrder("completed");
+    const api = caller();
+    await expect(api.myOrderTimeline({ orderId: 7 })).resolves.toEqual({ events: [] });
+    await expect(api.myOrderTrace({ orderId: 7 })).resolves.toEqual({ events: [], telemetry: [], proofs: [] });
+    await expect(caller(99).myOrderTimeline({ orderId: 7 })).rejects.toThrow("Order timeline not accessible");
+    await expect(caller(99).myOrderTrace({ orderId: 7 })).rejects.toThrow("Operational trace not accessible");
+
+    useOrder(null);
+    await expect(api.myOrderTimeline({ orderId: 7 })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.myOrderTrace({ orderId: 7 })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("shows loading and retry feedback separately from empty evidence in customer order details", () => {
+    const detail = readFileSync("app/order/[id].tsx", "utf8");
+    expect(detail).toContain("timelineQuery.isSuccess && !timelineQuery.isPaused");
+    expect(detail).toContain("traceQuery.isSuccess && !traceQuery.isPaused");
+    expect(detail).toMatch(/!auditEvents \? \([\s\S]*?Order history unavailable[\s\S]*?timelineQuery\.refetch\(\)[\s\S]*?auditEvents.length === 0/);
+    expect(detail).toMatch(/!operationalTrace \? \([\s\S]*?Operational evidence unavailable[\s\S]*?traceQuery\.refetch\(\)[\s\S]*?operationalTrace.telemetry.length/);
+  });
+
+  it.each([
+    ["components/c1-transactional-dashboards.tsx", "Deliveries unavailable", "Order queue unavailable"],
+    ["app/(tabs)/history.tsx", "Order history unavailable"],
+    ["app/order/[id].tsx", "Order details unavailable"],
+    ["app/merchant-order/[id].tsx", "Order details unavailable"],
+  ])("routes failed reads in %s to retry feedback", (path, ...messages) => {
+    const source = readFileSync(path, "utf8");
+    expect(source).toMatch(/(?:orders|order)Query\.isError \|\| (?:orders|order)Query\.isPaused/);
+    expect(source).toContain("MarketplaceOrderReadFeedback");
+    for (const message of messages) expect(source).toContain(message);
+    expect(source).toMatch(/(?:orders|order)Query\.refetch\(\)/);
+  });
+
+  it("uses only the persisted assignment in the affected Android views", () => {
+    const customerList = readFileSync("components/c1-transactional-dashboards.tsx", "utf8").split("function MerchantDashboard")[0];
+    const views = [customerList, ...["app/order/[id].tsx", "app/merchant-order/[id].tsx"].map((path) => readFileSync(path, "utf8"))];
+    for (const source of views) {
+      expect(source).toContain("transportAssignment");
+      expect(source).toContain("Transport assignment unavailable");
+      expect(source).not.toMatch(/\b(?:order|item)\.(?:deliveryMode|fallbackMode|vehicleType|vehicleId)\b/);
+    }
+  });
+
+  it("refreshes recorded assignments and customer evidence without reopening order details", () => {
+    const customer = readFileSync("app/order/[id].tsx", "utf8");
+    const merchant = readFileSync("app/merchant-order/[id].tsx", "utf8");
+    expect(customer).toMatch(/refreshOrder = useCallback\(\(\) => \{[\s\S]*?refetchOrder\(\{ cancelRefetch: false \}\)[\s\S]*?refetchTimeline\(\{ cancelRefetch: false \}\)[\s\S]*?refetchTrace\(\{ cancelRefetch: false \}\)/);
+    expect(customer).toMatch(/<RefreshControl\s+refreshing=\{orderQuery\.isFetching \|\| timelineQuery\.isFetching \|\| traceQuery\.isFetching\}\s+onRefresh=\{refreshOrder\}/);
+    expect(merchant).toMatch(/refreshOrder = useCallback\(\(\) => \{\s*void refetchOrder\(\{ cancelRefetch: false \}\);/);
+    expect(merchant).toMatch(/<RefreshControl refreshing=\{orderQuery\.isFetching\} onRefresh=\{refreshOrder\}/);
+    expect(customer).toContain("useRefreshOnForeground(canReadOrder, refreshOrder)");
+    expect(merchant).toContain("useRefreshOnForeground(canReadOrder, refreshOrder)");
+    expect(customer).toContain("onRetry={refreshOrder}");
+    expect(merchant).toContain("onRetry={refreshOrder}");
+  });
+
+  it("refreshes the focused order on foreground without leaving a background listener", () => {
+    const source = readFileSync("hooks/use-refresh-on-foreground.ts", "utf8");
+    expect(source).toMatch(/useFocusEffect\(useCallback\(\(\) => \{\s*if \(!enabled\) return;/);
+    expect(source).toMatch(/AppState\.addEventListener\("change", \(state\) => \{\s*if \(state === "active"\) refresh\(\);/);
+    expect(source).toContain("return () => subscription.remove()");
+  });
+
+  it("shows merchant reporting as unavailable while keeping order actions available", () => {
+    const detail = readFileSync("app/merchant-order/[id].tsx", "utf8");
+    expect(detail).toContain("Order issue reporting is unavailable in the app.");
+    expect(detail).not.toContain("handleReportIssue");
+    expect(detail).not.toContain("Issue has been reported");
+    expect(detail).toContain("onPress={handleValidateOrder}");
+    expect(detail).toContain("onPress={handleStartPreparing}");
+    expect(detail).toContain("onPress={handleMarkReady}");
+  });
+
+  it("links both customer order views to authorized tracking without labeling a stored estimate live", () => {
+    const list = readFileSync("components/c1-transactional-dashboards.tsx", "utf8").split("function MerchantDashboard")[0];
+    const detail = readFileSync("app/order/[id].tsx", "utf8");
+    for (const view of [list, detail]) {
+      expect(view).toMatch(/status === "in_execution"[\s\S]*?pathname: "\/pilot\/live-tracking"[\s\S]*?target: "order"/);
+      expect(view).toContain("Open live tracking");
+      expect(view).not.toContain("estimatedTime");
+    }
+    expect(list).toContain("deliveryId: String(item.id)");
+    expect(detail).toContain("deliveryId: String(order.id)");
+    expect(detail).toContain("getActiveDeliveryMessage(assignment?.vehicleType)");
+  });
+
+  it("uses the recorded status when a linear delivery timeline cannot be inferred", () => {
+    const detail = readFileSync("app/order/[id].tsx", "utf8");
+    const steps = detail.match(/const TIMELINE_STEPS[^=]*= ([^;]+);/)?.[1] ?? "";
+    expect(steps).toContain('"in_execution"');
+    expect(steps).not.toMatch(/"cancelled"|"fallback"/);
+    expect(detail).toContain('order.status === "completed" ? -1 : TIMELINE_STEPS.indexOf(order.status)');
+    expect(detail).toMatch(/currentStep < 0 \? [\s\S]*?ORDER_STATUS_LABELS\[order.status\][\s\S]*?: TIMELINE_STEPS.map/);
+    expect(detail).toContain("Verified History");
+    expect(ORDER_STATUS_LABELS.in_execution).toBe("In Delivery");
+  });
+});

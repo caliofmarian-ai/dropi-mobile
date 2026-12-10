@@ -1,0 +1,34 @@
+name: Request one DROPi test email
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: dropi-owner-mailbox-smoke
+  cancel-in-progress: false
+
+jobs:
+  request:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Request recovery for the existing DROPi QA customer
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          response=$(mktemp)
+          trap 'rm -f "$response"' EXIT
+          status=$(curl --silent --show-error --proto '=https' --max-time 45 \
+            --header 'Content-Type: application/json' --output "$response" --write-out '%{http_code}' \
+            --data-binary '{"json":{"identifier":"dropi.deliveries+qa.release520@gmail.com"}}' \
+            'https://dropi-mobile-production.up.railway.app/api/trpc/dropiAuth.forgotPassword')
+          echo "DROPi recovery request returned HTTP $status"
+          if [[ "$status" != 200 ]] || ! jq -e '.result.data.json.success == true and (.error == null)' "$response" >/dev/null 2>&1; then
+            echo "DROPi did not acknowledge the request."
+            exit 1
+          fi
+          echo "Request acknowledged. Check the QA inbox for a new DROPi recovery message to confirm delivery."

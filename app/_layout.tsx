@@ -1,6 +1,6 @@
 import "@/global.css";
 import { Component, type ReactNode } from "react";
-import { LogBox, Platform, ScrollView, Text, View } from "react-native";
+import { LogBox, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 
 // Suppress known Expo Go push notification warnings (not relevant in production builds)
 LogBox.ignoreLogs([
@@ -19,6 +19,7 @@ import "@/lib/_core/nativewind-pressable";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { AuthProvider, useDropiAuth } from "@/lib/auth-context";
 import { PhantomSessionBanner } from "@/components/phantom-session-banner";
+import { useColors } from "@/hooks/use-colors";
 import { usePushNotifications } from "@/hooks/use-push-notifications";
 import { useWSNotifications } from "@/hooks/use-ws-notifications";
 import { useNotificationSound } from "@/lib/notification-sound";
@@ -122,6 +123,42 @@ function WSNotificationManager({ queryClient }: { queryClient: QueryClient }) {
   return null;
 }
 
+function SessionNavigator() {
+  const { user, loading } = useDropiAuth();
+  const colors = useColors();
+  const signedIn = !loading && Boolean(user?.isAuthenticated);
+
+  return (
+    <View style={{ flex: 1 }}>
+      <View
+        style={{ flex: 1 }}
+        accessibilityElementsHidden={loading}
+        importantForAccessibility={loading ? "no-hide-descendants" : "auto"}
+      >
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Protected guard={signedIn}>
+            <Stack.Screen name="(tabs)" />
+          </Stack.Protected>
+          <Stack.Protected guard={!signedIn}>
+            <Stack.Screen name="login" options={{ presentation: "fullScreenModal" }} />
+          </Stack.Protected>
+          <Stack.Screen name="register" />
+          <Stack.Screen name="forgot-password" />
+          <Stack.Screen name="order/[id]" />
+          <Stack.Screen name="merchant-order/[id]" />
+          <Stack.Screen name="mission/[id]" />
+          <Stack.Screen name="oauth/callback" />
+        </Stack>
+      </View>
+      {loading && (
+        <View style={[StyleSheet.absoluteFillObject, { backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }]}>
+          <Text style={{ color: colors.foreground }}>Loading...</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
 export default function RootLayout() {
   const initialInsets = initialWindowMetrics?.insets ?? DEFAULT_WEB_INSETS;
   const initialFrame = initialWindowMetrics?.frame ?? DEFAULT_WEB_FRAME;
@@ -174,14 +211,7 @@ export default function RootLayout() {
       <AuthProvider>
         <trpc.Provider client={trpcClient} queryClient={queryClient}>
           <QueryClientProvider client={queryClient}>
-            <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="login" options={{ presentation: "fullScreenModal" }} />
-              <Stack.Screen name="order/[id]" />
-              <Stack.Screen name="merchant-order/[id]" />
-              <Stack.Screen name="mission/[id]" />
-              <Stack.Screen name="oauth/callback" />
-            </Stack>
+            <SessionNavigator />
             <PhantomSessionBanner />
             <PushNotificationRegistrar />
             <WSNotificationManager queryClient={queryClient} />

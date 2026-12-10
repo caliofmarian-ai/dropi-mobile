@@ -2,6 +2,7 @@ import { RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
+import { useDropiAuth } from "@/lib/auth-context";
 import { trpc } from "@/lib/trpc";
 import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
 
@@ -42,8 +43,26 @@ function AssignedDeliveriesReadState({ label, unavailable, retrying, onRetry }: 
 export default function ActiveMissionScreen() {
   const router = useRouter();
   const colors = useColors();
-  const marketplaceQuery = trpc.operations.myMarketplacePilotOrders.useQuery();
-  const b2bQuery = trpc.operations.myPilotMissions.useQuery();
+  const { user, loading, token } = useDropiAuth();
+  const viewerId = user?.id;
+  const canReadDeliveries = !loading && Boolean(token) && viewerId != null;
+  const marketplaceQuery = trpc.operations.myMarketplacePilotOrders.useQuery(
+    { viewerId }, { enabled: canReadDeliveries },
+  );
+  const b2bQuery = trpc.operations.myPilotMissions.useQuery(
+    { viewerId }, { enabled: canReadDeliveries },
+  );
+
+  if (!canReadDeliveries) {
+    return (
+      <ScreenContainer className="px-4 pt-4">
+        <Text className="text-2xl font-bold text-foreground mb-1">Active Deliveries</Text>
+        <Text accessibilityLiveRegion="polite" className="text-sm text-muted">
+          {loading ? "Loading account…" : "Sign in to view assigned deliveries."}
+        </Text>
+      </ScreenContainer>
+    );
+  }
 
   const marketplaceUnavailable = marketplaceQuery.isError || marketplaceQuery.isPaused;
   const b2bUnavailable = b2bQuery.isError || b2bQuery.isPaused;

@@ -1,5 +1,6 @@
 import { Text, View, FlatList } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
+import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { useDropiAuth } from "@/lib/auth-context";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/shared/types";
 import type { OrderStatus } from "@/shared/types";
@@ -17,9 +18,11 @@ function StatusBadge({ status }: { status: OrderStatus }) {
 export default function HistoryScreen() {
   const { user } = useDropiAuth();
   const role = user?.dropiRole;
+  const viewerId = user?.id;
+  const canReadOrders = viewerId != null && (role === "customer" || role === "merchant");
   const ordersQuery = trpc.operations.myOrders.useQuery(
-    { includeCompleted: true },
-    { enabled: role === "customer" || role === "merchant" },
+    { includeCompleted: true, viewerId },
+    { enabled: canReadOrders },
   );
   const missionsHistoryQuery = trpc.operations.myPilotMissionHistory.useQuery(undefined, {
     enabled: role === "delivery_partner",
@@ -58,14 +61,16 @@ export default function HistoryScreen() {
   }
 
   // Merchant and Customer see order history
-  const orders = (ordersQuery.data?.orders ?? []).filter((o) => o.status === "completed" || o.status === "cancelled");
+  const unavailable = ordersQuery.isError || ordersQuery.isPaused;
+  const showOrderFeedback = canReadOrders && (unavailable || ordersQuery.isPending);
+  const orders = canReadOrders ? (ordersQuery.data?.orders ?? []).filter((o) => o.status === "completed" || o.status === "cancelled") : [];
 
   return (
     <ScreenContainer className="px-4 pt-4">
       <Text className="text-2xl font-bold text-foreground mb-1">History</Text>
       <Text className="text-sm text-muted mb-4">Past orders and deliveries</Text>
       <FlatList
-        data={orders}
+        data={showOrderFeedback ? [] : orders}
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={{ paddingBottom: 100 }}
         renderItem={({ item }) => (
@@ -83,7 +88,15 @@ export default function HistoryScreen() {
             </View>
           </View>
         )}
-        ListEmptyComponent={<View className="items-center py-12"><Text className="text-muted text-base">No history yet</Text></View>}
+        ListEmptyComponent={showOrderFeedback ? (
+          <MarketplaceOrderReadFeedback
+            loading={!unavailable || ordersQuery.isFetching}
+            unavailableMessage="Order history unavailable"
+            onRetry={() => { void ordersQuery.refetch(); }}
+          />
+        ) : (
+          <View className="items-center py-12"><Text className="text-muted text-base">No history yet</Text></View>
+        )}
       />
     </ScreenContainer>
   );
