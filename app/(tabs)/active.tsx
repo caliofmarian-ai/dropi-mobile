@@ -5,6 +5,7 @@ import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
 import { trpc } from "@/lib/trpc";
 import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
+import { b2bDeliveryStatusLabel, isB2bDeliveryInProgress } from "@/shared/b2b-delivery-status";
 
 function StatusPill({ label, color }: { label: string; color: string }) {
   return (
@@ -180,8 +181,8 @@ export default function ActiveMissionScreen() {
           <View className="mb-6">
             <Text className="text-base font-semibold text-foreground mb-2">B2B Logistics</Text>
             {b2bMissions.map((mission) => {
-              const statusLabel = mission.status.replace(/_/g, " ").toUpperCase();
-              const statusColor = mission.status === "in_progress" ? colors.primary : colors.success;
+              const statusLabel = b2bDeliveryStatusLabel(mission.recordedDeliveryStatus);
+              const statusColor = isB2bDeliveryInProgress(mission.recordedDeliveryStatus) ? colors.primary : colors.muted;
               return (
                 <TouchableOpacity
                   key={`b2b-${mission.id}`}

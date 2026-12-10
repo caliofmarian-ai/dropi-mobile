@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { b2bDeliveries } from "../drizzle/schema";
+import { b2bDeliveries, stores } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
 import { operationsRouter } from "../server/operations-router";
 import { b2bDeliveryModeLabel } from "../shared/b2b-delivery-mode";
@@ -36,13 +36,50 @@ describe("B2B delivery mode display", () => {
   it("uses the stored B2B mode in both role lists", () => {
     const merchantOrders = readFileSync("app/merchant/orders.tsx", "utf8");
     const activeDeliveries = readFileSync("app/(tabs)/active.tsx", "utf8");
-    const operations = readFileSync("server/operations-router.ts", "utf8");
-    const list = operations.slice(operations.indexOf("myPilotMissions:"), operations.indexOf("myPilotMissionById:"));
-
-    expect(list).toContain("recordedDeliveryMode: row.deliveryMode");
     expect(activeDeliveries).toContain("b2bDeliveryModeLabel(mission.recordedDeliveryMode)");
     expect(merchantOrders).toContain("b2bDeliveryModeLabel(item.deliveryMode)");
     expect(merchantOrders).not.toMatch(/icon: "(🚗|🚁)"/);
+  });
+
+  it.each([
+    ["pending", "available", null, "drone"],
+    ["assigned", "accepted", "terrestrial", "drone"],
+    ["pickup_enroute", "in_progress", "terrestrial", "any"],
+    ["picked_up", "in_progress", "drone", "any"],
+    ["in_transit", "in_progress", null, "any"],
+  ] as const)("returns persisted %s and matching transport from the list and details", async (status, legacyStatus, deliveryMode, preferredMode) => {
+    const row = { id: 7, storeId: 3, assignedPilotId: 11, status, deliveryMode, preferredMode };
+    const store = { id: 3, name: "QA store" };
+    getDb.mockResolvedValue({
+      select: () => ({
+        from: (table: object) => ({
+          where: () => {
+            if (table === b2bDeliveries) {
+              return { orderBy: () => ({ limit: async () => [row] }), limit: async () => [row] };
+            }
+            if (table === stores) return Object.assign(Promise.resolve([store]), { limit: async () => [store] });
+            throw new Error("Unexpected mission read");
+          },
+        }),
+      }),
+    });
+    const api = missionReader();
+    const expected = {
+      status: legacyStatus,
+      recordedDeliveryStatus: status,
+      recordedDeliveryMode: deliveryMode,
+      deliveryMode: deliveryMode === "drone" ? "drone" : null,
+      vehicleType: null,
+    };
+    expect(await api.myPilotMissions({ viewerId: 11 })).toMatchObject({ missions: [expected] });
+    expect(await api.myPilotMissionById({ id: 7, viewerId: 11 })).toMatchObject(expected);
+  });
+
+  it("uses the recorded delivery step for the active-list status and keeps pending offers out", () => {
+    const activeDeliveries = readFileSync("app/(tabs)/active.tsx", "utf8");
+    expect(activeDeliveries).toContain("b2bDeliveryStatusLabel(mission.recordedDeliveryStatus)");
+    expect(activeDeliveries).toContain('mission.status !== "available"');
+    expect(activeDeliveries).not.toContain("mission.status.replace");
   });
 
   it.each([

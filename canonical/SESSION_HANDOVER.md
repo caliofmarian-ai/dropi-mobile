@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-10 — Read the recorded B2B status in Active Deliveries (#425)
+
+With an existing authorized delivery-partner test account, open **Active Deliveries → B2B Logistics → Open mission** on a build that includes this change. For an assigned synthetic mission, compare the status on the card and in Mission Details. Check the saved transport category and the unavailable vehicle message. The list and detail contracts no longer derive a concrete vehicle from the preferred mode. This read-only change leaves dispatch and tracking gates in place. See the [test registry](../tests/TEST_REGISTRY.md) for the automated coverage and remaining physical acceptance.
+
 ## 2026-12-10 — Save a GPS point with a private account address (#362)
 
 In **Profil → Saved addresses**, edit or add a named address. While at that address, choose **Set GPS point from current location**, review the result and save. You can remove the point and keep the address. Changing the address text clears the previous point. In **Shop → P2P → Private parcel**, select an entry for pickup or delivery and choose whether to copy the saved point. The sibling endpoint is unaffected and the source entry can be edited independently.
