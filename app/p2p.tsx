@@ -27,6 +27,7 @@ import {
   MARKETPLACE_ITEM_CONDITIONS,
   MARKETPLACE_LISTING_POLICY_VERSION,
   MARKETPLACE_MAX_LISTING_IMAGES,
+  type MarketplaceItemCondition,
 } from "@/shared/marketplace-policy";
 import { parsePrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS, type PrivateParcelLocation } from "@/shared/private-parcel-policy";
 
@@ -110,7 +111,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const [category, setCategory] = useState("");
   const [priceCurrency, setPriceCurrency] = useState<CommunityOfferCurrency>();
   const [pendingPriceCurrency, setPendingPriceCurrency] = useState<CommunityOfferCurrency>();
-  const [itemCondition, setItemCondition] = useState<(typeof MARKETPLACE_ITEM_CONDITIONS)[number]>("other");
+  const [itemCondition, setItemCondition] = useState<MarketplaceItemCondition | null>(null);
   const [selectedImages, setSelectedImages] = useState<SelectedImage[]>([]);
   const [ingredients, setIngredients] = useState("");
   const [allergens, setAllergens] = useState("");
@@ -279,7 +280,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   function resetOfferForm() {
     setTitle(""); setDescription(""); setFixedPrice(""); setExpiryDate(null); setOfferType("donation");
     setShowExpiryCalendar(false);
-    setCategory(""); setItemCondition("other"); setSelectedImages([]);
+    setCategory(""); setItemCondition(null); setSelectedImages([]);
     setPriceCurrency(undefined);
     setPendingPriceCurrency(undefined);
     setIngredients(""); setAllergens(""); setStorageInstructions(""); setUseByDate("");
@@ -291,7 +292,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     const now = new Date();
     const expiresAt = expiryDate;
     const requirements = communityOfferRequirements(offerDraft, now);
-    if (requirements.length > 0 || !isFutureCommunityOfferExpiry(expiresAt, now)) {
+    if (requirements.length > 0 || !itemCondition || !isFutureCommunityOfferExpiry(expiresAt, now)) {
       setExpiryClock(now);
       return Alert.alert("Before submitting", requirements.join("\n"));
     }
@@ -622,12 +623,39 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
 
           <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 14 }}>Category *</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
-            {MARKETPLACE_CATEGORY_POLICIES.map((policy) => <TouchableOpacity key={policy.id} onPress={() => setCategory(policy.label)} style={{ backgroundColor: category === policy.label ? colors.primary : colors.background, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginRight: 7 }}><Text style={{ color: category === policy.label ? "#fff" : colors.foreground, fontSize: 11, fontWeight: "600" }}>{policy.label}</Text></TouchableOpacity>)}
+            {MARKETPLACE_CATEGORY_POLICIES.map((policy) => (
+              <TouchableOpacity
+                key={policy.id}
+                onPress={() => {
+                  if (category === policy.label) return;
+                  setCategory(policy.label);
+                  setItemCondition(null);
+                }}
+                style={{ backgroundColor: category === policy.label ? colors.primary : colors.background, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginRight: 7 }}
+              >
+                <Text style={{ color: category === policy.label ? "#fff" : colors.foreground, fontSize: 11, fontWeight: "600" }}>{policy.label}</Text>
+              </TouchableOpacity>
+            ))}
           </ScrollView>
 
           <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 14 }}>Item condition *</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 7 }}>
-            {MARKETPLACE_ITEM_CONDITIONS.map((condition) => <TouchableOpacity key={condition} onPress={() => setItemCondition(condition)} style={{ backgroundColor: itemCondition === condition ? colors.primary : colors.background, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginRight: 7, marginBottom: 6 }}><Text style={{ color: itemCondition === condition ? "#fff" : colors.foreground, fontSize: 11, fontWeight: "600" }}>{condition}</Text></TouchableOpacity>)}
+          <View accessibilityRole="radiogroup" accessibilityLabel="Item condition" style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 7, gap: 7 }}>
+            {MARKETPLACE_ITEM_CONDITIONS.map((condition) => {
+              const checked = itemCondition === condition;
+              return (
+                <TouchableOpacity
+                  key={condition}
+                  accessibilityRole="radio"
+                  accessibilityLabel={condition}
+                  aria-checked={checked}
+                  accessibilityState={{ checked }}
+                  onPress={() => setItemCondition(condition)}
+                  style={{ backgroundColor: checked ? colors.primary : colors.background, borderRadius: 12, paddingHorizontal: 12, minHeight: 44, justifyContent: "center" }}
+                >
+                  <Text style={{ color: checked ? "#fff" : colors.foreground, fontSize: 12, fontWeight: "600", textTransform: "capitalize" }}>{checked ? "✓ " : ""}{condition}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
           <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 10 }}>Item photos * ({selectedImages.length}/{MARKETPLACE_MAX_LISTING_IMAGES})</Text>
