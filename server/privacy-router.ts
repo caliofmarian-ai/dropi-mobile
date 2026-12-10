@@ -9,6 +9,7 @@ import {
 import { adminProcedure, protectedProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 import { executeAuthorizedPrivacyRetention, previewPrivacyRetention } from "./privacy-retention-service";
+import { hasPersonalParcelSession } from "./p2p-policy";
 import { buildPrivacySubjectExport, executePrivacyErasure, getPrivacyErasurePreview } from "./privacy-rights-service";
 
 function latestConsentByPurpose(rows: Array<typeof privacyConsents.$inferSelect>) {
@@ -74,7 +75,7 @@ export const privacyRouter = router({
     }),
 
   subjectExport: protectedProcedure.query(async ({ ctx }) =>
-    buildPrivacySubjectExport(ctx.user!.id)),
+    buildPrivacySubjectExport(ctx.user!.id, hasPersonalParcelSession(ctx))),
 
   erasurePreview: protectedProcedure.query(async ({ ctx }) =>
     getPrivacyErasurePreview(ctx.user!.id)),

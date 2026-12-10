@@ -27,6 +27,7 @@ export function DisplayCurrencyPicker({
               accessibilityRole="radio"
               accessibilityLabel={code ? `${name} (${code})` : name}
               accessibilityState={{ checked: selected, disabled }}
+              aria-checked={selected}
               className={`min-h-11 justify-center rounded-lg border px-3 ${selected ? "border-primary bg-primary/10" : "border-border bg-surface"}`}
               disabled={disabled}
               onPress={() => onChange(code)}

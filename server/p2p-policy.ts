@@ -1,3 +1,4 @@
+import type { TrpcContext } from "./_core/context";
 import { COMMUNITY_OFFER_CURRENCIES } from "../lib/community-offer-pricing";
 import { isPrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
 
@@ -80,4 +81,10 @@ export function assertPrivateParcel(input: {
   if (!isPrivateParcelWeightGrams(input.weightGrams)) {
     throw new Error(`Package weight must be between 1 and ${PRIVATE_PARCEL_MAX_WEIGHT_GRAMS} grams.`);
   }
+}
+
+
+export function hasPersonalParcelSession({ user, session }: TrpcContext): boolean {
+  return !!user && !user.isAIAgent && !!session && session.userId === user.id
+    && session.isPhantom === false && session.phantomAdminId === null;
 }

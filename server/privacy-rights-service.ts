@@ -101,7 +101,7 @@ export async function getPrivacyErasurePreview(userId: number) {
   };
 }
 
-export async function buildPrivacySubjectExport(userId: number) {
+export async function buildPrivacySubjectExport(userId: number, includePrivateParcelLocations = false) {
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");
 
@@ -259,7 +259,8 @@ export async function buildPrivacySubjectExport(userId: number) {
     },
     p2p: {
       communityListings: p2pListingRows,
-      privateParcelRequests: p2pParcelRows,
+      privateParcelRequests: includePrivateParcelLocations ? p2pParcelRows
+        : p2pParcelRows.map((parcel) => ({ ...parcel, pickupLocation: null, deliveryLocation: null })),
       foodAcknowledgements: p2pFoodAcknowledgementRows,
     },
     b2bOwnedStoreOperationalReferences: b2bRows,

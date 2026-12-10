@@ -56,6 +56,28 @@ describe("Private parcel history", () => {
     );
   });
 
+  it("rejects precise locations from a session whose account has just been erased", async () => {
+    const caller = p2pRouter.createCaller({
+      user: { id: 11, role: "user", dropiRole: "customer", channel: "C1", isActive: true },
+      session: { userId: 11, isPhantom: false, phantomAdminId: null },
+      req: { headers: {} },
+      res: {},
+    } as TrpcContext);
+    const insert = vi.fn();
+    const lock = vi.fn(async () => [{ isActive: false, zone: "Synthetic zone" }]);
+    const tx = { insert, select: () => ({ from: () => ({ where: () => ({ for: lock }) }) }) };
+    db.getDb.mockResolvedValue({ transaction: (callback: (connection: typeof tx) => unknown) => callback(tx) });
+
+    await expect(caller.createPrivateParcel({
+      viewerId: 11, pickupAddress: "Synthetic pickup", deliveryAddress: "Synthetic destination",
+      packageDescription: "Synthetic parcel", zone: "Synthetic zone", weightGrams: 100,
+      pickupLocation: { latitude: 10, longitude: 20 },
+    })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(lock).toHaveBeenCalledWith("update");
+    expect(insert).not.toHaveBeenCalled();
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
   it("reports an unavailable store without treating the history as empty", async () => {
     db.getDb.mockResolvedValueOnce(null);
     await expect(customer(11).myPrivateParcels({ viewerId: 11 })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });

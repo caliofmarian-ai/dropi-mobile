@@ -5,6 +5,15 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Private parcel device location (#362)
+
+- `tests/private-parcel-location.test.ts` covers denial, fresh position validation, cancellation, timeout, backgrounding and watcher cleanup using simulated device callbacks.
+- The [account lifecycle integration](../scripts/qa/registration.mysql.test.ts) tests the new columns and ordinary HTTP registration/authentication, optional coordinate pairs, validation and rounding, ownership, private history and export, phantom filtering and public discovery with isolated MySQL.
+- `tests/private-parcel-history.test.ts` and `tests/private-parcel-audit.test.ts` check the account-erasure lock and audit input omission.
+- Physical Android acceptance is separate. Use the existing authorized accounts on the exact APK, and record permission denied/granted, position capture and removal, history readback and isolation.
+
+---
+
 ## M1 — Account display currency (#362)
 
 - `scripts/qa/registration.mysql.test.ts` covers explicit and omitted registration preferences, save and clear, persistence after new login, invalid currency, session/account mismatch and phantom denial over HTTP with isolated MySQL.
