@@ -122,6 +122,30 @@ function WSNotificationManager({ queryClient }: { queryClient: QueryClient }) {
   return null;
 }
 
+function SessionNavigator() {
+  const { user, loading } = useDropiAuth();
+  if (loading) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+        <Text>Loading...</Text>
+      </View>
+    );
+  }
+
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Protected guard={Boolean(user?.isAuthenticated)}>
+        <Stack.Screen name="(tabs)" />
+      </Stack.Protected>
+      <Stack.Screen name="login" options={{ presentation: "fullScreenModal" }} />
+      <Stack.Screen name="order/[id]" />
+      <Stack.Screen name="merchant-order/[id]" />
+      <Stack.Screen name="mission/[id]" />
+      <Stack.Screen name="oauth/callback" />
+    </Stack>
+  );
+}
+
 export default function RootLayout() {
   const initialInsets = initialWindowMetrics?.insets ?? DEFAULT_WEB_INSETS;
   const initialFrame = initialWindowMetrics?.frame ?? DEFAULT_WEB_FRAME;
@@ -174,14 +198,7 @@ export default function RootLayout() {
       <AuthProvider>
         <trpc.Provider client={trpcClient} queryClient={queryClient}>
           <QueryClientProvider client={queryClient}>
-            <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="login" options={{ presentation: "fullScreenModal" }} />
-              <Stack.Screen name="order/[id]" />
-              <Stack.Screen name="merchant-order/[id]" />
-              <Stack.Screen name="mission/[id]" />
-              <Stack.Screen name="oauth/callback" />
-            </Stack>
+            <SessionNavigator />
             <PhantomSessionBanner />
             <PushNotificationRegistrar />
             <WSNotificationManager queryClient={queryClient} />

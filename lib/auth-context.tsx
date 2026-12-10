@@ -1,10 +1,12 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from "react";
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import type { DropiRole, Channel, DropiUser } from "@/shared/types";
 import { TEST_ROLE_IDENTITIES } from "@/shared/test-role-accounts";
 import { getApiBaseUrl, getRequiredApiBaseUrl } from "@/constants/oauth";
 import * as Auth from "@/lib/_core/auth";
+import { DEMO_KEY, TOKEN_KEY } from "./dropi-session-storage";
+import { createTRPCClient } from "./trpc";
 
 type AuthActionResult = { success: boolean; error?: string };
 
@@ -18,6 +20,10 @@ interface AuthContextType {
   login: (identifier: string, password: string) => Promise<AuthActionResult>;
   register: (data: RegisterData) => Promise<AuthActionResult & { accountPendingApproval?: boolean }>;
   logout: () => Promise<void>;
+  verificationEmailSent: boolean | undefined;
+  recordVerificationEmailDelivery: (expectedToken: string | null, sent: boolean | undefined) => void;
+  isCurrentSession: (expectedToken: string | null) => boolean;
+  markEmailVerified: (userId: number, expectedToken: string | null) => void;
   switchRole: (role: DropiRole, channel: Channel) => Promise<void>;
   enterDemoMode: (email: string) => Promise<void>;
   enterPhantomSession: (targetUserId: number) => Promise<AuthActionResult>;
@@ -41,8 +47,6 @@ interface RegisterData {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const STORAGE_KEY = "@dropi_user";
-const TOKEN_KEY = "@dropi_token";
-const DEMO_KEY = "@dropi_demo";
 const PHANTOM_KEY = "@dropi_phantom";
 
 function getApiTrpcUrl(): string {
@@ -118,11 +122,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isPhantom, setIsPhantom] = useState(false);
   const [token, setToken] = useState<string | null>(null);
 
+  const [verificationEmailSent, setVerificationEmailSent] = useState<boolean>();
+  const currentSession = useRef<string | null>(null);
+  const isCurrentSession = useCallback(
+    (expectedToken: string | null) => expectedToken !== null && currentSession.current === expectedToken,
+    [],
+  );
+
+  const recordVerificationEmailDelivery = useCallback((expectedToken: string | null, sent: boolean | undefined) => {
+    if (isCurrentSession(expectedToken)) setVerificationEmailSent(sent);
+  }, [isCurrentSession]);
+
+  const markEmailVerified = useCallback((userId: number, expectedToken: string | null) => {
+    if (!isCurrentSession(expectedToken)) return;
+    setUser((current) => current?.id === userId && !current.emailVerified
+      ? { ...current, emailVerified: true } : current);
+  }, [isCurrentSession]);
+
   const applyAuthenticatedSession = useCallback(async (
     nextUser: DropiUser,
     nextToken: string,
     phantom: boolean,
+    registrationEmailSent?: boolean,
   ) => {
+    setVerificationEmailSent(registrationEmailSent);
+    currentSession.current = nextToken;
     setUser(nextUser);
     setToken(nextToken);
     setIsDemo(false);
@@ -137,6 +161,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const clearLocalSession = useCallback(async () => {
+    currentSession.current = null;
+    setVerificationEmailSent(undefined);
     setUser(null);
     setToken(null);
     setIsDemo(false);
@@ -156,14 +182,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         ]);
 
         if (storedUser) {
-          setUser(JSON.parse(storedUser));
+          const restored: DropiUser = JSON.parse(storedUser);
+          setUser(restored);
           const demo = storedDemo === "true";
           const phantom = storedPhantom === "true";
           setIsDemo(demo);
           setIsPhantom(!demo && phantom);
-          setToken(demo ? null : storedToken);
+          currentSession.current = demo ? null : storedToken;
+          setToken(currentSession.current);
           if (storedToken && !demo) {
             await Auth.setSessionToken(storedToken);
+            if (!restored.emailVerified) {
+              // Preserve offline startup. Only this restored account may receive the server result.
+              void createTRPCClient().dropiAuth.me.query().then((profile) => {
+                if (profile?.id === restored.id && profile.emailVerified) {
+                  markEmailVerified(restored.id, storedToken);
+                }
+              }).catch(() => {});
+            }
           } else if (demo) {
             await Auth.removeSessionToken();
           }
@@ -173,7 +209,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setLoading(false);
     })();
-  }, []);
+  }, [markEmailVerified]);
 
   const login = useCallback(async (identifier: string, password: string): Promise<AuthActionResult> => {
     try {
@@ -215,7 +251,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      await applyAuthenticatedSession(toDropiUser(result.user, data.name), result.token, false);
+      await applyAuthenticatedSession(
+        toDropiUser(result.user, data.name), result.token, false,
+        typeof result.emailVerificationSent === "boolean" ? result.emailVerificationSent : undefined,
+      );
       return { success: true, accountPendingApproval: false };
     } catch (error: any) {
       return { success: false, error: error.message || "Registration failed" };
@@ -227,6 +266,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const demoUser = DEMO_USERS[normalizedEmail];
     if (!demoUser) return;
 
+    currentSession.current = null;
     setUser(demoUser);
     setIsDemo(true);
     setIsPhantom(false);
@@ -349,6 +389,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       login,
       register,
       logout,
+      isCurrentSession,
+      verificationEmailSent,
+      recordVerificationEmailDelivery,
+      markEmailVerified,
       switchRole,
       enterDemoMode,
       enterPhantomSession,

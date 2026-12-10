@@ -90,6 +90,20 @@ export const MARKETPLACE_MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 export const MARKETPLACE_ITEM_CONDITIONS = ["new", "used", "prepared", "other"] as const;
 export type MarketplaceItemCondition = (typeof MARKETPLACE_ITEM_CONDITIONS)[number];
 
+export const MARKETPLACE_FOOD_DECLARATION_LIMITS = {
+  minRequiredLength: 2,
+  ingredients: 3000,
+  allergens: 2000,
+  storageInstructions: 2000,
+  useByDate: 40,
+} as const;
+
+function isValidRequiredFoodText(value: unknown, maxLength: number): boolean {
+  if (typeof value !== "string") return false;
+  const length = value.trim().length;
+  return length >= MARKETPLACE_FOOD_DECLARATION_LIMITS.minRequiredLength && length <= maxLength;
+}
+
 export type MarketplaceListingAttestation = {
   rulesAccepted: boolean;
   truthfulListing: boolean;
@@ -98,14 +112,63 @@ export type MarketplaceListingAttestation = {
   moderationAcknowledged: boolean;
 };
 
+export const MARKETPLACE_LISTING_DECLARATIONS = [
+  { key: "rulesAccepted", label: "Posting rules accepted", error: "Marketplace posting rules must be accepted." },
+  { key: "truthfulListing", label: "Listing information is truthful", error: "The poster must confirm that listing information is truthful." },
+  { key: "authorizedToOffer", label: "Authorized to offer the item", error: "The poster must confirm authorization to offer the item." },
+  { key: "notProhibitedRestricted", label: "Item is not prohibited or restricted", error: "The poster must confirm the item is not prohibited or restricted by Marketplace rules." },
+  { key: "moderationAcknowledged", label: "Moderation and removal acknowledged", error: "Marketplace moderation and removal authority must be acknowledged." },
+] as const satisfies readonly { key: keyof MarketplaceListingAttestation; label: string; error: string }[];
+
 export function assertMarketplaceListingAttestation(attestation: MarketplaceListingAttestation): void {
-  if (!attestation.rulesAccepted) throw new Error("Marketplace posting rules must be accepted.");
-  if (!attestation.truthfulListing) throw new Error("The poster must confirm that listing information is truthful.");
-  if (!attestation.authorizedToOffer) throw new Error("The poster must confirm authorization to offer the item.");
-  if (!attestation.notProhibitedRestricted) throw new Error("The poster must confirm the item is not prohibited or restricted by Marketplace rules.");
-  if (!attestation.moderationAcknowledged) throw new Error("Marketplace moderation and removal authority must be acknowledged.");
+  for (const { key, error } of MARKETPLACE_LISTING_DECLARATIONS) {
+    if (attestation[key] !== true) throw new Error(error);
+  }
 }
 
 export function isFoodMarketplaceCategory(category: string): boolean {
   return normalizeMarketplaceCategory(category) === "Food & Groceries";
+}
+
+export function communityOfferApprovalBlock(listing: {
+  category: string | null;
+  itemCondition: string | null;
+  policyVersion: string | null;
+  attestedAt: Date | string | null;
+  attestationData: Partial<MarketplaceListingAttestation> | null;
+  imageUrls: unknown;
+  foodSafety: unknown;
+  expiresAt: Date | string;
+}, now: Date = new Date()): string | null {
+  if (!listing.category || !listing.itemCondition || !listing.policyVersion || !listing.attestedAt) {
+    return "Listing is missing governed submission metadata and cannot be approved.";
+  }
+  if (MARKETPLACE_LISTING_DECLARATIONS.some(({ key }) => listing.attestationData?.[key] !== true)) {
+    return "Complete seller declarations are required before approval.";
+  }
+  if (!Array.isArray(listing.imageUrls) || listing.imageUrls.length < 1) {
+    return "Listing must include at least one item image before approval.";
+  }
+  const categoryPolicy = getMarketplaceCategoryPolicy(listing.category);
+  if (!categoryPolicy) return "Category is not eligible for the controlled DROPi Marketplace.";
+  if (categoryPolicy.id === "food-groceries") {
+    const declarations = typeof listing.foodSafety === "object" ? listing.foodSafety as Record<string, unknown> | null : null;
+    const limits = MARKETPLACE_FOOD_DECLARATION_LIMITS;
+    if (!declarations || !isValidRequiredFoodText(declarations.ingredients, limits.ingredients)
+      || !isValidRequiredFoodText(declarations.allergens, limits.allergens)
+      || !isValidRequiredFoodText(declarations.storageInstructions, limits.storageInstructions)) {
+      return "Food listings require complete ingredients, allergen and storage information before approval.";
+    }
+    const useByDate = declarations.useByDate;
+    if (useByDate != null && (typeof useByDate !== "string" || useByDate.trim().length > limits.useByDate)) {
+      return "The use-by or consumption date is invalid.";
+    }
+    if (listing.itemCondition === "prepared" && (typeof useByDate !== "string" || !useByDate.trim())) {
+      return "Prepared food listings require a use-by or consumption date before approval.";
+    }
+  }
+  const expiry = new Date(listing.expiresAt).getTime();
+  if (!Number.isFinite(expiry)) return "Listing expiry is unavailable.";
+  if (expiry <= now.getTime()) return "Expired community offers cannot be approved";
+  return null;
 }

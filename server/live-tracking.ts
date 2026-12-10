@@ -10,7 +10,6 @@
  */
 import { WebSocketServer, WebSocket } from "ws";
 import { URL } from "url";
-import { createInAppNotification } from "./create-notification";
 import {
   authorizeTrackingSession,
   TrackingAccessError,
@@ -213,7 +212,6 @@ async function handlePilotMessage(
     return;
   }
 
-  delivery.lastPosition = position;
   await recordTelemetrySample({
     channel: traceChannelForTarget(authorization.target),
     targetType: authorization.target,
@@ -227,6 +225,11 @@ async function handlePilotMessage(
     vehicleType: position.vehicleType,
     recordedAt: new Date(position.timestamp),
   });
+
+  // Persistence can finish after the broadcaster disconnects or a newer sample arrives.
+  if (ws.readyState !== WebSocket.OPEN || activeDeliveries.get(key) !== delivery) return;
+  if (delivery.lastPosition && position.timestamp <= delivery.lastPosition.timestamp) return;
+  delivery.lastPosition = position;
 
   // #426 owns the recorded destination contract. Coordinates supplied by a
   // broadcaster are telemetry and cannot establish the mission's destination.

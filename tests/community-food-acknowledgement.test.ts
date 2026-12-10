@@ -1,0 +1,143 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { TrpcContext } from "../server/_core/context";
+import { communityFoodDisclosure } from "../server/community-food-acknowledgement";
+import { p2pRouter } from "../server/p2p-router";
+import { COMMUNITY_FOOD_ACKNOWLEDGEMENT_POLICY_VERSION } from "../shared/community-food-acknowledgement";
+
+const dbMock = vi.hoisted(() => ({ getDb: vi.fn(), createAuditLog: vi.fn() }));
+vi.mock("../server/db", () => dbMock);
+vi.mock("../server/_core/sdk", () => ({ sdk: {} }));
+vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockResolvedValue(undefined) }));
+
+const listing = {
+  id: 11,
+  ownerId: 9,
+  title: "Rice portions",
+  zone: "QA Zone",
+  category: "Food & Groceries",
+  itemCondition: "prepared" as const,
+  offerType: "donation" as const,
+  fixedPrice: null,
+  currency: "PHP",
+  status: "approved" as const,
+  policyVersion: "marketplace-listing-v1-2026-09-05",
+  attestedAt: new Date("2026-01-01T00:00:00Z"),
+  attestationData: { rulesAccepted: true, truthfulListing: true, authorizedToOffer: true, notProhibitedRestricted: true, moderationAcknowledged: true },
+  imageUrls: ["/api/p2p/media/synthetic-photo"],
+  foodSafety: { ingredients: "Rice, soy", allergens: "Soy", storageInstructions: "Keep chilled", useByDate: "31 December 2099" },
+  expiresAt: new Date("2100-01-01T00:00:00Z"),
+};
+
+const target = {
+  listingId: listing.id,
+  viewerId: 1,
+  zone: listing.zone,
+  disclosureRevision: communityFoodDisclosure(listing)!.revision,
+  policyVersion: COMMUNITY_FOOD_ACKNOWLEDGEMENT_POLICY_VERSION,
+};
+
+function caller(overrides: Record<string, unknown> = {}, session: unknown = {
+  userId: 1, isPhantom: false, phantomAdminId: null, expiresAt: new Date("2100-01-01T00:00:00Z"),
+}) {
+  return p2pRouter.createCaller({
+    user: { id: 1, role: "user", dropiRole: "customer", channel: "C1", isActive: true, zone: "QA Zone", isAIAgent: false, ...overrides },
+    session,
+    req: { headers: {}, ip: "127.0.0.1" },
+    res: {},
+  } as TrpcContext);
+}
+
+describe("community food disclosure revisions", () => {
+  it("changes the revision when displayed declarations or seller context change", () => {
+    const base = communityFoodDisclosure(listing)!;
+    for (const changed of [
+      { ...listing, title: "New title" },
+      { ...listing, ownerId: 10 },
+      { ...listing, zone: "Another zone" },
+      { ...listing, policyVersion: "updated-seller-policy" },
+      { ...listing, attestedAt: new Date("2026-01-02T00:00:00Z") },
+      { ...listing, expiresAt: new Date("2100-01-02T00:00:00Z") },
+      { ...listing, foodSafety: { ...listing.foodSafety, allergens: "Soy, peanuts" } },
+    ]) expect(communityFoodDisclosure(changed)?.revision).not.toBe(base.revision);
+    expect(communityFoodDisclosure({ ...listing, foodSafety: { ...listing.foodSafety, allergens: "  Soy  " } })?.revision).toBe(base.revision);
+    expect(base.snapshot).not.toHaveProperty("ownerId");
+    expect(base.snapshot).not.toHaveProperty("attestationData");
+  });
+
+  it("does not offer an acknowledgement revision for unavailable or incomplete food", () => {
+    for (const changed of [
+      { ...listing, status: "closed" as const },
+      { ...listing, status: "pending_review" as const },
+      { ...listing, category: "Other" },
+      { ...listing, expiresAt: new Date("2020-01-01T00:00:00Z") },
+      { ...listing, foodSafety: null },
+      { ...listing, foodSafety: { ...listing.foodSafety, allergens: " " } },
+      { ...listing, foodSafety: { ...listing.foodSafety, useByDate: " " } },
+      { ...listing, attestedAt: new Date(NaN) },
+      { ...listing, attestationData: { ...listing.attestationData, truthfulListing: false } },
+    ]) expect(communityFoodDisclosure(changed)).toBeNull();
+  });
+});
+
+describe("community food acknowledgement routes", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    dbMock.getDb.mockResolvedValue({ transaction: vi.fn() });
+  });
+
+  it("requires an explicit true acknowledgement and a viewer identity", async () => {
+    await expect(caller().acknowledgeCommunityFood({ ...target, acknowledged: false } as never)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const { viewerId, ...withoutViewer } = target;
+    await expect(caller().acknowledgeCommunityFood({ ...withoutViewer, acknowledged: true } as never)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("rejects wrong account, role, activity and operating zone without a transaction", async () => {
+    for (const overrides of [
+      { id: 2 }, { dropiRole: "merchant" }, { isActive: false }, { zone: null }, { zone: "Another zone" },
+      { dropiRole: "operations_manager", channel: "C2" },
+    ]) await expect(caller(overrides).acknowledgeCommunityFood({ ...target, acknowledged: true })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const db = await dbMock.getDb();
+    expect(db.transaction).not.toHaveBeenCalled();
+  });
+
+  it("does not let Phantom or AI sessions record that the customer personally read food information", async () => {
+    await expect(caller({}, { isPhantom: true, phantomAdminId: 2 }).acknowledgeCommunityFood({ ...target, acknowledged: true })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller({ isAIAgent: true }).acknowledgeCommunityFood({ ...target, acknowledged: true })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const db = await dbMock.getDb();
+    expect(db.transaction).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when normal personal session attribution is missing, mismatched or expired", async () => {
+    for (const session of [
+      null,
+      { userId: 1, isPhantom: false, phantomAdminId: null },
+      { userId: 2, isPhantom: false, phantomAdminId: null, expiresAt: new Date("2100-01-01T00:00:00Z") },
+      { userId: 1, isPhantom: false, phantomAdminId: null, expiresAt: new Date("2020-01-01T00:00:00Z") },
+    ]) await expect(caller({}, session).acknowledgeCommunityFood({ ...target, acknowledged: true })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const db = await dbMock.getDb();
+    expect(db.transaction).not.toHaveBeenCalled();
+  });
+
+  it("rejects outdated acknowledgement wording before a transaction", async () => {
+    await expect(caller().acknowledgeCommunityFood({ ...target, policyVersion: "older-policy", acknowledged: true })).rejects.toMatchObject({ code: "CONFLICT" });
+    const db = await dbMock.getDb();
+    expect(db.transaction).not.toHaveBeenCalled();
+  });
+
+  it("returns only the public offer projection and a server revision", async () => {
+    let reads = 0;
+    dbMock.getDb.mockResolvedValue({
+      select: () => ({ from: () => ({ where: () => {
+        reads += 1;
+        if (reads === 2) return Promise.resolve([{ count: 1 }]);
+        return { orderBy: () => ({ limit: () => ({ offset: async () => [listing] }) }) };
+      } }) }),
+    });
+    const result = await caller().publicCommunityOffers({ zone: listing.zone, listingId: listing.id });
+    expect(result.offers[0].foodDisclosureRevision).toBe(target.disclosureRevision);
+    expect(result.offers[0]).not.toHaveProperty("ownerId");
+    expect(result.offers[0]).not.toHaveProperty("attestationData");
+    expect(result.offers[0]).not.toHaveProperty("attestedAt");
+    expect(result.offers[0]).not.toHaveProperty("status");
+  });
+});
