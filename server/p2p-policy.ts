@@ -1,6 +1,12 @@
+import { z } from "zod";
 import type { TrpcContext } from "./_core/context";
 import { COMMUNITY_OFFER_CURRENCIES } from "../lib/community-offer-pricing";
-import { isPrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
+import { isPrivateParcelWeightGrams, normalizePrivateParcelLocation, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
+
+export const privateParcelLocationSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+}).transform((location) => normalizePrivateParcelLocation(location)!);
 
 export const P2P_MAX_ACTIVE_COMMUNITY_LISTINGS = 3 as const;
 

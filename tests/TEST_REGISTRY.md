@@ -5,6 +5,14 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — GPS point on a saved account address (#362)
+
+- The isolated HTTP MySQL suite covers round-trip normalization, input bounds, idempotent retry, conflicting points, legacy edits, explicit removal, owner export, Phantom denial, copying into a synthetic private parcel and account erasure.
+- The foreground GPS tests cover denied permission, cancellation, timeout, backgrounding and watcher cleanup. The P2P contract checks that each chooser needs a separate confirmation and does not submit a request. The audit test verifies omission of the raw point.
+- On the exact internal APK, use the authorized QA accounts and synthetic address text. Check capture with permission, reopening the saved entry, both reuse options, editing the copied text, removing the saved point and isolation when changing accounts. A synthetic draft can be checked without initiating a real parcel.
+
+---
+
 ## M1 — Recorded Marketplace stops in Live Tracking (#426)
 
 - `scripts/qa/registration.mysql.test.ts` uses the existing synthetic session fixtures and isolated MySQL to verify the two-field response, independent missing values, signed-out access, account mismatch, admin and Phantom denial, participant removal and the completed state.

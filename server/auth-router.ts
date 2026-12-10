@@ -2,7 +2,7 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { savedAccountAddresses, users } from "../drizzle/schema";
 import { SAVED_ADDRESS_LABEL_MAX_LENGTH, SAVED_ADDRESS_LIMIT, SAVED_ADDRESS_MAX_LENGTH } from "../shared/saved-account-address";
-import { hasPersonalParcelSession } from "./p2p-policy";
+import { hasPersonalParcelSession, privateParcelLocationSchema } from "./p2p-policy";
 import { FIAT_CURRENCIES } from "../shared/fiat-currency";
 import type { TrpcContext } from "./_core/context";
 import { TRPCError } from "@trpc/server";
@@ -122,6 +122,7 @@ const addressChangeSchema = z.discriminatedUnion("action", [
     id: z.uuid().optional(),
     label: z.string().trim().min(1).max(SAVED_ADDRESS_LABEL_MAX_LENGTH),
     address: z.string().trim().min(1).max(SAVED_ADDRESS_MAX_LENGTH),
+    capturedLocation: privateParcelLocationSchema.nullish(),
   }),
   z.object({ action: z.literal("remove"), id: z.uuid() }),
 ]);
@@ -137,6 +138,7 @@ const savedAddressFields = {
   id: savedAccountAddresses.id,
   label: savedAccountAddresses.label,
   address: savedAccountAddresses.address,
+  location: savedAccountAddresses.location,
 };
 
 function requirePersonalCurrencySettings(ctx: TrpcContext, expectedUserId: number) {
@@ -759,23 +761,33 @@ export const dropiAuthRouter = router({
         const addresses = await tx.select(savedAddressFields).from(savedAccountAddresses).where(owned);
         const duplicate = addresses.find(({ label, id }) => id !== input.id && label.toLowerCase() === input.label.toLowerCase());
         if (duplicate) {
-          if (!input.id && duplicate.label === input.label && duplicate.address === input.address) {
+          const sameLocation = input.capturedLocation === undefined
+            || (duplicate.location?.latitude === input.capturedLocation?.latitude
+              && duplicate.location?.longitude === input.capturedLocation?.longitude);
+          if (!input.id && duplicate.label === input.label && duplicate.address === input.address && sameLocation) {
             return addresses.sort((a, b) => a.label.localeCompare(b.label));
           }
           throw new TRPCError({ code: "CONFLICT", message: "Use a different label for this address." });
         }
 
         if (input.id) {
-          if (!addresses.some(({ id }) => id === input.id)) {
+          const original = addresses.find(({ id }) => id === input.id);
+          if (!original) {
             throw new TRPCError({ code: "NOT_FOUND", message: "This saved address is unavailable." });
           }
-          await tx.update(savedAccountAddresses).set({ label: input.label, address: input.address })
+          // A legacy edit can keep the point only while the stored address is unchanged.
+          const location = input.capturedLocation === undefined
+            ? (original.address === input.address ? original.location : null)
+            : input.capturedLocation;
+          await tx.update(savedAccountAddresses).set({ label: input.label, address: input.address, location })
             .where(and(owned, eq(savedAccountAddresses.id, input.id)));
         } else {
           if (addresses.length >= SAVED_ADDRESS_LIMIT) {
             throw new TRPCError({ code: "BAD_REQUEST", message: "Remove a saved address before adding another." });
           }
-          await tx.insert(savedAccountAddresses).values({ id: randomUUID(), ownerId, label: input.label, address: input.address });
+          await tx.insert(savedAccountAddresses).values({
+            id: randomUUID(), ownerId, label: input.label, address: input.address, location: input.capturedLocation ?? null,
+          });
         }
       }
       return tx.select(savedAddressFields).from(savedAccountAddresses).where(owned).orderBy(savedAccountAddresses.label);

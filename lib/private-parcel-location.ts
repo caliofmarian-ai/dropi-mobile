@@ -5,8 +5,10 @@ import { normalizePrivateParcelLocation, type PrivateParcelLocation } from "../s
 const LOCATION_TIMEOUT_MS = 15_000;
 
 export async function readPrivateParcelDeviceLocation(signal: AbortSignal): Promise<PrivateParcelLocation | undefined> {
+  const cancelled = () => signal.aborted || AppState.currentState === "background";
+  if (cancelled()) return;
   const permission = await Location.requestForegroundPermissionsAsync();
-  if (signal.aborted) return;
+  if (cancelled()) return;
   if (!permission.granted) {
     throw new Error("Location permission was denied. You can still enter the address manually.");
   }

@@ -6,11 +6,14 @@ const { createAuditLog } = vi.hoisted(() => ({ createAuditLog: vi.fn() }));
 vi.mock("../server/db", () => ({ createAuditLog }));
 
 describe("private parcel audit minimization", () => {
-  it("omits a private address mutation's label, id and address from generic audit details", async () => {
+  it("omits a private address mutation's label, id, address and point from generic audit details", async () => {
     await logProcedureCall({
       ctx: { user: { id: 41, channel: "C1", dropiRole: "customer" }, req: { headers: {} } } as TrpcContext,
       path: "dropiAuth.changeSavedAddress", procedureType: "mutation", startTime: Date.now(), success: true,
-      input: { id: "synthetic-address-id", label: "Synthetic label", address: "Synthetic lane" },
+      input: {
+        id: "synthetic-address-id", label: "Synthetic label", address: "Synthetic lane",
+        capturedLocation: { latitude: 10, longitude: 20 },
+      },
     });
     expect(createAuditLog).toHaveBeenLastCalledWith(expect.objectContaining({
       resourceId: null, details: expect.objectContaining({ input: null, decision: null }),

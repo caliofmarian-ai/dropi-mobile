@@ -1,12 +1,19 @@
-import { useRef, useState } from "react";
-import { ActivityIndicator, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Platform, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useDropiAuth } from "@/lib/auth-context";
+import { readPrivateParcelDeviceLocation } from "@/lib/private-parcel-location";
 import { trpc } from "@/lib/trpc";
+import type { PrivateParcelLocation } from "@/shared/private-parcel-policy";
 import { SAVED_ADDRESS_LABEL_MAX_LENGTH, SAVED_ADDRESS_LIMIT, SAVED_ADDRESS_MAX_LENGTH } from "@/shared/saved-account-address";
 
 const EMPTY_DRAFT = { label: "", address: "" };
 const ACTION_STYLE = "min-h-11 justify-center px-2";
-type Draft = typeof EMPTY_DRAFT & { id?: string };
+type Draft = typeof EMPTY_DRAFT & {
+  id?: string;
+  location?: PrivateParcelLocation | null;
+  capturedLocation?: PrivateParcelLocation | null;
+};
+type AddressChange = ({ action: "save" } & Omit<Draft, "location">) | { action: "remove"; id: string };
 
 export function AccountSavedAddresses({ userId }: { userId: number }) {
   const { token, isCurrentSession } = useDropiAuth();
@@ -18,9 +25,53 @@ export function AccountSavedAddresses({ userId }: { userId: number }) {
   const [confirmRemoval, setConfirmRemoval] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const busy = useRef(false);
+  const [capturingLocation, setCapturingLocation] = useState(false);
+  const locationRequest = useRef<AbortController | null>(null);
 
-  async function update(input: { action: "save"; id?: string; label: string; address: string } | { action: "remove"; id: string }) {
-    if (busy.current || !addresses.isSuccess || addresses.isFetching || !isCurrentSession(token)) return;
+  useEffect(() => () => {
+    const request = locationRequest.current;
+    locationRequest.current = null;
+    request?.abort();
+  }, [token]);
+
+  function stopLocationCapture() {
+    locationRequest.current?.abort();
+    locationRequest.current = null;
+    setCapturingLocation(false);
+  }
+
+  function openDraft(next: Draft | null) {
+    stopLocationCapture();
+    setDraft(next);
+    setMessage("");
+  }
+
+  async function captureLocation() {
+    if (Platform.OS === "web" || !draft?.address.trim() || busy.current
+      || locationRequest.current || !isCurrentSession(token)) return;
+    const controller = new AbortController();
+    const { id, address } = draft;
+    locationRequest.current = controller;
+    setCapturingLocation(true);
+    setMessage("");
+    const currentRequest = () => locationRequest.current === controller && isCurrentSession(token);
+    try {
+      const location = await readPrivateParcelDeviceLocation(controller.signal);
+      if (!location || !currentRequest()) return;
+      setDraft((current) => current && current.id === id && current.address === address
+        ? { ...current, location, capturedLocation: location } : current);
+    } catch (error) {
+      if (currentRequest()) setMessage(error instanceof Error ? error.message : "Current location is unavailable.");
+    } finally {
+      if (currentRequest()) {
+        locationRequest.current = null;
+        setCapturingLocation(false);
+      }
+    }
+  }
+
+  async function update(input: AddressChange) {
+    if (busy.current || locationRequest.current || !addresses.isSuccess || addresses.isFetching || !isCurrentSession(token)) return;
     busy.current = true;
     setMessage("");
     try {
@@ -61,6 +112,7 @@ export function AccountSavedAddresses({ userId }: { userId: number }) {
             <View key={item.id} className="mt-3 border-t border-border pt-3">
               <Text className="text-sm font-semibold text-foreground">{item.label}</Text>
               <Text className="text-sm text-foreground">{item.address}</Text>
+              {!!item.location && <Text className="text-xs text-muted">GPS point saved</Text>}
               {confirmRemoval === item.id ? (
                 <View className="flex-row flex-wrap">
                   <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={change.isPending}
@@ -75,11 +127,11 @@ export function AccountSavedAddresses({ userId }: { userId: number }) {
               ) : (
                 <View className="flex-row flex-wrap">
                   <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Edit ${item.label}`}
-                    className={ACTION_STYLE} disabled={change.isPending} onPress={() => { setConfirmRemoval(null); setDraft(item); setMessage(""); }}>
+                    className={ACTION_STYLE} disabled={change.isPending} onPress={() => { setConfirmRemoval(null); openDraft(item); }}>
                     <Text className="text-primary">Edit</Text>
                   </TouchableOpacity>
                   <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Remove ${item.label}`}
-                    className={ACTION_STYLE} disabled={change.isPending} onPress={() => { setDraft(null); setConfirmRemoval(item.id); setMessage(""); }}>
+                    className={ACTION_STYLE} disabled={change.isPending} onPress={() => { openDraft(null); setConfirmRemoval(item.id); }}>
                     <Text className="text-error">Remove</Text>
                   </TouchableOpacity>
                 </View>
@@ -93,24 +145,53 @@ export function AccountSavedAddresses({ userId }: { userId: number }) {
                 editable={!change.isPending} value={draft.label} onChangeText={(label) => setDraft({ ...draft, label })}
                 className="text-foreground min-h-11 px-3 border border-border rounded-lg" />
               <TextInput accessibilityLabel="Street address" placeholder="Street address" maxLength={SAVED_ADDRESS_MAX_LENGTH}
-                multiline editable={!change.isPending} value={draft.address} onChangeText={(address) => setDraft({ ...draft, address })}
+                multiline editable={!change.isPending} value={draft.address} onChangeText={(address) => {
+                  stopLocationCapture();
+                  setMessage("");
+                  setDraft((current) => current ? { ...current, address, location: null, capturedLocation: null } : current);
+                }}
                 className="text-foreground min-h-14 px-3 py-2 border border-border rounded-lg" />
+              {Platform.OS !== "web" && (
+                <View>
+                  <Text className="text-xs text-muted">Set the point while you are at this address.</Text>
+                  <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE}
+                    disabled={change.isPending || !draft.address.trim()}
+                    onPress={() => { if (capturingLocation) stopLocationCapture(); else void captureLocation(); }}>
+                    <Text className="text-primary">{capturingLocation ? "Cancel GPS capture" : "Set GPS point from current location"}</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+              {!!draft.location && (
+                <View>
+                  <Text className="text-xs text-muted">GPS point: {draft.location.latitude.toFixed(5)}, {draft.location.longitude.toFixed(5)}</Text>
+                  <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={change.isPending}
+                    onPress={() => {
+                      stopLocationCapture();
+                      setDraft((current) => current ? { ...current, location: null, capturedLocation: null } : current);
+                    }}>
+                    <Text className="text-primary">Remove GPS point</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
               <View className="flex-row flex-wrap">
                 <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE}
-                  disabled={change.isPending || !draft.label.trim() || !draft.address.trim()}
-                  onPress={() => void update({ action: "save", ...draft })}>
+                  disabled={change.isPending || capturingLocation || !draft.label.trim() || !draft.address.trim()}
+                  onPress={() => {
+                    const { id, label, address, capturedLocation } = draft;
+                    void update({ action: "save", id, label, address, capturedLocation });
+                  }}>
                   <Text className={draft.label.trim() && draft.address.trim() ? "text-primary" : "text-muted"}>
                     {change.isPending ? "Saving…" : "Save address"}
                   </Text>
                 </TouchableOpacity>
-                <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={change.isPending} onPress={() => setDraft(null)}>
+                <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={change.isPending} onPress={() => openDraft(null)}>
                   <Text className="text-primary">Cancel</Text>
                 </TouchableOpacity>
               </View>
             </View>
           ) : addresses.data.length < SAVED_ADDRESS_LIMIT && (
             <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={change.isPending}
-              onPress={() => { setConfirmRemoval(null); setDraft(EMPTY_DRAFT); setMessage(""); }}>
+              onPress={() => { setConfirmRemoval(null); openDraft(EMPTY_DRAFT); }}>
               <Text className="text-primary font-semibold">Add address</Text>
             </TouchableOpacity>
           )}

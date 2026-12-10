@@ -251,34 +251,49 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const saveAddress = {
     ...targetScope, action: "save" as const, label: " Test address ", address: " Synthetic lane 7 ",
   };
+  const capturedLocation = { latitude: 10.123456, longitude: 20.654321 };
+  const location = { latitude: 10.12346, longitude: 20.65432 };
   expect(await direct.dropiAuth.savedAddresses.query(targetScope)).toEqual([]);
   await expect(client().dropiAuth.savedAddresses.query(targetScope)).rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
   await expect(admin.dropiAuth.changeSavedAddress.mutate(saveAddress)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
 
   const replies = await Promise.all([
-    direct.dropiAuth.changeSavedAddress.mutate(saveAddress),
-    direct.dropiAuth.changeSavedAddress.mutate(saveAddress),
+    direct.dropiAuth.changeSavedAddress.mutate({ ...saveAddress, capturedLocation }),
+    direct.dropiAuth.changeSavedAddress.mutate({ ...saveAddress, capturedLocation }),
   ]);
   expect(replies[0]).toEqual(replies[1]);
   expect(replies[0]).toHaveLength(1);
   const [bookAddress] = replies[0];
-  expect(bookAddress).toMatchObject({ label: "Test address", address: "Synthetic lane 7" });
+  expect(bookAddress).toMatchObject({ label: "Test address", address: "Synthetic lane 7", location });
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({ ...saveAddress, capturedLocation: { latitude: 91, longitude: 0 } }))
+    .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({ ...saveAddress, capturedLocation: null }))
+    .rejects.toMatchObject({ data: { code: "CONFLICT" } });
   await expect(direct.dropiAuth.changeSavedAddress.mutate({ ...saveAddress, label: "test ADDRESS", address: "Other synthetic lane" }))
     .rejects.toMatchObject({ data: { code: "CONFLICT" } });
+  const updateAddress = { ...saveAddress, id: bookAddress.id, label: "Renamed address" };
+  expect(await direct.dropiAuth.changeSavedAddress.mutate(updateAddress))
+    .toContainEqual({ ...bookAddress, label: updateAddress.label });
   const updatedAddress = "Synthetic lane 9";
-  expect(await direct.dropiAuth.changeSavedAddress.mutate({ ...saveAddress, id: bookAddress.id, address: updatedAddress }))
-    .toContainEqual({ ...bookAddress, address: updatedAddress });
-  expect(await direct.dropiAuth.savedAddresses.query(targetScope)).toContainEqual({ ...bookAddress, address: updatedAddress });
+  const moved = { ...updateAddress, address: updatedAddress };
+  const movedAddress = { ...bookAddress, label: moved.label, address: moved.address };
+  expect(await direct.dropiAuth.changeSavedAddress.mutate(moved)).toEqual([{ ...movedAddress, location: null }]);
+  await direct.dropiAuth.changeSavedAddress.mutate({ ...moved, capturedLocation });
+  expect(await direct.dropiAuth.changeSavedAddress.mutate({ ...moved, capturedLocation: null }))
+    .toEqual([{ ...movedAddress, location: null }]);
+  await direct.dropiAuth.changeSavedAddress.mutate({ ...moved, capturedLocation });
+  const savedAddressBook = await direct.dropiAuth.savedAddresses.query(targetScope);
+  expect(savedAddressBook).toEqual([movedAddress]);
   expect(JSON.parse((await direct.privacy.subjectExport.query()).content).savedAddresses)
-    .toContainEqual({ label: bookAddress.label, address: updatedAddress });
+    .toEqual([{ label: movedAddress.label, address: updatedAddress, location }]);
   const [removable] = (await direct.dropiAuth.changeSavedAddress.mutate({ ...saveAddress, label: "Alternate" }))
     .filter(({ label }) => label === "Alternate");
   expect(await direct.dropiAuth.changeSavedAddress.mutate({ ...targetScope, action: "remove", id: removable.id }))
-    .toEqual([{ ...bookAddress, address: updatedAddress }]);
+    .toEqual([movedAddress]);
   const parcel = {
     viewerId: customer.id, pickupAddress: "Synthetic pickup", deliveryAddress: "Synthetic delivery",
     packageDescription: "Synthetic contents", zone: "Isolated parcel location QA", weightGrams: 100,
-    pickupLocation: { latitude: 10, longitude: 20 },
+    pickupLocation: savedAddressBook[0].location ?? undefined,
   };
   const saved = await direct.p2p.createPrivateParcel.mutate(parcel);
   expect(JSON.parse((await direct.privacy.subjectExport.query()).content).p2p.privateParcelRequests).toContainEqual(
