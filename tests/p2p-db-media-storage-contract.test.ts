@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { p2pMediaSource } from "../lib/p2p-media-url";
+import { p2pMediaSource, publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
 
 function source(path: string) {
   return readFileSync(resolve(process.cwd(), path), "utf8");
@@ -113,4 +113,14 @@ test("offer history loads protected item photos with the owner session at the co
   assert.equal(p2pMediaSource("//images.example.invalid" + path, token, base), null);
   const form = source("app/p2p.tsx");
   assert.match(form, /<OfferHistoryPhoto url=\{offer\.imageUrls\[0\]\}/);
+});
+test("public offer details use only bounded and distinct DROPi photo URLs", () => {
+  const base = "https://dropi.example.invalid";
+  const paths = [1, 2, 3, 4].map(number => `/api/p2p-media/3d000000-0000-4000-8000-00000000000${number}`);
+  assert.deepEqual(publicCommunityOfferPhotoUris([
+    `https://outside.example.invalid${paths[0]}`, `//dropi.example.invalid${paths[0]}`,
+    null, "file:///tmp/test-photo.jpg", `${base}${paths[0]}?private=1`,
+    paths[0], base + paths[0], base + paths[1], paths[2], paths[3],
+  ], base + "/"), paths.slice(0, 3).map(path => base + path));
+  assert.deepEqual(publicCommunityOfferPhotoUris(null, base), []);
 });

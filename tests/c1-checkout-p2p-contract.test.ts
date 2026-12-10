@@ -19,10 +19,12 @@ test("Marketplace discovery uses live APIs and contains no product or merchant m
 
 test("Marketplace reads seller food declarations from governed community discovery", () => {
   const file = source("app/(tabs)/marketplace.tsx");
-  const panel = file.slice(file.indexOf("function CommunityFoodDisclosure("), file.indexOf("function ProductCard("));
+  const panel = file.slice(file.indexOf("function CommunityOfferDetails("), file.indexOf("function ProductCard("));
   assert.match(file, /ListHeaderComponent=\{\([\s\S]*?>Community offers<\/Text>[\s\S]*?communityOffers\.map/);
-  assert.match(file, /getMarketplaceCategoryPolicy\(offer\.category\)\?\.id === "food-groceries"/);
-  assert.match(file, /offer=\{selectedFoodOffer\}/);
+  assert.match(panel, /const category = offer\?\.category \? getMarketplaceCategoryPolicy\(offer\.category\)/);
+  assert.match(panel, /const isFood = category\?\.id === "food-groceries"/);
+  assert.match(panel, /\{isFood && \([\s\S]*?<CommunityFoodAcknowledgement/);
+  assert.match(file, /offer=\{selectedOffer\}/);
   assert.match(panel, /const declarations = offer\?\.foodSafety/);
   for (const field of ["ingredients", "allergens", "storageInstructions", "useByDate"]) {
     assert.ok(panel.includes(`declarations?.${field}`));
@@ -31,7 +33,7 @@ test("Marketplace reads seller food declarations from governed community discove
   assert.match(panel, /itemCondition === "prepared"/);
   assert.match(panel, /\|\| "Not provided"/);
   assert.match(panel, /\{unavailableMessage\}/);
-  assert.match(file, /unavailableMessage=\{foodOfferUnavailable \? "This offer could not be checked\." : "This offer is no longer available\."\}/);
+  assert.match(file, /unavailableMessage=\{offerDetailUnavailable \? "This offer could not be checked\." : "This offer is no longer available\."\}/);
   assert.match(panel, /onRequestClose=\{onClose\}/);
   assert.doesNotMatch(panel, /\.useMutation\(|mutateAsync\(|addMarketplaceCartItem\(/);
 
@@ -43,7 +45,7 @@ test("Marketplace reads seller food declarations from governed community discove
 
 test("the food disclosure distinguishes unknown required details and optional dates", () => {
   const file = source("app/(tabs)/marketplace.tsx");
-  const panel = file.slice(file.indexOf("function CommunityFoodDisclosure("), file.indexOf("function ProductCard("));
+  const panel = file.slice(file.indexOf("function CommunityOfferDetails("), file.indexOf("function ProductCard("));
   assert.match(panel, /value: declarations\?\.allergens, required: true/);
   assert.match(panel, /value: declarations\?\.useByDate, required: offer\?\.itemCondition === "prepared"/);
   assert.match(panel, /value: typeof value === "string" \? value\.trim\(\) : ""/);
@@ -60,7 +62,7 @@ test("Marketplace and food declarations show the stored offer expiry as local da
   assert.equal(communityOfferExpiryLabel("unavailable"), "Offer expiry unavailable");
 
   const file = source("app/(tabs)/marketplace.tsx");
-  const panel = file.slice(file.indexOf("function CommunityFoodDisclosure("), file.indexOf("function ProductCard("));
+  const panel = file.slice(file.indexOf("function CommunityOfferDetails("), file.indexOf("function ProductCard("));
   assert.match(panel, /communityOfferExpiryLabel\(offer\.expiresAt\)/);
   assert.match(panel, /label: "Use-by or consumption date", value: declarations\?\.useByDate/);
   assert.match(file, /communityOffers\.map[\s\S]*?communityOfferExpiryLabel\(offer\.expiresAt\)/);
@@ -98,24 +100,33 @@ test("Community Offer errors allow a targeted retry and keep products visible", 
   assert.match(file, /communityOffers\.length === 0[\s\S]*?No current community offers to show/);
 });
 
-test("open food declarations recheck the selected zone and can retry a paused or failed read in place", () => {
+test("open offer details recheck the selected zone and can retry a paused or failed read in place", () => {
   const file = source("app/(tabs)/marketplace.tsx");
-  const panel = file.slice(file.indexOf("function CommunityFoodDisclosure("), file.indexOf("function ProductCard("));
-  assert.match(file, /foodOfferSelection\?\.zone === zone && foodOfferSelection\.viewerId === viewerId\s*\? foodOfferSelection\.id\s*: null/);
-  assert.match(file, /setFoodOfferSelection\(\{ id: offer\.id, zone, viewerId \}\)/);
-  assert.match(file, /foodOfferQuery = trpc\.p2p\.publicCommunityOffers\.useQuery\(\s*\{ zone, listingId: openFoodOfferId \?\? undefined, limit: 1, offset: 0 \},\s*\{ enabled: Boolean\(zone\) && openFoodOfferId !== null, refetchOnMount: "always", staleTime: 0 \}/);
-  assert.match(file, /foodOfferQuery\.data\.offers\.filter\(\(offer\) =>\s*offer\.id === openFoodOfferId &&\s*offer\.category &&\s*getMarketplaceCategoryPolicy\(offer\.category\)\?\.id === "food-groceries"/);
-  assert.match(file, /state !== "active"\) return;\s*setOfferClock\(Date\.now\(\)\);\s*if \(openFoodOfferId !== null\) \{\s*void refetchFoodOffer\(\{ cancelRefetch: false \}\)/);
-  assert.match(file, /checking=\{!foodOfferQuery\.isPaused && \(foodOfferQuery\.isPending \|\| foodOfferQuery\.isFetching\)\}/);
-  assert.match(file, /onRetry=\{foodOfferUnavailable \? \(\) => void refetchFoodOffer\(\{ cancelRefetch: false \}\) : undefined\}/);
+  const panel = file.slice(file.indexOf("function CommunityOfferDetails("), file.indexOf("function ProductCard("));
+  assert.match(file, /offerSelection\?\.zone === zone && offerSelection\.viewerId === viewerId\s*\? offerSelection\.id\s*: null/);
+  assert.match(file, /setOfferSelection\(\{ id: offer\.id, zone, viewerId \}\)/);
+  assert.match(file, /offerDetailQuery = trpc\.p2p\.publicCommunityOffers\.useQuery\(\s*\{ zone, listingId: openOfferId \?\? undefined, limit: 1, offset: 0 \},\s*\{ enabled: Boolean\(zone\) && openOfferId !== null, refetchOnMount: "always", staleTime: 0 \}/);
+  assert.match(file, /offerDetailQuery\.data\.offers\.filter\(\(offer\) => offer\.id === openOfferId\)/);
+  assert.match(file, /state !== "active"\) return;\s*setOfferClock\(Date\.now\(\)\);\s*if \(openOfferId !== null\) \{\s*void refetchOfferDetail\(\{ cancelRefetch: false \}\)/);
+  assert.match(file, /checking=\{!offerDetailQuery\.isPaused && \(offerDetailQuery\.isPending \|\| offerDetailQuery\.isFetching\)\}/);
+  assert.match(file, /onRetry=\{offerDetailUnavailable \? \(\) => void refetchOfferDetail\(\{ cancelRefetch: false \}\) : undefined\}/);
   assert.match(panel, /checking \? \([\s\S]*?Checking offer availability[\s\S]*?\) : offer \?/);
   assert.match(panel, /onPress=\{onRetry\}[\s\S]*?Retry community offers/);
 });
 
-test("closing food declarations refreshes the Marketplace page before showing cached cards", () => {
+test("Marketplace hides saved photos while the selected offer is being checked", () => {
   const file = source("app/(tabs)/marketplace.tsx");
-  assert.match(file, /function closeFoodDisclosure\(\) \{\s*setOfferClock\(Date\.now\(\)\);\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);\s*setFoodOfferSelection\(null\);\s*\}/);
-  assert.match(file, /<CommunityFoodDisclosure[\s\S]*?onClose=\{closeFoodDisclosure\}/);
+  assert.match(file, /communityOffers\.map[\s\S]*?View offer details/);
+  assert.match(file, /checking \? \([\s\S]*?Checking offer availability[\s\S]*?\) : offer \? \([\s\S]*?photos\.map/);
+  assert.match(file, /publicCommunityOfferPhotoUris\(offer\?\.imageUrls, getApiBaseUrl\(\)\)/);
+  assert.match(file, /source=\{\{ uri \}\}[\s\S]*?cachePolicy="none"[\s\S]*?onError=/);
+  assert.match(file, /Retry photo \{number\}/);
+});
+
+test("closing offer details refreshes the Marketplace page before showing cached cards", () => {
+  const file = source("app/(tabs)/marketplace.tsx");
+  assert.match(file, /function closeOfferDetails\(\) \{\s*setOfferClock\(Date\.now\(\)\);\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);\s*setOfferSelection\(null\);\s*\}/);
+  assert.match(file, /<CommunityOfferDetails[\s\S]*?onClose=\{closeOfferDetails\}/);
   assert.match(file, /<Modal[^>]*onRequestClose=\{onClose\}/);
   assert.match(file, /onPress=\{onClose\}[\s\S]*?>Close<\/Text>/);
   assert.match(file, /!communityRefreshing && communityOffers\.map/);
@@ -123,7 +134,7 @@ test("closing food declarations refreshes the Marketplace page before showing ca
 
 test("returning to Marketplace rechecks the zone before showing cached Community Offers", () => {
   const file = source("app/(tabs)/marketplace.tsx");
-  assert.match(file, /useFocusEffect\(useCallback\(\(\) => \{\s*if \(!zone \|\| viewerId == null\) return;\s*setOfferClock\(Date\.now\(\)\);\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);[\s\S]*?return \(\) => setFoodOfferSelection\(null\);\s*\}, \[zone, viewerId, refetchCommunityOffers\]\)\)/);
+  assert.match(file, /useFocusEffect\(useCallback\(\(\) => \{\s*if \(!zone \|\| viewerId == null\) return;\s*setOfferClock\(Date\.now\(\)\);\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);[\s\S]*?return \(\) => setOfferSelection\(null\);\s*\}, \[zone, viewerId, refetchCommunityOffers\]\)\)/);
   assert.match(file, /AppState\.addEventListener\("change"[\s\S]*?setOfferClock\(Date\.now\(\)\);[\s\S]*?else \{\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);[\s\S]*?return \(\) => subscription\.remove\(\)/);
   assert.match(file, /communityRefreshing = communityQuery\.isFetching/);
   assert.match(file, /communityQuery\.isPending \|\| communityRefreshing \? \([\s\S]*?Loading community offers/);

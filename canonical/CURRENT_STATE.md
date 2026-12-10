@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+The [#542 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/542#issuecomment-7594804636) verifies recorded B2B mission statuses on main and Railway at `290366160fdcbcc6ac144c6ab9d38d9c136c41e4` and the development OTA for runtime `1.0.3`. The current standalone APK predates that card change.
+
 The [#541 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/541#issuecomment-7594270027) verifies saved private GPS points on main and Railway at `a8b0e19f05dc6fd19ed9d48f43104fe00aa921e9`. The [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48597121129) passed guest navigation on the [Android 11 emulator](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48601539975). Authenticated physical GPS acceptance remains open.
 
 The [#540 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/540#issuecomment-7593009652) verifies recorded Marketplace stops on main and Railway at `f93e0ca4525eae9e0e8478ee97e6139974a636db`. The [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48589104975) passed guest navigation on the [Android 11 emulator](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48593429266). Authenticated physical acceptance of the stops remains open.
@@ -126,6 +128,7 @@ Key state:
   Queue data, previews and an unfinished rejection form are scoped to the current reviewer in Android. The server verifies that the reviewer supplied by current clients matches the authenticated account.
   A rejection reason belongs to the offer selected by that reviewer. Opening another offer's rejection form starts a blank reason. The queue sends one moderation decision at a time. If the decision response cannot be confirmed, the queue hides review actions until a fresh read succeeds. A rejection draft is kept only for an offer that is still pending.
   Submission and moderation validate the same food disclosure fields. Approval stays disabled when saved ingredients, allergens or storage instructions are incomplete, or when prepared food lacks its use-by or consumption date.
+  The buyer's existing approved-offer panel shows the saved description, recognized category and DROPi-hosted photos after a fresh scoped read. The food section keeps its separate declarations and acknowledgement. If the read fails or the offer expires, the panel stops showing the saved content.
 - Passenger Mobility (C1 extension) — **PLANNING CANON / NOT LIVE / FAIL-CLOSED**; merged through PR #478, with execution governed by epic #460 and #453–#459; no delivery verification, driving licence or catalog visibility grants passenger authority;
 - Cooperative Hub (C1 extension) — **CANONICAL PRODUCT DIRECTION / PLANNING ONLY / NOT IMPLEMENTED**; owner-approved through PR #479, with legal, accounting, PSP, seller-of-record, product-category and organization/RBAC gates still required before implementation;
 - COS/C2 — ready/planned; user-facing governed-unavailable scaffolding is not operational completion;
