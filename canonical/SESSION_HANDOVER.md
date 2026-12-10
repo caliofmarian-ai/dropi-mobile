@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-10 — Require an explicit condition for Community Offers (#364)
+
+In **Shop → P2P → Community offer**, select the category and choose **Item condition**. The selected option is visible and announced as checked. An unselected condition appears in **Before submitting** and blocks submission. Changing category clears the choice. **Other** can be selected explicitly. For a synthetic prepared food draft, verify that use-by information is also required. Authenticated physical acceptance of the seller and moderation path remains open.
+
 ## 2026-12-10 — Show outstanding Community Offer moderation requirements (#364)
 
 In **Shop → P2P → Community offer**, check **Before submitting** above the moderation button. Complete the missing fields and posting declarations to enable the button. **Food & Groceries** requires the existing food declarations. **Prepared** also requires use-by information. Review the change with a synthetic draft and an existing authorized C1 customer on the compatible Android release. Authenticated physical acceptance remains open.

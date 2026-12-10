@@ -68,6 +68,18 @@ test("food declarations use the existing lengths and prepared food requires use-
   assert.deepEqual(communityOfferRequirements({ ...food, category: complete.category }, now), []);
 });
 
+test("item condition must be chosen and Other remains a valid choice", () => {
+  assert.deepEqual(communityOfferRequirements({ ...complete, itemCondition: null }, now), [
+    "Choose the item condition.",
+  ]);
+  assert.deepEqual(communityOfferRequirements({ ...complete, itemCondition: "other" }, now), []);
+  const screen = readFileSync("app/p2p.tsx", "utf8");
+  assert.match(screen, /useState<MarketplaceItemCondition \| null>\(null\)/);
+  assert.match(screen, /setCategory\(""\); setItemCondition\(null\)/);
+  assert.match(screen, /if \(category === policy.label\) return;\s*setCategory\(policy.label\);\s*setItemCondition\(null\)/);
+  assert.match(screen, /requirements.length > 0 \|\| !itemCondition/);
+});
+
 test("a fixed price requires the amount, chosen currency and any pending confirmation", () => {
   const priced = { ...complete, offerType: "fixed_price" as const };
   assert.deepEqual(communityOfferRequirements(priced, now), [

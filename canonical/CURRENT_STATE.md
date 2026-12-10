@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+The [#548 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/548#issuecomment-7603089507) verifies Railway and the development OTA at `6c4e015`. The owner APK at `926696d` uses its embedded bundle.
+
 The [#547 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/547#issuecomment-7602085063) verifies the grouped #546 and #547 standalone Android APK at `926696d`, the matching Railway revision and the development OTA. The [exact APK passed guest navigation on Android 11](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48658060390). Authenticated physical acceptance remains open.
 
 The [#546 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/546#issuecomment-7600632398) verifies recorded B2B delivery times on Railway revision `f770ae5e0a8e8c40138d9ded8b2dcdf2203853b5` and the development OTA for runtime `1.0.3`. At that checkpoint, the owner standalone APK still predated the change.
@@ -212,6 +214,8 @@ The #364 disclosure slice uses the existing approved Community Offer read in Mar
 PR #513 rechecks the zone-scoped discovery result when a food panel opens or comes back to the foreground. The panel hides the previous declarations while checking. A paused or failed read can be retried directly in the panel.
 
 The seller's existing Community Offer form lists the requirements still outstanding before submission. It applies the existing food declaration limits, requires use-by information for prepared food and distinguishes a pending currency change. The client checks the same draft when the button is pressed. The server continues to validate the submission and keep it pending until moderation. Full Android acceptance of the seller and moderator roles remains open in #364.
+
+The Community Offer form requires the seller to choose **Item condition**. A new draft or a change of category clears the selection. **Other** remains available as an explicit choice. Moderation receives the existing condition field from the submission.
 
 The food panel uses a listing-specific filter on the approved, unexpired discovery read. New entries can change the first page without hiding the selected offer. The panel keeps its own expiry and retry state. The selection belongs to the current Marketplace visit, account and zone. Leaving that context clears it.
 

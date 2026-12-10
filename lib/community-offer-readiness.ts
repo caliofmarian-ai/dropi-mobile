@@ -13,7 +13,7 @@ type CommunityOfferDraft = {
   description: string;
   zone: string;
   category: string;
-  itemCondition: MarketplaceItemCondition;
+  itemCondition: MarketplaceItemCondition | null;
   photoCount: number;
   attestation: MarketplaceListingAttestation;
   expiresAt: Date | null;
@@ -46,6 +46,7 @@ export function communityOfferRequirements(draft: CommunityOfferDraft, now: Date
   }
   const category = getMarketplaceCategoryPolicy(draft.category);
   if (!category) requirements.push("Choose a Marketplace category.");
+  if (!draft.itemCondition) requirements.push("Choose the item condition.");
   if (draft.photoCount < 1) requirements.push("Add at least one item photo.");
   if (category?.id === "food-groceries") {
     const limits = MARKETPLACE_FOOD_DECLARATION_LIMITS;
