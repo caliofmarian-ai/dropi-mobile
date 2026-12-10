@@ -230,7 +230,7 @@ export async function buildPrivacySubjectExport(userId: number, includePersonalA
         }).from(b2bDeliveries).where(inArray(b2bDeliveries.storeId, ownedStoreIds))
       : Promise.resolve([]),
     includePersonalAddresses
-      ? db.select({ label: savedAccountAddresses.label, address: savedAccountAddresses.address })
+      ? db.select({ label: savedAccountAddresses.label, address: savedAccountAddresses.address, location: savedAccountAddresses.location })
           .from(savedAccountAddresses).where(eq(savedAccountAddresses.ownerId, userId)).orderBy(savedAccountAddresses.label)
       : Promise.resolve([]),
   ]);

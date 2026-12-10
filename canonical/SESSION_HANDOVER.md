@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-10 — Save a GPS point with a private account address (#362)
+
+In **Profil → Saved addresses**, edit or add a named address. While at that address, choose **Set GPS point from current location**, review the result and save. You can remove the point and keep the address. Changing the address text clears the previous point. In **Shop → P2P → Private parcel**, select an entry for pickup or delivery and choose whether to copy the saved point. The sibling endpoint is unaffected and the source entry can be edited independently.
+
+Migration `0029` adds the nullable saved point. The direct personal session owns its read, write and subject export. Erasure deletes the entry. Existing edits without a location field preserve the point for the same address and clear it for a changed address. Generic audit logs omit the point. Use the existing QA accounts and synthetic address entries for the exact APK retest. Map pin selection and address search remain open.
+
 ## 2026-12-10 — Show recorded Marketplace delivery stops in Live Tracking (#426)
 
 Open **My Deliveries → an active Marketplace order → Open live tracking** with the corresponding authorized test account. The **Delivery stops** card uses the two values saved on the order even while the screen waits for courier telemetry. A blank endpoint has its own message. The card refreshes on foreground return and hides data until the current read succeeds. The assigned courier can also reach the card from **Active Deliveries**. B2B uses its existing tracking flow.

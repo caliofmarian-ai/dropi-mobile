@@ -15,7 +15,7 @@ import {
   normalizeMarketplaceZone,
 } from "../shared/marketplace-policy";
 import { users } from "../drizzle/schema";
-import { normalizePrivateParcelLocation, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
+import { PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { buildAuditAttribution, type AuditSessionLike } from "./audit-policy";
 import { createAuditLog, getDb } from "./db";
@@ -25,6 +25,7 @@ import {
   assertPrivateParcel,
   hasPersonalParcelSession,
   normalizeP2pCommunityOffer,
+  privateParcelLocationSchema,
 } from "./p2p-policy";
 import { p2pMediaPath } from "./p2p-media";
 import { communityFoodDisclosure, readCommunityFoodAcknowledgement, saveCommunityFoodAcknowledgement } from "./community-food-acknowledgement";
@@ -36,11 +37,6 @@ const communityFoodAcknowledgementTargetSchema = z.object({
   disclosureRevision: z.string().regex(/^[a-f0-9]{64}$/),
   policyVersion: z.string().trim().min(1).max(80),
 });
-
-const parcelLocationSchema = z.object({
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
-}).transform((location) => normalizePrivateParcelLocation(location)!);
 
 const listingImageSchema = z.object({
   fileBase64: z.string().min(1),
@@ -365,8 +361,8 @@ export const p2pRouter = router({
       viewerId: z.number().int().positive().optional(),
       pickupAddress: z.string().trim().min(1).max(1000),
       deliveryAddress: z.string().trim().min(1).max(1000),
-      pickupLocation: parcelLocationSchema.optional(),
-      deliveryLocation: parcelLocationSchema.optional(),
+      pickupLocation: privateParcelLocationSchema.optional(),
+      deliveryLocation: privateParcelLocationSchema.optional(),
       packageDescription: z.string().trim().min(1).max(2000),
       weightGrams: z.number().int().positive().max(PRIVATE_PARCEL_MAX_WEIGHT_GRAMS),
       zone: z.string().trim().min(1).max(100),

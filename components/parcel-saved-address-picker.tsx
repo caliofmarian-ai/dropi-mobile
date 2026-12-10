@@ -2,14 +2,16 @@ import { useState } from "react";
 import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 import { useDropiAuth } from "@/lib/auth-context";
 import { trpc } from "@/lib/trpc";
+import type { PrivateParcelLocation } from "@/shared/private-parcel-policy";
 
 const ACTION_STYLE = "min-h-11 justify-center px-2";
 
-export function ParcelSavedAddressPicker({ userId, endpoint, disabled, onUse }: {
+export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLocation, onUse }: {
   userId: number;
   endpoint: "pickup" | "delivery";
   disabled: boolean;
-  onUse: (address: string) => void;
+  allowLocation: boolean;
+  onUse: (address: string, location?: PrivateParcelLocation) => void;
 }) {
   const { token, isCurrentSession } = useDropiAuth();
   const [open, setOpen] = useState(false);
@@ -20,15 +22,17 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, onUse }: 
   );
   const selected = addresses.isSuccess && !addresses.isFetching
     ? addresses.data.find(({ id }) => id === selectedId) : undefined;
+  const savedLocation = allowLocation ? selected?.location : undefined;
 
   function close() {
     setOpen(false);
     setSelectedId(null);
   }
 
-  function apply() {
+  function apply(includeLocation: boolean) {
     if (!selected || disabled || !isCurrentSession(token)) return;
-    onUse(selected.address);
+    if (includeLocation && !savedLocation) return;
+    onUse(selected.address, includeLocation ? savedLocation ?? undefined : undefined);
     close();
   }
 
@@ -59,9 +63,21 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, onUse }: 
                 </TouchableOpacity>
               ))}
               {selected && (
-                <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={disabled} onPress={apply}>
-                  <Text className="text-primary font-semibold">Use for {endpoint}</Text>
-                </TouchableOpacity>
+                <View>
+                  {savedLocation && (
+                    <>
+                      <Text className="text-xs text-muted">GPS point: {savedLocation.latitude.toFixed(5)}, {savedLocation.longitude.toFixed(5)}</Text>
+                      <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={disabled}
+                        onPress={() => apply(true)}>
+                        <Text className="text-primary font-semibold">Use address and GPS point for {endpoint}</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
+                  <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={disabled}
+                    onPress={() => apply(false)}>
+                    <Text className="text-primary font-semibold">{savedLocation ? `Use address only for ${endpoint}` : `Use for ${endpoint}`}</Text>
+                  </TouchableOpacity>
+                </View>
               )}
             </>
           )}

@@ -309,9 +309,22 @@ test("a chosen saved address changes one editable private parcel field after con
   const picker = source("components/parcel-saved-address-picker.tsx");
   assert.match(picker, /if \(!selected \|\| disabled \|\| !isCurrentSession\(token\)\) return;/);
   assert.match(picker, /selectedId === item.id[\s\S]*?item.address/);
-  assert.match(picker, /onUse\(selected.address\)/);
+  assert.match(picker, /onUse\(selected.address, includeLocation \? savedLocation \?\? undefined : undefined\)/);
+  assert.match(picker, /onPress=\{\(\) => apply\(true\)\}[\s\S]*?Use address and GPS point/);
+  assert.match(picker, /onPress=\{\(\) => apply\(false\)\}[\s\S]*?Use address only/);
   assert.doesNotMatch(picker, /createPrivateParcel|\.mutate/);
-  assert.match(screen, /onUse=\{\(address\) => editParcelAddress\("pickupAddress", address\)\}/);
-  assert.match(screen, /onUse=\{\(address\) => editParcelAddress\("deliveryAddress", address\)\}/);
-  assert.match(screen, /\[PARCEL_LOCATION_FIELDS\[field\]\]: undefined/);
+  assert.match(screen, /onUse=\{\(address, location\) => editParcelAddress\("pickupAddress", address, location\)\}/);
+  assert.match(screen, /onUse=\{\(address, location\) => editParcelAddress\("deliveryAddress", address, location\)\}/);
+  assert.match(screen, /\[PARCEL_LOCATION_FIELDS\[field\]\]: canAttachParcelLocation \? location : undefined/);
+});
+
+test("address-book GPS capture belongs to the current draft and needs a separate save", () => {
+  const editor = source("components/account-saved-addresses.tsx");
+  const capture = editor.split("async function captureLocation(")[1].split("async function update(")[0];
+  assert.match(capture, /readPrivateParcelDeviceLocation\(controller.signal\)/);
+  assert.match(capture, /locationRequest.current === controller && isCurrentSession\(token\)/);
+  assert.match(capture, /current.id === id && current.address === address/);
+  assert.doesNotMatch(capture, /update\(|mutate/);
+  assert.match(editor, /stopLocationCapture\(\);[\s\S]*?address, location: null, capturedLocation: null/);
+  assert.match(editor, /openDraft\(null\)/);
 });

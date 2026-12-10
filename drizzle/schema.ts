@@ -1,6 +1,7 @@
 import { int, mysqlEnum, mysqlTable, index, text, timestamp, varchar, decimal, json, boolean } from "drizzle-orm/mysql-core";
 
 import type { FiatCurrency } from "../shared/fiat-currency";
+import type { PrivateParcelLocation } from "../shared/private-parcel-policy";
 
 // ===== ALL 29 DROPI ROLES =====
 const ALL_DROPI_ROLES = [
@@ -73,6 +74,7 @@ export const savedAccountAddresses = mysqlTable("savedAccountAddresses", {
   ownerId: int("ownerId").notNull().references(() => users.id, { onDelete: "cascade" }),
   label: varchar("label", { length: 48 }).notNull(),
   address: text("address").notNull(),
+  location: json("location").$type<PrivateParcelLocation>(),
 }, (table) => [index("saved_account_addresses_owner").on(table.ownerId)]);
 
 /**

@@ -7,13 +7,14 @@ const mock = vi.hoisted(() => ({
   watchRemove: vi.fn(),
   subscribe: vi.fn(),
   appStateRemove: vi.fn(),
+  currentState: "active",
 }));
 vi.mock("expo-location", () => ({
   Accuracy: { Balanced: 3 },
   requestForegroundPermissionsAsync: mock.permission,
   watchPositionAsync: mock.watch,
 }));
-vi.mock("react-native", () => ({ AppState: { addEventListener: mock.subscribe } }));
+vi.mock("react-native", () => ({ AppState: { addEventListener: mock.subscribe, get currentState() { return mock.currentState; } } }));
 
 describe("private parcel foreground location capture", () => {
   beforeEach(() => {
@@ -22,6 +23,7 @@ describe("private parcel foreground location capture", () => {
     mock.permission.mockResolvedValue({ granted: true });
     mock.watch.mockResolvedValue({ remove: mock.watchRemove });
     mock.subscribe.mockReturnValue({ remove: mock.appStateRemove });
+    mock.currentState = "active";
   });
 
   afterEach(() => vi.useRealTimers());
@@ -29,6 +31,15 @@ describe("private parcel foreground location capture", () => {
   it("rejects denied permission without starting a watcher", async () => {
     mock.permission.mockResolvedValue({ granted: false });
     await expect(readPrivateParcelDeviceLocation(new AbortController().signal)).rejects.toThrow("permission was denied");
+    expect(mock.watch).not.toHaveBeenCalled();
+  });
+
+  it("leaves the watcher stopped when permission finishes in the background", async () => {
+    mock.permission.mockImplementation(async () => {
+      mock.currentState = "background";
+      return { granted: true };
+    });
+    await expect(readPrivateParcelDeviceLocation(new AbortController().signal)).resolves.toBeUndefined();
     expect(mock.watch).not.toHaveBeenCalled();
   });
 
