@@ -5,6 +5,13 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Consistent B2B mission list and details (#425)
+
+- `tests/b2b-delivery-mode.test.ts` exercises both tRPC reads with synthetic B2B records. It verifies the recorded status and transport, the unchanged legacy status category, the missing concrete vehicle, and the difference between a preferred and a recorded mode. The same suite verifies that the Android list uses the recorded step and excludes unassigned candidates marked available in the API.
+- On a compatible Android build, use authorized synthetic missions and the existing courier role to compare **Active Deliveries → B2B Logistics** with **Mission Details** at assigned, pickup and transit steps. Verify a missing vehicle leaves execution unavailable. Record the exact build and device in #425. The comparison uses read-only screens.
+
+---
+
 ## M1 — GPS point on a saved account address (#362)
 
 - The isolated HTTP MySQL suite covers round-trip normalization, input bounds, idempotent retry, conflicting points, legacy edits, explicit removal, owner export, Phantom denial, copying into a synthetic private parcel and account erasure.

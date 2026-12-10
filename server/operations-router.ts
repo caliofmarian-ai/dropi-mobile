@@ -42,6 +42,15 @@ const COMPLETION_PROOF_SCHEMA = z.object({
 type MobileDeliveryMode = "drone" | "auto" | "van" | "ebike" | "multimodal";
 type MobileVehicleType = "drone" | "auto" | "van" | "ebike" | null;
 
+function readB2bMissionTransport(recordedDeliveryMode: (typeof b2bDeliveries.$inferSelect)["deliveryMode"]) {
+  return {
+    recordedDeliveryMode,
+    deliveryMode: recordedDeliveryMode === "drone" ? ("drone" as const) : null,
+    // The B2B delivery row stores a pilot and a mode, but no concrete vehicle assignment.
+    vehicleType: null as MobileVehicleType,
+  };
+}
+
 function toNumber(value: unknown, fallback = 0): number {
   if (typeof value === "number") return value;
   if (typeof value === "string") {
@@ -516,8 +525,6 @@ export const operationsRouter = router({
 
       return {
         missions: rows.map((row) => {
-          const mode: MobileDeliveryMode = row.deliveryMode === "drone" || row.preferredMode === "drone" ? "drone" : "auto";
-          const vehicleType: Exclude<MobileVehicleType, null> = mode === "drone" ? "drone" : "auto";
           const status =
             row.status === "pending"
               ? "available"
@@ -535,9 +542,8 @@ export const operationsRouter = router({
             estimatedTime: 0,
             merchantName: storeNameById.get(row.storeId) || `Store #${row.storeId}`,
             status,
-            recordedDeliveryMode: row.deliveryMode,
-            vehicleType,
-            deliveryMode: mode,
+            recordedDeliveryStatus: row.status,
+            ...readB2bMissionTransport(row.deliveryMode),
           };
         }),
       };
@@ -582,10 +588,7 @@ export const operationsRouter = router({
         merchantName: storeRows[0]?.name || `Store #${row.storeId}`,
         status,
         recordedDeliveryStatus: row.status,
-        recordedDeliveryMode: row.deliveryMode,
-        deliveryMode: row.deliveryMode === "drone" ? ("drone" as const) : null,
-        // The B2B delivery row stores a pilot and a mode, but no concrete vehicle assignment.
-        vehicleType: null as MobileVehicleType,
+        ...readB2bMissionTransport(row.deliveryMode),
       };
     }),
 
