@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { deliveries, orders, users } from "../drizzle/schema";
+import { deliveries, orders, users, type Delivery } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
 import { operationsRouter } from "../server/operations-router";
 import { ORDER_STATUS_LABELS } from "../shared/types";
@@ -20,11 +20,16 @@ function caller(id = 11, dropiRole: "customer" | "merchant" = "customer") {
   });
 }
 
-function useOrder(status: string | null, droneId?: string | null) {
+function useOrder(
+  status: string | null,
+  droneId?: string | null,
+  deliveryStatus: Delivery["status"] = "completed",
+  deliveryPilotId = 21,
+) {
   const rowsByTable = new Map<object, object[]>([
-    [orders, status ? [{ id: 7, orderUid: "ORDER-7", status, customerId: 11, merchantId: 12, createdAt: new Date(0) }] : []],
+    [orders, status ? [{ id: 7, orderUid: "ORDER-7", status, customerId: 11, merchantId: 12, pilotId: 21, createdAt: new Date(0) }] : []],
     [users, [{ id: 12, name: "Test merchant" }]],
-    [deliveries, droneId === undefined ? [] : [{ orderId: 7, droneId }]],
+    [deliveries, droneId === undefined ? [] : [{ orderId: 7, droneId, status: deliveryStatus, pilotId: deliveryPilotId }]],
   ]);
   getDb.mockResolvedValue({
     select: () => ({
@@ -61,6 +66,25 @@ describe("Marketplace order transport authority", () => {
     for (const api of [caller(), caller(12, "merchant")]) {
       expect((await api.myOrders()).orders[0].transportAssignment).toEqual(expected);
       expect((await api.myOrderById({ id: 7 }))?.transportAssignment).toEqual(expected);
+    }
+  });
+
+  it.each([
+    { status: "accepted", deliveryStatus: "pre_flight", deliveryPilotId: 21, hasAssignment: true },
+    { status: "in_execution", deliveryStatus: "in_flight", deliveryPilotId: 21, hasAssignment: true },
+    { status: "in_execution", deliveryStatus: "in_flight", deliveryPilotId: 22, hasAssignment: false },
+    { status: "in_execution", deliveryStatus: "stopped", deliveryPilotId: 21, hasAssignment: false },
+    { status: "fallback", deliveryStatus: "fallback", deliveryPilotId: 21, hasAssignment: false },
+    { status: "cancelled", deliveryStatus: "in_flight", deliveryPilotId: 21, hasAssignment: false },
+    { status: "completed", deliveryStatus: "fallback", deliveryPilotId: 21, hasAssignment: false },
+  ] as const)("checks recorded evidence for $status with $deliveryStatus from pilot $deliveryPilotId", async ({
+    status, deliveryStatus, deliveryPilotId, hasAssignment,
+  }) => {
+    useOrder(status, "DRONE-7", deliveryStatus, deliveryPilotId);
+    const assignment = hasAssignment ? { deliveryMode: "drone", vehicleType: "drone", vehicleId: "DRONE-7" } : null;
+    for (const api of [caller(), caller(12, "merchant")]) {
+      expect((await api.myOrders()).orders[0].transportAssignment).toEqual(assignment);
+      expect((await api.myOrderById({ id: 7 }))?.transportAssignment).toEqual(assignment);
     }
   });
 

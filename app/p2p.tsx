@@ -1,9 +1,21 @@
-import { useState } from "react";
-import { ActivityIndicator, Alert, Image, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { TRPCClientError } from "@trpc/client";
+import { ActivityIndicator, Alert, AppState, Image, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
+import { Image as ExpoImage } from "expo-image";
+import { getApiBaseUrl } from "@/constants/oauth";
+import { p2pMediaSource } from "@/lib/p2p-media-url";
+import { CommunityOfferCalendar } from "@/components/community-offer-calendar";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
+import { planParcelAddressReuse, type ParcelAddresses, type ParcelAddressField } from "@/lib/private-parcel-addresses";
+import {
+  communityOfferExpiryOn,
+  communityOfferExpiryRefreshDelay,
+  communityOfferHistoryExpiry,
+  isFutureCommunityOfferExpiry,
+} from "@/lib/community-offer-expiry";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
 import {
@@ -12,8 +24,17 @@ import {
   MARKETPLACE_LISTING_POLICY_VERSION,
   MARKETPLACE_MAX_LISTING_IMAGES,
 } from "@/shared/marketplace-policy";
+import { parsePrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "@/shared/private-parcel-policy";
 
 type OfferType = "donation" | "free_transfer" | "fixed_price";
+type OwnedParcelAddresses = ParcelAddresses & { ownerId: number };
+const PARCEL_WEIGHT_GUIDANCE = `Enter 1 to ${PRIVATE_PARCEL_MAX_WEIGHT_GRAMS} grams using digits only.`;
+const EMPTY_PARCEL_ADDRESSES: ParcelAddresses = { pickupAddress: "", deliveryAddress: "" };
+const PARCEL_ADDRESS_REUSE_OPTIONS = [
+  { field: "pickupAddress", label: "Use pickup address" },
+  { field: "deliveryAddress", label: "Use delivery address" },
+  { field: undefined, label: "Use both addresses" },
+] as const;
 type SelectedImage = { uri: string; fileName: string; contentType: "image/jpeg" | "image/png" | "image/webp" };
 type AttestationKey = "rulesAccepted" | "truthfulListing" | "authorizedToOffer" | "notProhibitedRestricted" | "moderationAcknowledged";
 
@@ -46,10 +67,22 @@ async function imageToBase64(image: SelectedImage): Promise<string> {
   });
 }
 
+function OfferHistoryPhoto({ url }: { url: string }) {
+  const { token } = useDropiAuth();
+  const source = useMemo(() => p2pMediaSource(url, token, getApiBaseUrl()), [url, token]);
+  if (!source) return null;
+  return <ExpoImage source={source} cachePolicy="none" style={{ width: 88, height: 88, borderRadius: 10, marginTop: 8 }} />;
+}
+
 export default function P2pScreen() {
+  const { user } = useDropiAuth();
+  const customer = user?.dropiRole === "customer" ? user : null;
+  return <P2pAccountScreen key={customer?.id ?? "signed-out"} user={customer} />;
+}
+
+function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["user"] }) {
   const colors = useColors();
   const router = useRouter();
-  const { user } = useDropiAuth();
   const utils = trpc.useUtils();
   const zone = user?.zone?.trim() || "";
 
@@ -57,7 +90,14 @@ export default function P2pScreen() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [fixedPrice, setFixedPrice] = useState("");
-  const [expiryDate, setExpiryDate] = useState("");
+  const [expiryDate, setExpiryDate] = useState<Date | null>(null);
+  const [showExpiryCalendar, setShowExpiryCalendar] = useState(false);
+  const [expiryClock, setExpiryClock] = useState(() => new Date());
+  const accountScreenActive = useRef(false);
+  const offerSubmission = useRef(false);
+  const offerCloseInFlight = useRef(false);
+  const [offerToClose, setOfferToClose] = useState<{ listingId: number; viewerId: number } | null>(null);
+  const [isSubmittingOffer, setIsSubmittingOffer] = useState(false);
   const [category, setCategory] = useState("");
   const [itemCondition, setItemCondition] = useState<(typeof MARKETPLACE_ITEM_CONDITIONS)[number]>("other");
   const [selectedImages, setSelectedImages] = useState<SelectedImage[]>([]);
@@ -73,19 +113,105 @@ export default function P2pScreen() {
     moderationAcknowledged: false,
   });
 
-  const [pickupAddress, setPickupAddress] = useState("");
-  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [parcelAddresses, setParcelAddresses] = useState<OwnedParcelAddresses | null>(null);
+  const { pickupAddress, deliveryAddress } = parcelAddresses && parcelAddresses.ownerId === user?.id
+    ? parcelAddresses
+    : EMPTY_PARCEL_ADDRESSES;
   const [packageDescription, setPackageDescription] = useState("");
   const [weightGrams, setWeightGrams] = useState("");
+  const [addressReplacement, setAddressReplacement] = useState<{ requestId: number; field?: ParcelAddressField } | null>(null);
+  const [expandedParcelId, setExpandedParcelId] = useState<number | null>(null);
+  const [parcelToCancel, setParcelToCancel] = useState<{ requestId: number; viewerId: number } | null>(null);
+  const screenScroll = useRef<ScrollView>(null);
+  const parcelFormTop = useRef(0);
 
-  const offersQuery = trpc.p2p.myCommunityOffers.useQuery(undefined, { enabled: user?.dropiRole === "customer" });
-  const parcelsQuery = trpc.p2p.myPrivateParcels.useQuery(undefined, { enabled: user?.dropiRole === "customer" });
-  const createOffer = trpc.p2p.createCommunityOffer.useMutation();
-  const closeOffer = trpc.p2p.closeCommunityOffer.useMutation();
-  const createParcel = trpc.p2p.createPrivateParcel.useMutation();
-  const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation();
+  const offerHistoryInput = user ? { viewerId: user.id } : undefined;
+  const offersQuery = trpc.p2p.myCommunityOffers.useQuery(offerHistoryInput, { enabled: user?.dropiRole === "customer" });
+  const parcelHistoryInput = user ? { viewerId: user.id } : undefined;
+  const parcelsQuery = trpc.p2p.myPrivateParcels.useQuery(parcelHistoryInput, { enabled: user?.dropiRole === "customer" });
+  const parcelHistoryUnavailable = parcelsQuery.isError || parcelsQuery.isPaused;
+  const parcelHistoryReady = parcelsQuery.isSuccess && !parcelHistoryUnavailable;
+  const ownParcels = parcelHistoryReady ? parcelsQuery.data.filter((parcel) => parcel.ownerId === user?.id) : [];
+  const createOffer = trpc.p2p.createCommunityOffer.useMutation({ networkMode: "always", retry: false });
+  const closeOffer = trpc.p2p.closeCommunityOffer.useMutation({ networkMode: "always", retry: false });
+  const createParcel = trpc.p2p.createPrivateParcel.useMutation({ networkMode: "always", retry: false });
+  const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation({ networkMode: "always", retry: false });
+  const parcelSubmissionInFlight = useRef(false);
+  const parcelCancellationInFlight = useRef(false);
   const isFood = category === "Food & Groceries";
   const allAttested = ATTESTATIONS.every(({ key }) => attestation[key]);
+  const hasFutureExpiry = isFutureCommunityOfferExpiry(expiryDate, expiryClock);
+  const offerSubmitDisabled = isSubmittingOffer || title.trim().length < 2 || !hasFutureExpiry
+    || !category || selectedImages.length < 1 || !allAttested;
+  const offerHistoryUnavailable = offersQuery.isError || offersQuery.isPaused;
+  const offerHistory = offersQuery.isSuccess && !offerHistoryUnavailable ? offersQuery.data : [];
+  const ownOffers = offerHistory.filter((offer) => offer.ownerId === user?.id).map((offer) => ({
+    offer,
+    canClose: offer.status === "pending_review" || offer.status === "approved",
+    expiry: communityOfferHistoryExpiry(offer.expiresAt, expiryClock),
+  }));
+  const nextOfferExpiry = ownOffers.reduce(
+    (earliest, { canClose, expiry }) =>
+      canClose && expiry && !expiry.expired ? Math.min(earliest, expiry.date.getTime()) : earliest,
+    hasFutureExpiry ? expiryDate.getTime() : Infinity,
+  );
+  const todayExpiry = communityOfferExpiryOn(expiryClock);
+  const nextExpiry = showExpiryCalendar && isFutureCommunityOfferExpiry(todayExpiry, expiryClock)
+    ? Math.min(nextOfferExpiry, todayExpiry.getTime())
+    : nextOfferExpiry;
+  const watchExpiry = showExpiryCalendar || Number.isFinite(nextOfferExpiry);
+
+  useLayoutEffect(() => {
+    accountScreenActive.current = true;
+    return () => { accountScreenActive.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!watchExpiry) return;
+
+    const refreshClock = () => setExpiryClock(new Date());
+    refreshClock();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refreshClock();
+    });
+    return () => subscription.remove();
+  }, [watchExpiry]);
+
+  useEffect(() => {
+    if (!watchExpiry) return;
+
+    const timer = setTimeout(() => setExpiryClock(new Date()), communityOfferExpiryRefreshDelay(nextExpiry, Date.now()));
+    return () => clearTimeout(timer);
+  }, [expiryClock, nextExpiry, watchExpiry]);
+
+  function refreshOfferHistory() {
+    setExpiryClock(new Date());
+    void offersQuery.refetch({ cancelRefetch: false });
+  }
+
+  async function closeCommunityOffer(listingId: number) {
+    if (!offerHistoryInput || !accountScreenActive.current || offerCloseInFlight.current
+      || offerToClose?.listingId !== listingId || offerToClose.viewerId !== offerHistoryInput.viewerId) return;
+    offerCloseInFlight.current = true;
+    setOfferToClose(null);
+    try {
+      await closeOffer.mutateAsync({ listingId, viewerId: offerHistoryInput.viewerId });
+      utils.p2p.myCommunityOffers.setData(offerHistoryInput, (offers) =>
+        offers?.map((offer) => offer.id === listingId ? { ...offer, status: "closed" } : offer),
+      );
+      void utils.p2p.publicCommunityOffers.invalidate();
+    } catch (error) {
+      if (!accountScreenActive.current) return;
+      if (error instanceof TRPCClientError && error.data?.code === "CONFLICT") {
+        Alert.alert("Offer status changed", "Check the refreshed status in My community offers.");
+      } else {
+        Alert.alert("Offer closure could not be confirmed", "Check the offer status in My community offers before trying again.");
+      }
+    } finally {
+      void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
+      offerCloseInFlight.current = false;
+    }
+  }
 
   async function addPhoto(source: "gallery" | "camera") {
     if (selectedImages.length >= MARKETPLACE_MAX_LISTING_IMAGES) {
@@ -97,31 +223,35 @@ export default function P2pScreen() {
         const permission = source === "camera"
           ? await ImagePicker.requestCameraPermissionsAsync()
           : await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!accountScreenActive.current) return;
         if (permission.status !== "granted") return Alert.alert("Permission required", `Allow ${source === "camera" ? "camera" : "photo library"} access to attach item evidence.`);
       }
       const result = source === "camera"
         ? await ImagePicker.launchCameraAsync({ quality: 0.7, allowsEditing: false })
         : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7, allowsEditing: false });
       const asset = !result.canceled ? result.assets?.[0] : null;
-      if (!asset?.uri) return;
+      if (!accountScreenActive.current || !asset?.uri) return;
       setSelectedImages((current) => [...current, {
         uri: asset.uri,
         fileName: asset.fileName || `listing_${Date.now()}.jpg`,
         contentType: contentTypeForAsset(asset),
       }]);
     } catch (error) {
+      if (!accountScreenActive.current) return;
       Alert.alert("Photo could not be added", error instanceof Error ? error.message : "Image selection failed.");
     }
   }
 
   function resetOfferForm() {
-    setTitle(""); setDescription(""); setFixedPrice(""); setExpiryDate(""); setOfferType("donation");
+    setTitle(""); setDescription(""); setFixedPrice(""); setExpiryDate(null); setOfferType("donation");
+    setShowExpiryCalendar(false);
     setCategory(""); setItemCondition("other"); setSelectedImages([]);
     setIngredients(""); setAllergens(""); setStorageInstructions(""); setUseByDate("");
     setAttestation({ rulesAccepted: false, truthfulListing: false, authorizedToOffer: false, notProhibitedRestricted: false, moderationAcknowledged: false });
   }
 
   async function submitOffer() {
+    if (!offerHistoryInput || !accountScreenActive.current || offerSubmission.current) return;
     if (!zone) return Alert.alert("Operating zone required");
     if (!category) return Alert.alert("Category required", "Choose the Marketplace category before submission.");
     if (selectedImages.length < 1) return Alert.alert("Photo required", "Attach at least one real photo of the item before moderation.");
@@ -132,22 +262,32 @@ export default function P2pScreen() {
     if (isFood && itemCondition === "prepared" && !useByDate.trim()) {
       return Alert.alert("Use-by information required", "Prepared food needs a use-by or consumption date before moderation.");
     }
-    const expiresAt = new Date(`${expiryDate.trim()}T23:59:59`);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(expiryDate.trim()) || Number.isNaN(expiresAt.getTime())) {
-      return Alert.alert("Invalid expiry", "Use YYYY-MM-DD. Community offers must expire.");
+    const expiresAt = expiryDate;
+    if (!isFutureCommunityOfferExpiry(expiresAt, new Date())) {
+      setExpiryClock(new Date());
+      return Alert.alert("Invalid expiry", "Choose a future expiry date.");
     }
-    if (expiresAt <= new Date()) return Alert.alert("Invalid expiry", "Choose a future expiry date.");
     const price = offerType === "fixed_price" ? Number(fixedPrice) : undefined;
     if (offerType === "fixed_price" && (!Number.isFinite(price) || price! <= 0)) {
       return Alert.alert("Price required", "Enter a positive fixed price.");
     }
+    // Lock synchronously because a second tap may arrive before React renders the busy state.
+    offerSubmission.current = true;
+    setIsSubmittingOffer(true);
+    setShowExpiryCalendar(false);
     try {
       const images = await Promise.all(selectedImages.map(async (image) => ({
         fileBase64: await imageToBase64(image),
         contentType: image.contentType,
         fileName: image.fileName,
       })));
+      if (!accountScreenActive.current) return;
+      if (!isFutureCommunityOfferExpiry(expiresAt, new Date())) {
+        setExpiryClock(new Date());
+        return Alert.alert("Offer expiry passed", "Choose a new expiry date before submitting.");
+      }
       await createOffer.mutateAsync({
+        viewerId: offerHistoryInput.viewerId,
         title: title.trim(),
         description: description.trim() || undefined,
         offerType,
@@ -171,25 +311,99 @@ export default function P2pScreen() {
           moderationAcknowledged: true,
         },
       });
-      resetOfferForm();
-      await utils.p2p.myCommunityOffers.invalidate();
+      if (accountScreenActive.current) resetOfferForm();
+      await utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
+      if (!accountScreenActive.current) return;
       Alert.alert("Submitted for moderation", "The item, photos and declarations are now available to moderation. The offer is not public until approved.");
     } catch (error) {
+      if (!accountScreenActive.current) return;
+      setExpiryClock(new Date());
       Alert.alert("Offer could not be created", error instanceof Error ? error.message : "Request failed.");
+    } finally {
+      offerSubmission.current = false;
+      setIsSubmittingOffer(false);
     }
   }
 
+  function editParcelAddress(field: keyof ParcelAddresses, value: string) {
+    if (!user || parcelSubmissionInFlight.current) return;
+    setAddressReplacement(null);
+    setParcelAddresses((current) => ({
+      ...(current?.ownerId === user.id ? current : EMPTY_PARCEL_ADDRESSES),
+      ownerId: user.id,
+      [field]: value,
+    }));
+  }
+
+  function reuseParcelAddresses(parcel: OwnedParcelAddresses & { id: number }, field?: ParcelAddressField, confirmed = false) {
+    if (parcel.ownerId !== user?.id) return;
+    const { changes, replacesEnteredAddress } = planParcelAddressReuse(
+      { pickupAddress, deliveryAddress },
+      parcel,
+      field,
+    );
+    if (!accountScreenActive.current || parcelSubmissionInFlight.current) return;
+    if (replacesEnteredAddress && !confirmed) {
+      setAddressReplacement({ requestId: parcel.id, field });
+      return;
+    }
+    if (confirmed && (addressReplacement?.requestId !== parcel.id || addressReplacement.field !== field)) return;
+    setAddressReplacement(null);
+    setParcelAddresses((current) => {
+      if (current && current.ownerId !== parcel.ownerId) return current;
+      return { ...(current ?? EMPTY_PARCEL_ADDRESSES), ...changes, ownerId: parcel.ownerId };
+    });
+    screenScroll.current?.scrollTo({ y: parcelFormTop.current, animated: true });
+  }
+
   async function submitParcel() {
+    if (!accountScreenActive.current || !parcelHistoryInput || parcelSubmissionInFlight.current) return;
     if (!zone) return Alert.alert("Operating zone required");
-    const weight = Number(weightGrams);
-    if (!Number.isSafeInteger(weight) || weight <= 0) return Alert.alert("Invalid weight", "Enter package weight in whole grams.");
+    if (!pickupAddress.trim() || !deliveryAddress.trim()) {
+      return Alert.alert("Addresses required", "Enter both the pickup and delivery addresses.");
+    }
+    if (!packageDescription.trim()) {
+      return Alert.alert("Package description required", "Describe the contents of the parcel.");
+    }
+    const weight = parsePrivateParcelWeightGrams(weightGrams);
+    if (weight === undefined) return Alert.alert("Invalid weight", PARCEL_WEIGHT_GUIDANCE);
+    setAddressReplacement(null);
+    parcelSubmissionInFlight.current = true;
     try {
-      await createParcel.mutateAsync({ pickupAddress: pickupAddress.trim(), deliveryAddress: deliveryAddress.trim(), packageDescription: packageDescription.trim(), weightGrams: weight, zone });
-      setPickupAddress(""); setDeliveryAddress(""); setPackageDescription(""); setWeightGrams("");
-      await utils.p2p.myPrivateParcels.invalidate();
+      await createParcel.mutateAsync({
+        ...parcelHistoryInput,
+        pickupAddress: pickupAddress.trim(), deliveryAddress: deliveryAddress.trim(),
+        packageDescription: packageDescription.trim(), weightGrams: weight, zone,
+      });
+      if (!accountScreenActive.current) return;
+      setParcelAddresses(null);
+      setPackageDescription(""); setWeightGrams("");
       Alert.alert("Private parcel initiated", "This request is private and is not published in Marketplace discovery.");
-    } catch (error) {
-      Alert.alert("Parcel could not be initiated", error instanceof Error ? error.message : "Request failed.");
+    } catch {
+      if (!accountScreenActive.current) return;
+      Alert.alert("Parcel submission could not be confirmed", "Your draft has been kept. Check My private parcels before sending it again.");
+    } finally {
+      void utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput, { exact: true });
+      parcelSubmissionInFlight.current = false;
+    }
+  }
+
+  async function cancelPrivateParcel(requestId: number) {
+    if (!accountScreenActive.current || !parcelHistoryInput || parcelCancellationInFlight.current
+      || parcelToCancel?.requestId !== requestId || parcelToCancel.viewerId !== parcelHistoryInput.viewerId) return;
+    parcelCancellationInFlight.current = true;
+    setParcelToCancel(null);
+    try {
+      await cancelParcel.mutateAsync({ requestId, ...parcelHistoryInput });
+      utils.p2p.myPrivateParcels.setData(parcelHistoryInput, (parcels) =>
+        parcels?.map((parcel) => parcel.id === requestId ? { ...parcel, status: "cancelled" } : parcel),
+      );
+    } catch {
+      if (!accountScreenActive.current) return;
+      Alert.alert("Parcel cancellation could not be confirmed", "Check the request status in My private parcels before trying again.");
+    } finally {
+      void utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput, { exact: true });
+      parcelCancellationInFlight.current = false;
     }
   }
 
@@ -201,7 +415,7 @@ export default function P2pScreen() {
 
   return (
     <ScreenContainer edges={["top", "left", "right"]}>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 50 }}>
+      <ScrollView ref={screenScroll} contentContainerStyle={{ padding: 20, paddingBottom: 50 }}>
         <TouchableOpacity onPress={() => safeGoBack(router)}><Text style={{ color: colors.primary, fontWeight: "600" }}>← Marketplace</Text></TouchableOpacity>
         <Text style={{ fontSize: 26, fontWeight: "800", color: colors.foreground, marginTop: 14 }}>P2P — Channel 1</Text>
         <Text style={{ color: colors.muted, marginTop: 5 }}>Private parcels and occasional non-commercial community offers are separate from merchant commerce.</Text>
@@ -236,7 +450,39 @@ export default function P2pScreen() {
 
           {isFood && <View style={{ marginTop: 14, borderTopWidth: 0.5, borderColor: colors.border, paddingTop: 12 }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>Food / consumption information *</Text><Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>These declarations are shown to moderation and, after approval, to recipients/customers. They are user-provided information, not a DROPi safety certification.</Text><TextInput value={ingredients} onChangeText={setIngredients} placeholder="Ingredients" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 55 }} /><TextInput value={allergens} onChangeText={setAllergens} placeholder="Allergens (write ‘none known’ if applicable)" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 55 }} /><TextInput value={storageInstructions} onChangeText={setStorageInstructions} placeholder="Storage instructions" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 55 }} />{itemCondition === "prepared" && <TextInput value={useByDate} onChangeText={setUseByDate} placeholder="Use-by / consumption date" placeholderTextColor={colors.muted} style={inputStyle} />}</View>}
 
-          <TextInput value={expiryDate} onChangeText={setExpiryDate} placeholder="Offer expiry YYYY-MM-DD" placeholderTextColor={colors.muted} autoCapitalize="none" style={inputStyle} />
+          <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 14 }}>Offer expiry *</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={expiryDate ? `Offer expiry, ${expiryDate.toLocaleString()}` : "Choose offer expiry date"}
+            aria-expanded={showExpiryCalendar}
+            accessibilityState={{ expanded: showExpiryCalendar, disabled: isSubmittingOffer }}
+            disabled={isSubmittingOffer}
+            onPress={() => {
+              if (offerSubmission.current) return;
+              setExpiryClock(new Date());
+              setShowExpiryCalendar((visible) => !visible);
+            }}
+            style={inputStyle}
+          >
+            <Text style={{ color: colors.foreground }}>
+              {expiryDate ? expiryDate.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Choose expiry date"}
+            </Text>
+          </TouchableOpacity>
+          <Text style={{ color: expiryDate && !hasFutureExpiry ? colors.error : colors.muted, fontSize: 11, marginTop: 4 }}>
+            {expiryDate && !hasFutureExpiry ? "This date has expired. Choose a new one." : "The offer expires at the end of the selected day in your local time."}
+          </Text>
+          {showExpiryCalendar && (
+            <CommunityOfferCalendar
+              now={expiryClock}
+              selectedExpiry={expiryDate}
+              onSelect={(expiry) => {
+                if (offerSubmission.current) return;
+                setExpiryDate(expiry);
+                setExpiryClock(new Date());
+                setShowExpiryCalendar(false);
+              }}
+            />
+          )}
 
           <View style={{ marginTop: 14, borderTopWidth: 0.5, borderColor: colors.border, paddingTop: 12 }}>
             <Text style={{ color: colors.foreground, fontWeight: "700" }}>Marketplace posting declarations *</Text>
@@ -244,24 +490,241 @@ export default function P2pScreen() {
             {ATTESTATIONS.map(({ key, label }) => <TouchableOpacity key={key} onPress={() => setAttestation((current) => ({ ...current, [key]: !current[key] }))} style={{ flexDirection: "row", alignItems: "flex-start", marginTop: 10 }}><View style={{ width: 22, height: 22, borderRadius: 5, borderWidth: 1, borderColor: attestation[key] ? colors.primary : colors.border, backgroundColor: attestation[key] ? colors.primary : colors.background, alignItems: "center", justifyContent: "center", marginRight: 9 }}><Text style={{ color: "#fff", fontWeight: "800" }}>{attestation[key] ? "✓" : ""}</Text></View><Text style={{ color: colors.foreground, fontSize: 12, flex: 1 }}>{label}</Text></TouchableOpacity>)}
           </View>
 
-          <TouchableOpacity disabled={createOffer.isPending || title.trim().length < 2 || !expiryDate.trim() || !category || selectedImages.length < 1 || !allAttested} onPress={() => void submitOffer()} style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 14, opacity: createOffer.isPending || title.trim().length < 2 || !expiryDate.trim() || !category || selectedImages.length < 1 || !allAttested ? 0.5 : 1 }}>{createOffer.isPending ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#fff", fontWeight: "700" }}>Submit complete listing for moderation</Text>}</TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Submit complete listing for moderation"
+            accessibilityState={{ busy: isSubmittingOffer, disabled: offerSubmitDisabled }}
+            disabled={offerSubmitDisabled}
+            onPress={() => void submitOffer()}
+            style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 14, opacity: offerSubmitDisabled ? 0.5 : 1 }}
+          >
+            {isSubmittingOffer
+              ? <ActivityIndicator color="#fff" />
+              : <Text style={{ color: "#fff", fontWeight: "700" }}>Submit complete listing for moderation</Text>}
+          </TouchableOpacity>
         </View>
 
-        <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 18, marginBottom: 6 }}>My community offers</Text>
-        {offersQuery.data?.map((offer) => <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text><Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{offer.status} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"} • expires {new Date(offer.expiresAt).toLocaleDateString()}</Text>{Array.isArray(offer.imageUrls) && offer.imageUrls[0] ? <Image source={{ uri: offer.imageUrls[0] }} style={{ width: 88, height: 88, borderRadius: 10, marginTop: 8 }} /> : null}{(offer.status === "pending_review" || offer.status === "approved") && <TouchableOpacity onPress={() => void closeOffer.mutateAsync({ listingId: offer.id }).then(() => utils.p2p.myCommunityOffers.invalidate())} style={{ marginTop: 8 }}><Text style={{ color: colors.error, fontWeight: "600", fontSize: 12 }}>Close offer</Text></TouchableOpacity>}</View>)}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, marginTop: 18, marginBottom: 6 }}>
+          <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700" }}>My community offers</Text>
+          {(!offersQuery.isPending || offerHistoryUnavailable) && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ busy: offersQuery.isFetching, disabled: offersQuery.isFetching }}
+              disabled={offersQuery.isFetching}
+              onPress={refreshOfferHistory}
+              style={{ minHeight: 44, justifyContent: "center" }}
+            >
+              <Text style={{ color: colors.primary, fontWeight: "600" }}>
+                {offersQuery.isFetching ? "Refreshing…" : offerHistoryUnavailable ? "Retry offer history" : "Refresh offer history"}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+        {offerHistoryUnavailable ? (
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, marginBottom: 8 }}>
+            Offer history could not be loaded.
+          </Text>
+        ) : offersQuery.isPending ? (
+          <ActivityIndicator accessibilityLabel="Loading offer history" color={colors.primary} />
+        ) : ownOffers.length === 0 ? (
+          <Text style={{ color: colors.muted }}>No community offers yet.</Text>
+        ) : null}
+        {ownOffers.map(({ offer, canClose, expiry }) => (
+          <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}>
+            <Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text>
+            <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
+              {canClose && expiry?.expired ? "Expired" : offer.status} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"}
+            </Text>
+            <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
+              {expiry
+                ? `Offer expiry: ${expiry.date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`
+                : "Offer expiry unavailable"}
+            </Text>
+            {Array.isArray(offer.imageUrls) && offer.imageUrls[0] ? (
+              <OfferHistoryPhoto url={offer.imageUrls[0]} />
+            ) : null}
+            {canClose && (
+              offerToClose?.listingId === offer.id && offerToClose.viewerId === offer.ownerId ? (
+                <View style={{ marginTop: 8 }}>
+                  <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>Close this community offer?</Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      onPress={() => setOfferToClose(null)}
+                      style={{ minHeight: 44, justifyContent: "center" }}
+                    >
+                      <Text style={{ color: colors.primary, fontWeight: "600" }}>Keep offer</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      disabled={closeOffer.isPending}
+                      onPress={() => void closeCommunityOffer(offer.id)}
+                      style={{ minHeight: 44, justifyContent: "center" }}
+                    >
+                      <Text style={{ color: colors.error, fontWeight: "600" }}>Confirm closure</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: closeOffer.isPending, busy: closeOffer.isPending && closeOffer.variables?.listingId === offer.id }}
+                  disabled={closeOffer.isPending}
+                  onPress={() => setOfferToClose({ listingId: offer.id, viewerId: offer.ownerId })}
+                  style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
+                >
+                  <Text style={{ color: closeOffer.isPending ? colors.muted : colors.error, fontWeight: "600", fontSize: 12 }}>
+                    {closeOffer.isPending && closeOffer.variables?.listingId === offer.id ? "Closing…" : "Close offer"}
+                  </Text>
+                </TouchableOpacity>
+              )
+            )}
+          </View>
+        ))}
 
-        <View style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 16, marginTop: 20, borderWidth: 0.5, borderColor: colors.border }}>
+        <View
+          onLayout={(event) => { parcelFormTop.current = event.nativeEvent.layout.y; }}
+          style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 16, marginTop: 20, borderWidth: 0.5, borderColor: colors.border }}
+        >
           <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground }}>Private parcel</Text>
           <Text style={{ fontSize: 11, color: colors.muted, marginTop: 4 }}>Addresses stay private. This request never appears in public Marketplace discovery.</Text>
-          <TextInput value={pickupAddress} onChangeText={setPickupAddress} placeholder="Pickup address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
-          <TextInput value={deliveryAddress} onChangeText={setDeliveryAddress} placeholder="Delivery address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
-          <TextInput value={packageDescription} onChangeText={setPackageDescription} placeholder="Package description" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
-          <TextInput value={weightGrams} onChangeText={setWeightGrams} placeholder="Weight in grams" placeholderTextColor={colors.muted} keyboardType="number-pad" style={inputStyle} />
-          <TouchableOpacity disabled={createParcel.isPending} onPress={() => void submitParcel()} style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 12, opacity: createParcel.isPending ? 0.5 : 1 }}>{createParcel.isPending ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#fff", fontWeight: "700" }}>Initiate private parcel</Text>}</TouchableOpacity>
+          <TextInput editable={!createParcel.isPending} value={pickupAddress} onChangeText={(value) => editParcelAddress("pickupAddress", value)} placeholder="Pickup address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
+          <TextInput editable={!createParcel.isPending} value={deliveryAddress} onChangeText={(value) => editParcelAddress("deliveryAddress", value)} placeholder="Delivery address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
+          <TextInput editable={!createParcel.isPending} value={packageDescription} onChangeText={setPackageDescription} placeholder="Package description" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
+          <TextInput editable={!createParcel.isPending} value={weightGrams} onChangeText={setWeightGrams} placeholder="Weight in grams" placeholderTextColor={colors.muted} keyboardType="number-pad" style={inputStyle} />
+          <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>{PARCEL_WEIGHT_GUIDANCE}</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ busy: createParcel.isPending, disabled: createParcel.isPending }}
+            disabled={createParcel.isPending}
+            onPress={() => void submitParcel()}
+            style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 12, opacity: createParcel.isPending ? 0.5 : 1 }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "700" }}>{createParcel.isPending ? "Sending request…" : "Initiate private parcel"}</Text>
+          </TouchableOpacity>
         </View>
 
-        <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 18, marginBottom: 6 }}>My private parcels</Text>
-        {parcelsQuery.data?.map((parcel) => <View key={parcel.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>{parcel.requestUid}</Text><Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{parcel.status} • {parcel.weightGrams} g • {parcel.zone}</Text>{parcel.status === "initiated" && <TouchableOpacity onPress={() => void cancelParcel.mutateAsync({ requestId: parcel.id }).then(() => utils.p2p.myPrivateParcels.invalidate())} style={{ marginTop: 8 }}><Text style={{ color: colors.error, fontWeight: "600", fontSize: 12 }}>Cancel request</Text></TouchableOpacity>}</View>)}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, marginTop: 18, marginBottom: 6 }}>
+          <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700" }}>My private parcels</Text>
+          {(!parcelsQuery.isPending || parcelHistoryUnavailable) && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ busy: parcelsQuery.isFetching, disabled: parcelsQuery.isFetching }}
+              disabled={parcelsQuery.isFetching}
+              onPress={() => void parcelsQuery.refetch({ cancelRefetch: false })}
+              style={{ minHeight: 44, justifyContent: "center" }}
+            >
+              <Text style={{ color: colors.primary, fontWeight: "600" }}>
+                {parcelsQuery.isFetching ? "Refreshing…" : parcelHistoryUnavailable ? "Retry private parcels" : "Refresh private parcels"}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+        {parcelsQuery.isPending && !parcelHistoryUnavailable && (
+          <ActivityIndicator accessibilityLabel="Loading private parcels" color={colors.primary} />
+        )}
+        {parcelHistoryUnavailable && (
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>Private parcels could not be loaded.</Text>
+        )}
+        {parcelHistoryReady && ownParcels.length === 0 && (
+          <Text style={{ color: colors.muted }}>No private parcels yet.</Text>
+        )}
+        {ownParcels.map((parcel) => {
+          const expanded = expandedParcelId === parcel.id;
+          const confirmingCancellation = parcelToCancel?.requestId === parcel.id
+            && parcelToCancel.viewerId === parcel.ownerId;
+          const cancelling = cancelParcel.isPending && cancelParcel.variables?.requestId === parcel.id;
+          return (
+            <View key={parcel.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}>
+              <Text style={{ color: colors.foreground, fontWeight: "700" }}>{parcel.requestUid}</Text>
+              <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{parcel.status} • {parcel.weightGrams} g • {parcel.zone}</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ expanded }}
+                onPress={() => {
+                  setAddressReplacement(null);
+                  setExpandedParcelId(expanded ? null : parcel.id);
+                }}
+                style={{ minHeight: 44, justifyContent: "center" }}
+              >
+                <Text style={{ color: colors.primary, fontWeight: "600" }}>
+                  {expanded ? "Hide private addresses" : "View private addresses"}
+                </Text>
+              </TouchableOpacity>
+              {expanded && (
+                <View style={{ backgroundColor: colors.background, borderRadius: 10, padding: 10, gap: 4 }}>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>Pickup address</Text>
+                  <Text style={{ color: colors.foreground }}>{parcel.pickupAddress}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>Delivery address</Text>
+                  <Text style={{ color: colors.foreground }}>{parcel.deliveryAddress}</Text>
+                  {addressReplacement?.requestId === parcel.id ? (
+                    <View>
+                      <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>
+                        {addressReplacement.field === "pickupAddress" ? "Replace the entered pickup address?"
+                          : addressReplacement.field === "deliveryAddress" ? "Replace the entered delivery address?"
+                          : "Replace both addresses with the ones from this request?"}
+                      </Text>
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                        <TouchableOpacity accessibilityRole="button" onPress={() => setAddressReplacement(null)} style={{ minHeight: 44, justifyContent: "center" }}>
+                          <Text style={{ color: colors.primary, fontWeight: "600" }}>Keep entered details</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" disabled={createParcel.isPending} onPress={() => reuseParcelAddresses(parcel, addressReplacement.field, true)} style={{ minHeight: 44, justifyContent: "center" }}>
+                          <Text style={{ color: colors.primary, fontWeight: "600" }}>Replace details</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ) : PARCEL_ADDRESS_REUSE_OPTIONS.map(({ field, label }) => (
+                    <TouchableOpacity
+                      key={label}
+                      accessibilityRole="button"
+                      disabled={createParcel.isPending}
+                      onPress={() => reuseParcelAddresses(parcel, field)}
+                      style={{ minHeight: 44, justifyContent: "center", opacity: createParcel.isPending ? 0.5 : 1 }}
+                    >
+                      <Text style={{ color: colors.primary, fontWeight: "600" }}>{label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+              {parcel.status === "initiated" && (
+                confirmingCancellation ? (
+                  <View>
+                    <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>Cancel this private parcel request?</Text>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        onPress={() => setParcelToCancel(null)}
+                        style={{ minHeight: 44, justifyContent: "center" }}
+                      >
+                        <Text style={{ color: colors.primary, fontWeight: "600" }}>Keep request</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        disabled={cancelParcel.isPending}
+                        onPress={() => void cancelPrivateParcel(parcel.id)}
+                        style={{ minHeight: 44, justifyContent: "center" }}
+                      >
+                        <Text style={{ color: colors.error, fontWeight: "600" }}>Confirm cancellation</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ) : (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: cancelParcel.isPending, busy: cancelling }}
+                    disabled={cancelParcel.isPending}
+                    onPress={() => setParcelToCancel({ requestId: parcel.id, viewerId: parcel.ownerId })}
+                    style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
+                  >
+                    <Text style={{ color: cancelParcel.isPending ? colors.muted : colors.error, fontWeight: "600", fontSize: 12 }}>
+                      {cancelling ? "Cancelling…" : "Cancel request"}
+                    </Text>
+                  </TouchableOpacity>
+                )
+              )}
+            </View>
+          );
+        })}
       </ScrollView>
     </ScreenContainer>
   );

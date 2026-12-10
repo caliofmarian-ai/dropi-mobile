@@ -1,0 +1,139 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import {
+  communityOfferCalendarWeeks,
+  communityOfferExpiryOn,
+  communityOfferExpiryRefreshDelay,
+  communityOfferHistoryExpiry,
+  isFutureCommunityOfferExpiry,
+} from "../lib/community-offer-expiry";
+
+test("a Monday-first calendar aligns leap day and keeps adjacent months out", () => {
+  const weeks = communityOfferCalendarWeeks(new Date(2028, 1, 14, 12));
+  assert.deepEqual(weeks[0].map((day) => day?.getDate() ?? null), [null, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(weeks.at(-1)?.map((day) => day?.getDate() ?? null), [28, 29, null, null, null, null, null]);
+});
+
+test("only strictly future end-of-day instants can be used", () => {
+  const yesterday = communityOfferExpiryOn(new Date(2026, 10, 29, 12));
+  const today = communityOfferExpiryOn(new Date(2026, 10, 30, 12));
+  const tomorrow = communityOfferExpiryOn(new Date(2026, 11, 1, 12));
+
+  assert.equal(isFutureCommunityOfferExpiry(null, today), false);
+  assert.equal(isFutureCommunityOfferExpiry(new Date(NaN), today), false);
+  assert.equal(isFutureCommunityOfferExpiry(yesterday, today), false);
+  assert.equal(isFutureCommunityOfferExpiry(today, today), false);
+  assert.equal(isFutureCommunityOfferExpiry(today, new Date(today.getTime() - 1)), true);
+  assert.equal(isFutureCommunityOfferExpiry(tomorrow, today), true);
+});
+
+test("local expiry maps to a stable instant across Manila and a Dublin DST boundary", () => {
+  const previousTimezone = process.env.TZ;
+  try {
+    process.env.TZ = "Asia/Manila";
+    const expiry = communityOfferExpiryOn(new Date(2026, 2, 29, 12));
+    assert.equal(expiry.toISOString(), "2026-03-29T15:59:59.000Z");
+
+    process.env.TZ = "Europe/Dublin";
+    assert.equal(communityOfferExpiryOn(new Date(2026, 2, 28, 12)).toISOString(), "2026-03-28T23:59:59.000Z");
+    assert.equal(communityOfferExpiryOn(new Date(2026, 2, 29, 12)).toISOString(), "2026-03-29T22:59:59.000Z");
+    assert.equal(expiry.toISOString(), "2026-03-29T15:59:59.000Z");
+  } finally {
+    if (previousTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTimezone;
+  }
+});
+
+test("the form uses the calendar and rechecks the selected instant after preparing photos", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  const calendar = readFileSync("components/community-offer-calendar.tsx", "utf8");
+  assert.match(form, /<CommunityOfferCalendar\b/);
+  assert.doesNotMatch(form, /<TextInput[^>]*value=\{expiryDate\}/);
+  assert.match(calendar, /const disabled = !isFutureCommunityOfferExpiry\(expiry, now\)/);
+  assert.match(calendar, /disabled=\{disabled\}/);
+  assert.match(calendar, /aria-pressed=\{selected\}/);
+  assert.match(form, /aria-expanded=\{showExpiryCalendar\}/);
+  assert.match(form, /await Promise\.all\(selectedImages[\s\S]*?!isFutureCommunityOfferExpiry\(expiresAt, new Date\(\)\)[\s\S]*?await createOffer\.mutateAsync\(/);
+});
+
+test("offer history keeps the saved instant and expires at the server boundary", () => {
+  const saved = "2026-11-30T15:59:59.000Z";
+  const instant = new Date(saved);
+  assert.equal(communityOfferHistoryExpiry(saved, new Date(instant.getTime() - 1))?.expired, false);
+  assert.deepEqual(communityOfferHistoryExpiry(saved, instant), { date: instant, expired: true });
+  assert.equal(communityOfferHistoryExpiry("invalid", instant), null);
+});
+
+test("offer history uses the persisted expiry and updates with the screen clock", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  assert.match(form, /expiry: communityOfferHistoryExpiry\(offer.expiresAt, expiryClock\)/);
+  assert.match(form, /ownOffers\.reduce\(\s*\(earliest, \{ canClose, expiry \}\) =>\s*canClose && expiry && !expiry.expired \? Math.min\(earliest, expiry.date.getTime\(\)\)/);
+  assert.match(form, /hasFutureExpiry \? expiryDate.getTime\(\) : Infinity/);
+  assert.match(form, /showExpiryCalendar && isFutureCommunityOfferExpiry\(todayExpiry, expiryClock\)\s*\? Math.min\(nextOfferExpiry, todayExpiry.getTime\(\)\)/);
+  assert.match(form, /setTimeout\(\(\) => setExpiryClock\(new Date\(\)\), communityOfferExpiryRefreshDelay\(nextExpiry, Date.now\(\)\)\)/);
+  assert.match(form, /canClose && expiry\?\.expired \? "Expired" : offer.status/);
+  assert.match(form, /expiry.date.toLocaleString\(undefined, \{ dateStyle: "medium", timeStyle: "short" \}\)/);
+});
+
+test("the expiry clock waits at most until the next deadline or periodic recheck", () => {
+  const now = Date.parse("2026-12-02T11:00:00Z");
+  assert.equal(communityOfferExpiryRefreshDelay(now + 4_000, now), 4_000);
+  assert.equal(communityOfferExpiryRefreshDelay(now, now), 0);
+  assert.equal(communityOfferExpiryRefreshDelay(now - 1, now), 0);
+  assert.equal(communityOfferExpiryRefreshDelay(now + 90_000, now), 30_000);
+  assert.equal(communityOfferExpiryRefreshDelay(Infinity, now), 30_000);
+});
+
+test("offer history uses an account-specific query and distinguishes errors from empty results", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  assert.match(form, /offerHistoryInput = user \? \{ viewerId: user.id \} : undefined/);
+  assert.match(form, /myCommunityOffers\.useQuery\(offerHistoryInput/);
+  assert.match(form, /offerHistory\.filter\(\(offer\) => offer.ownerId === user\?\.id\)/);
+  assert.match(form, /offerHistoryUnavailable = offersQuery\.isError \|\| offersQuery\.isPaused/);
+  assert.match(form, /offerHistory = offersQuery\.isSuccess && !offerHistoryUnavailable \? offersQuery\.data : \[\]/);
+  assert.match(form, /offerHistoryUnavailable \? \([\s\S]*?Offer history could not be loaded/);
+  assert.match(form, /offersQuery.isPending[\s\S]*?ownOffers.length === 0[\s\S]*?No community offers yet/);
+});
+
+test("the owner can refresh moderation status and expiry without leaving the offer form", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  assert.match(form, /function refreshOfferHistory\(\) \{\s*setExpiryClock\(new Date\(\)\);\s*void offersQuery\.refetch\(\{ cancelRefetch: false \}\);/);
+  assert.match(form, /disabled=\{offersQuery\.isFetching\}\s*onPress=\{refreshOfferHistory\}/);
+  assert.match(form, /offerHistoryUnavailable \? "Retry offer history" : "Refresh offer history"/);
+});
+
+test("an offer submission holds the tap guard through photo preparation and expiry validation", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  const handler = form.slice(form.indexOf("async function submitOffer()"), form.indexOf("async function submitParcel()"));
+  assert.match(handler, /if \([^\n]*\|\| offerSubmission.current\) return;/);
+  assert.match(handler, /offerSubmission.current = true;[\s\S]*?setIsSubmittingOffer\(true\);[\s\S]*?await Promise\.all/);
+  assert.match(handler, /await createOffer\.mutateAsync\([\s\S]*?finally \{\s*offerSubmission.current = false;\s*setIsSubmittingOffer\(false\);/);
+  assert.match(form, /const offerSubmitDisabled = isSubmittingOffer \|\|/);
+});
+
+test("offer drafts and in-flight photo preparation stay with the signed-in customer", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  const handler = form.slice(form.indexOf("async function submitOffer()"), form.indexOf("async function submitParcel()"));
+  assert.match(form, /<P2pAccountScreen key=\{customer\?\.id \?\? "signed-out"\} user=\{customer\}/);
+  assert.match(form, /useLayoutEffect\(\(\) => \{\s*accountScreenActive\.current = true;\s*return \(\) => \{ accountScreenActive\.current = false; \};/);
+  assert.match(form, /createCommunityOffer\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
+  assert.match(handler, /await Promise\.all\(selectedImages[\s\S]*?if \(!accountScreenActive\.current\) return;[\s\S]*?await createOffer\.mutateAsync\(\{\s*viewerId: offerHistoryInput\.viewerId,/);
+  assert.match(handler, /invalidate\(offerHistoryInput\);\s*if \(!accountScreenActive\.current\) return;\s*Alert\.alert\("Submitted/);
+});
+
+test("closing an offer shows the recorded result or asks the owner to check the status", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  const handler = form.slice(form.indexOf("async function closeCommunityOffer("), form.indexOf("async function addPhoto("));
+  assert.match(form, /closeCommunityOffer\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
+  assert.match(handler, /if \(!offerHistoryInput \|\| !accountScreenActive\.current \|\| offerCloseInFlight\.current\s*\|\| offerToClose\?\.listingId !== listingId \|\| offerToClose\.viewerId !== offerHistoryInput\.viewerId\) return;/);
+  assert.match(handler, /offerCloseInFlight\.current = true;[\s\S]*?await closeOffer\.mutateAsync\(\{ listingId, viewerId: offerHistoryInput\.viewerId \}\);[\s\S]*?setData\(offerHistoryInput,[\s\S]*?offer\.id === listingId \? \{ \.\.\.offer, status: "closed" \}/);
+  assert.match(handler, /catch \(error\) \{\s*if \(!accountScreenActive\.current\) return;[\s\S]*?error.data\?\.code === "CONFLICT"[\s\S]*?Alert\.alert\("Offer status changed"[\s\S]*?Alert\.alert\("Offer closure could not be confirmed"/);
+  assert.match(handler, /finally \{\s*void utils\.p2p\.myCommunityOffers\.invalidate\(offerHistoryInput\);\s*offerCloseInFlight\.current = false;/);
+  assert.match(form, /disabled=\{closeOffer\.isPending\}\s*onPress=\{\(\) => void closeCommunityOffer\(offer\.id\)\}/);
+  assert.match(form, /offerToClose\?\.listingId === offer\.id && offerToClose\.viewerId === offer\.ownerId/);
+  assert.match(form, /onPress=\{\(\) => setOfferToClose\(null\)\}[\s\S]*?Keep offer/);
+  assert.match(form, /onPress=\{\(\) => void closeCommunityOffer\(offer\.id\)\}[\s\S]*?Confirm closure/);
+  assert.match(form, /onPress=\{\(\) => setOfferToClose\(\{ listingId: offer\.id, viewerId: offer\.ownerId \}\)\}/);
+  assert.match(form, /closeOffer\.variables\?\.listingId === offer\.id \? "Closing…" : "Close offer"/);
+});

@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, not, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { b2bDeliveries, deliveries, orders, stores, users } from "../drizzle/schema";
+import { b2bDeliveries, deliveries, orders, stores, users, type Delivery, type Order } from "../drizzle/schema";
 import { deliveryProofAttestations, deliveryProofs } from "../drizzle/operational-trace-schema";
 import { getDb } from "./db";
 import { protectedProcedure, router } from "./_core/trpc";
@@ -63,9 +63,16 @@ function inferVehicleType(orderStatus: string, deliveryRow?: { droneId: string |
   return null;
 }
 
-function readMarketplaceTransportAssignment(delivery?: { droneId: string | null } | null) {
-  const droneId = delivery?.droneId;
-  if (!droneId?.trim()) return null;
+function readMarketplaceTransportAssignment(order: Pick<Order, "status" | "pilotId">, delivery?: Delivery) {
+  const droneId = delivery?.droneId?.trim();
+  if (!delivery || !droneId) return null;
+
+  const completedLeg = order.status === "completed" && delivery.status === "completed";
+  const assignedLeg = order.pilotId === delivery.pilotId && (
+    (order.status === "accepted" && delivery.status === "pre_flight") ||
+    (order.status === "in_execution" && delivery.status === "in_flight")
+  );
+  if (!completedLeg && !assignedLeg) return null;
 
   return { deliveryMode: "drone", vehicleType: "drone", vehicleId: droneId } as const;
 }
@@ -344,7 +351,8 @@ export const operationsRouter = router({
 
       const [userRows, deliveryRows] = await Promise.all([
         userIds.length > 0 ? db.select().from(users).where(inArray(users.id, userIds)) : Promise.resolve([]),
-        db.select().from(deliveries).where(inArray(deliveries.orderId, orderIds)).orderBy(desc(deliveries.updatedAt)),
+        db.select().from(deliveries).where(inArray(deliveries.orderId, orderIds))
+          .orderBy(desc(deliveries.updatedAt), desc(deliveries.id)),
       ]);
 
       const namesByUserId = new Map<number, string>();
@@ -381,7 +389,7 @@ export const operationsRouter = router({
             estimatedTime: row.estimatedTime ?? 0,
             packageWeight: toNumber(row.packageWeight, 0),
             createdAt: row.createdAt.toISOString(),
-            transportAssignment: readMarketplaceTransportAssignment(deliveryRow),
+            transportAssignment: readMarketplaceTransportAssignment(row, deliveryRow),
             deliveryMode,
             fallbackMode: row.status === "fallback" ? "auto" : null,
             receptionType: null as string | null,
@@ -418,7 +426,8 @@ export const operationsRouter = router({
       const [merchant, pilot, deliveryRow] = await Promise.all([
         db.select().from(users).where(eq(users.id, orderRow.merchantId)).limit(1),
         orderRow.pilotId ? db.select().from(users).where(eq(users.id, orderRow.pilotId)).limit(1) : Promise.resolve([]),
-        db.select().from(deliveries).where(eq(deliveries.orderId, orderRow.id)).orderBy(desc(deliveries.updatedAt)).limit(1),
+        db.select().from(deliveries).where(eq(deliveries.orderId, orderRow.id))
+          .orderBy(desc(deliveries.updatedAt), desc(deliveries.id)).limit(1),
       ]);
 
       const delivery = deliveryRow[0];
@@ -442,7 +451,7 @@ export const operationsRouter = router({
         estimatedTime: orderRow.estimatedTime ?? 0,
         packageWeight: toNumber(orderRow.packageWeight, 0),
         createdAt: orderRow.createdAt.toISOString(),
-        transportAssignment: readMarketplaceTransportAssignment(delivery),
+        transportAssignment: readMarketplaceTransportAssignment(orderRow, delivery),
         deliveryMode,
         fallbackMode: orderRow.status === "fallback" ? "auto" : null,
         receptionType: null as string | null,

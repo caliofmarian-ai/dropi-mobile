@@ -8,8 +8,8 @@
  * This screen never substitutes a transport type, position, route, or live
  * state when the tracking source does not provide it.
  */
-import { useState, useEffect } from "react";
-import { Text, View, Pressable, Platform, StyleSheet } from "react-native";
+import { useState } from "react";
+import { Text, View, Pressable, ScrollView } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
@@ -32,35 +32,36 @@ export default function LiveTrackingScreen() {
   const router = useRouter();
   const colors = useColors();
   const params = useLocalSearchParams<{ deliveryId: string; target?: string }>();
-  const deliveryId = parseInt(params.deliveryId || "0", 10);
-  const target = params.target === "b2b" ? "b2b" : "order";
-  const [trail, setTrail] = useState<{ latitude: number; longitude: number }[]>([]);
+  const deliveryId = typeof params.deliveryId === "string" && /^[1-9]\d*$/.test(params.deliveryId)
+    ? Number(params.deliveryId)
+    : 0;
+  const target = params.target === "b2b" || params.target === "order" ? params.target : undefined;
+  const hasTrackingTarget = target !== undefined && Number.isSafeInteger(deliveryId) && deliveryId > 0;
+  const trackingKey = `${target}:${deliveryId}`;
+  const [diagnosticTarget, setDiagnosticTarget] = useState<string | null>(null);
+  const showDiagnostics = diagnosticTarget === trackingKey;
 
-  const { position, eta, geofenceAlert, connected, error } = useLiveTracking({
+  const { position, eta, geofenceAlert, connected, connecting, hasLivePosition, pilotInterrupted, error, accessUnavailable, retry } = useLiveTracking({
     deliveryId,
     target,
-    enabled: deliveryId > 0,
+    enabled: hasTrackingTarget,
   });
 
-  if (!Number.isSafeInteger(deliveryId) || deliveryId <= 0) {
+  if (!hasTrackingTarget) {
     return (
       <ScreenContainer edges={["top", "left", "right", "bottom"]} className="items-center justify-center px-6">
         <Text className="text-base font-semibold text-foreground">Tracking target not selected</Text>
         <Text className="text-sm text-muted text-center mt-2">Open live tracking from an order or an assigned mission.</Text>
+        <Pressable accessibilityRole="button" onPress={() => safeGoBack(router)} style={{ padding: 14, marginTop: 10 }}>
+          <Text className="text-primary font-semibold">Go back</Text>
+        </Pressable>
       </ScreenContainer>
     );
   }
 
-  // Update trail when position changes
-  useEffect(() => {
-    if (position) {
-      setTrail((prev) => {
-        const newPoint = { latitude: position.lat, longitude: position.lng };
-        const updated = [...prev, newPoint];
-        return updated.length > 100 ? updated.slice(-100) : updated;
-      });
-    }
-  }, [position]);
+  const status = hasLivePosition ? "LIVE" : position ? "LAST KNOWN" : connected ? "WAITING" : connecting ? "CONNECTING" : accessUnavailable ? "UNAVAILABLE" : "OFFLINE";
+  const statusColor = hasLivePosition ? colors.success : colors.muted;
+  const waitingMessage = pilotInterrupted ? "Pilot connection interrupted. Waiting for new telemetry." : null;
 
   return (
     <ScreenContainer edges={["top", "left", "right"]}>
@@ -68,6 +69,8 @@ export default function LiveTrackingScreen() {
       <View className="px-4 pt-2 pb-3 flex-row items-center justify-between">
         <View className="flex-row items-center">
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
             onPress={() => safeGoBack(router)}
             style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1, marginRight: 12 }]}
           >
@@ -80,84 +83,98 @@ export default function LiveTrackingScreen() {
         </View>
         {/* Connection indicator */}
         <View className="flex-row items-center gap-2">
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: connected ? colors.success : colors.error }} />
-          <Text style={{ fontSize: 11, color: connected ? colors.success : colors.muted }}>
-            {connected ? "LIVE" : "Offline"}
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: statusColor }} />
+          <Text accessibilityLiveRegion="polite" style={{ fontSize: 11, color: statusColor }}>
+            {status}
           </Text>
         </View>
       </View>
 
-      {/* Current telemetry display. #396 replaces this with the map-first operational view. */}
-      <View style={{ flex: 1, backgroundColor: colors.surface, justifyContent: "center", alignItems: "center", padding: 20 }}>
+      <ScrollView
+        style={{ flex: 1, backgroundColor: colors.surface }}
+        contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", padding: 20 }}
+      >
         {position ? (
           <View style={{ alignItems: "center", gap: 16 }}>
             <Text style={{ fontSize: 56 }}>📍</Text>
             <Text className="text-lg font-bold text-foreground">
-              {connected ? "Active Delivery Position" : "Last Known Delivery Position"}
+              {hasLivePosition ? "Active Delivery Position" : "Last Known Delivery Position"}
             </Text>
-            {!connected && (
-              <Text style={{ fontSize: 11, color: colors.error, textAlign: "center" }}>
-                Offline — this is the last received position, not live telemetry.
+            {!hasLivePosition && (
+              <Text accessibilityLiveRegion="polite" style={{ fontSize: 11, color: colors.muted, textAlign: "center" }}>
+                {connected ? waitingMessage ?? "Waiting for a new position update." : connecting ? "Reconnecting…" : error ?? "Tracking connection offline."}
               </Text>
             )}
 
-            {/* Position card */}
-            <View style={{ backgroundColor: colors.background, borderRadius: 16, padding: 16, width: "100%", maxWidth: 320, borderWidth: 1, borderColor: colors.border }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 12 }}>
-                <View>
-                  <Text style={{ fontSize: 10, color: colors.muted }}>LAT</Text>
-                  <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>{position.lat.toFixed(6)}</Text>
-                </View>
-                <View style={{ alignItems: "flex-end" }}>
-                  <Text style={{ fontSize: 10, color: colors.muted }}>LNG</Text>
-                  <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>{position.lng.toFixed(6)}</Text>
-                </View>
-              </View>
-
-              <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 12 }}>
-                <View>
-                  <Text style={{ fontSize: 10, color: colors.muted }}>SPEED</Text>
-                  <Text style={{ fontSize: 14, fontWeight: "600", color: colors.primary }}>{formatSpeed(position.speed)}</Text>
-                </View>
-                <View style={{ alignItems: "center" }}>
-                  <Text style={{ fontSize: 10, color: colors.muted }}>HEADING</Text>
-                  <Text style={{ fontSize: 14, fontWeight: "600", color: colors.foreground }}>{position.heading}° {headingToCompass(position.heading)}</Text>
-                </View>
-                <View style={{ alignItems: "flex-end" }}>
-                  <Text style={{ fontSize: 10, color: colors.muted }}>ALT</Text>
-                  <Text style={{ fontSize: 14, fontWeight: "600", color: colors.foreground }}>{position.altitude != null ? `${position.altitude.toFixed(0)}m` : "—"}</Text>
-                </View>
-              </View>
-
-              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+            <View style={{ backgroundColor: colors.background, borderRadius: 16, padding: 16, width: "100%", maxWidth: 360, borderWidth: 1, borderColor: colors.border }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
                 <View>
                   <Text style={{ fontSize: 10, color: colors.muted }}>VEHICLE</Text>
                   <Text style={{ fontSize: 12, fontWeight: "600", color: colors.foreground }}>{position.vehicleType || "Unavailable"}</Text>
                 </View>
-                <View style={{ alignItems: "flex-end" }}>
+                <View style={{ flex: 1, alignItems: "flex-end" }}>
                   <Text style={{ fontSize: 10, color: colors.muted }}>LAST UPDATE</Text>
-                  <Text style={{ fontSize: 12, color: colors.foreground }}>{new Date(position.timestamp).toLocaleTimeString()}</Text>
+                  <Text style={{ fontSize: 12, color: colors.foreground }}>{new Date(position.timestamp).toLocaleString()}</Text>
                 </View>
               </View>
-            </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showDiagnostics }}
+                onPress={() => setDiagnosticTarget(showDiagnostics ? null : trackingKey)}
+                style={{ paddingVertical: 14 }}
+              >
+                <Text style={{ color: colors.primary, fontWeight: "600" }}>
+                  {showDiagnostics ? "Hide tracking details" : "Show tracking details"}
+                </Text>
+              </Pressable>
+              {showDiagnostics && (
+                <View>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 12 }}>
+                    <View>
+                      <Text style={{ fontSize: 10, color: colors.muted }}>LAT</Text>
+                      <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>{position.lat.toFixed(6)}</Text>
+                    </View>
+                    <View style={{ alignItems: "flex-end" }}>
+                      <Text style={{ fontSize: 10, color: colors.muted }}>LNG</Text>
+                      <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>{position.lng.toFixed(6)}</Text>
+                    </View>
+                  </View>
 
-            {/* Tracking sample count is diagnostic only. */}
-            <Text style={{ fontSize: 11, color: colors.muted }}>
-              {trail.length} position updates received
-            </Text>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 12 }}>
+                    <View>
+                      <Text style={{ fontSize: 10, color: colors.muted }}>SPEED</Text>
+                      <Text style={{ fontSize: 14, fontWeight: "600", color: colors.primary }}>{formatSpeed(position.speed)}</Text>
+                    </View>
+                    <View style={{ alignItems: "center" }}>
+                      <Text style={{ fontSize: 10, color: colors.muted }}>HEADING</Text>
+                      <Text style={{ fontSize: 14, fontWeight: "600", color: colors.foreground }}>{position.heading}° {headingToCompass(position.heading)}</Text>
+                    </View>
+                    <View style={{ alignItems: "flex-end" }}>
+                      <Text style={{ fontSize: 10, color: colors.muted }}>ALT</Text>
+                      <Text style={{ fontSize: 14, fontWeight: "600", color: colors.foreground }}>{position.altitude != null ? `${position.altitude.toFixed(0)}m` : "—"}</Text>
+                    </View>
+                  </View>
+                </View>
+              )}
+            </View>
           </View>
         ) : (
           <View style={{ alignItems: "center", gap: 12 }}>
             <Text style={{ fontSize: 56 }}>📡</Text>
             <Text className="text-base font-semibold text-foreground">
-              {error ? "Connection Error" : "Waiting for pilot position..."}
+              {connecting ? "Connecting to live tracking…" : connected ? "Waiting for pilot position…" : accessUnavailable ? "Tracking unavailable" : "Tracking connection offline"}
             </Text>
-            <Text className="text-sm text-muted text-center" style={{ maxWidth: 280 }}>
-              {error || "The pilot has not started transmitting yet. Position will appear automatically when the delivery is in execution."}
+            <Text accessibilityLiveRegion="polite" className="text-sm text-muted text-center" style={{ maxWidth: 280 }}>
+              {connected ? waitingMessage ?? "Position will appear when the pilot starts transmitting." : !connecting && error}
             </Text>
           </View>
         )}
-      </View>
+        {!connected && !connecting && !accessUnavailable && (
+          <Pressable accessibilityRole="button" onPress={retry} style={{ padding: 14, marginTop: 10 }}>
+            <Text style={{ color: colors.primary, fontWeight: "700" }}>Retry tracking</Text>
+          </Pressable>
+        )}
+      </ScrollView>
 
       {/* Geofence Alert Banner */}
       {geofenceAlert && (
@@ -172,39 +189,26 @@ export default function LiveTrackingScreen() {
         </View>
       )}
 
-      {/* Bottom Info Panel with ETA */}
-      {position && (
+      {hasLivePosition && !eta && (
         <View className="px-4 py-3 bg-surface border-t border-border">
-          {/* ETA Row */}
-          {eta && (
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-              <View>
-                <Text style={{ fontSize: 10, color: colors.muted }}>ETA</Text>
-                <Text style={{ fontSize: 18, fontWeight: '800', color: colors.primary }}>
-                  {eta.seconds < 60 ? `${eta.seconds}s` : `${Math.ceil(eta.seconds / 60)} min`}
-                </Text>
-              </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={{ fontSize: 10, color: colors.muted }}>Distance</Text>
-                <Text style={{ fontSize: 16, fontWeight: '700', color: colors.foreground }}>
-                  {eta.distanceM >= 1000 ? `${(eta.distanceM / 1000).toFixed(1)} km` : `${eta.distanceM} m`}
-                </Text>
-              </View>
-            </View>
-          )}
-          {/* Speed / Heading / Altitude Row */}
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <Text className="text-sm text-muted">Estimated arrival unavailable</Text>
+        </View>
+      )}
+
+      {eta && (
+        <View className="px-4 py-3 bg-surface border-t border-border">
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
             <View>
-              <Text style={{ fontSize: 10, color: colors.muted }}>Speed</Text>
-              <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>{formatSpeed(position.speed)}</Text>
+              <Text style={{ fontSize: 10, color: colors.muted }}>ETA</Text>
+              <Text style={{ fontSize: 18, fontWeight: '800', color: colors.primary }}>
+                {eta.seconds < 60 ? `${eta.seconds}s` : `${Math.ceil(eta.seconds / 60)} min`}
+              </Text>
             </View>
-            <View style={{ alignItems: "center" }}>
-              <Text style={{ fontSize: 10, color: colors.muted }}>Heading</Text>
-              <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>{headingToCompass(position.heading)}</Text>
-            </View>
-            <View style={{ alignItems: "flex-end" }}>
-              <Text style={{ fontSize: 10, color: colors.muted }}>Altitude</Text>
-              <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>{position.altitude != null ? `${position.altitude.toFixed(0)}m` : "\u2014"}</Text>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={{ fontSize: 10, color: colors.muted }}>Distance</Text>
+              <Text style={{ fontSize: 16, fontWeight: '700', color: colors.foreground }}>
+                {eta.distanceM >= 1000 ? `${(eta.distanceM / 1000).toFixed(1)} km` : `${eta.distanceM} m`}
+              </Text>
             </View>
           </View>
         </View>

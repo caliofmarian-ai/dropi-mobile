@@ -75,15 +75,21 @@ export default function MissionDetailScreen() {
   });
 
   const liveDeliveryId = Number(mission?.orderId || 0);
+  const hasLiveTrackingTarget = Number.isSafeInteger(liveDeliveryId) && liveDeliveryId > 0;
   const {
     position: livePosition,
     eta: liveEta,
     connected: liveConnected,
+    connecting: liveConnecting,
+    pilotInterrupted,
+    hasLivePosition,
     error: liveTrackingError,
+    accessUnavailable: liveTrackingAccessUnavailable,
+    retry: retryLiveTracking,
   } = useLiveTracking({
     deliveryId: liveDeliveryId,
     target: "b2b",
-    enabled: phase === "inflight" && Number.isSafeInteger(liveDeliveryId) && liveDeliveryId > 0,
+    enabled: phase === "inflight" && hasLiveTrackingTarget,
   });
 
   const vehicleType: SupportedVehicleType | null = isSupportedVehicleType(mission?.vehicleType)
@@ -425,8 +431,14 @@ export default function MissionDetailScreen() {
 
   // IN-FLIGHT / IN-TRANSIT PHASE
   if (phase === "inflight") {
-    const telemetryState = liveConnected ? (livePosition ? "LIVE" : "WAITING") : "OFFLINE";
-    const telemetryColor = liveConnected ? colors.success : colors.error;
+    const connectionState = liveConnected ? "WAITING" : liveConnecting ? "CONNECTING" : liveTrackingAccessUnavailable ? "UNAVAILABLE" : "OFFLINE";
+    const telemetryState = hasLivePosition ? "LIVE" : livePosition ? "LAST KNOWN" : connectionState;
+    const telemetryColor = hasLivePosition ? colors.success : colors.muted;
+    let telemetryNotice = liveTrackingError;
+    if (!hasLiveTrackingTarget) telemetryNotice = "This mission has no tracking reference.";
+    else if (liveConnecting) telemetryNotice = "Connecting to live telemetry…";
+    else if (pilotInterrupted) telemetryNotice = "Pilot connection interrupted. Waiting for new telemetry.";
+    else if (!liveConnected) telemetryNotice = liveTrackingError ?? "Tracking connection offline.";
 
     return (
       <ScreenContainer edges={["top", "bottom", "left", "right"]}>
@@ -437,7 +449,9 @@ export default function MissionDetailScreen() {
               <Text className="text-foreground font-semibold text-base">📍 Supervizare misiune</Text>
               <View className="flex-row items-center">
                 <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: telemetryColor, marginRight: 6 }} />
-                <Text className="text-muted text-xs">{telemetryState}</Text>
+                <Text accessibilityLiveRegion="polite" className="text-muted text-xs">
+                  {hasLiveTrackingTarget ? telemetryState : "UNAVAILABLE"}
+                </Text>
               </View>
             </View>
 
@@ -474,7 +488,7 @@ export default function MissionDetailScreen() {
 
                   <View className="flex-row justify-between">
                     <View>
-                      <Text className="text-muted text-xs">{vehicleInfo.inTransitLabel}</Text>
+                      <Text className="text-muted text-xs">{hasLivePosition ? vehicleInfo.inTransitLabel : "Mission route"}</Text>
                       <Text className="text-foreground text-xs mt-1">{mission.merchantName} → {mission.deliveryZone}</Text>
                     </View>
                     <View style={{ alignItems: "flex-end" }}>
@@ -486,19 +500,30 @@ export default function MissionDetailScreen() {
                   </View>
 
                   <Text className="text-muted text-xs mt-3">
-                    {liveConnected ? "Last live update" : "Last received telemetry (connection offline)"}: {new Date(livePosition.timestamp).toLocaleTimeString()}
+                    {hasLivePosition ? "Last live update" : "Last received telemetry"}: {new Date(livePosition.timestamp).toLocaleString()}
                   </Text>
                 </>
               ) : (
                 <View style={{ alignItems: "center", paddingVertical: 18 }}>
                   <Text style={{ fontSize: 30 }}>📡</Text>
                   <Text className="text-foreground text-sm font-semibold mt-2">
-                    {liveConnected ? "Waiting for live telemetry" : "Live telemetry offline"}
-                  </Text>
-                  <Text className="text-muted text-xs text-center mt-2">
-                    {liveTrackingError || "No operational position has been received. DROPi will not substitute simulated telemetry."}
+                    {hasLiveTrackingTarget && (liveConnected || liveConnecting) ? "Waiting for live telemetry" : "Live telemetry unavailable"}
                   </Text>
                 </View>
+              )}
+              {!hasLivePosition && (
+                <Text accessibilityLiveRegion="polite" className="text-muted text-xs mt-2">
+                  {telemetryNotice ?? (livePosition ? "Waiting for a new position update." : "No operational position has been received. DROPi will not substitute simulated telemetry.")}
+                </Text>
+              )}
+              {hasLiveTrackingTarget && !liveConnected && !liveConnecting && !liveTrackingAccessUnavailable && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  className="min-h-11 self-start justify-center"
+                  onPress={retryLiveTracking}
+                >
+                  <Text className="text-primary font-semibold">Retry tracking</Text>
+                </TouchableOpacity>
               )}
             </View>
           </View>

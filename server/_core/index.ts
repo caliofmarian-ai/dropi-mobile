@@ -15,6 +15,7 @@ import { createContext } from "./context";
 import { startOrchestrator } from "./orchestrator";
 import { ENV } from "./env";
 import { registerP2pMediaRoutes } from "../p2p-media";
+import { registerPublicPrivacyPages } from "../public-privacy";
 import { registerDropiMediaRoutes } from "../dropi-media";
 import { SECURITY_BODY_LIMIT } from "../../shared/security-baseline-policy";
 import {
@@ -82,6 +83,7 @@ async function startServer() {
   registerStorageProxy(app);
   registerP2pMediaRoutes(app);
   registerDropiMediaRoutes(app);
+  registerPublicPrivacyPages(app);
   registerOAuthRoutes(app);
 
   app.get("/api/health", (_req, res) => {
