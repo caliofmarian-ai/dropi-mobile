@@ -12,7 +12,7 @@ import {
   listReadyMarketplaceOrders,
   transitionMarketplaceOrder,
 } from "./order-management-service";
-import { isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
+import { B2B_IN_PROGRESS_STATUSES, isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
 import { RECEPTION_METHODS } from "../shared/operational-trace-policy";
 import { loadLatestCourierDeliveries, readCourierTransport, readMarketplaceTransportAssignment } from "./marketplace-courier-transport";
 import { attestDeliveryProof, getOperationalTrace } from "./operational-trace-service";
@@ -489,6 +489,36 @@ export const operationsRouter = router({
         eq(orders.id, input.orderId),
         eq(orders.status, "in_execution"),
         or(eq(orders.customerId, viewerId), eq(orders.merchantId, viewerId), eq(orders.pilotId, viewerId)),
+      )).limit(1);
+
+      return stops ? { pickup: stops.pickup?.trim() || null, destination: stops.destination?.trim() || null } : null;
+    }),
+
+  myB2bTrackingStops: rbacProcedure({
+    channels: ["C1"],
+    roles: ["merchant", "delivery_partner"],
+    allowPlatformAdmin: false,
+  })
+    .input(z.object({ deliveryId: z.number().int().positive(), viewerId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const viewer = ctx.user;
+      if (!viewer || !hasPersonalParcelSession(ctx)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "A personal account session is required" });
+      }
+      assertOrderReadViewer(input.viewerId, viewer.id);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Delivery stops unavailable" });
+
+      const participant = viewer.dropiRole === "merchant"
+        ? eq(stores.ownerId, viewer.id)
+        : eq(b2bDeliveries.assignedPilotId, viewer.id);
+      const [stops] = await db.select({
+        pickup: b2bDeliveries.pickupAddress,
+        destination: b2bDeliveries.deliveryAddress,
+      }).from(b2bDeliveries).innerJoin(stores, eq(stores.id, b2bDeliveries.storeId)).where(and(
+        eq(b2bDeliveries.id, input.deliveryId),
+        inArray(b2bDeliveries.status, B2B_IN_PROGRESS_STATUSES),
+        participant,
       )).limit(1);
 
       return stops ? { pickup: stops.pickup?.trim() || null, destination: stops.destination?.trim() || null } : null;

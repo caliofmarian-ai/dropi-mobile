@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-10 — Show recorded B2B stops in Live Tracking (#426)
+
+With the existing authorized C1 courier role and an assigned in-progress synthetic B2B delivery, open **Activ → B2B Logistics → Open mission → Open live tracking**. The authorized C1 owner of the external store can open the same screen from **B2B Orders → Open live tracking**. The **Delivery stops** card checks the recorded addresses even while it waits for telemetry. A missing address has its own message, and a failed read can be retried. Complete the physical check on a compatible build. Coordinates, map markers and eligible fallback points remain open.
+
 ## 2026-12-10 — Read descriptions and seller photos from approved Community Offers (#364)
 
 In **Marketplace → Community offers → View offer details**, the existing panel checks the selected offer in the account's zone before displaying its description, category, expiry and saved photos. The images use the existing DROPi media endpoint without a session header, with an unavailable state and retry per photo. For food offers, the same panel shows the seller's declarations and reads or records the existing acknowledgement for eligible customers. Review on the exact APK with approved synthetic offers from the authorized QA environment, then check an expired or withdrawn fixture. Physical acceptance and governed acquisition remain open.
