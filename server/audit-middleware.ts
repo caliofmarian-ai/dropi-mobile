@@ -87,8 +87,12 @@ export async function logProcedureCall(opts: {
   if (path.includes("phantom") || path.includes("changeRole") || path.includes("toggle")) severity = "critical";
 
   const attribution = buildAuditAttribution(channelOverride ?? (ctx.user as any).channel, ctx.session);
-  // Parcel creation records its own parcel ID and safe metadata in the domain audit.
-  const auditInput = path === "p2p.createPrivateParcel" ? null : input;
+  // Keep the action and attribution while omitting personal settings and parcel content.
+  const auditInput = [
+    "p2p.createPrivateParcel",
+    "dropiAuth.currencyPreference",
+    "dropiAuth.setCurrencyPreference",
+  ].includes(path) ? null : input;
   const sanitizedInput = sanitizeAuditInput(auditInput);
   const isAIAction = Boolean((ctx.user as any).isAIAgent);
   const privacySafeErasureLog = path === "privacy.eraseAccount" && success;

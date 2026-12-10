@@ -1,6 +1,8 @@
 import { useState, useCallback } from "react";
 import { Text, View, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
 import { useRouter } from "expo-router";
+import { DisplayCurrencyPicker } from "@/components/display-currency-picker";
+import type { FiatCurrency } from "@/shared/fiat-currency";
 import { PrivacyPolicyLink } from "@/components/privacy-policy-link";
 import { ScreenContainer } from "@/components/screen-container";
 import { useDropiAuth } from "@/lib/auth-context";
@@ -30,6 +32,7 @@ export default function RegisterScreen() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [zone, setZone] = useState("");
+  const [displayCurrency, setDisplayCurrency] = useState<FiatCurrency | null>(null);
   const [accountType, setAccountType] = useState<AccountType>("customer");
   const [merchantSubType, setMerchantSubType] = useState<MerchantSubType>("verified_business");
   const [loading, setLoading] = useState(false);
@@ -72,6 +75,7 @@ export default function RegisterScreen() {
       dropiRole,
       channel: "C1",
       zone: zone.trim(),
+      displayCurrency: displayCurrency ?? undefined,
       merchantSubType: accountType === "merchant" ? merchantSubType : undefined,
       isVerified: accountType !== "delivery_partner",
     });
@@ -84,7 +88,7 @@ export default function RegisterScreen() {
     } else {
       setError(result.error || "Registration failed");
     }
-  }, [name, email, password, confirmPassword, zone, accountType, merchantSubType, register, router]);
+  }, [name, email, password, confirmPassword, zone, displayCurrency, accountType, merchantSubType, register, router]);
 
   if (awaitingApproval) {
     return (
@@ -182,6 +186,10 @@ export default function RegisterScreen() {
               <Text className="text-sm font-medium text-foreground mb-1.5">C1 Operating Zone</Text>
               <TextInput className="bg-surface border border-border rounded-xl px-4 py-3.5 text-foreground text-base" placeholder="Enter your actual service/market zone" placeholderTextColor="#9BA1A6" value={zone} onChangeText={(t) => { setZone(t); setError(""); }} autoCapitalize="words" />
               <Text className="text-muted text-xs mt-1">Marketplace and delivery availability are scoped to this zone. No default location is assumed.</Text>
+            </View>
+
+            <View className="mb-4">
+              <DisplayCurrencyPicker value={displayCurrency} onChange={setDisplayCurrency} disabled={loading} />
             </View>
 
             <View className="mb-4">

@@ -56,6 +56,7 @@ function _baseUser() {
     lastDevice: null,
     failedLoginAttempts: 0,
     lockedUntil: null,
+    displayCurrency: null,
     profilePhotoUrl: null,
   };
 }

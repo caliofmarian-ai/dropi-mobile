@@ -5,6 +5,14 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Account display currency (#362)
+
+- `scripts/qa/registration.mysql.test.ts` covers explicit and omitted registration preferences, save and clear, persistence after new login, invalid currency, session/account mismatch and phantom denial over HTTP with isolated MySQL.
+- `tests/fiat-currency.test.ts` covers the Philippine device-region suggestion, including locales with a script and without an explicit region. Suggestions never supply a saved value.
+- Physical Android acceptance stays open. Use the existing QA accounts to change, reopen and clear a preference from **Profile → Display currency**, verify account isolation, and verify a synthetic offer keeps the seller’s original amount and currency.
+
+---
+
 ## M1 — Tracking freshness and reconnect (#396, #426)
 
 - `tests/live-tracking-client-contract.test.ts` covers the freshness deadline, delayed or repeated samples, session boundaries and retry behavior for the existing order and B2B tracking views.

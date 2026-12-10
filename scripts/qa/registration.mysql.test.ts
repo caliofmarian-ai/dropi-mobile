@@ -58,13 +58,22 @@ it.each([true, false])("registers and verifies a customer when first delivery su
   mail.mockReset().mockResolvedValue(true).mockResolvedValueOnce(firstDeliverySucceeds);
   const email = `registration-${randomUUID()}@example.invalid`;
   const password = `Qa1${randomBytes(18).toString("hex")}`;
-  const registration = await client().dropiAuth.register.mutate({ name: "QA customer", email, password, dropiRole: "customer", channel: "C1" });
+  const displayCurrency = firstDeliverySucceeds ? "PHP" : undefined;
+  const registration = await client().dropiAuth.register.mutate({
+    name: "QA customer", email, password, dropiRole: "customer", channel: "C1", displayCurrency,
+  });
   expect(registration.token).toBeTruthy();
   expect(registration.emailVerificationSent).toBe(firstDeliverySucceeds);
   expect(registration.accountPendingApproval).toBe(false);
   expectAccountProfile(registration.user, email);
   let account = client(registration.token!);
   expectAccountProfile(await account.dropiAuth.me.query(), email);
+  const scope = { expectedUserId: registration.user!.id };
+  expect(await account.dropiAuth.currencyPreference.query(scope)).toEqual({ displayCurrency: displayCurrency ?? null });
+  await expect(account.dropiAuth.setCurrencyPreference.mutate({ ...scope, displayCurrency: "BTC" as "PHP" }))
+    .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
+  expect(await account.dropiAuth.setCurrencyPreference.mutate({ ...scope, displayCurrency: "EUR" }))
+    .toEqual({ displayCurrency: "EUR" });
   expectAccountProfile(await account.auth.me.query(), email);
   expect(await client().auth.me.query()).toBeNull();
   const updated = await account.dropiAuth.updateProfile.mutate({ name: "Updated QA customer" });
@@ -97,6 +106,12 @@ it.each([true, false])("registers and verifies a customer when first delivery su
   expectAccountProfile(login.user, email);
   expect(login.user?.id).toBe(registration.user!.id);
   expect((await client(login.token).dropiAuth.me.query())?.emailVerified).toBeTruthy();
+  const reopened = client(login.token);
+  expect(await reopened.dropiAuth.currencyPreference.query(scope)).toEqual({ displayCurrency: "EUR" });
+  expect(await reopened.dropiAuth.setCurrencyPreference.mutate({ ...scope, displayCurrency: null }))
+    .toEqual({ displayCurrency: null });
+  expect(await reopened.dropiAuth.currencyPreference.query(scope)).toEqual({ displayCurrency: null });
+  expect((await getUserById(scope.expectedUserId))?.displayCurrency).toBeNull();
   expect(await getUserById(registration.user!.id)).toMatchObject({ emailVerifyToken: null, emailVerifyExpires: null });
 });
 
@@ -169,10 +184,20 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const page = await admin.adminAuth.listUsers.query({ search: email, page: 1, limit: 10 });
   expect(page.total).toBe(1);
   expectAccountProfile(page.users[0], email);
+  const targetScope = { expectedUserId: customer.id };
+  await expect(client().dropiAuth.currencyPreference.query(targetScope)).rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
+  await expect(admin.dropiAuth.currencyPreference.query(targetScope)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(admin.dropiAuth.setCurrencyPreference.mutate({ ...targetScope, displayCurrency: "USD" }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   const viewing = await admin.adminAuth.phantomLogin.mutate({ targetUserId: customer.id });
   expectAccountProfile(viewing.user, email);
   expect(viewing.user).toMatchObject({ id: customer.id, dropiRole: "customer", channel: "C1" });
-  const returned = await client(viewing.token).adminAuth.exitPhantom.mutate();
+  const phantom = client(viewing.token);
+  await expect(phantom.dropiAuth.currencyPreference.query(targetScope)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(phantom.dropiAuth.setCurrencyPreference.mutate({ ...targetScope, displayCurrency: "USD" }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  expect((await getUserById(customer.id))?.displayCurrency).toBeNull();
+  const returned = await phantom.adminAuth.exitPhantom.mutate();
   expectAccountProfile(returned.user, adminEmail);
   expect(returned.user).toMatchObject({ id: login.user.id, dropiRole: "system_administrator", channel: "ADMIN" });
 });

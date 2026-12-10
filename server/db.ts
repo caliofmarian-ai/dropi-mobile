@@ -6,6 +6,7 @@ import { type AuditChannel } from "./audit-policy";
 import { classifyAuditRetention } from "../shared/privacy-policy";
 import { ENV } from "./_core/env";
 import { hashOneTimeCode } from "./account-lifecycle";
+import type { FiatCurrency } from "../shared/fiat-currency";
 import { resolveUserVerificationForCreate, verificationPatchForRoleChange } from "./user-verification-policy";
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -117,6 +118,7 @@ export async function createUser(data: {
   dropiRole: string;
   channel: string;
   zone?: string;
+  displayCurrency?: FiatCurrency;
   isActive?: boolean;
   isVerified?: boolean;
   isAIAgent?: boolean;
@@ -136,6 +138,7 @@ export async function createUser(data: {
     dropiRole: data.dropiRole as any,
     channel: data.channel as any,
     zone: data.zone || null,
+    displayCurrency: data.displayCurrency ?? null,
     isActive: data.isActive ?? true,
     isVerified: resolveUserVerificationForCreate(data.dropiRole, data.isVerified),
     isAIAgent: data.isAIAgent || false,

@@ -1,4 +1,8 @@
 import { z } from "zod";
+import { and, eq } from "drizzle-orm";
+import { users } from "../drizzle/schema";
+import { FIAT_CURRENCIES } from "../shared/fiat-currency";
+import type { TrpcContext } from "./_core/context";
 import { TRPCError } from "@trpc/server";
 import bcrypt from "bcryptjs";
 import { randomInt } from "node:crypto";
@@ -107,6 +111,18 @@ function maskRecoveryIdentifier(identifier: string): string {
     : `${identifier.slice(0, 2)}***`;
 }
 
+const fiatCurrency = z.enum(FIAT_CURRENCIES.map(({ code }) => code));
+const preferenceScope = z.object({ expectedUserId: z.number().int().positive() });
+
+function requirePersonalCurrencySettings(ctx: TrpcContext, expectedUserId: number) {
+  const { user, session } = ctx;
+  if (!user || user.id !== expectedUserId || user.isAIAgent ||
+      !session || session.userId !== user.id || session.isPhantom) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Currency settings require your own account session" });
+  }
+  return user;
+}
+
 // ===== VALIDATION SCHEMAS =====
 const registerSchema = z.object({
   email: z.string().email("Invalid email format"),
@@ -117,6 +133,7 @@ const registerSchema = z.object({
   dropiRole: z.string().default("customer"),
   channel: z.enum(["C1", "C2", "C3", "ADMIN"]).default("C1"),
   zone: z.string().optional(),
+  displayCurrency: fiatCurrency.optional(),
 });
 
 const loginSchema = z.object({
@@ -225,6 +242,7 @@ export const dropiAuthRouter = router({
       dropiRole: input.dropiRole,
       channel: input.channel,
       zone: input.zone,
+      displayCurrency: input.displayCurrency,
       isActive,
       isVerified,
       emailVerification: {
@@ -692,6 +710,26 @@ export const dropiAuthRouter = router({
     return { success: true, alreadyVerified: false, message: "Verification code sent" };
   }),
 
+  currencyPreference: protectedProcedure.input(preferenceScope).query(({ input, ctx }) => {
+    const user = requirePersonalCurrencySettings(ctx, input.expectedUserId);
+    return { displayCurrency: user.displayCurrency };
+  }),
+
+  setCurrencyPreference: protectedProcedure.input(preferenceScope.extend({
+    displayCurrency: fiatCurrency.nullable(),
+  })).mutation(async ({ input, ctx }) => {
+    const user = requirePersonalCurrencySettings(ctx, input.expectedUserId);
+    const database = await db.getDb();
+    if (!database) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+
+    const activeAccount = and(eq(users.id, user.id), eq(users.isActive, true));
+    await database.update(users).set({ displayCurrency: input.displayCurrency }).where(activeAccount);
+    const [saved] = await database.select({ displayCurrency: users.displayCurrency }).from(users)
+      .where(activeAccount).limit(1);
+    if (!saved) throw new TRPCError({ code: "NOT_FOUND", message: "Account is unavailable" });
+    return saved;
+  }),
+
   updateProfile: protectedProcedure.input(z.object({
     name: z.string().min(2).optional(),
     zone: z.string().optional(),
@@ -699,8 +737,6 @@ export const dropiAuthRouter = router({
   })).mutation(async ({ input, ctx }) => {
     const db2 = await db.getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
-    const { users } = await import("../drizzle/schema");
-    const { eq } = await import("drizzle-orm");
     const updateData: Record<string, any> = {};
     if (input.name) updateData.name = input.name;
     if (input.zone !== undefined) updateData.zone = input.zone;

@@ -432,6 +432,7 @@ export async function executePrivacyErasure(input: {
       failedLoginAttempts: 0,
       lockedUntil: null,
       profilePhotoUrl: null,
+      displayCurrency: null,
     }).where(eq(users.id, input.userId));
 
     await tx.insert(privacyRightsRequests).values({
