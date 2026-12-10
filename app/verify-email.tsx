@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -6,18 +6,34 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useDropiAuth } from "@/lib/auth-context";
 import { trpc } from "@/lib/trpc";
 
+function showVerificationMessage(title: string, message: string, onContinue?: () => void) {
+  if (Platform.OS === "web") {
+    window.alert(`${title}\n\n${message}`);
+    onContinue?.();
+    return;
+  }
+  Alert.alert(title, message, onContinue ? [{ text: "Continue", onPress: onContinue }] : undefined);
+}
+
 export default function VerifyEmailScreen() {
   const router = useRouter();
-  const { user } = useDropiAuth();
+  const { user, token, isCurrentSession, markEmailVerified, verificationEmailSent, recordVerificationEmailDelivery } = useDropiAuth();
 
   const [code, setCode] = useState(["", "", "", "", "", ""]);
   const [cooldown, setCooldown] = useState(0);
+  const [resendFeedback, setResendFeedback] = useState<{ token: string; message: string }>();
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((value) => Math.max(0, value - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
   const inputRefs = useRef<(TextInput | null)[]>([]);
   const verifyEmailMutation = trpc.dropiAuth.verifyEmail.useMutation();
   const resendVerificationMutation = trpc.dropiAuth.resendVerificationCode.useMutation();
@@ -47,48 +63,56 @@ export default function VerifyEmailScreen() {
   const handleVerify = async () => {
     const fullCode = code.join("");
     if (fullCode.length !== 6) {
-      Alert.alert("Error", "Please enter the full 6-digit code");
+      showVerificationMessage("Error", "Please enter the full 6-digit code");
       return;
     }
 
     try {
       await verifyEmailMutation.mutateAsync({ code: fullCode });
-      Alert.alert(
+      if (!user || !isCurrentSession(token)) return;
+      markEmailVerified(user.id, token);
+      showVerificationMessage(
         "Email Verified!",
         "Your email has been verified successfully. Welcome to DROPi!",
-        [{ text: "Continue", onPress: () => router.replace("/(tabs)") }]
+        () => { if (isCurrentSession(token)) router.replace("/(tabs)"); }
       );
     } catch (err: any) {
-      Alert.alert("Verification Failed", err.message || "Invalid or expired code. Please try again.");
+      showVerificationMessage("Verification Failed", err.message || "Invalid or expired code. Please try again.");
       setCode(["", "", "", "", "", ""]);
       inputRefs.current[0]?.focus();
     }
   };
 
   const handleResend = async () => {
-    if (cooldown > 0) return;
+    if (!user || !token || !isCurrentSession(token) || cooldown > 0 || resendVerificationMutation.isPending) return;
+    setResendFeedback(undefined);
     try {
-      await resendVerificationMutation.mutateAsync();
-      Alert.alert("Code Sent", "A new verification code has been sent to your email.");
-      // Start cooldown (60 seconds)
+      const result = await resendVerificationMutation.mutateAsync();
+      if (!isCurrentSession(token)) return;
+      if (result.alreadyVerified || result.message === "Email already verified") {
+        markEmailVerified(user.id, token);
+        router.replace("/(tabs)");
+        return;
+      }
+      recordVerificationEmailDelivery(token, true);
+      setResendFeedback({ token, message: "Your new code was sent. Check your inbox or spam folder." });
       setCooldown(60);
-      const interval = setInterval(() => {
-        setCooldown((prev) => {
-          if (prev <= 1) {
-            clearInterval(interval);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to resend code");
+    } catch (error) {
+      if (!isCurrentSession(token)) return;
+      recordVerificationEmailDelivery(token, undefined);
+      setResendFeedback({ token, message: error instanceof Error ? error.message : "DROPi could not send a new code. Please try again later." });
     }
   };
 
   const handleSkip = () => {
     router.replace("/(tabs)");
   };
+
+  const deliveryMessage = verificationEmailSent === false
+    ? "Your account has been created. DROPi could not send its verification code. Request a new code for this account."
+    : verificationEmailSent === true
+      ? "Check your inbox or spam folder for the 6-digit code."
+      : "Enter a code you already received or request a new one.";
 
   return (
     <ScreenContainer className="p-6" edges={["top", "bottom", "left", "right"]}>
@@ -102,8 +126,8 @@ export default function VerifyEmailScreen() {
         <Text className="text-2xl font-bold text-foreground text-center mb-2">
           Verify Your Email
         </Text>
-        <Text className="text-base text-muted text-center mb-2">
-          We sent a 6-digit code to
+        <Text accessibilityLiveRegion="polite" className="text-base text-foreground text-center mb-2">
+          {resendFeedback?.token === token ? resendFeedback.message : deliveryMessage}
         </Text>
         <Text className="text-base font-semibold text-foreground text-center mb-8">
           {user?.email || "your email"}
@@ -118,6 +142,7 @@ export default function VerifyEmailScreen() {
               value={digit}
               onChangeText={(text) => handleCodeChange(text, index)}
               onKeyPress={({ nativeEvent }) => handleKeyPress(nativeEvent.key, index)}
+              accessibilityLabel={`Verification code digit ${index + 1}`}
               keyboardType="number-pad"
               maxLength={1}
               returnKeyType={index === 5 ? "done" : "next"}
@@ -146,6 +171,7 @@ export default function VerifyEmailScreen() {
 
         {/* Resend */}
         <TouchableOpacity
+          accessibilityRole="button"
           onPress={handleResend}
           disabled={resendVerificationMutation.isPending || cooldown > 0}
           className="py-3"
@@ -155,7 +181,7 @@ export default function VerifyEmailScreen() {
           ) : cooldown > 0 ? (
             <Text className="text-muted text-sm">Resend code in {cooldown}s</Text>
           ) : (
-            <Text className="text-primary text-sm font-medium">Didn’t receive the code? Resend</Text>
+            <Text className="text-primary text-sm font-medium">{verificationEmailSent ? "Resend code" : "Request a new code"}</Text>
           )}
         </TouchableOpacity>
 

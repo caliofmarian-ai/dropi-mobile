@@ -4,8 +4,8 @@
  * The pilot authenticates with the existing DROPi session. Pilot identity is
  * derived server-side and is never supplied as a route/query parameter.
  */
-import { useState, useRef, useCallback, useMemo } from "react";
-import { Platform } from "react-native";
+import { useState, useRef, useCallback, useEffect, useMemo } from "react";
+import { AppState, Platform } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { getRequiredApiBaseUrl } from "@/constants/oauth";
 import { useDropiAuth } from "@/lib/auth-context";
@@ -84,7 +84,7 @@ export function usePilotBroadcasting({
   }, [stopLocationWatch]);
 
   const startBroadcasting = useCallback(async () => {
-    if (attemptRef.current) return;
+    if (attemptRef.current || AppState.currentState === "background") return;
     const { deliveryId, target, vehicleType, dropoffLat, dropoffLng, token, viewerId } = scope;
     if (!Number.isSafeInteger(deliveryId) || deliveryId <= 0) {
       setState((s) => ({ ...s, error: "A valid assigned delivery is required for broadcasting." }));
@@ -193,7 +193,7 @@ export function usePilotBroadcasting({
             setState((s) => ({ ...s, isStarting: false, isBroadcasting: true, error: null }));
           } else if (data.type === "error") {
             const error = data.message || "Live tracking authorization failed.";
-            if (["AUTH_REQUIRED", "AUTH_INVALID", "AUTH_TIMEOUT", "ACCOUNT_INACTIVE", "FORBIDDEN", "PILOT_NOT_VERIFIED", "TARGET_NOT_FOUND"].includes(data.code)) {
+            if (["AUTH_REQUIRED", "AUTH_INVALID", "AUTH_TIMEOUT", "ACCOUNT_INACTIVE", "FORBIDDEN", "PILOT_NOT_VERIFIED", "TARGET_NOT_FOUND", "VEHICLE_ASSIGNMENT_UNAVAILABLE"].includes(data.code)) {
               failAttempt(error);
             } else {
               setState((s) => ({ ...s, error }));
@@ -220,6 +220,13 @@ export function usePilotBroadcasting({
     if (attemptRef.current?.scope === scope) stopBroadcasting();
     if (!attemptRef.current) setState(INITIAL_BROADCAST_STATE);
   }, [scope, stopBroadcasting]));
+
+  useEffect(() => {
+    const listener = AppState.addEventListener("change", (status) => {
+      if (status === "background" && attemptRef.current) stopBroadcasting();
+    });
+    return () => listener.remove();
+  }, [stopBroadcasting]);
 
   return {
     ...state,

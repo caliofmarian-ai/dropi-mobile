@@ -63,6 +63,7 @@ function _baseUser() {
 function createAuthContext(user = createUser()): TrpcContext {
   return {
     user,
+    session: { id: 8, userId: user.id, token: "isolated-test-session", deviceInfo: null, ipAddress: null, isPhantom: false, phantomAdminId: null, createdAt: new Date(), lastActiveAt: new Date(), expiresAt: new Date(Date.now() + 3600000) },
     req: {
       headers: {},
       ip: "127.0.0.1",
@@ -86,9 +87,9 @@ describe("dropiAuth verify-email protected flows", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     dbMock.createAuditLog.mockResolvedValue(undefined);
-    dbMock.setEmailVerifyToken.mockResolvedValue(undefined);
+    dbMock.setEmailVerifyToken.mockResolvedValue(true);
     dbMock.clearEmailVerifyToken.mockResolvedValue(undefined);
-    dbMock.markEmailVerified.mockResolvedValue(undefined);
+    dbMock.markEmailVerified.mockResolvedValue(true);
     mailMock.sendPlatformEmail.mockResolvedValue(true);
   });
 
@@ -102,7 +103,7 @@ describe("dropiAuth verify-email protected flows", () => {
       success: true,
       message: "Email verified successfully",
     });
-    expect(dbMock.markEmailVerified).toHaveBeenCalledWith(7);
+    expect(dbMock.markEmailVerified).toHaveBeenCalledWith(7, expect.objectContaining({ emailVerifyToken: expect.any(String) }), 8);
   });
 
   it("verifies a new protected-at-rest code", async () => {
@@ -114,7 +115,7 @@ describe("dropiAuth verify-email protected flows", () => {
     const caller = dropiAuthRouter.createCaller(createAuthContext());
 
     await expect(caller.verifyEmail({ code: "123456" })).resolves.toMatchObject({ success: true });
-    expect(dbMock.markEmailVerified).toHaveBeenCalledWith(7);
+    expect(dbMock.markEmailVerified).toHaveBeenCalledWith(7, expect.objectContaining({ emailVerifyToken: expect.any(String) }), 8);
   });
 
   it("fails closed and clears a verification credential with missing expiry", async () => {
@@ -125,7 +126,7 @@ describe("dropiAuth verify-email protected flows", () => {
       code: "BAD_REQUEST",
       message: expect.stringContaining("expired"),
     });
-    expect(dbMock.clearEmailVerifyToken).toHaveBeenCalledWith(7);
+    expect(dbMock.clearEmailVerifyToken).toHaveBeenCalledWith(7, expect.objectContaining({ emailVerifyToken: expect.any(String) }));
     expect(dbMock.markEmailVerified).not.toHaveBeenCalled();
   });
 
@@ -140,6 +141,7 @@ describe("dropiAuth verify-email protected flows", () => {
 
     expect(result).toEqual({
       success: true,
+      alreadyVerified: false,
       message: "Verification code sent",
     });
     expect(dbMock.setEmailVerifyToken).toHaveBeenCalledTimes(1);
@@ -172,7 +174,7 @@ describe("dropiAuth verify-email protected flows", () => {
       message: expect.stringContaining("Unable to send verification code"),
     });
     expect(dbMock.setEmailVerifyToken).toHaveBeenCalledTimes(1);
-    expect(dbMock.clearEmailVerifyToken).toHaveBeenCalledWith(7);
+    expect(dbMock.clearEmailVerifyToken).toHaveBeenCalledWith(7, expect.objectContaining({ emailVerifyToken: expect.any(String) }));
     expect(mailMock.sendPlatformEmail).toHaveBeenCalledTimes(1);
     const procedureAudit = dbMock.createAuditLog.mock.calls.find(
       (c: any[]) => c[0]?.action === "auth.resend_verification",
@@ -190,7 +192,7 @@ describe("dropiAuth verify-email protected flows", () => {
     await expect(caller.resendVerificationCode()).rejects.toMatchObject({
       code: "INTERNAL_SERVER_ERROR",
     });
-    expect(dbMock.clearEmailVerifyToken).toHaveBeenCalledWith(7);
+    expect(dbMock.clearEmailVerifyToken).toHaveBeenCalledWith(7, expect.objectContaining({ emailVerifyToken: expect.any(String) }));
   });
 
   it("throws INTERNAL_SERVER_ERROR when user has no email address", async () => {

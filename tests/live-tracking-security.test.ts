@@ -254,7 +254,7 @@ describe("Marketplace courier vehicle authority", () => {
   const order = {
     id: 51, orderUid: "test-order", pilotId: 30, status: "in_execution", items: [],
   } as const;
-  const delivery = { orderId: 51, pilotId: 30, droneId: "recorded-drone" };
+  const delivery = { orderId: 51, pilotId: 30, droneId: "recorded-drone", status: "in_flight" } as const;
   const target: TrackingResource = {
     target: "order", id: order.id, customerId: 10, merchantId: 20, assignedPilotId: order.pilotId,
   };
@@ -265,6 +265,10 @@ describe("Marketplace courier vehicle authority", () => {
     expect(readCourierTransport(order, { ...delivery, droneId: " " })).toBeNull();
     expect(readCourierTransport(order, { ...delivery, orderId: 72 })).toBeNull();
     expect(readCourierTransport(order, { ...delivery, pilotId: 42 })).toBeNull();
+    for (const status of ["stopped", "fallback", "pre_flight", "completed"] as const) {
+      expect(readCourierTransport(order, { ...delivery, status })).toBeNull();
+    }
+    expect(readCourierTransport({ ...order, status: "accepted" }, { ...delivery, status: "pre_flight" })?.vehicleType).toBe("drone");
     expect(readCourierTransport(order, delivery)).toEqual({
       vehicleType: "drone", vehicleId: "recorded-drone", fixture: null,
     });
@@ -280,6 +284,7 @@ describe("Marketplace courier vehicle authority", () => {
     expect(readCourierTransport({ ...fixture, pilotId: 42 })).toBeNull();
     expect(readCourierTransport({ ...fixture, pilotId: null, status: "ready" })?.vehicleType).toBe("van");
     expect(readCourierTransport(fixture)?.vehicleType).toBe("van");
+    expect(readCourierTransport({ ...fixture, status: "fallback" })).toBeNull();
   });
 
   it("rejects GPS broadcasting for the assigned pilot when there is no recorded vehicle", async () => {

@@ -1,0 +1,183 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { b2bDeliveries } from "../drizzle/schema";
+import type { TrpcContext } from "../server/_core/context";
+import { operationsRouter } from "../server/operations-router";
+import { b2bDeliveryModeLabel } from "../shared/b2b-delivery-mode";
+import { b2bDeliveryStatusLabel, isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
+
+const { getDb } = vi.hoisted(() => ({ getDb: vi.fn() }));
+vi.mock("../server/db", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../server/db")>(),
+  getDb,
+}));
+vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockResolvedValue(undefined) }));
+
+function missionReader(id = 11) {
+  return operationsRouter.createCaller({
+    user: { id, role: "user", dropiRole: "delivery_partner", channel: "C1", isActive: true, isVerified: true } as TrpcContext["user"],
+    req: {} as TrpcContext["req"],
+    res: {} as TrpcContext["res"],
+  });
+}
+
+describe("B2B delivery mode display", () => {
+  it("shows a recorded category without turning it into a concrete vehicle", () => {
+    expect(b2bDeliveryModeLabel("drone")).toBe("Mode: Drone");
+    expect(b2bDeliveryModeLabel("terrestrial")).toBe("Mode: Terrestrial");
+  });
+
+  it("uses an unavailable state for absent and unsupported values", () => {
+    for (const mode of [null, undefined, "", "auto", "van", "any"]) {
+      expect(b2bDeliveryModeLabel(mode)).toBe("Delivery mode unavailable");
+    }
+  });
+
+  it("uses the stored B2B mode in both role lists", () => {
+    const merchantOrders = readFileSync("app/merchant/orders.tsx", "utf8");
+    const activeDeliveries = readFileSync("app/(tabs)/active.tsx", "utf8");
+    const operations = readFileSync("server/operations-router.ts", "utf8");
+    const list = operations.slice(operations.indexOf("myPilotMissions:"), operations.indexOf("myPilotMissionById:"));
+
+    expect(list).toContain("recordedDeliveryMode: row.deliveryMode");
+    expect(activeDeliveries).toContain("b2bDeliveryModeLabel(mission.recordedDeliveryMode)");
+    expect(merchantOrders).toContain("b2bDeliveryModeLabel(item.deliveryMode)");
+    expect(merchantOrders).not.toMatch(/icon: "(🚗|🚁)"/);
+  });
+
+  it.each([
+    { deliveryMode: null, preferredMode: "drone" },
+    { deliveryMode: "terrestrial", preferredMode: "drone" },
+    { deliveryMode: "drone", preferredMode: "any" },
+  ])("returns $deliveryMode without a vehicle assignment for an eligible B2B reader", async ({ deliveryMode, preferredMode }) => {
+    const row = { id: 7, storeId: 3, assignedPilotId: 11, status: "assigned", deliveryMode, preferredMode };
+    getDb.mockResolvedValue({
+      select: () => ({
+        from: (table: object) => ({
+          where: () => ({ limit: async () => table === b2bDeliveries ? [row] : [{ name: "QA store" }] }),
+        }),
+      }),
+    });
+    expect(await missionReader().myPilotMissionById({ id: 7 })).toMatchObject({
+      recordedDeliveryMode: deliveryMode,
+      deliveryMode: deliveryMode === "drone" ? "drone" : null,
+      vehicleType: null,
+    });
+  });
+
+  it("reports unavailable Active Deliveries feeds instead of a confirmed empty list", async () => {
+    const api = missionReader();
+    getDb.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    await expect(api.myMarketplacePilotOrders()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    await expect(api.myPilotMissions()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+
+    const emptyDb = {
+      select: () => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [] }) }) }) }),
+    };
+    getDb.mockResolvedValueOnce(emptyDb).mockResolvedValueOnce(emptyDb);
+    await expect(api.myMarketplacePilotOrders()).resolves.toEqual({ orders: [] });
+    await expect(api.myPilotMissions()).resolves.toEqual({ missions: [] });
+  });
+
+  it("rejects both assignment feeds for a different viewer before accessing the database", async () => {
+    getDb.mockClear();
+    const api = missionReader(11);
+    await expect(api.availableMarketplaceOrders({ viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(api.myMarketplacePilotOrders({ viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(api.myPilotMissions({ viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(getDb).not.toHaveBeenCalled();
+  });
+
+  it("reports a failed Marketplace assignment enrichment as unavailable", async () => {
+    getDb.mockResolvedValueOnce({
+      select: () => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [{ merchantId: 3 }] }) }) }) }),
+    }).mockResolvedValueOnce(null);
+    await expect(missionReader().myMarketplacePilotOrders()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  });
+
+  it("distinguishes an unavailable mission read from a genuinely missing mission", async () => {
+    getDb.mockResolvedValueOnce(null);
+    await expect(missionReader().myPilotMissionById({ id: 7 })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+
+    getDb.mockResolvedValueOnce({
+      select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
+    });
+    await expect(missionReader().myPilotMissionById({ id: 7 })).resolves.toBeNull();
+  });
+
+  it.each([
+    ["pickup_enroute", "in_progress", "En Route to Pickup"],
+    ["delivered", "accepted", "Delivered"],
+    ["cancelled", "accepted", "Cancelled"],
+    ["failed", "accepted", "Failed"],
+  ] as const)("preserves recorded %s for mission details alongside the legacy category", async (status, legacyStatus, label) => {
+    const row = { id: 7, storeId: 3, assignedPilotId: 11, status, deliveryMode: "terrestrial" };
+    getDb.mockResolvedValueOnce({
+      select: () => ({
+        from: (table: object) => ({
+          where: () => ({ limit: async () => table === b2bDeliveries ? [row] : [{ name: "QA store" }] }),
+        }),
+      }),
+    });
+    const mission = await missionReader().myPilotMissionById({ id: 7 });
+    expect(mission).toMatchObject({ status: legacyStatus, recordedDeliveryStatus: status, vehicleType: null });
+    expect(b2bDeliveryStatusLabel(mission?.recordedDeliveryStatus)).toBe(label);
+    expect(b2bDeliveryStatusLabel(undefined)).toBe("Status unavailable");
+  });
+
+  it("rejects a B2B mission read for a different viewer before accessing the database", async () => {
+    getDb.mockClear();
+    await expect(missionReader(11).myPilotMissionById({ id: 7, viewerId: 12 }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(getDb).not.toHaveBeenCalled();
+
+    getDb.mockResolvedValueOnce({
+      select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
+    });
+    await expect(missionReader(11).myPilotMissionById({ id: 7, viewerId: 11 })).resolves.toBeNull();
+    expect(getDb).toHaveBeenCalledOnce();
+  });
+
+  it("preserves the assigned pilot's access boundary", async () => {
+    getDb.mockResolvedValueOnce({
+      select: () => ({ from: () => ({ where: () => ({ limit: async () => [{ assignedPilotId: 11 }] }) }) }),
+    });
+    await expect(missionReader(12).myPilotMissionById({ id: 7 })).rejects.toThrow("Mission not accessible for current user");
+  });
+
+  it("offers a retry without exposing cached mission controls after an unavailable read", () => {
+    const mission = readFileSync("app/mission/[id].tsx", "utf8");
+    const fallback = mission.slice(mission.indexOf("if (!mission)"), mission.indexOf("const syncStatusToServer"));
+    expect(mission).toContain("missionReadUnavailable = missionQuery.isError || missionQuery.isPaused");
+    expect(mission).toContain("canReadMission && !missionReadUnavailable ? missionQuery.data : null");
+    expect(mission).toContain("const canReadMission = !loading && signedIn && validMissionId;");
+    expect(mission).toMatch(/myPilotMissionById\.useQuery\(\s*\{ id: missionId, viewerId \},\s*\{ enabled: canReadMission \}/);
+    expect(fallback).toContain("Sign in to view the mission.");
+    expect(fallback).toContain('showRetry ? "Mission data unavailable" : "Mission not found"');
+    expect(fallback).toContain("missionQuery.refetch({ cancelRefetch: false })");
+    expect(fallback).not.toContain("pilotUpdateStatus");
+  });
+
+  it("offers tracking only while the recorded B2B delivery is in progress", () => {
+    for (const status of ["pickup_enroute", "picked_up", "in_transit"] as const) {
+      expect(isB2bDeliveryInProgress(status)).toBe(true);
+    }
+    for (const status of [null, undefined, "pending", "assigned", "delivered", "cancelled", "failed"] as const) {
+      expect(isB2bDeliveryInProgress(status)).toBe(false);
+    }
+  });
+
+  it("uses the recorded mode and exits before rendering execution controls without an assigned vehicle", () => {
+    const mission = readFileSync("app/mission/[id].tsx", "utf8");
+    const blockedView = mission.slice(mission.indexOf("if (!vehicleType || !vehicleInfo || !modeInfo)"), mission.indexOf("const allChecked"));
+    expect(mission).toContain("b2bDeliveryModeLabel(mission.recordedDeliveryMode)");
+    expect(blockedView).toContain("{recordedMode}");
+    expect(mission).toContain("b2bDeliveryStatusLabel(mission.recordedDeliveryStatus)");
+    expect(blockedView).toContain("Mission status: {recordedStatus}");
+    expect(blockedView).toContain("Vehicle assignment unavailable");
+    expect(blockedView).toContain("hasLiveTrackingTarget && isB2bDeliveryInProgress(mission.recordedDeliveryStatus)");
+    expect(blockedView).toMatch(/canOpenTracking && \([\s\S]*?pathname: "\/pilot\/live-tracking",[\s\S]*?params: \{ deliveryId: String\(liveDeliveryId\), target: "b2b" \}/);
+    expect(blockedView).not.toMatch(/handleAcceptMission|handleLaunch|setPhase|syncStatusToServer|broadcast/);
+    expect(mission).not.toContain("mission.deliveryMode");
+  });
+});

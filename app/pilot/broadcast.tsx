@@ -10,6 +10,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
 import { usePilotBroadcasting } from "@/hooks/use-pilot-broadcasting";
+import { useDropiAuth } from "@/lib/auth-context";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
 
@@ -20,15 +21,19 @@ export default function PilotBroadcastScreen() {
   const deliveryId = Number(params.deliveryId);
   const target = params.target === "order" ? "order" : "b2b";
   const validDeliveryId = Number.isSafeInteger(deliveryId) && deliveryId > 0;
-  const marketplaceOrders = trpc.operations.myMarketplacePilotOrders.useQuery(undefined, {
-    enabled: target === "order" && validDeliveryId,
+  const { user, loading, token } = useDropiAuth();
+  const viewerId = user?.id;
+  const signedIn = !loading && Boolean(token) && viewerId != null;
+  const canReadMarketplace = target === "order" && validDeliveryId && signedIn;
+  const marketplaceOrders = trpc.operations.myMarketplacePilotOrders.useQuery({ viewerId }, {
+    enabled: canReadMarketplace,
     refetchOnMount: "always",
   });
-  const checkingMarketplaceAssignment = target === "order" && (
+  const checkingMarketplaceAssignment = canReadMarketplace && (
     marketplaceOrders.isFetching ||
     (!marketplaceOrders.isFetchedAfterMount && !marketplaceOrders.isError && !marketplaceOrders.isPaused)
   );
-  const activeOrder = marketplaceOrders.isSuccess && !marketplaceOrders.isPaused
+  const activeOrder = canReadMarketplace && marketplaceOrders.isSuccess && !marketplaceOrders.isPaused
     ? marketplaceOrders.data.orders.find((order) => order.id === deliveryId && order.status === "in_execution")
     : undefined;
   const marketplaceVehicle = activeOrder?.vehicleType;
@@ -60,13 +65,13 @@ export default function PilotBroadcastScreen() {
     );
   }
 
-  if (!vehicleType || (checkingMarketplaceAssignment && !canStopBroadcasting)) {
+  if (!signedIn || !vehicleType || (checkingMarketplaceAssignment && !canStopBroadcasting)) {
     return (
       <ScreenContainer className="items-center justify-center px-6" edges={["top", "left", "right", "bottom"]}>
         <Text accessibilityLiveRegion="polite" className="text-lg font-semibold text-foreground text-center">
-          {checkingMarketplaceAssignment ? "Checking vehicle assignment…" : "Vehicle assignment unavailable"}
+          {loading ? "Loading account…" : !signedIn ? "Sign in to broadcast." : checkingMarketplaceAssignment ? "Checking vehicle assignment…" : "Vehicle assignment unavailable"}
         </Text>
-        {target === "order" && (
+        {canReadMarketplace && (
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ disabled: checkingMarketplaceAssignment }}
