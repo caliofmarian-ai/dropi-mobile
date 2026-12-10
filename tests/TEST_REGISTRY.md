@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Community Offer moderation requirements (#364)
+
+- Check the seller's missing requirements, including valid expiry, fixed-price currency confirmation and the food declaration lengths. The draft must keep the moderation button disabled while any requirement is outstanding.
+- On the compatible Android release, use an existing authorized C1 customer and a synthetic **Community offer** draft. Change the category and condition, confirm that only applicable requirements are displayed, and verify checkbox state with TalkBack. Record physical acceptance separately.
+
 ## M1 — Search the private saved address book (#362)
 
 - The parcel contract checks matching by label and street, case and diacritics, multiple words, no matches and original saved values. The client contract checks the personal viewer key and clearing selection after a query change.

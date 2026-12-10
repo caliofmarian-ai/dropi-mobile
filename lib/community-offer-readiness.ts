@@ -1,0 +1,70 @@
+import {
+  getMarketplaceCategoryPolicy,
+  MARKETPLACE_FOOD_DECLARATION_LIMITS,
+  MARKETPLACE_LISTING_DECLARATIONS,
+  type MarketplaceItemCondition,
+  type MarketplaceListingAttestation,
+} from "../shared/marketplace-policy";
+import { isFutureCommunityOfferExpiry } from "./community-offer-expiry";
+import type { CommunityOfferCurrency } from "./community-offer-pricing";
+
+type CommunityOfferDraft = {
+  title: string;
+  description: string;
+  zone: string;
+  category: string;
+  itemCondition: MarketplaceItemCondition;
+  photoCount: number;
+  attestation: MarketplaceListingAttestation;
+  expiresAt: Date | null;
+  offerType: "donation" | "free_transfer" | "fixed_price";
+  price?: number;
+  currency?: CommunityOfferCurrency;
+  pendingPriceCurrency?: CommunityOfferCurrency;
+  ingredients: string;
+  allergens: string;
+  storageInstructions: string;
+  useByDate: string;
+};
+
+const foodFields = [
+  { field: "ingredients", label: "ingredients" },
+  { field: "allergens", label: "allergen information" },
+  { field: "storageInstructions", label: "storage instructions" },
+] as const;
+
+export function communityOfferRequirements(draft: CommunityOfferDraft, now: Date): string[] {
+  const requirements: string[] = [];
+  const titleLength = draft.title.trim().length;
+  if (titleLength < 2 || titleLength > 200) requirements.push("Enter an offer title with 2 to 200 characters.");
+  if (draft.description.trim().length > 2000) requirements.push("Shorten the description to 2,000 characters.");
+  if (!draft.zone) requirements.push("An operating zone is required.");
+  if (draft.offerType === "fixed_price") {
+    if (draft.price === undefined) requirements.push("Enter a valid positive price.");
+    if (!draft.currency) requirements.push("Choose a currency for the offer.");
+    if (draft.pendingPriceCurrency) requirements.push("Confirm or keep the current currency.");
+  }
+  const category = getMarketplaceCategoryPolicy(draft.category);
+  if (!category) requirements.push("Choose a Marketplace category.");
+  if (draft.photoCount < 1) requirements.push("Add at least one item photo.");
+  if (category?.id === "food-groceries") {
+    const limits = MARKETPLACE_FOOD_DECLARATION_LIMITS;
+    for (const { field, label } of foodFields) {
+      const length = draft[field].trim().length;
+      if (length < limits.minRequiredLength || length > limits[field]) {
+        requirements.push(`Provide ${label} (${limits.minRequiredLength} to ${limits[field]} characters).`);
+      }
+    }
+    if (draft.itemCondition === "prepared") {
+      const length = draft.useByDate.trim().length;
+      if (length === 0 || length > limits.useByDate) {
+        requirements.push(`Enter a use-by or consumption date for prepared food (up to ${limits.useByDate} characters).`);
+      }
+    }
+  }
+  if (!isFutureCommunityOfferExpiry(draft.expiresAt, now)) requirements.push("Choose a future expiry date.");
+  if (MARKETPLACE_LISTING_DECLARATIONS.some(({ key }) => !draft.attestation[key])) {
+    requirements.push("Confirm all Marketplace posting declarations.");
+  }
+  return requirements;
+}
