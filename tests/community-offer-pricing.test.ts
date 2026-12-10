@@ -9,7 +9,7 @@ test("fixed-price entry accepts either decimal separator without changing the am
   assert.equal(parseCommunityOfferPrice(" 250,75 "), 250.75);
   assert.equal(parseCommunityOfferPrice(",50"), 0.5);
   assert.equal(parseCommunityOfferPrice("99999999.99"), 99999999.99);
-  for (const invalid of ["", "0", "0,00", "-2", "1e3", "12.345", "1,200.00", "1 200", "100000000"]) {
+  for (const invalid of ["", "0", "0,00", "-2", "1e3", "12.345", "1,200.00", "1 200", "000000001", "100000000"]) {
     assert.equal(parseCommunityOfferPrice(invalid), undefined, invalid);
   }
 });
@@ -77,7 +77,7 @@ test("changing an entered price currency shows both amounts before applying the 
   assert.match(screen, /onPress=\{\(\) => setPendingPriceCurrency\(undefined\)\}[\s\S]*?Keep \{currency\}/);
   assert.match(screen, /onPress=\{\(\) => \{ setPriceCurrency\(pendingPriceCurrency\); setPendingPriceCurrency\(undefined\); \}\}[\s\S]*?Use \{pendingPriceCurrency\}/);
   assert.match(screen, /offerSubmitDisabled = [\s\S]*?\|\| pendingPriceCurrency !== undefined \|\| priceIncomplete/);
-  assert.match(screen, /async function submitOffer\(\) \{\s*if \(pendingPriceCurrency !== undefined\) return;/);
+  assert.match(screen, /async function submitOffer\(\) \{\s*if \(pendingPriceCurrency !== undefined\) return;\s*if \(!offerHistoryInput \|\| !accountScreenActive.current \|\| offerSubmission.current\) return;/);
   assert.match(screen, /onChangeText=\{\(value\) => \{ setFixedPrice\(value\); setPendingPriceCurrency\(undefined\); \}\}/);
 });
 
@@ -116,6 +116,7 @@ test("the submission confirmation uses only the price acknowledged by the server
   const screen = readFileSync("app/p2p.tsx", "utf8");
   const submit = screen.slice(screen.indexOf("async function submitOffer()"), screen.indexOf("async function submitParcel()"));
   assert.match(submit, /const savedOffer = await createOffer\.mutateAsync/);
+  assert.match(submit, /myCommunityOffers\.invalidate\(offerHistoryInput\);\s*if \(!accountScreenActive\.current\) return;\s*Alert\.alert\("Submitted/);
   assert.match(submit, /savedOffer\.savedPrice\s*\? formatStoredCommunityOfferPrice\(savedOffer\.savedPrice\.amount, savedOffer\.savedPrice\.currency\)\s*: undefined/);
   assert.match(submit, /Alert\.alert\("Submitted for moderation", savedPrice \?[^\n]*: confirmation\)/);
 });

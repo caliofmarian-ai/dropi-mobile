@@ -1,0 +1,64 @@
+import { describe, expect, it, vi } from "vitest";
+import type { SQL } from "drizzle-orm";
+import { MySqlDialect } from "drizzle-orm/mysql-core";
+import type { TrpcContext } from "../server/_core/context";
+import { p2pRouter } from "../server/p2p-router";
+
+const db = vi.hoisted(() => ({ getDb: vi.fn(), createAuditLog: vi.fn() }));
+vi.mock("../server/db", () => db);
+vi.mock("../server/_core/sdk", () => ({ sdk: {} }));
+vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockResolvedValue(undefined) }));
+
+const api = p2pRouter.createCaller({
+  user: null,
+  req: { headers: {} },
+  res: {},
+} as TrpcContext);
+
+describe("Public Community Offer discovery availability", () => {
+  it("reports an unavailable store as a failed read", async () => {
+    db.getDb.mockResolvedValueOnce(null);
+    await expect(api.publicCommunityOffers({ zone: "QA zone" })).rejects.toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      message: "Community offers are unavailable.",
+    });
+  });
+
+  it("returns an empty result after a successful read and no eligible offers", async () => {
+    const offersQuery = {
+      from: () => offersQuery,
+      where: () => offersQuery,
+      orderBy: () => offersQuery,
+      limit: () => offersQuery,
+      offset: async () => [],
+    };
+    const countQuery = { from: () => countQuery, where: async () => [{ count: 0 }] };
+    const select = vi.fn().mockReturnValueOnce(offersQuery).mockReturnValueOnce(countQuery);
+    db.getDb.mockResolvedValueOnce({ select });
+    await expect(api.publicCommunityOffers({ zone: "QA zone" })).resolves.toEqual({ offers: [], total: 0 });
+  });
+
+  it("adds the selected listing to both reads without dropping zone, approval, or expiry filters", async () => {
+    const offersQuery = {
+      from: () => offersQuery,
+      where: vi.fn((_condition: SQL) => offersQuery),
+      orderBy: () => offersQuery,
+      limit: () => offersQuery,
+      offset: async () => [],
+    };
+    const countQuery = { from: () => countQuery, where: vi.fn(async (_condition: SQL) => [{ count: 0 }]) };
+    db.getDb.mockResolvedValueOnce({ select: vi.fn().mockReturnValueOnce(offersQuery).mockReturnValueOnce(countQuery) });
+    await expect(api.publicCommunityOffers({ zone: "QA zone", listingId: 37, limit: 1 })).resolves.toEqual({ offers: [], total: 0 });
+
+    for (const [condition] of [...offersQuery.where.mock.calls, ...countQuery.where.mock.calls]) {
+      const { sql, params } = new MySqlDialect().sqlToQuery(condition);
+      expect(sql).toContain("`status` = ?");
+      expect(sql).toContain("`zone` = ?");
+      expect(sql).toContain("`expiresAt` > ?");
+      expect(sql).toContain("`id` = ?");
+      expect(params).toEqual(["approved", "QA zone", expect.any(String), 37]);
+    }
+    expect(offersQuery.where).toHaveBeenCalledTimes(1);
+    expect(countQuery.where).toHaveBeenCalledTimes(1);
+  });
+});

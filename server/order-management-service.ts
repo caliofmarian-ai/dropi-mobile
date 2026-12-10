@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import {
   auditLogs,
@@ -432,10 +433,7 @@ export async function transitionMarketplaceOrder(input: {
   return { previousStatus, status: input.newStatus, pilotId, readyPilotNotifications, proofId: completionProofId };
 }
 
-export async function getMarketplaceOrderTimeline(orderId: number) {
-  const db = await getDb();
-  if (!db) return [];
-
+export async function getMarketplaceOrderTimeline(orderId: number, db: NonNullable<Awaited<ReturnType<typeof getDb>>>) {
   return db
     .select()
     .from(auditLogs)
@@ -459,7 +457,7 @@ export async function listAssignedMarketplaceOrders(actor: MarketplaceOrderActor
   if (actor.dropiRole !== "delivery_partner" || !actor.isVerified || !actor.isActive) return [];
 
   const db = await getDb();
-  if (!db) return [];
+  if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace deliveries unavailable" });
 
   return db
     .select()

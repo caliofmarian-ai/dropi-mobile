@@ -23,7 +23,8 @@ import {
   verifications,
   webhookEndpoints,
 } from "../drizzle/schema";
-import { p2pCommunityListings, p2pParcelRequests } from "../drizzle/p2p-schema";
+import { dropiAccountMedia } from "../drizzle/account-media-schema";
+import { p2pCommunityListings, p2pFoodAcknowledgements, p2pParcelRequests } from "../drizzle/p2p-schema";
 import {
   PRIVACY_ERASURE_RETENTION_NOTICE,
   PRIVACY_EXPORT_SCHEMA_VERSION,
@@ -127,6 +128,7 @@ export async function buildPrivacySubjectExport(userId: number) {
     notificationPreferenceRows,
     p2pListingRows,
     p2pParcelRows,
+    p2pFoodAcknowledgementRows,
     auditRows,
     b2bRows,
   ] = await Promise.all([
@@ -187,6 +189,14 @@ export async function buildPrivacySubjectExport(userId: number) {
     db.select().from(notificationPreferences).where(eq(notificationPreferences.userId, userId)),
     db.select().from(p2pCommunityListings).where(eq(p2pCommunityListings.ownerId, userId)),
     db.select().from(p2pParcelRequests).where(eq(p2pParcelRequests.ownerId, userId)),
+    db.select({
+      id: p2pFoodAcknowledgements.id,
+      listingId: p2pFoodAcknowledgements.listingId,
+      policyVersion: p2pFoodAcknowledgements.policyVersion,
+      disclosureRevision: p2pFoodAcknowledgements.disclosureRevision,
+      snapshot: p2pFoodAcknowledgements.snapshot,
+      acknowledgedAt: p2pFoodAcknowledgements.acknowledgedAt,
+    }).from(p2pFoodAcknowledgements).where(eq(p2pFoodAcknowledgements.buyerId, userId)),
     db.select({
       id: auditLogs.id,
       userRole: auditLogs.userRole,
@@ -250,6 +260,7 @@ export async function buildPrivacySubjectExport(userId: number) {
     p2p: {
       communityListings: p2pListingRows,
       privateParcelRequests: p2pParcelRows,
+      foodAcknowledgements: p2pFoodAcknowledgementRows,
     },
     b2bOwnedStoreOperationalReferences: b2bRows,
     auditEvidence: {
@@ -313,15 +324,38 @@ export async function executePrivacyErasure(input: {
   const merchantOrderIds = (await db.select({ id: orders.id }).from(orders).where(eq(orders.merchantId, input.userId))).map((row) => row.id);
   const ownedStores = await db.select({ id: stores.id }).from(stores).where(eq(stores.ownerId, input.userId));
   const ownedStoreIds = ownedStores.map((row) => row.id);
-  const ownAuditRows = await db.select({ id: auditLogs.id, details: auditLogs.details }).from(auditLogs).where(eq(auditLogs.userId, input.userId));
   const tombstoneOpenId = `erased-${input.userId}-${randomBytes(12).toString("hex")}`.slice(0, 64);
 
   await db.transaction(async (tx) => {
+    // Acknowledgement writes lock the buyer before the source listing. Preserve
+    // that order and recheck activation so an in-flight write cannot recreate
+    // a receipt after this account's erasure has removed it.
+    const [erasureSubject] = await tx.select({ isActive: users.isActive }).from(users)
+      .where(eq(users.id, input.userId)).for("update");
+    if (!erasureSubject?.isActive) throw new Error("Account is already inactive");
+    // Include domain events committed by an acknowledgement that held the
+    // buyer lock before this erasure; selecting before the lock can miss them.
+    const ownAuditRows = await tx.select({ id: auditLogs.id, details: auditLogs.details })
+      .from(auditLogs).where(eq(auditLogs.userId, input.userId));
+    const ownedCommunityListingIds = (await tx.select({ id: p2pCommunityListings.id })
+      .from(p2pCommunityListings).where(eq(p2pCommunityListings.ownerId, input.userId))
+      .for("update")).map((row) => row.id);
+
     await tx.delete(sessions).where(eq(sessions.userId, input.userId));
     await tx.delete(verifications).where(eq(verifications.userId, input.userId));
+    // Deleting verifications first releases the attachment foreign keys.
+    await tx.delete(dropiAccountMedia).where(eq(dropiAccountMedia.ownerId, input.userId));
     await tx.delete(pushTokens).where(eq(pushTokens.userId, input.userId));
     await tx.delete(inAppNotifications).where(eq(inAppNotifications.userId, input.userId));
     await tx.delete(notificationPreferences).where(eq(notificationPreferences.userId, input.userId));
+    // These are pre-transaction reading receipts, not retained order evidence.
+    // Remove the subject's receipts and copies of the subject's deleted offers.
+    await tx.delete(p2pFoodAcknowledgements).where(or(
+      eq(p2pFoodAcknowledgements.buyerId, input.userId),
+      ownedCommunityListingIds.length
+        ? inArray(p2pFoodAcknowledgements.listingId, ownedCommunityListingIds)
+        : sql`false`,
+    ));
     await tx.delete(p2pCommunityListings).where(eq(p2pCommunityListings.ownerId, input.userId));
     await tx.delete(p2pParcelRequests).where(eq(p2pParcelRequests.ownerId, input.userId));
 
@@ -382,6 +416,7 @@ export async function executePrivacyErasure(input: {
       openId: tombstoneOpenId,
       name: null,
       email: null,
+      username: null,
       loginMethod: "erased",
       zone: null,
       isActive: false,

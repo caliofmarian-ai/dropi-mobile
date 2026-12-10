@@ -5,6 +5,24 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Tracking freshness and reconnect (#396, #426)
+
+- `tests/live-tracking-client-contract.test.ts` covers the freshness deadline, delayed or repeated samples, session boundaries and retry behavior for the existing order and B2B tracking views.
+- `tests/live-tracking-stream.test.ts` exercises the tracking message handlers with a synthetic broadcaster and subscriber. It verifies that a pending sample cannot be replayed and that late persistence cannot restore the live state after a disconnect.
+- Physical acceptance remains open. Use an authorized synthetic mission with a controlled stream and verify Live Tracking changes from **LIVE** to **LAST KNOWN**, preserves the recorded timestamp and resumes only with fresh telemetry. Capture the build, role, device and outcome in #396.
+
+---
+
+## M1 — Community Offer expiry (#362)
+
+- `tests/community-offer-expiry.test.ts` covers calendar alignment and leap day, strict future validation, Manila and Dublin DST, and wiring of the calendar and pre-mutation expiry check.
+- `tests/community-offer-expiry-persistence.test.ts` exercises the transaction boundary during synthetic photo saves and verifies that a success audit only follows a committed, still-valid offer.
+- `tests/community-offer-history.test.ts` verifies the owner-scoped closure, rejected-state conflict, and idempotent retry.
+- `tests/p2p-policy.test.ts` covers the existing server expiry rule.
+- Owner Android check pending. Open **Marketplace → P2P → Community offer → Offer expiry** to verify disabled past days, date changes and the local expiry display.
+
+---
+
 ## Sprint E — B2B Logistic API (Retroactive)
 
 ### Tests for: API Key Management
@@ -287,3 +305,17 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 #### Manual Verification (QA)
 - [ ] On Android, sign in with an operations role and open **Logistics**. Verify the unavailable message is readable and there are no station totals or request, transfer or maintenance buttons.
+
+### Tests for: Community Offer original currency (#362)
+
+- `tests/community-offer-pricing.test.ts` covers decimal entry, currency confirmation, exact stored amount formatting and the seller, moderator and Marketplace display contracts.
+- `tests/p2p-currency-enforcement.test.ts` verifies that fixed-price calls lacking an eligible currency cannot open a write transaction and that the server acknowledges the same decimal amount and currency passed to persistence.
+- [ ] Physical Android acceptance using an authorized synthetic listing and the existing roles. Compare the acknowledged original price, the seller history, the moderation queue and public discovery after eligible approval.
+
+### Tests for: Marketplace order transport display (#425)
+
+- `tests/marketplace-order-transport.test.ts` exercises both order reads with absent, blank and persisted drone evidence, tests the existing access boundary and guards the three order views against reading legacy fabricated values.
+- The list and detail contract retains active drone evidence only for a matching courier and leg state, and covers courier reassignment, stopped legs, fallback, cancellation and completed historical evidence.
+- The same suite verifies unavailable database reads separately from successful empty and missing results, and checks retry feedback wiring across Marketplace order lists and details.
+- Customer order evidence checks cover a database outage, authorized empty results, missing orders, and access restrictions. The customer screen wiring is checked for independent history and evidence retries.
+- [ ] Android acceptance with an authorized QA order. In **My Deliveries** and the customer or merchant order detail, an unassigned order shows **Transport assignment unavailable**.

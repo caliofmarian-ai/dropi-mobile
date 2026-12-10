@@ -7,6 +7,7 @@ import { sdk } from "./_core/sdk";
 import { maskEmail, sendPlatformEmail } from "./_core/mail";
 import * as db from "./db";
 import { createAuditLog } from "./db";
+import { accountProfile } from "./account-profile";
 import { requirePhantomAdminId } from "./audit-policy";
 import { DROPI_TEST_BASE_INBOX, TEST_ROLE_IDENTITIES } from "../shared/test-role-accounts";
 import {
@@ -15,6 +16,13 @@ import {
   shouldThrottleVerificationResend,
   verifyOneTimeCode,
 } from "./account-lifecycle";
+
+function issueEmailVerificationCode() {
+  const code = String(randomInt(100000, 1_000_000));
+  // Match the database's whole-second TIMESTAMP precision for conditional writes.
+  const expires = new Date(Math.floor(Date.now() / 1000) * 1000 + 30 * 60 * 1000);
+  return { code, emailVerifyToken: hashOneTimeCode("email-verification", code), emailVerifyExpires: expires };
+}
 
 async function sendVerificationEmail(toEmail: string, code: string): Promise<boolean> {
   return sendPlatformEmail({
@@ -208,7 +216,8 @@ export const dropiAuthRouter = router({
     const isActive = requiresApproval ? false : true;
     const isVerified = isDeliveryPartner ? false : true;
 
-    // Create user
+    // Persist the account and verification digest together before attempting delivery.
+    const issued = issueEmailVerificationCode();
     const { id, openId } = await db.createUser({
       email: normalizedEmail,
       name: input.name,
@@ -218,23 +227,18 @@ export const dropiAuthRouter = router({
       zone: input.zone,
       isActive,
       isVerified,
+      emailVerification: {
+        digest: issued.emailVerifyToken,
+        expires: issued.emailVerifyExpires,
+      },
     });
-
-    // Generate email verification code. Only the keyed digest is persisted.
-    const verifyCode = String(randomInt(100000, 1_000_000));
-    const verifyExpiry = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
-    await db.setEmailVerifyToken(
-      id,
-      hashOneTimeCode("email-verification", verifyCode),
-      verifyExpiry,
-    );
 
     // Send verification email. An undelivered code is cleared so the account
     // never has an invisible verification credential active on the server.
-    const emailSent = await sendVerificationEmail(normalizedEmail, verifyCode);
+    const emailSent = await sendVerificationEmail(normalizedEmail, issued.code);
     if (!emailSent) {
-      await db.clearEmailVerifyToken(id);
-      console.warn(`[EMAIL VERIFY] Verification delivery failed for userId=${id} email=${maskEmail(normalizedEmail)}`);
+      await db.clearEmailVerifyToken(id, issued);
+      console.warn("[EMAIL VERIFY] registration delivery failed");
     }
 
     // Inactive approval-pending accounts must not receive or retain a usable
@@ -293,9 +297,10 @@ export const dropiAuthRouter = router({
 
     const user = await db.getUserById(id);
     return {
-      user,
+      user: user && accountProfile(user),
       token,
       emailVerificationRequired: !requiresApproval,
+      emailVerificationSent: emailSent,
       accountPendingApproval: requiresApproval,
       verificationRequired: isDeliveryPartner,
     };
@@ -389,7 +394,7 @@ export const dropiAuthRouter = router({
       details: { identifierType },
     });
 
-    return { user, token };
+    return { user: accountProfile(user), token };
   }),
 
   logout: protectedProcedure.mutation(async ({ ctx }) => {
@@ -415,7 +420,7 @@ export const dropiAuthRouter = router({
   }),
 
   me: protectedProcedure.query(async ({ ctx }) => {
-    return ctx.user;
+    return ctx.user && accountProfile(ctx.user);
   }),
 
   forgotPassword: publicProcedure.input(forgotPasswordSchema).mutation(async ({ input, ctx }) => {
@@ -481,7 +486,7 @@ export const dropiAuthRouter = router({
     const emailSent = await sendRecoveryEmail(recoveryDeliveryEmail, code, recoveryAccountLabel);
     if (!emailSent) {
       await db.clearResetToken(user.id);
-      console.error(`[PASSWORD RESET] outcome=provider_rejected userId=${user.id} email=${maskEmail(normalizedEmail)}`);
+      console.error("[PASSWORD RESET] outcome=provider_rejected");
       throw new TRPCError({
         code: "INTERNAL_SERVER_ERROR",
         message: "Unable to send reset code right now. Please try again later.",
@@ -591,11 +596,15 @@ export const dropiAuthRouter = router({
     }
 
     if (isOneTimeCodeExpired(user.emailVerifyExpires)) {
-      await db.clearEmailVerifyToken(userId);
+      await db.clearEmailVerifyToken(userId, user);
       throw new TRPCError({ code: "BAD_REQUEST", message: "Verification code has expired. Please request a new one." });
     }
 
-    await db.markEmailVerified(userId);
+    if (!ctx.session) throw new TRPCError({ code: "UNAUTHORIZED", message: "Sign in again to verify your email." });
+    if (!await db.markEmailVerified(userId, user, ctx.session.id)) {
+      if ((await db.getUserById(userId))?.emailVerified) return { success: true, message: "Email already verified" };
+      throw new TRPCError({ code: "CONFLICT", message: "This verification code changed or expired. Use the most recent code." });
+    }
 
     await createAuditLog({
       userId,
@@ -617,17 +626,17 @@ export const dropiAuthRouter = router({
   // Resend verification code.
   resendVerificationCode: protectedProcedure.mutation(async ({ ctx }) => {
     const userId = ctx.user!.id;
-    console.log(`[EMAIL VERIFY] request_received authenticated_user=yes userId=${userId}`);
+    console.log("[EMAIL VERIFY] request_received authenticated_user=yes");
 
     const user = await db.getUserById(userId);
     if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "User not found" });
 
     if (user.emailVerified) {
-      return { success: true, message: "Email already verified" };
+      return { success: true, alreadyVerified: true, message: "Email already verified" };
     }
 
     if (!user.email) {
-      console.error(`[EMAIL VERIFY] mail_transport_invoked=no code_persisted=no response_status=failure reason=no_email userId=${userId}`);
+      console.error("[EMAIL VERIFY] mail_transport_invoked=no code_persisted=no response_status=failure reason=no_email");
       throw new TRPCError({
         code: "INTERNAL_SERVER_ERROR",
         message: "No email address on file. Please contact support.",
@@ -641,22 +650,24 @@ export const dropiAuthRouter = router({
       });
     }
 
-    const code = String(randomInt(100000, 1_000_000));
-    const expiry = new Date(Date.now() + 30 * 60 * 1000);
-    await db.setEmailVerifyToken(
-      userId,
-      hashOneTimeCode("email-verification", code),
-      expiry,
-    );
-    console.log(`[EMAIL VERIFY] code_persisted=yes userId=${userId}`);
+    if (!ctx.session) throw new TRPCError({ code: "UNAUTHORIZED", message: "Sign in again to request a verification code." });
+    const issued = issueEmailVerificationCode();
+    const reserved = await db.setEmailVerifyToken(userId, issued.emailVerifyToken, issued.emailVerifyExpires, user, ctx.session.id);
+    if (!reserved) {
+      if ((await db.getUserById(userId))?.emailVerified) {
+        return { success: true, alreadyVerified: true, message: "Email already verified" };
+      }
+      throw new TRPCError({ code: "CONFLICT", message: "The account or verification request changed. Refresh your session before requesting another code." });
+    }
+    console.log("[EMAIL VERIFY] code_persisted=yes");
 
-    console.log(`[EMAIL VERIFY] mail_transport_invoked=yes userId=${userId}`);
-    const sent = await sendVerificationEmail(user.email, code);
-    console.log(`[EMAIL VERIFY] mail_delivery_success=${sent} userId=${userId}`);
+    console.log("[EMAIL VERIFY] mail_transport_invoked=yes");
+    const sent = await sendVerificationEmail(user.email, issued.code);
+    console.log(`[EMAIL VERIFY] mail_delivery_success=${sent}`);
 
     if (!sent) {
-      await db.clearEmailVerifyToken(userId);
-      console.error(`[EMAIL VERIFY] response_status=failure reason=delivery_failed userId=${userId} email=${maskEmail(user.email)}`);
+      await db.clearEmailVerifyToken(userId, issued);
+      console.error("[EMAIL VERIFY] response_status=failure reason=delivery_failed");
       throw new TRPCError({
         code: "INTERNAL_SERVER_ERROR",
         message: "Unable to send verification code right now. Please try again later.",
@@ -677,8 +688,8 @@ export const dropiAuthRouter = router({
       userAgent: getDeviceInfo(ctx.req),
     });
 
-    console.log(`[EMAIL VERIFY] response_status=success userId=${userId}`);
-    return { success: true, message: "Verification code sent" };
+    console.log("[EMAIL VERIFY] response_status=success");
+    return { success: true, alreadyVerified: false, message: "Verification code sent" };
   }),
 
   updateProfile: protectedProcedure.input(z.object({
@@ -698,7 +709,7 @@ export const dropiAuthRouter = router({
       await db2.update(users).set(updateData).where(eq(users.id, ctx.user!.id));
     }
     const updated = await db.getUserById(ctx.user!.id);
-    return updated;
+    return updated && accountProfile(updated);
   }),
 
   uploadProfilePhoto: protectedProcedure.input(z.object({
@@ -747,7 +758,8 @@ export const adminAuthRouter = router({
     page: z.number().min(1).default(1),
     limit: z.number().min(1).max(100).default(50),
   }).default({ page: 1, limit: 50 })).query(async ({ input }) => {
-    return db.listUsers(input);
+    const page = await db.listUsers(input);
+    return { users: page.users.map(accountProfile), total: page.total };
   }),
 
   phantomLogin: adminProcedure.input(z.object({
@@ -794,7 +806,7 @@ export const adminAuthRouter = router({
       details: { targetUser: targetUser.email, targetRole: targetUser.dropiRole },
     });
 
-    return { token, user: targetUser };
+    return { token, user: accountProfile(targetUser) };
   }),
 
   exitPhantom: phantomProcedure.mutation(async ({ ctx }) => {
@@ -850,7 +862,7 @@ export const adminAuthRouter = router({
       },
     });
 
-    return { token, user: adminUser };
+    return { token, user: accountProfile(adminUser) };
   }),
 
   toggleUserActive: adminProcedure.input(z.object({

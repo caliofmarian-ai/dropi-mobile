@@ -9,7 +9,7 @@ export type CommunityOfferCurrency = (typeof COMMUNITY_OFFER_CURRENCIES)[number]
 
 export function parseCommunityOfferPrice(input: string): number | undefined {
   const value = input.trim();
-  if (!/^(?:\d+(?:[.,]\d{1,2})?|[.,]\d{1,2})$/.test(value)) return undefined;
+  if (!/^(?:\d{1,8}(?:[.,]\d{1,2})?|[.,]\d{1,2})$/.test(value)) return undefined;
 
   const amount = Number(value.replace(",", "."));
   // The existing fixedPrice column stores DECIMAL(10, 2).

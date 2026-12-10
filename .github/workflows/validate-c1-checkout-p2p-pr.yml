@@ -5,6 +5,8 @@ on:
     branches:
       - main
     paths:
+      - lib/community-offer-visibility.ts
+      - tests/community-offer-discovery.test.ts
       - app/(tabs)/marketplace.tsx
       - app/(tabs)/active.tsx
       - app/admin/p2p-moderation.tsx
@@ -18,15 +20,31 @@ on:
       - tests/p2p-currency-enforcement.test.ts
       - drizzle.config.ts
       - drizzle/0014_c1_p2p.sql
+      - tests/private-parcel-audit.test.ts
+      - tests/private-parcel-history.test.ts
       - drizzle/p2p-schema.ts
       - drizzle/meta/_journal.json
+      - components/community-offer-calendar.tsx
+      - lib/community-offer-expiry.ts
       - lib/marketplace-cart.ts
+      - lib/private-parcel-addresses.ts
+      - lib/p2p-media-url.ts
       - server/order-management-service.ts
       - server/p2p-policy.ts
       - server/p2p-router.ts
       - server/routers.ts
+      - shared/private-parcel-policy.ts
+      - server/audit-middleware.ts
+      - shared/marketplace-policy.ts
       - tests/c1-checkout-p2p-contract.test.ts
+      - tests/community-offer-expiry.test.ts
+      - tests/community-offer-history.test.ts
+      - tests/community-offer-expiry-persistence.test.ts
       - tests/p2p-policy.test.ts
+      - tests/p2p-db-media-storage-contract.test.ts
+      - tests/p2p-moderation-consistency.test.ts
+      - tests/marketplace-policy.test.ts
+      - tests/marketplace-controls-contract.test.ts
       - .github/workflows/validate-c1-checkout-p2p-pr.yml
   workflow_dispatch:
 
@@ -59,25 +77,33 @@ jobs:
         run: >-
           node --import tsx --test
           tests/p2p-policy.test.ts
+          tests/community-offer-expiry.test.ts
           tests/c1-checkout-p2p-contract.test.ts
+          tests/p2p-db-media-storage-contract.test.ts
           tests/marketplace-review-policy.test.ts
           tests/marketplace-experience-contract.test.ts
           tests/community-offer-pricing.test.ts
+          tests/marketplace-policy.test.ts
+          tests/marketplace-controls-contract.test.ts
 
       - name: Run C1 and M1 regression certification
         run: >-
           pnpm exec vitest run
+          tests/private-parcel-audit.test.ts
+          tests/private-parcel-history.test.ts
           tests/order-state-machine.test.ts
           tests/order-transition-notifications.test.ts
           tests/p2p-currency-enforcement.test.ts
           tests/order-management-integration-contract.test.ts
-          tests/marketplace-controls-policy.test.ts
-          tests/marketplace-controls-integration-contract.test.ts
+          tests/community-offer-discovery.test.ts
+          tests/community-offer-history.test.ts
+          tests/community-offer-expiry-persistence.test.ts
           tests/push-state-notifications.test.ts
           tests/push-state-integration-contract.test.ts
           tests/live-tracking-security.test.ts
           tests/live-tracking-client-contract.test.ts
           tests/operational-safety-certification.test.ts
+          tests/p2p-moderation-consistency.test.ts
 
       - name: TypeScript check
         run: pnpm check

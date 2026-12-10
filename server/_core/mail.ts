@@ -1,14 +1,15 @@
+import { resolveGmailConfig, sendViaGmail, type GmailConfig } from "./gmail-mail";
+import { resolveGmailSmtpConfig, sendViaGmailSmtp, type GmailSmtpConfig } from "./gmail-smtp";
 
 type MailEnv = Readonly<Record<string, string | undefined>>;
 
-type MailTransportConfig = {
+type MailTransportConfig = GmailConfig | GmailSmtpConfig | {
   mode: "resend";
   from: string;
   apiKey: string;
 };
 
 const RESEND_EMAIL_API_URL = "https://api.resend.com/emails";
-const RESEND_DEVELOPMENT_FROM = '"DROPi Platform" <onboarding@resend.dev>';
 
 export function maskEmail(email: string): string {
   const [localPart = "", domain = ""] = email.split("@");
@@ -17,13 +18,14 @@ export function maskEmail(email: string): string {
   return `${localPart.slice(0, 2)}***@${domain}`;
 }
 
-function getResendFromAddress(env: MailEnv): string {
-  return env.RESEND_FROM?.trim() || RESEND_DEVELOPMENT_FROM;
-}
-
 export function resolveMailTransportConfig(
   env: MailEnv = process.env,
 ): MailTransportConfig | null {
+  const provider = env.MAIL_PROVIDER?.trim() || "resend";
+  if (provider === "gmail_smtp") return resolveGmailSmtpConfig(env);
+  if (provider === "gmail") return resolveGmailConfig(env);
+  if (provider !== "resend") return null;
+
   const apiKey = env.RESEND_API_KEY?.trim() || "";
   const from = env.RESEND_FROM?.trim() || "";
 
@@ -149,6 +151,26 @@ function prepareEmailHtml(input: { html: string; logLabel: string }): string {
     : input.html;
 }
 
+const RESEND_ERROR_NAMES = new Set([
+  "validation_error", "missing_api_key", "invalid_api_key", "restricted_api_key",
+  "invalid_permission", "suspended_api_key", "rate_limit_exceeded",
+  "daily_quota_exceeded", "monthly_quota_exceeded",
+]);
+
+async function providerFailureCategory(response: Response): Promise<string> {
+  try {
+    const failure = await response.json();
+    if (response.status === 403 && failure?.name === "validation_error" && typeof failure.message === "string") {
+      if (failure.message.includes("only send testing emails to your own email address")) return "test_recipient_restriction";
+      if (failure.message.includes("domain is not verified")) return "unverified_sender_domain";
+    }
+    if (RESEND_ERROR_NAMES.has(failure?.name)) return failure.name;
+  } catch {
+    // The provider may return non-JSON or an empty error response.
+  }
+  return "unclassified";
+}
+
 async function sendViaResend(
   config: Extract<MailTransportConfig, { mode: "resend" }>,
   input: { to: string; subject: string; html: string; logLabel: string },
@@ -173,15 +195,16 @@ async function sendViaResend(
     });
 
     if (!response.ok) {
-      console.error(`[MAIL] ${input.logLabel} failed for ${maskEmail(input.to)} via resend: HTTP ${response.status}`);
+      const category = await providerFailureCategory(response);
+      console.error(`[MAIL] ${input.logLabel} failed via resend: HTTP ${response.status} category=${category}`);
       return false;
     }
 
-    console.log(`[MAIL] ${input.logLabel} sent to ${maskEmail(input.to)} via resend`);
+    console.log(`[MAIL] ${input.logLabel} accepted by resend`);
     return true;
-  } catch (error) {
-    const errMsg = error instanceof Error ? error.message : String(error);
-    console.error(`[MAIL] ${input.logLabel} failed for ${maskEmail(input.to)} via resend: ${errMsg}`);
+  } catch {
+    const category = controller.signal.aborted ? "timeout" : "transport_error";
+    console.error(`[MAIL] ${input.logLabel} failed via resend: category=${category}`);
     return false;
   } finally {
     clearTimeout(timeout);
@@ -196,7 +219,7 @@ export async function sendPlatformEmail(input: {
 }): Promise<boolean> {
   const config = resolveMailTransportConfig();
   if (!config) {
-    console.error(`[MAIL] ${input.logLabel} skipped: Resend is not configured`);
+    console.error(`[MAIL] ${input.logLabel} skipped: mail provider is not configured`);
     return false;
   }
 
@@ -205,5 +228,7 @@ export async function sendPlatformEmail(input: {
     html: prepareEmailHtml(input),
   };
 
+  if (config.mode === "gmail_smtp") return sendViaGmailSmtp(config, preparedInput);
+  if (config.mode === "gmail") return sendViaGmail(config, preparedInput);
   return sendViaResend(config, preparedInput);
 }

@@ -9,6 +9,7 @@ import { Text, View, ScrollView, Pressable, RefreshControl, ActivityIndicator } 
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
+import { useDropiAuth } from "@/lib/auth-context";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
 
@@ -33,11 +34,16 @@ interface ActivityItem {
 export default function MarketplaceOverviewScreen() {
   const router = useRouter();
   const colors = useColors();
+  const { user } = useDropiAuth();
   const [refreshing, setRefreshing] = useState(false);
 
   // Fetch marketplace stats from multiple endpoints
   const pendingProducts = trpc.product.pendingReview.useQuery({ limit: 1, offset: 0 });
-  const pendingP2p = trpc.p2p.pendingCommunityOffers.useQuery();
+  const pendingP2p = trpc.p2p.pendingCommunityOffers.useQuery(
+    user ? { viewerId: user.id } : undefined,
+    { enabled: Boolean(user) },
+  );
+  const pendingP2pCount = pendingP2p.isSuccess && !pendingP2p.isPaused ? String(pendingP2p.data.length) : "Unavailable";
   const storeList = trpc.store.adminList.useQuery({});
 
   // Compute stats from available data
@@ -54,7 +60,7 @@ export default function MarketplaceOverviewScreen() {
 
   const onRefresh = () => {
     setRefreshing(true);
-    Promise.all([storeList.refetch(), pendingProducts.refetch(), pendingP2p.refetch()]).finally(() => setRefreshing(false));
+    Promise.all([storeList.refetch(), pendingProducts.refetch(), user && pendingP2p.refetch()]).finally(() => setRefreshing(false));
   };
 
   if (isLoading) {
@@ -97,7 +103,7 @@ export default function MarketplaceOverviewScreen() {
           />
           <MetricCard
             label="Pending P2P"
-            value={String(pendingP2p.data?.length || 0)}
+            value={pendingP2pCount}
             icon="🤝"
             color="#2563EB"
             onPress={() => router.push("/admin/p2p-moderation" as any)}
