@@ -1,7 +1,7 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-12-04
+> Updated: 2026-12-10
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
@@ -31,6 +31,12 @@ For a new working session:
 Repository code/contracts remain the implementation source of truth. Canon remains the strategic/governance authority. Conflicts are documented and reconciled rather than silently ignored.
 
 ## 3. Canonical main checkpoint
+
+Verified on 2026-12-10: `408f703459aacfaa7ead9b6f86dfd7ed3e4714cc` was the main revision and the successful Railway production deployment (`a37c6d00-965c-42fa-88d4-b8332d9e2740`). The public health endpoint returned HTTP 200. This revision includes the Android cold-start correction (#534) and buyer food reading receipts (#535).
+
+The [owner APK build](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47388346307) embeds this revision. The APK SHA-256 `a49932a49a59848cfaf9f6faa7050580fc2f894f65488a7e0d14c1c245e57d65` matches the [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47391450758) for registration navigation, cold guest entry and local demo restoration. The [OTA](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47387935747) was published to EAS `development`, runtime `1.0.3`, group `644688ef-027e-44b4-851e-905c2aa62428`. The standalone manifest has no `development` channel header. Physical acceptance of the authenticated flows remains open.
+
+The [signed Android App Bundle build](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47338541635) verified the Expo-managed signer and a target SDK 36, 16 KB-aligned bundle from the earlier `8a87f87e` revision (version code 16). Current release and Play Console evidence remain open. The public privacy page still requires the approved contact address (`DROPI_PRIVACY_CONTACT_EMAIL`).
 
 Verified release baseline on 2026-11-30: `5921203b7d1475bb088b01ca57f34a4bef73d573` is the #508 commit on `main` and the revision of successful Railway deployment `275fcc87-f31c-411f-8abc-7f9828b0a4e9`. The public `/api/health` returned HTTP 200. PR #509 restored `pnpm test` on this baseline.
 
@@ -156,6 +162,18 @@ The Community Offers list also rechecks the current zone on Marketplace focus an
 6. Repository metadata/public claims must follow current multimodal canon and must not overstate future C2/C3/Payments/Physical capabilities.
 7. DROPi Cooperative Hub is an approved product direction, not a currently implemented formation, payment, B2B or export service; its capabilities must remain `PLANNING ONLY / NOT IMPLEMENTED` until the gates in `canonical/DROPI_COOPERATIVE_HUB.md` are satisfied.
 8. Passenger Mobility catalog visibility is not operational authority. Company/market/service and partner/person/operator/vehicle gates remain independent, and parcel-delivery authority never unlocks passenger rides.
+
+The #396 telemetry slice distinguishes an authenticated connection from a recent broadcast in Live Tracking and the B2B mission view. A replayed, interrupted or aging sample remains last known, with its timestamp, within the current session. A session switch hides the previous telemetry and closes its socket. Live Tracking uses an explicit order or B2B target, offers a retry when offline, and moves raw coordinates into tracking details. The server continues streaming authenticated positions and leaves arrival estimates and proximity alerts unavailable until #426 supplies a verified destination. Tracking shows the unavailable estimate alongside a live position. The map, recorded mission endpoints and fallback eligibility remain open in #396/#426.
+
+B2B mission supervision reports connection attempts and pilot interruptions alongside the last received sample. It offers Retry tracking when a recorded tracking target is offline and no connection attempt is running.
+
+PR #514 bounds a connection attempt that receives no authentication acknowledgement. After 15 seconds, Live Tracking returns to a retryable state and reports the timeout. The last known position stays labelled within the current session.
+
+The subscriber closes its connection when its route loses focus or the app goes to the background. Returning to the focused route reauthenticates and requires a fresh broadcast before marking a position live.
+
+Live Tracking distinguishes the departure of the last connected broadcaster from a viewer connection failure. The screen keeps any saved observation as last known, clears live ETA and waits for a new broadcast from the same authorized stream.
+
+The tracking server publishes and caches a position only after telemetry persistence. Samples that finish after the sending socket closes or after a newer published position do not return a stream to live.
 
 ## 8. Audit status
 

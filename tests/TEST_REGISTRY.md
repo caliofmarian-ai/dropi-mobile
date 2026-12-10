@@ -5,6 +5,14 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Tracking freshness and reconnect (#396, #426)
+
+- `tests/live-tracking-client-contract.test.ts` covers the freshness deadline, delayed or repeated samples, session boundaries and retry behavior for the existing order and B2B tracking views.
+- `tests/live-tracking-stream.test.ts` exercises the tracking message handlers with a synthetic broadcaster and subscriber. It verifies that a pending sample cannot be replayed and that late persistence cannot restore the live state after a disconnect.
+- Physical acceptance remains open. Use an authorized synthetic mission with a controlled stream and verify Live Tracking changes from **LIVE** to **LAST KNOWN**, preserves the recorded timestamp and resumes only with fresh telemetry. Capture the build, role, device and outcome in #396.
+
+---
+
 ## M1 — Community Offer expiry (#362)
 
 - `tests/community-offer-expiry.test.ts` covers calendar alignment and leap day, strict future validation, Manila and Dublin DST, and wiring of the calendar and pre-mutation expiry check.

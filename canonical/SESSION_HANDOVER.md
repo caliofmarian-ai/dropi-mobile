@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-10 — Verify the existing Android release and refresh the Live Tracking candidate (#396, PR #514)
+
+Verified the existing owner APK on `408f7034` against its Android 11 smoke evidence and reconciled the Railway revision, development OTA and earlier signed Play bundle in [CURRENT_STATE](CURRENT_STATE.md). The emulator covers navigation and local session restoration. Authorized physical Android acceptance is still required for the tracking, food acknowledgement and Logistics flows.
+
+Reconciled the existing #514 branch with main. The subscription snapshot now contains only persisted telemetry. A write that completes after its broadcaster closes does not publish a live position. A regression delays persistence across a disconnect and verifies that a replacement broadcaster can supply a new position. Finish exact-head CI and technical review before promotion. Verify Railway and the applicable Android artifact after integration. The recorded destination and fallback network remain under #426.
+
 ## 2026-12-04 — Persist the buyer's food disclosure acknowledgement (#364)
 
 Continued from `ddd5b3ab` after the Android cold-start correction. The existing Marketplace food panel now saves an explicit reading receipt, separately from the seller's attestation. The server binds it to the displayed disclosure revision and acknowledgement policy, the authenticated customer and operating zone. Buyer and listing locks serialize erasure and withdrawal, a unique key prevents duplicates, and the receipt plus required audit commit atomically. Missing/Phantom/AI session evidence cannot assert a personal customer acknowledgement. The client can recover a lost successful response through the private receipt read.
@@ -35,6 +41,30 @@ Mobile Chromium verified guest entry, registration and recovery links and back n
 ---
 
 ## 1. Ultima Sesiune
+
+### 2026-12-04 — Keep tracking interrupted until a newer live position arrives (#396, PR #514)
+
+The subscriber keeps the newest recorded position for the current tracking session and ignores duplicate, older or implausibly future samples. A subscription acknowledgement alone does not clear a recorded pilot interruption. The interruption clears when an accepted newer live position arrives.
+
+After a verified Android release, open **Live Tracking** for an approved synthetic order. If a synthetic test stream is available, replay an older or duplicate position after a pilot interruption, then deliver a newer live position. Check that the last-known label and timestamp persist until the newer position. Promotion remains subject to #476.
+
+### 2026-12-03 — Distinguish tracking access from connection failures (#396, PR #514)
+
+Live Tracking and B2B mission supervision show **UNAVAILABLE** when the current account cannot read the tracking target. The screen still reports the server's reason. **Retry tracking** remains available after a transport interruption or a connection timeout. Existing server authorization and scoped telemetry remain in force.
+
+After verified Android publication, open the authorized synthetic mission and interrupt its test transport. Verify **OFFLINE** and **Retry tracking**. Then use an authorized test setup where the current viewer is refused the tracking read. Verify **UNAVAILABLE**, the access message, and the absence of the connection retry control. Reopen from the eligible account and confirm that fresh telemetry returns.
+
+### 2026-12-03 — Keep estimated arrival tied to a recorded destination (#426, PR #514)
+
+The tracking server publishes authenticated position updates independently of arrival estimates and proximity alerts. Tracking connection parameters supply no destination. No current tracked order or B2B contract provides a verified destination, so Live Tracking shows Estimated arrival unavailable with a fresh position.
+
+After publication, verify the Railway revision and open Live Tracking for an authorized synthetic mission with fresh GPS telemetry and no recorded destination. Check that the position still updates and that the arrival estimate is unavailable. The fixed-point and fallback contracts remain open.
+
+### 2026-12-03 — Retry tracking from B2B mission supervision (#396, PR #514)
+
+Mission supervision uses the existing tracking subscriber states to show connection attempts and pilot interruptions. An offline stream with a recorded target can be retried from supervision. The last received position and its timestamp stay visible while the stream recovers.
+
+After publication, use a synthetic B2B mission with an eligible test assignment. In mission supervision, interrupt the test telemetry and confirm the last sample is marked LAST KNOWN. Restore the connection with Retry tracking and check that LIVE returns only after a fresh sample. Map routing and recorded endpoints remain tracked in #396/#426.
 
 ### 2026-12-04 — Restore authenticated Community Offer photo review and queue refresh (#364)
 
@@ -914,6 +944,23 @@ din repository-ul https://github.com/caliofmarian-ai/dropi-mobile.
 Continuă de la "Pasul Următor Concret" definit în SESSION_HANDOVER.md.
 Nu reporni proiectul de la zero. Continuă ce există.
 ```
+
+---
+
+### 2026-11-30 — Tracking sample freshness (#396)
+
+The candidate from `5921203` uses the existing authenticated stream in Live Tracking and B2B mission supervision. It marks fresh broadcasts live for up to 30 seconds, ages observations using their server timestamps, and retains the last known position after the pilot stops or the connection closes within the same session. Logging out or changing session hides the previous telemetry and closes its connection. Cached subscription positions and stale ETA are handled separately. No map provider or fixed-point data contract was added.
+
+On 2026-12-01 PR #514 bounded a stalled connection or authentication attempt to 15 seconds. The client retires the stalled socket, displays the timeout, and enables **Retry tracking**. After publication, use an authorized synthetic order to check reconnection and confirm that **LIVE** only returns after a fresh sample.
+
+With an authorized B2B QA mission, open **Live Tracking** from mission supervision, then return to the mission. The covered screen releases its subscription. On return, any retained position is last known until a fresh broadcast arrives. Repeat by backgrounding and reopening the app.
+
+In the same candidate, stop the last broadcaster for an authorized synthetic
+order or mission while the viewer remains connected. **Live Tracking** shows
+**LAST KNOWN** for a retained observation and reports the pilot interruption.
+When the broadcaster sends a fresh position again, **LIVE** returns.
+
+After publication, verify with an authorized QA tracking fixture. Open **Live Tracking**, let a running broadcast deliver a position, then pause the updates. Verify **LAST KNOWN**, the timestamp, and removal of the live ETA. Use **Show tracking details** to inspect the coordinates. Interrupt the subscriber connection, then restore it and use **Retry tracking** if the screen is offline. Check that a fresh update restores **LIVE**. Switch to a QA session without access to the order and verify that the previous position and ETA are gone. Phones and the map work in #396/#426 still need separate evidence.
 
 ---
 
