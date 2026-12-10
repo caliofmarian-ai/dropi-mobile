@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { eq } from "drizzle-orm";
-import { savedAccountAddresses, users } from "../../drizzle/schema";
+import { orders, savedAccountAddresses, users } from "../../drizzle/schema";
 import bcrypt from "bcryptjs";
 import { createTRPCClient, httpLink } from "@trpc/client";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -228,6 +228,26 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   const directLogin = await client().dropiAuth.login.mutate({ identifier: email, password });
   const direct = client(directLogin.token);
+  const store = (await getDb())!;
+  const [tracked] = await store.insert(orders).values({
+    orderUid: randomUUID(), customerId: customer.id, merchantId: login.user.id,
+    status: "in_execution", pickupAddress: " Synthetic pickup ", deliveryAddress: "Synthetic destination",
+  }).$returningId();
+  const trackingScope = { orderId: tracked.id, viewerId: customer.id };
+  const readStops = () => direct.operations.myMarketplaceTrackingStops.query(trackingScope);
+  await expect(client().operations.myMarketplaceTrackingStops.query(trackingScope))
+    .rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
+  await expect(admin.operations.myMarketplaceTrackingStops.query({ ...trackingScope, viewerId: login.user.id }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(direct.operations.myMarketplaceTrackingStops.query({ ...trackingScope, viewerId: login.user.id }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  expect(await readStops()).toEqual({ pickup: "Synthetic pickup", destination: "Synthetic destination" });
+  await store.update(orders).set({ customerId: login.user.id }).where(eq(orders.id, tracked.id));
+  expect(await readStops()).toBeNull();
+  await store.update(orders).set({ customerId: customer.id, status: "completed" }).where(eq(orders.id, tracked.id));
+  expect(await readStops()).toBeNull();
+  await store.update(orders).set({ status: "in_execution", deliveryAddress: "  " }).where(eq(orders.id, tracked.id));
+  expect(await readStops()).toEqual({ pickup: "Synthetic pickup", destination: null });
   const saveAddress = {
     ...targetScope, action: "save" as const, label: " Test address ", address: " Synthetic lane 7 ",
   };
@@ -268,6 +288,10 @@ it("keeps account profiles consistent in the directory and when switching sessio
   expectAccountProfile(viewing.user, email);
   expect(viewing.user).toMatchObject({ id: customer.id, dropiRole: "customer", channel: "C1" });
   const phantom = client(viewing.token);
+  await expect(phantom.operations.myMarketplaceTrackingStops.query(trackingScope))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await store.delete(orders).where(eq(orders.id, tracked.id));
+  expect(await readStops()).toBeNull();
   await expect(phantom.dropiAuth.savedAddresses.query(targetScope)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(phantom.dropiAuth.changeSavedAddress.mutate({ ...targetScope, action: "remove", id: bookAddress.id }))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
@@ -288,6 +312,5 @@ it("keeps account profiles consistent in the directory and when switching sessio
   expect(returned.user).toMatchObject({ id: login.user.id, dropiRole: "system_administrator", channel: "ADMIN" });
   await direct.p2p.cancelPrivateParcel.mutate({ requestId: saved.requestId, viewerId: customer.id });
   await direct.privacy.eraseAccount.mutate({ confirm: "ERASE_MY_DROPI_ACCOUNT", currentPassword: password });
-  const store = (await getDb())!;
   expect(await store.select().from(savedAccountAddresses).where(eq(savedAccountAddresses.ownerId, customer.id))).toEqual([]);
 });
