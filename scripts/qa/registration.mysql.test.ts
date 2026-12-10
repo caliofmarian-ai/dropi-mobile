@@ -245,7 +245,9 @@ it("returns only recorded B2B stops to the current in-progress delivery particip
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(read(outsider)).resolves.toBeNull();
   const ownerDeliveries = await owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "in_transit" });
-  expect(ownerDeliveries.deliveries).toEqual([expect.objectContaining({ id: mission.id, status: "in_transit" })]);
+  expect(ownerDeliveries.deliveries).toEqual([expect.objectContaining({
+    id: mission.id, status: "in_transit", actualPickupAt: null, actualDeliveryAt: null,
+  })]);
   await expect(owner.api.b2bDelivery.list.query()).resolves.toEqual(ownerDeliveries);
   await expect(outsider.api.b2bDelivery.list.query({ viewerId: outsider.id })).resolves.toEqual({ deliveries: [], total: 0 });
   await expect(outsider.api.b2bDelivery.list.query({ viewerId: owner.id })).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
@@ -258,7 +260,21 @@ it("returns only recorded B2B stops to the current in-progress delivery particip
   await expect(read(crossChannel)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(read(courier)).resolves.toBeNull();
   await expect(read(owner)).resolves.toEqual({ pickup: expected.pickup, destination: null });
-  await db.update(b2bDeliveries).set({ assignedPilotId: courier.id, status: "delivered" }).where(eq(b2bDeliveries.id, mission.id));
+  await db.update(b2bDeliveries).set({ assignedPilotId: null, status: "cancelled" })
+    .where(eq(b2bDeliveries.id, mission.id));
+  const cancelled = await owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "cancelled" });
+  expect(cancelled.deliveries).toEqual([expect.objectContaining({
+    id: mission.id, status: "cancelled", actualPickupAt: null, actualDeliveryAt: null,
+  })]);
+  const actualPickupAt = new Date("2026-01-03T08:30:00Z");
+  const actualDeliveryAt = new Date("2026-01-03T10:00:00Z");
+  await db.update(b2bDeliveries).set({ assignedPilotId: courier.id, status: "delivered", actualPickupAt, actualDeliveryAt })
+    .where(eq(b2bDeliveries.id, mission.id));
+  const completed = await owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "delivered" });
+  expect(completed.deliveries).toEqual([expect.objectContaining({
+    id: mission.id, status: "delivered",
+    actualPickupAt: actualPickupAt.toISOString(), actualDeliveryAt: actualDeliveryAt.toISOString(),
+  })]);
   await expect(read(owner)).resolves.toBeNull();
   await expect(read(courier)).resolves.toBeNull();
 });

@@ -5,6 +5,13 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Recorded times in B2B Orders (#425)
+
+- The isolated HTTP MySQL suite checks null pickup and delivery times for a cancelled row and exact stored times for a completed row. It continues to check the legacy list input and scoped merchant account.
+- The client contract checks that **Recorded delivery times** uses the saved pickup and delivery fields and labels missing values. Use the existing authorized C1 owner of the external test store on a compatible APK to check the expanded details of a cancelled synthetic row and a completed row. Compare both visible times against the fixture and record the device and outcome.
+
+---
+
 ## M1 — Recorded B2B stops in Live Tracking (#426)
 
 - The MySQL HTTP test also checks the scoped merchant list read, the older read contract, a second merchant and a Phantom session. The client contract checks the viewer key and the retry state. On the exact APK, use the authorized owner and a second existing merchant account. Check loss of connectivity, retry, an empty successful list and isolation when changing accounts.

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-10 — Show recorded pickup and delivery times in B2B Orders (#425)
+
+In the existing personal C1 merchant session, expand a row in **B2B Orders**. **Recorded delivery times** shows the stored pickup and delivery timestamps and labels a missing timestamp **Not recorded**. Compare a synthetic cancellation before pickup with a completed fixture that recorded both times. Read the actual status in the badge. The last row update is displayed separately. Physical acceptance and concrete vehicle assignment remain open.
+
 ## 2026-12-10 — Recheck the private B2B Orders list for the current merchant (#426)
 
 Open **B2B Orders** using the existing authorized C1 external store owner. A successful read shows the current rows and counts. If the read fails, use **Retry orders** after connectivity returns. Changing the account clears the list and any expanded row from the prior view. After an in-progress synthetic delivery loads, choose **Open live tracking** to check the recorded stops. The older list contract remains usable by installed clients. Record exact APK and physical evidence separately.

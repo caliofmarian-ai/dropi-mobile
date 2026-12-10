@@ -204,6 +204,16 @@ describe("B2B delivery mode display", () => {
     }
   });
 
+  it("shows recorded merchant timestamps without deriving an assignment or event time from status", () => {
+    const orders = readFileSync("app/merchant/orders.tsx", "utf8");
+    expect(orders).toContain('["Pickup", item.actualPickupAt]');
+    expect(orders).toContain('["Delivery", item.actualDeliveryAt]');
+    expect(orders).toContain('["Last updated", item.updatedAt]');
+    expect(orders).toContain('at ? new Date(at).toLocaleString() : "Not recorded"');
+    expect(orders).not.toContain("Pilot Assigned");
+    expect(orders).not.toContain("getTimeline");
+  });
+
   it("uses the recorded mode and exits before rendering execution controls without an assigned vehicle", () => {
     const mission = readFileSync("app/mission/[id].tsx", "utf8");
     const blockedView = mission.slice(mission.indexOf("if (!vehicleType || !vehicleInfo || !modeInfo)"), mission.indexOf("const allChecked"));
