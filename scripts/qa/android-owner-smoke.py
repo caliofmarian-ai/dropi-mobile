@@ -79,7 +79,10 @@ def main():
         wait_for_label("Register →", evidence, "03-back-to-login")
         adb("shell", "am", "force-stop", PACKAGE)
         (evidence / "relaunch.txt").write_bytes(adb(*launch_args))
-        wait_for_label("Register →", evidence, "04-cold-relaunch-login")
+        tap_label("Forgot password?", evidence, "04-cold-relaunch-login")
+        wait_for_label("Reset Password", evidence, "04a-cold-relaunch-recovery")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        wait_for_label("Register →", evidence, "04b-recovery-back-to-login")
         tap_label("Enter Visual Demo Mode", evidence, "05-demo-entry")
         tap_label("Marketplace", evidence, "06-demo-channel")
         tap_label("Customer", evidence, "07-demo-role")
@@ -90,7 +93,7 @@ def main():
     except Exception:
         capture_failure(evidence)
         raise
-    print("Android verified registration navigation, cold guest entry, and restoration of the local visual demo.")
+    print("Android verified cold registration and recovery navigation, guest entry, and restoration of the local visual demo.")
 
 
 if __name__ == "__main__":
