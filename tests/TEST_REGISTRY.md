@@ -5,6 +5,14 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Approved Community Offer details and seller photos (#364)
+
+- `tests/c1-checkout-p2p-contract.test.ts` checks the account and zone selection, fresh detail read, hide-on-refresh behavior, expiry, retry and food acknowledgement placement.
+- `tests/p2p-db-media-storage-contract.test.ts` checks first-party photo URL filtering, deduplication, the photo count limit and the existing public media access conditions.
+- On the exact installed Android build, open **Marketplace → Community offers → View offer details** using authorized approved food and nonfood fixtures. Verify the description and photos, then simulate an unavailable photo and recover with Retry. Verify food declarations and the existing receipt. Reopen a withdrawn or expired fixture and confirm its content is no longer shown. Record the device, account role and outcome.
+
+---
+
 ## M1 — Consistent B2B mission list and details (#425)
 
 - `tests/b2b-delivery-mode.test.ts` exercises both tRPC reads with synthetic B2B records. It verifies the recorded status and transport, the unchanged legacy status category, the missing concrete vehicle, and the difference between a preferred and a recorded mode. The same suite verifies that the Android list uses the recorded step and excludes unassigned candidates marked available in the API.

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-10 — Read descriptions and seller photos from approved Community Offers (#364)
+
+In **Marketplace → Community offers → View offer details**, the existing panel checks the selected offer in the account's zone before displaying its description, category, expiry and saved photos. The images use the existing DROPi media endpoint without a session header, with an unavailable state and retry per photo. For food offers, the same panel shows the seller's declarations and reads or records the existing acknowledgement for eligible customers. Review on the exact APK with approved synthetic offers from the authorized QA environment, then check an expired or withdrawn fixture. Physical acceptance and governed acquisition remain open.
+
 ## 2026-12-10 — Read the recorded B2B status in Active Deliveries (#425)
 
 With an existing authorized delivery-partner test account, open **Active Deliveries → B2B Logistics → Open mission** on a build that includes this change. For an assigned synthetic mission, compare the status on the card and in Mission Details. Check the saved transport category and the unavailable vehicle message. The list and detail contracts no longer derive a concrete vehicle from the preferred mode. This read-only change leaves dispatch and tracking gates in place. See the [test registry](../tests/TEST_REGISTRY.md) for the automated coverage and remaining physical acceptance.
