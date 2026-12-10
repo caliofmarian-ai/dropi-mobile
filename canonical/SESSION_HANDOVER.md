@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-10 — Search private saved addresses in the parcel form (#362)
+
+In **Shop → P2P → Private parcel**, open **Choose saved pickup address** or the delivery equivalent. Search using a label or words from a street address in the signed-in account's book. Searches ignore letter case and common diacritics. Select a match and apply the address to that endpoint, with its saved GPS point if chosen and available. Changing the query clears the selection. A blank result offers **Clear search**. Search stays on the device. External address lookup, map selection and authenticated physical acceptance remain open.
+
 ## 2026-12-10 — Show recorded pickup and delivery times in B2B Orders (#425)
 
 In the existing personal C1 merchant session, expand a row in **B2B Orders**. **Recorded delivery times** shows the stored pickup and delivery timestamps and labels a missing timestamp **Not recorded**. Compare a synthetic cancellation before pickup with a completed fixture that recorded both times. Read the actual status in the badge. The last row update is displayed separately. Physical acceptance and concrete vehicle assignment remain open.

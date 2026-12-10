@@ -5,6 +5,13 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Search the private saved address book (#362)
+
+- The parcel contract checks matching by label and street, case and diacritics, multiple words, no matches and original saved values. The client contract checks the personal viewer key and clearing selection after a query change.
+- On the exact APK, use the existing authorized C1 customer and synthetic saved address entries. Search the pickup picker, select a match, change the query and confirm that the previous selection cannot be applied. Clear a no-match search and use one saved entry. Verify the delivery field stays intact. Repeat for the delivery picker. Record device and authenticated physical acceptance separately.
+
+---
+
 ## M1 — Recorded times in B2B Orders (#425)
 
 - The isolated HTTP MySQL suite checks null pickup and delivery times for a cancelled row and exact stored times for a completed row. It continues to check the legacy list input and scoped merchant account.

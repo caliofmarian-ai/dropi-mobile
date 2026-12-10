@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { planParcelAddressReuse } from "../lib/private-parcel-addresses";
+import { filterSavedParcelAddresses, planParcelAddressReuse } from "../lib/private-parcel-addresses";
 import { communityOfferExpiryLabel, visibleCommunityOffers } from "../lib/community-offer-visibility";
 
 function source(path: string) {
@@ -318,6 +318,10 @@ test("private parcel cancellation confirms the server result and refreshes owner
 test("a chosen saved address changes one editable private parcel field after confirmation", () => {
   const screen = source("app/p2p.tsx");
   const picker = source("components/parcel-saved-address-picker.tsx");
+  assert.match(picker, /filterSavedParcelAddresses\(addresses.data, query\)/);
+  assert.match(picker, /function changeSearch\(value: string\) \{\s*setQuery\(value\);\s*setSelectedId\(null\);/);
+  assert.match(picker, /const selected = matches\.find\(\(\{ id \}\) => id === selectedId\)/);
+  assert.match(picker, /savedAddresses\.useQuery\(\s*\{ expectedUserId: userId \}/);
   assert.match(picker, /if \(!selected \|\| disabled \|\| !isCurrentSession\(token\)\) return;/);
   assert.match(picker, /selectedId === item.id[\s\S]*?item.address/);
   assert.match(picker, /onUse\(selected.address, includeLocation \? savedLocation \?\? undefined : undefined\)/);
@@ -327,6 +331,18 @@ test("a chosen saved address changes one editable private parcel field after con
   assert.match(screen, /onUse=\{\(address, location\) => editParcelAddress\("pickupAddress", address, location\)\}/);
   assert.match(screen, /onUse=\{\(address, location\) => editParcelAddress\("deliveryAddress", address, location\)\}/);
   assert.match(screen, /\[PARCEL_LOCATION_FIELDS\[field\]\]: canAttachParcelLocation \? location : undefined/);
+});
+
+test("saved parcel addresses match terms across labels and streets without changing saved data", () => {
+  const addresses = [
+    { id: "one", label: "Acasă", address: "Strada Școlii 14", location: { latitude: 0, longitude: 10 } },
+    { id: "two", label: "Birou", address: "Strada Școlii 32", location: null },
+    { id: "three", label: "Bunici", address: "Aleea Unirii 9", location: null },
+  ];
+  assert.deepEqual(filterSavedParcelAddresses(addresses, "SCOLII"), addresses.slice(0, 2));
+  assert.equal(filterSavedParcelAddresses(addresses, "  14   acasa ")[0], addresses[0]);
+  assert.deepEqual(filterSavedParcelAddresses(addresses, "birou unirii"), []);
+  assert.equal(filterSavedParcelAddresses(addresses, " "), addresses);
 });
 
 test("address-book GPS capture belongs to the current draft and needs a separate save", () => {
