@@ -10,8 +10,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
+import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
+import { b2bDeliveryStatusLabel, isB2bDeliveryInProgress } from "@/shared/b2b-delivery-status";
 
-type MissionPhase = "detail" | "preflight" | "inflight" | "complete";
+type MissionPhase = "detail" | "preflight" | "inflight" | "incidentRecorded";
 
 interface CheckItem {
   id: string;
@@ -37,10 +39,10 @@ const TERRESTRIAL_PREFLIGHT: CheckItem[] = [
 ];
 
 const VEHICLE_INFO = {
-  drone: { icon: "🚁", label: "Drone", launchText: "Launch Drone", inTransitLabel: "Flight Supervision", stopLabel: "⛔ STOP — Emergency Stop", fallbackLabel: "↩ FALLBACK — Return to DronePort" },
-  auto: { icon: "🚗", label: "Car", launchText: "Start Delivery", inTransitLabel: "In Transit — Car", stopLabel: "⛔ STOP — Immediate Stop", fallbackLabel: "↩ RETURN — Back to Depot" },
-  van: { icon: "🚐", label: "Van", launchText: "Start Delivery", inTransitLabel: "In Transit — Van", stopLabel: "⛔ STOP — Immediate Stop", fallbackLabel: "↩ RETURN — Back to Depot" },
-  ebike: { icon: "🚲", label: "E-Bike", launchText: "Start Delivery", inTransitLabel: "In Transit — E-Bike", stopLabel: "⛔ STOP — Immediate Stop", fallbackLabel: "↩ RETURN — Back to Pickup Point" },
+  drone: { icon: "🚁", label: "Drone", launchText: "Launch Drone", inTransitLabel: "Flight Supervision" },
+  auto: { icon: "🚗", label: "Car", launchText: "Start Delivery", inTransitLabel: "In Transit — Car" },
+  van: { icon: "🚐", label: "Van", launchText: "Start Delivery", inTransitLabel: "In Transit — Van" },
+  ebike: { icon: "🚲", label: "E-Bike", launchText: "Start Delivery", inTransitLabel: "In Transit — E-Bike" },
 } as const;
 
 type SupportedVehicleType = keyof typeof VEHICLE_INFO;
@@ -53,13 +55,18 @@ export default function MissionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useColors();
-  const { user } = useDropiAuth();
+  const { user, loading, token } = useDropiAuth();
+  const viewerId = user?.id;
   const missionId = Number(id);
+  const validMissionId = Number.isSafeInteger(missionId) && missionId > 0;
+  const signedIn = Boolean(token) && viewerId != null;
+  const canReadMission = !loading && signedIn && validMissionId;
   const missionQuery = trpc.operations.myPilotMissionById.useQuery(
-    { id: missionId },
-    { enabled: Number.isFinite(missionId) },
+    { id: missionId, viewerId },
+    { enabled: canReadMission },
   );
-  const mission = missionQuery.data;
+  const missionReadUnavailable = missionQuery.isError || missionQuery.isPaused;
+  const mission = canReadMission && !missionReadUnavailable ? missionQuery.data : null;
   const [phase, setPhase] = useState<MissionPhase>("detail");
   const [verificationStatus, setVerificationStatus] = useState<string | null>(null);
   const [checkingVerification, setCheckingVerification] = useState(false);
@@ -74,6 +81,10 @@ export default function MissionDetailScreen() {
     },
   });
 
+  const vehicleType: SupportedVehicleType | null = isSupportedVehicleType(mission?.vehicleType)
+    ? mission.vehicleType
+    : null;
+  const isDrone = vehicleType === "drone";
   const liveDeliveryId = Number(mission?.orderId || 0);
   const hasLiveTrackingTarget = Number.isSafeInteger(liveDeliveryId) && liveDeliveryId > 0;
   const {
@@ -92,11 +103,6 @@ export default function MissionDetailScreen() {
     enabled: phase === "inflight" && hasLiveTrackingTarget,
   });
 
-  const vehicleType: SupportedVehicleType | null = isSupportedVehicleType(mission?.vehicleType)
-    ? mission.vehicleType
-    : null;
-  const isDrone = vehicleType === "drone";
-
   useEffect(() => {
     if (!vehicleType) {
       setChecks([]);
@@ -106,10 +112,26 @@ export default function MissionDetailScreen() {
     setChecks(template.map((check) => ({ ...check, checked: false })));
   }, [missionId, vehicleType]);
 
-  if (missionQuery.isLoading) {
+  if (!mission) {
+    const awaitingMission = loading || (canReadMission && (missionQuery.isFetching || (missionQuery.isPending && !missionReadUnavailable)));
+    const showRetry = canReadMission && missionReadUnavailable && !missionQuery.isFetching;
     return (
-      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center">
-        <Text className="text-muted">Loading mission...</Text>
+      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center px-6">
+        <Text accessibilityLiveRegion="polite" className="text-muted">
+          {awaitingMission ? "Loading mission…" : !signedIn ? "Sign in to view the mission." : showRetry ? "Mission data unavailable" : "Mission not found"}
+        </Text>
+        {showRetry && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            className="min-h-11 justify-center px-4"
+            onPress={() => void missionQuery.refetch({ cancelRefetch: false })}
+          >
+            <Text className="text-primary font-semibold">Retry Mission Data</Text>
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center px-4" onPress={() => safeGoBack(router)}>
+          <Text className="text-primary">Back</Text>
+        </TouchableOpacity>
       </ScreenContainer>
     );
   }
@@ -117,7 +139,7 @@ export default function MissionDetailScreen() {
   // Helper to sync status to server. Operational transitions fail closed when
   // the mission is missing its persisted B2B delivery identifier.
   const syncStatusToServer = async (newStatus: string, extras?: { failureReason?: string; incidentType?: "stop" | "fallback" | "failure" }) => {
-    const deliveryId = Number(mission?.orderId);
+    const deliveryId = Number(mission.orderId);
     if (!Number.isSafeInteger(deliveryId) || deliveryId <= 0) {
       throw new Error("Mission is missing a persisted B2B delivery identifier.");
     }
@@ -134,35 +156,52 @@ export default function MissionDetailScreen() {
     }
   };
 
-  if (!mission) {
-    return (
-      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center">
-        <Text className="text-muted">Mission not found</Text>
-      </ScreenContainer>
-    );
-  }
-
   const vehicleInfo = vehicleType ? VEHICLE_INFO[vehicleType] : null;
-  const modeInfo = DELIVERY_MODE_INFO[mission.deliveryMode];
+  const modeInfo = vehicleType ? DELIVERY_MODE_INFO[vehicleType] : null;
+  const recordedMode = b2bDeliveryModeLabel(mission.recordedDeliveryMode);
+  const recordedStatus = b2bDeliveryStatusLabel(mission.recordedDeliveryStatus);
 
-  if (!vehicleType || !vehicleInfo) {
+  if (!vehicleType || !vehicleInfo || !modeInfo) {
+    const canOpenTracking = hasLiveTrackingTarget && isB2bDeliveryInProgress(mission.recordedDeliveryStatus);
     return (
-      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center px-6">
-        <View className="w-16 h-16 rounded-full bg-warning/10 border border-warning/30 items-center justify-center mb-4">
-          <Text className="text-2xl">⚠️</Text>
-        </View>
-        <Text className="text-lg font-semibold text-foreground text-center mb-2">Vehicle assignment unavailable</Text>
-        <Text className="text-sm text-muted text-center mb-2">
-          This mission cannot be accepted until DROPi provides a supported vehicle type from the server.
-        </Text>
-        <Text className="text-xs text-muted text-center mb-6">Supported types: drone, auto, van, e-bike.</Text>
+      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="px-6 pt-4">
         <TouchableOpacity
-          className="bg-primary rounded-xl px-6 py-3"
-          activeOpacity={0.8}
-          onPress={() => void missionQuery.refetch()}
+          accessibilityRole="button"
+          className="min-h-11 justify-center self-start"
+          onPress={() => safeGoBack(router)}
         >
-          <Text className="text-white font-semibold">Retry Mission Data</Text>
+          <Text className="text-primary text-base">← Back</Text>
         </TouchableOpacity>
+        <Text className="text-lg font-bold text-foreground mb-4">Mission Details</Text>
+        <View className="bg-surface border border-border rounded-2xl p-4">
+          <Text className="text-base font-semibold text-foreground">{mission.merchantName}</Text>
+          <Text className="text-sm text-muted mt-1">{recordedMode}</Text>
+          <Text className="text-sm text-foreground mt-1">Mission status: {recordedStatus}</Text>
+          <Text className="text-base font-semibold text-foreground mt-4">Vehicle assignment unavailable</Text>
+          <Text className="text-sm text-muted mt-1">
+            Accepting or starting this mission requires an assigned, supported vehicle type from the server.
+          </Text>
+          {canOpenTracking && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              className="min-h-11 justify-center self-start mt-3"
+              onPress={() => router.push({
+                pathname: "/pilot/live-tracking",
+                params: { deliveryId: String(liveDeliveryId), target: "b2b" },
+              })}
+            >
+              <Text className="text-primary font-semibold">Open live tracking</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            accessibilityRole="button"
+            disabled={missionQuery.isFetching}
+            className="min-h-11 justify-center self-start mt-3"
+            onPress={() => void missionQuery.refetch()}
+          >
+            <Text className="text-primary font-semibold">{missionQuery.isFetching ? "Refreshing…" : "Retry Mission Data"}</Text>
+          </TouchableOpacity>
+        </View>
       </ScreenContainer>
     );
   }
@@ -230,20 +269,17 @@ export default function MissionDetailScreen() {
 
   const handleStop = () => {
     Alert.alert(
-      "EMERGENCY STOP",
-      isDrone
-        ? "This will immediately stop the drone. Are you sure?"
-        : "This will immediately stop the vehicle. Are you sure?",
+      "Record emergency stop",
+      "Record the reported stop and mark this mission as failed?",
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: "STOP NOW",
+          text: "Record stop",
           style: "destructive",
           onPress: async () => {
             try {
-              await syncStatusToServer("failed", { failureReason: "Emergency stop executed by pilot", incidentType: "stop" });
-              Alert.alert("Vehicle Stopped", "Emergency stop was persisted in the operational incident chain.");
-              setPhase("complete");
+              await syncStatusToServer("failed", { failureReason: "Emergency stop reported by pilot", incidentType: "stop" });
+              setPhase("incidentRecorded");
             } catch (error: any) {
               Alert.alert("STOP evidence failed", error?.message || "The STOP event could not be persisted.");
             }
@@ -254,24 +290,20 @@ export default function MissionDetailScreen() {
   };
 
   const handleFallback = () => {
-    const fallbackMsg = isDrone
-      ? "The drone will return to the nearest DronePort. Confirm?"
-      : "The vehicle will return to the origin point. Confirm?";
     Alert.alert(
-      "Activate Fallback",
-      fallbackMsg,
+      "Record fallback incident",
+      "Record the reported fallback and mark this mission as failed?",
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: "Confirm Fallback",
+          text: "Record fallback",
           onPress: async () => {
             try {
               await syncStatusToServer("failed", {
-                failureReason: isDrone ? "Fallback activated: drone return requested to DronePort" : "Fallback activated: vehicle return requested to origin",
+                failureReason: "Fallback reported by pilot",
                 incidentType: "fallback",
               });
-              Alert.alert("Fallback recorded", "Fallback activation and resulting failed mission state were persisted.");
-              setPhase("complete");
+              setPhase("incidentRecorded");
             } catch (error: any) {
               Alert.alert("Fallback blocked", error?.message || "Fallback evidence could not be persisted.");
             }
@@ -279,11 +311,6 @@ export default function MissionDetailScreen() {
         },
       ]
     );
-  };
-
-  const handleComplete = () => {
-    Alert.alert("Mission Complete", "Post-mission report has been recorded.");
-    safeGoBack(router);
   };
 
   // DETAIL PHASE
@@ -312,7 +339,7 @@ export default function MissionDetailScreen() {
                 <Text style={{ fontSize: 11, color: colors.foreground, fontWeight: "600" }}>Vehicle: {vehicleInfo.label}</Text>
               </View>
               <View style={{ backgroundColor: colors.surface, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}>
-                <Text style={{ fontSize: 11, color: colors.foreground, fontWeight: "600" }}>Mod: {mission.deliveryMode.toUpperCase()}</Text>
+                <Text style={{ fontSize: 11, color: colors.foreground, fontWeight: "600" }}>{recordedMode}</Text>
               </View>
             </View>
           </View>
@@ -333,6 +360,10 @@ export default function MissionDetailScreen() {
 
           <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
             <Text className="text-sm font-medium text-foreground mb-2">Mission Info</Text>
+            <View className="flex-row justify-between py-1.5">
+              <Text className="text-sm text-muted">Mission status</Text>
+              <Text className="text-sm text-foreground">{recordedStatus}</Text>
+            </View>
             <View className="flex-row justify-between py-1.5">
               <Text className="text-sm text-muted">Package Weight</Text>
               <Text className="text-sm text-foreground">{mission.packageWeight} kg</Text>
@@ -553,8 +584,7 @@ export default function MissionDetailScreen() {
               activeOpacity={0.8}
               onPress={handleStop}
             >
-              <Text className="text-white font-bold text-xl">{vehicleInfo.stopLabel}</Text>
-              <Text className="text-white/80 text-xs mt-0.5">Immediate Stop — Incident Report</Text>
+              <Text className="text-white font-bold text-xl">Record emergency stop</Text>
             </TouchableOpacity>
 
             {/* FALLBACK Button */}
@@ -563,7 +593,7 @@ export default function MissionDetailScreen() {
               activeOpacity={0.8}
               onPress={handleFallback}
             >
-              <Text className="text-white font-bold text-base">{vehicleInfo.fallbackLabel}</Text>
+              <Text className="text-white font-bold text-base">Record fallback incident</Text>
             </TouchableOpacity>
 
             {/* Complete Delivery */}
@@ -580,21 +610,18 @@ export default function MissionDetailScreen() {
     );
   }
 
-  // COMPLETE PHASE
+  // INCIDENT RECORDED
   return (
     <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center px-6">
-      <View className="w-20 h-20 rounded-full bg-success/20 items-center justify-center mb-4">
-        <Text className="text-3xl">✓</Text>
-      </View>
-      <Text className="text-xl font-bold text-foreground mb-2">Mission Complete</Text>
+      <Text accessibilityRole="header" className="text-xl font-bold text-foreground mb-2">Mission marked failed</Text>
       <Text className="text-sm text-muted text-center mb-2">
         {vehicleInfo.icon} {vehicleInfo.label} — {mission.merchantName}
       </Text>
-      <Text className="text-xs text-muted text-center mb-6">Post-mission report has been recorded in the audit system.</Text>
+      <Text className="text-xs text-muted text-center mb-6">The incident was recorded for this mission.</Text>
       <TouchableOpacity
         className="bg-primary rounded-xl px-8 py-3.5"
         activeOpacity={0.8}
-        onPress={handleComplete}
+        onPress={() => safeGoBack(router)}
       >
         <Text className="text-white font-semibold">Back to Missions</Text>
       </TouchableOpacity>

@@ -12,6 +12,7 @@ import {
   listReadyMarketplaceOrders,
   transitionMarketplaceOrder,
 } from "./order-management-service";
+import { isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
 import { RECEPTION_METHODS } from "../shared/operational-trace-policy";
 import { readOwnerQaMissionMetadata } from "../shared/owner-qa-mission-fixtures";
 import { attestDeliveryProof, getOperationalTrace } from "./operational-trace-service";
@@ -188,21 +189,24 @@ export const operationsRouter = router({
     };
   }),
 
-  myMarketplacePilotOrders: protectedProcedure.query(async ({ ctx }) => {
-    const user = ctx.user as any;
-    const rows = await listAssignedMarketplaceOrders(user);
-    if (rows.length === 0) return { orders: [] };
+  myMarketplacePilotOrders: protectedProcedure
+    .input(orderReadViewer.optional())
+    .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input?.viewerId, ctx.user!.id);
+      const user = ctx.user as any;
+      const rows = await listAssignedMarketplaceOrders(user);
+      if (rows.length === 0) return { orders: [] };
 
-    const db = await getDb();
-    if (!db) return { orders: [] };
-    const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
-    const merchants = await db.select().from(users).where(inArray(users.id, merchantIds));
-    const merchantNames = new Map(merchants.map((merchant) => [merchant.id, merchant.name || merchant.email || `Merchant #${merchant.id}`]));
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace deliveries unavailable" });
+      const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
+      const merchants = await db.select().from(users).where(inArray(users.id, merchantIds));
+      const merchantNames = new Map(merchants.map((merchant) => [merchant.id, merchant.name || merchant.email || `Merchant #${merchant.id}`]));
 
-    return {
-      orders: rows.map((row) => toMarketplacePilotCard(row, merchantNames.get(row.merchantId) || `Merchant #${row.merchantId}`)),
-    };
-  }),
+      return {
+        orders: rows.map((row) => toMarketplacePilotCard(row, merchantNames.get(row.merchantId) || `Merchant #${row.merchantId}`)),
+      };
+    }),
 
   myOrderTimeline: protectedProcedure
     .input(orderReadViewer.extend({ orderId: z.number().int().positive() }))
@@ -460,69 +464,74 @@ export const operationsRouter = router({
       };
     }),
 
-  myPilotMissions: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
-    if (!db) return { missions: [] };
-
-    const user = ctx.user as any;
-    const isAdmin = user.role === "admin" || user.dropiRole === "system_administrator";
-    if (!isAdmin && user.dropiRole !== "delivery_partner") return { missions: [] };
-
-    const rows = await db
-      .select()
-      .from(b2bDeliveries)
-      .where(
-        and(
-          inArray(b2bDeliveries.status, ["pending", "assigned", "pickup_enroute", "picked_up", "in_transit"]),
-          or(eq(b2bDeliveries.assignedPilotId, user.id), eq(b2bDeliveries.status, "pending")),
-        ),
-      )
-      .orderBy(desc(b2bDeliveries.createdAt))
-      .limit(100);
-
-    if (rows.length === 0) return { missions: [] };
-
-    const storeIds = [...new Set(rows.map((row) => row.storeId))];
-    const storeRows = await db.select().from(stores).where(inArray(stores.id, storeIds));
-    const storeNameById = new Map(storeRows.map((store) => [store.id, store.name]));
-
-    return {
-      missions: rows.map((row) => {
-        const mode: MobileDeliveryMode = row.deliveryMode === "drone" || row.preferredMode === "drone" ? "drone" : "auto";
-        const vehicleType: Exclude<MobileVehicleType, null> = mode === "drone" ? "drone" : "auto";
-        const status =
-          row.status === "pending"
-            ? "available"
-            : row.status === "in_transit" || row.status === "picked_up" || row.status === "pickup_enroute"
-              ? "in_progress"
-              : "accepted";
-
-        return {
-          id: row.id,
-          orderId: row.id,
-          pickupZone: row.pickupAddress,
-          deliveryZone: row.deliveryAddress,
-          packageWeight: row.packageWeight ? row.packageWeight / 1000 : 0,
-          distance: 0,
-          estimatedTime: 0,
-          merchantName: storeNameById.get(row.storeId) || `Store #${row.storeId}`,
-          status,
-          vehicleType,
-          deliveryMode: mode,
-        };
-      }),
-    };
-  }),
-
-  myPilotMissionById: protectedProcedure
-    .input(z.object({ id: z.number() }))
+  myPilotMissions: protectedProcedure
+    .input(orderReadViewer.optional())
     .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input?.viewerId, ctx.user!.id);
       const db = await getDb();
-      if (!db) return null;
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "B2B missions unavailable" });
 
       const user = ctx.user as any;
       const isAdmin = user.role === "admin" || user.dropiRole === "system_administrator";
+      if (!isAdmin && user.dropiRole !== "delivery_partner") return { missions: [] };
+
+      const rows = await db
+        .select()
+        .from(b2bDeliveries)
+        .where(
+          and(
+            inArray(b2bDeliveries.status, ["pending", "assigned", "pickup_enroute", "picked_up", "in_transit"]),
+            or(eq(b2bDeliveries.assignedPilotId, user.id), eq(b2bDeliveries.status, "pending")),
+          ),
+        )
+        .orderBy(desc(b2bDeliveries.createdAt))
+        .limit(100);
+
+      if (rows.length === 0) return { missions: [] };
+
+      const storeIds = [...new Set(rows.map((row) => row.storeId))];
+      const storeRows = await db.select().from(stores).where(inArray(stores.id, storeIds));
+      const storeNameById = new Map(storeRows.map((store) => [store.id, store.name]));
+
+      return {
+        missions: rows.map((row) => {
+          const mode: MobileDeliveryMode = row.deliveryMode === "drone" || row.preferredMode === "drone" ? "drone" : "auto";
+          const vehicleType: Exclude<MobileVehicleType, null> = mode === "drone" ? "drone" : "auto";
+          const status =
+            row.status === "pending"
+              ? "available"
+              : isB2bDeliveryInProgress(row.status)
+                ? "in_progress"
+                : "accepted";
+
+          return {
+            id: row.id,
+            orderId: row.id,
+            pickupZone: row.pickupAddress,
+            deliveryZone: row.deliveryAddress,
+            packageWeight: row.packageWeight ? row.packageWeight / 1000 : 0,
+            distance: 0,
+            estimatedTime: 0,
+            merchantName: storeNameById.get(row.storeId) || `Store #${row.storeId}`,
+            status,
+            recordedDeliveryMode: row.deliveryMode,
+            vehicleType,
+            deliveryMode: mode,
+          };
+        }),
+      };
+    }),
+
+  myPilotMissionById: protectedProcedure
+    .input(orderReadViewer.extend({ id: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const user = ctx.user!;
+      assertOrderReadViewer(input.viewerId, user.id);
+      const isAdmin = user.role === "admin" || user.dropiRole === "system_administrator";
       if (!isAdmin && user.dropiRole !== "delivery_partner") return null;
+
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Mission data unavailable" });
 
       const rows = await db.select().from(b2bDeliveries).where(eq(b2bDeliveries.id, input.id)).limit(1);
       if (rows.length === 0) return null;
@@ -534,12 +543,10 @@ export const operationsRouter = router({
 
       const storeRows = await db.select().from(stores).where(eq(stores.id, row.storeId)).limit(1);
 
-      const mode: MobileDeliveryMode = row.deliveryMode === "drone" || row.preferredMode === "drone" ? "drone" : "auto";
-      const vehicleType: Exclude<MobileVehicleType, null> = mode === "drone" ? "drone" : "auto";
       const status =
         row.status === "pending"
           ? "available"
-          : row.status === "in_transit" || row.status === "picked_up" || row.status === "pickup_enroute"
+          : isB2bDeliveryInProgress(row.status)
             ? "in_progress"
             : "accepted";
 
@@ -553,8 +560,11 @@ export const operationsRouter = router({
         estimatedTime: 0,
         merchantName: storeRows[0]?.name || `Store #${row.storeId}`,
         status,
-        vehicleType,
-        deliveryMode: mode,
+        recordedDeliveryStatus: row.status,
+        recordedDeliveryMode: row.deliveryMode,
+        deliveryMode: row.deliveryMode === "drone" ? ("drone" as const) : null,
+        // The B2B delivery row stores a pilot and a mode, but no concrete vehicle assignment.
+        vehicleType: null as MobileVehicleType,
       };
     }),
 

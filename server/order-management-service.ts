@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import {
   auditLogs,
@@ -456,7 +457,7 @@ export async function listAssignedMarketplaceOrders(actor: MarketplaceOrderActor
   if (actor.dropiRole !== "delivery_partner" || !actor.isVerified || !actor.isActive) return [];
 
   const db = await getDb();
-  if (!db) return [];
+  if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace deliveries unavailable" });
 
   return db
     .select()
