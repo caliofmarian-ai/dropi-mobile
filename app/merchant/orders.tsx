@@ -7,12 +7,14 @@
 import { useState, useCallback } from "react";
 import { Text, View, TouchableOpacity, ScrollView, RefreshControl, ActivityIndicator, FlatList } from "react-native";
 import { useRouter } from "expo-router";
+import { useIsFocused } from "@react-navigation/native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useDropiAuth } from "@/lib/auth-context";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
 import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
 import { B2B_DELIVERY_STATUS_LABELS, isB2bDeliveryInProgress } from "@/shared/b2b-delivery-status";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 
 type DeliveryStatus = keyof typeof B2B_DELIVERY_STATUS_LABELS;
 
@@ -37,25 +39,59 @@ const FILTER_OPTIONS: { value: DeliveryStatus | "all"; label: string }[] = [
 
 export default function MerchantOrdersScreen() {
   const router = useRouter();
-  const { user, token, isDemo, isPhantom } = useDropiAuth();
-  const canOpenTracking = user?.channel === "C1" && user.dropiRole === "merchant" && !!token && !isDemo && !isPhantom;
+  const { user, token, loading, isDemo, isPhantom } = useDropiAuth();
+  const canReadOrders = user?.channel === "C1" && user.dropiRole === "merchant" && !!token && !isDemo && !isPhantom;
+  if (!loading && canReadOrders) {
+    return <MerchantOrders key={user.id} viewerId={user.id} />;
+  }
+  return (
+    <ScreenContainer>
+      <View className="flex-1 items-center justify-center px-6 gap-3">
+        {loading ? <ActivityIndicator size="large" /> : (
+          <Text className="text-muted text-center">Sign in with your merchant account to view B2B orders.</Text>
+        )}
+        <TouchableOpacity onPress={() => safeGoBack(router)}>
+          <Text className="text-primary">← Back</Text>
+        </TouchableOpacity>
+      </View>
+    </ScreenContainer>
+  );
+}
+
+function MerchantOrders({ viewerId }: { viewerId: number }) {
+  const router = useRouter();
+  const isFocused = useIsFocused();
   const [statusFilter, setStatusFilter] = useState<DeliveryStatus | "all">("all");
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const deliveriesQuery = trpc.b2bDelivery.list.useQuery(
-    statusFilter === "all" ? undefined : { status: statusFilter },
-    { refetchInterval: 15000 } // Auto-refresh every 15s
+    { viewerId, status: statusFilter === "all" ? undefined : statusFilter },
+    {
+      enabled: isFocused,
+      gcTime: 0,
+      staleTime: 0,
+      refetchOnMount: "always",
+      refetchInterval: isFocused ? 15000 : false,
+      networkMode: "always",
+      retry: false,
+      trpc: { abortOnUnmount: true },
+    },
   );
 
-  const onRefresh = useCallback(async () => {
+  const { isSuccess, isPaused, isError, isFetching, refetch } = deliveriesQuery;
+  const refresh = useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]);
+  const onPullRefresh = useCallback(async () => {
     setRefreshing(true);
-    await deliveriesQuery.refetch();
-    setRefreshing(false);
-  }, []);
-
-  const deliveries = deliveriesQuery.data?.deliveries || [];
-  const total = deliveriesQuery.data?.total || 0;
+    try {
+      await refetch({ cancelRefetch: false });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refetch]);
+  useRefreshOnForeground(isFocused, refresh);
+  const orders = isSuccess && !isPaused ? deliveriesQuery.data : undefined;
+  const deliveries = orders?.deliveries ?? [];
 
   // Stats
   const activeCount = deliveries.filter((d) => ["assigned", "pickup_enroute", "picked_up", "in_transit"].includes(d.status)).length;
@@ -161,7 +197,7 @@ export default function MerchantOrdersScreen() {
             </View>
           )}
         </TouchableOpacity>
-        {canOpenTracking && isB2bDeliveryInProgress(item.status) && (
+        {isB2bDeliveryInProgress(item.status) && (
           <TouchableOpacity
             accessibilityRole="button"
             className="mt-2 self-start rounded-lg border border-border px-3 py-2"
@@ -186,11 +222,11 @@ export default function MerchantOrdersScreen() {
             <Text className="text-primary text-base">← Back</Text>
           </TouchableOpacity>
           <Text className="text-lg font-bold text-foreground flex-1">B2B Orders</Text>
-          <Text className="text-xs text-muted">{total} total</Text>
+          {orders && <Text className="text-xs text-muted">{orders.total} total</Text>}
         </View>
 
         {/* Stats Row */}
-        <View className="flex-row px-4 gap-2 mb-3">
+        {orders && <View className="flex-row px-4 gap-2 mb-3">
           <View className="flex-1 bg-primary/10 rounded-xl p-3 items-center">
             <Text style={{ fontSize: 18, fontWeight: "700", color: "#0a7ea4" }}>{activeCount}</Text>
             <Text className="text-xs text-muted">Active</Text>
@@ -203,7 +239,7 @@ export default function MerchantOrdersScreen() {
             <Text style={{ fontSize: 18, fontWeight: "700", color: "#EF4444" }}>{failedCount}</Text>
             <Text className="text-xs text-muted">Failed</Text>
           </View>
-        </View>
+        </View>}
 
         {/* Status Filter */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} className="px-4 mb-3" contentContainerStyle={{ gap: 6 }}>
@@ -228,7 +264,14 @@ export default function MerchantOrdersScreen() {
         </ScrollView>
 
         {/* Delivery List */}
-        {deliveriesQuery.isLoading ? (
+        {isError || isPaused ? (
+          <View className="flex-1 items-center justify-center px-6 gap-3">
+            <Text className="text-muted text-center">B2B orders unavailable.</Text>
+            <TouchableOpacity accessibilityRole="button" onPress={refresh} disabled={isFetching}>
+              <Text className="text-primary font-semibold">Retry orders</Text>
+            </TouchableOpacity>
+          </View>
+        ) : !orders ? (
           <View className="flex-1 items-center justify-center">
             <ActivityIndicator size="large" />
             <Text className="text-muted text-sm mt-2">Loading orders...</Text>
@@ -249,7 +292,7 @@ export default function MerchantOrdersScreen() {
             renderItem={renderDeliveryItem}
             keyExtractor={(item) => String(item.id)}
             contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onPullRefresh} />}
           />
         )}
       </View>

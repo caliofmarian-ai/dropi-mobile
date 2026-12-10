@@ -7,6 +7,7 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ## M1 — Recorded B2B stops in Live Tracking (#426)
 
+- The MySQL HTTP test also checks the scoped merchant list read, the older read contract, a second merchant and a Phantom session. The client contract checks the viewer key and the retry state. On the exact APK, use the authorized owner and a second existing merchant account. Check loss of connectivity, retry, an empty successful list and isolation when changing accounts.
 - The isolated HTTP MySQL suite covers the signed-out response, exact viewer binding, assigned courier and store owner, unrelated merchant, Phantom, admin and C2 boundaries, reassignment, missing destination and completed status. The result contains only the two recorded addresses.
 - The client contract reuses the Marketplace stop card for the B2B target and checks route focus, personal C1 session, target isolation, refresh and retry. It checks the **Open live tracking** action from the merchant's **B2B Orders**. For physical acceptance, open a synthetic in-progress B2B delivery with the existing authorized courier and the external store owner. Compare both stops before telemetry starts and after a refresh, then confirm the record becomes unavailable after authorized fixture completion.
 

@@ -17,6 +17,7 @@
  */
 
 import { router, protectedProcedure, adminProcedure } from "./_core/trpc";
+import { TRPCError } from "@trpc/server";
 import { getDb } from "./db";
 import { stores, apiKeys, webhookEndpoints, b2bDeliveries, webhookLogs, apiRequestLogs } from "../drizzle/schema";
 import { eq, and, desc, sql, like, inArray } from "drizzle-orm";
@@ -30,6 +31,7 @@ import { appendOperationalEventWithDb, createDeliveryProofWithDb } from "./opera
 import { RECEPTION_METHODS, assertB2bTransition } from "../shared/operational-trace-policy";
 import { validatePublicWebhookUrl } from "./outbound-url-policy";
 import { protectWebhookSigningSecret, revealWebhookSigningSecret } from "./webhook-secret-policy";
+import { hasPersonalParcelSession } from "./p2p-policy";
 
 // ===== HELPERS =====
 
@@ -469,15 +471,22 @@ export const b2bDeliveryRouter = router({
   /** List deliveries for the merchant's store */
   list: protectedProcedure
     .input(z.object({
+      viewerId: z.number().int().positive().optional(),
       status: z.enum(["pending", "assigned", "pickup_enroute", "picked_up", "in_transit", "delivered", "cancelled", "failed"]).optional(),
       page: z.number().min(1).optional(),
       limit: z.number().min(1).max(100).optional(),
     }).optional())
     .query(async ({ ctx, input }) => {
+      const user = ctx.user!;
+      if (input?.viewerId !== undefined && (
+        input.viewerId !== user.id || user.channel !== "C1" || user.dropiRole !== "merchant" ||
+        !hasPersonalParcelSession(ctx)
+      )) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "B2B orders require the current personal merchant account" });
+      }
       const db = await getDb();
-      if (!db) return { deliveries: [], total: 0 };
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "B2B orders unavailable" });
 
-      const user = ctx.user as any;
       const storeResult = await db.select().from(stores)
         .where(and(eq(stores.ownerId, user.id), eq(stores.type, "external")))
         .limit(1);

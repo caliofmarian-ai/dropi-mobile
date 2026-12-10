@@ -54,8 +54,12 @@ describe("live-tracking client wiring", () => {
     expect(screen).toMatch(/useRefreshOnForeground\(true, refresh\)/);
     expect(screen).toMatch(/isError \|\| isPaused[\s\S]*?isFetching \|\| isPending[\s\S]*?data\.pickup \?\? "Pickup not recorded"/);
     expect(screen).not.toContain("LiveTrackingMap");
-    expect(merchantOrders).toMatch(/canOpenTracking = user\?\.channel === "C1" && user\.dropiRole === "merchant" && !!token && !isDemo && !isPhantom/);
-    expect(merchantOrders).toMatch(/canOpenTracking && isB2bDeliveryInProgress\(item\.status\)[\s\S]*?pathname: "\/pilot\/live-tracking",\s*params: \{ deliveryId: String\(item\.id\), target: "b2b" \}/);
+    expect(merchantOrders).toMatch(/canReadOrders = user\?\.channel === "C1" && user\.dropiRole === "merchant" && !!token && !isDemo && !isPhantom/);
+    expect(merchantOrders).toMatch(/!loading && canReadOrders[\s\S]*?<MerchantOrders key=\{user.id\} viewerId=\{user.id\}/);
+    expect(merchantOrders).toMatch(/b2bDelivery\.list\.useQuery\(\s*\{ viewerId, status:/);
+    expect(merchantOrders).toMatch(/isSuccess && !isPaused \? deliveriesQuery\.data : undefined/);
+    expect(merchantOrders).toMatch(/isError \|\| isPaused[\s\S]*?Retry orders[\s\S]*?No Orders Yet/);
+    expect(merchantOrders).toMatch(/isB2bDeliveryInProgress\(item\.status\)[\s\S]*?pathname: "\/pilot\/live-tracking",\s*params: \{ deliveryId: String\(item\.id\), target: "b2b" \}/);
   });
 
   it("distinguishes GPS startup, the first queued sample, and unexpected closure", () => {

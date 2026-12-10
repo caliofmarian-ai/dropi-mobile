@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-10 — Recheck the private B2B Orders list for the current merchant (#426)
+
+Open **B2B Orders** using the existing authorized C1 external store owner. A successful read shows the current rows and counts. If the read fails, use **Retry orders** after connectivity returns. Changing the account clears the list and any expanded row from the prior view. After an in-progress synthetic delivery loads, choose **Open live tracking** to check the recorded stops. The older list contract remains usable by installed clients. Record exact APK and physical evidence separately.
+
 ## 2026-12-10 — Show recorded B2B stops in Live Tracking (#426)
 
 With the existing authorized C1 courier role and an assigned in-progress synthetic B2B delivery, open **Activ → B2B Logistics → Open mission → Open live tracking**. The authorized C1 owner of the external store can open the same screen from **B2B Orders → Open live tracking**. The **Delivery stops** card checks the recorded addresses even while it waits for telemetry. A missing address has its own message, and a failed read can be retried. Complete the physical check on a compatible build. Coordinates, map markers and eligible fallback points remain open.

@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+The [#544 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/544#issuecomment-7598330382) verifies private B2B delivery stops on Railway revision `8eaa412da66532f191dc97d8a47a01f00d49f7cf` and the development OTA for runtime `1.0.3`. The earlier owner APK uses its embedded bundle.
+
 The [#543 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/543#issuecomment-7597199097) verifies the approved Community Offer panel and #542's recorded B2B mission statuses in the [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48618323994) for `2d45c0ebcc795624a8b27f0609f8bb2581ca7c41`. This revision reached Railway and development OTA. Installation and guest navigation passed on the [Android 11 emulator](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48622600797). Authenticated physical acceptance remains open.
 
 The [#541 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/541#issuecomment-7594270027) verifies saved private GPS points on main and Railway at `a8b0e19f05dc6fd19ed9d48f43104fe00aa921e9`. The [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48597121129) passed guest navigation on the [Android 11 emulator](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48601539975). Authenticated physical GPS acceptance remains open.
@@ -172,6 +174,7 @@ Key state:
 - #396 / #426 — map-first live tracking and authoritative private fixed-point/fallback data contract.
   The Marketplace Live Tracking screen reads the recorded pickup and destination from the active order. It loads these stops independently of pilot telemetry. The read is scoped to the current personal C1 session and the recorded customer, merchant or assigned courier. Unrecorded values stay unavailable and a failed read offers a retry. Fixed coordinates, map markers, operational fallback eligibility and physical Android acceptance remain open.
   The same card can read stored B2B pickup and destination text for an in-progress delivery. A direct personal C1 session must belong to the assigned courier or the store owner. The tracking query returns only the two addresses. The card hides its content when out of focus or rechecking.
+  The merchant's B2B Orders entry binds the list read to the current personal C1 account. An unavailable read hides the order rows and counts and offers retry. An empty successful read has its own message.
 - #468 — Logistics Network unavailable state; standalone build verified, owner device acceptance pending.
 - #258 / #259 — real multimodal fleet registry and availability/assignment/location.
 - #461 — controlled future Express 5 migration; Express major is not routine dependency maintenance.
