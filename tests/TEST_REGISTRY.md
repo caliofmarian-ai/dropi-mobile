@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Confirm changes to a private parcel draft point (#362)
+
+- The parcel contract checks an unchanged point, a different point with matching address text, adding a point to an empty field, text-only reuse and both-address reuse. The plan changes only the selected endpoints and requires confirmation for an existing point that would change.
+- On a compatible Android build, use an existing authorized C1 customer and synthetic parcel history. Compare **Keep entered details** with **Replace details**, and repeat after opening the location prompt or refreshing history. Check the unaffected endpoint stays intact and record physical acceptance separately.
+
 ## M1 — Marketplace vehicle on Active Deliveries cards (#425)
 
 - Check an authorized synthetic Marketplace assignment with a known vehicle, a test fixture labeled **Test vehicle**, and a missing assignment labeled **Vehicle assignment unavailable**. Verify that a vehicle type without a vehicle ID remains unavailable and that neither the status nor a legacy delivery mode supplies a fallback. Check both feeds on the exact APK, then record role and device evidence separately.
