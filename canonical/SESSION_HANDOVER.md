@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Show recorded Marketplace transport in Live Tracking (#426)
+
+With an authorized customer, merchant or assigned courier on an in-progress synthetic Marketplace order, open **Live Tracking → Delivery stops**. **Recorded transport** shows the mode only when the latest assignment passes the existing Marketplace transport rule. Repeat with an order without an eligible assignment and verify the unavailable state. This read supplies no asset identifier. Recorded fixed coordinates, fallback eligibility and physical acceptance remain open.
+
 ## 2026-12-11 — Show recorded B2B transport in Live Tracking (#426)
 
 With an authorized merchant or assigned courier on an in-progress synthetic B2B delivery, open **Live Tracking → Delivery stops**. **Recorded transport** shows the stored mode even while telemetry is waiting. Compare a **Mode: Terrestrial** fixture with a row whose mode is missing, then repeat after returning to the app. A concrete vehicle assignment, map points and physical acceptance remain open.

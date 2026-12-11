@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { deliveries, orders, users, type Delivery } from "../drizzle/schema";
+import type { SQL } from "drizzle-orm";
+import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { TrpcContext } from "../server/_core/context";
 import { operationsRouter } from "../server/operations-router";
 import { ORDER_STATUS_LABELS } from "../shared/types";
@@ -44,6 +46,51 @@ function useOrder(
     }),
   });
 }
+
+describe("Marketplace tracking context", () => {
+  function trackingReader(role: "customer" | "merchant" | "delivery_partner", sessionUser = 11) {
+    return operationsRouter.createCaller({
+      user: { id: 11, role: "user", dropiRole: role, channel: "C1", isActive: true, isVerified: true } as TrpcContext["user"],
+      session: { userId: sessionUser, isPhantom: false, phantomAdminId: null } as TrpcContext["session"],
+      req: {} as TrpcContext["req"],
+      res: {} as TrpcContext["res"],
+    });
+  }
+
+  it.each([
+    ["customer", { orderId: 7, pilotId: 21, droneId: "Synthetic asset", status: "in_flight" }, "drone"],
+    ["merchant", null, null],
+    ["delivery_partner", { orderId: 7, pilotId: 22, droneId: "Synthetic asset", status: "in_flight" }, null],
+    ["customer", { orderId: 7, pilotId: 21, droneId: "Synthetic asset", status: "stopped" }, null],
+  ] as const)("returns only stops and validated transport for %s with delivery %j", async (role, delivery, recordedDeliveryMode) => {
+    const orderBy = vi.fn((_first: SQL, _second: SQL) => ({
+      limit: async () => [{ id: 7, status: "in_execution", pilotId: 21, pickup: " Synthetic depot ", destination: "", delivery }],
+    }));
+    const where = vi.fn((_condition: SQL) => ({ orderBy }));
+    const leftJoin = vi.fn((_table: typeof deliveries, _condition: SQL) => ({ where }));
+    getDb.mockResolvedValueOnce({ select: () => ({ from: () => ({ leftJoin }) }) });
+
+    await expect(trackingReader(role).myMarketplaceTrackingStops({ orderId: 7, viewerId: 11 })).resolves.toEqual({
+      pickup: "Synthetic depot", destination: null, recordedDeliveryMode,
+    });
+
+    const dialect = new MySqlDialect();
+    expect(leftJoin.mock.calls[0][0]).toBe(deliveries);
+    expect(dialect.sqlToQuery(leftJoin.mock.calls[0][1]).sql).toBe("`deliveries`.`orderId` = `orders`.`id`");
+    const sql = dialect.sqlToQuery(where.mock.calls[0][0]);
+    expect(sql.params).toEqual([7, "in_execution", 11, 11, 11]);
+    expect(sql.sql).toMatch(/customerId.*merchantId.*pilotId/);
+    expect(orderBy.mock.calls[0].map((column) => dialect.sqlToQuery(column).sql))
+      .toEqual(["`deliveries`.`updatedAt` desc", "`deliveries`.`id` desc"]);
+  });
+
+  it("denies mismatched sessions or viewers before reading transport", async () => {
+    getDb.mockClear();
+    await expect(trackingReader("merchant").myMarketplaceTrackingStops({ orderId: 7, viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(trackingReader("customer", 12).myMarketplaceTrackingStops({ orderId: 7, viewerId: 11 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(getDb).not.toHaveBeenCalled();
+  });
+});
 
 describe("Marketplace order transport authority", () => {
   it.each([

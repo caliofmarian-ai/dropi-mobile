@@ -51,9 +51,9 @@ describe("live-tracking client wiring", () => {
     expect(screen).toMatch(/trpc\.operations\.myMarketplaceTrackingStops\.useQuery\(\s*\{ orderId, viewerId \}/);
     expect(screen).toMatch(/trpc\.operations\.myB2bTrackingStops\.useQuery\(\s*\{ deliveryId, viewerId \}/);
     expect(screen.match(/<DeliveryTrackingStops/g)).toHaveLength(2);
-    expect(screen).toMatch(/return <DeliveryTrackingStops \{\.\.\.query\} showRecordedMode \/>/);
-    expect(screen).toMatch(/showRecordedMode && \(\s*<View>[\s\S]*?Recorded transport[\s\S]*?b2bDeliveryModeLabel\(data.recordedDeliveryMode\)/);
-
+    expect(screen).toMatch(/recordedDeliveryMode === "drone" \? "Mode: Drone" : "Delivery mode unavailable"/);
+    expect(screen).toMatch(/transportLabel=\{b2bDeliveryModeLabel\(query.data\?\.recordedDeliveryMode\)\}/);
+    expect(screen).toMatch(/Recorded transport[\s\S]*?\{transportLabel\}/);
     expect(screen).toMatch(/useRefreshOnForeground\(true, refresh\)/);
     expect(screen).toMatch(/isError \|\| isPaused[\s\S]*?isFetching \|\| isPending[\s\S]*?data\.pickup \?\? "Pickup not recorded"/);
     expect(screen).not.toContain("LiveTrackingMap");

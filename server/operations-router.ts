@@ -483,15 +483,28 @@ export const operationsRouter = router({
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Delivery stops unavailable" });
 
       const [stops] = await db.select({
+        id: orders.id,
+        status: orders.status,
+        pilotId: orders.pilotId,
         pickup: orders.pickupAddress,
         destination: orders.deliveryAddress,
-      }).from(orders).where(and(
+        delivery: {
+          orderId: deliveries.orderId,
+          pilotId: deliveries.pilotId,
+          droneId: deliveries.droneId,
+          status: deliveries.status,
+        },
+      }).from(orders).leftJoin(deliveries, eq(deliveries.orderId, orders.id)).where(and(
         eq(orders.id, input.orderId),
         eq(orders.status, "in_execution"),
         or(eq(orders.customerId, viewerId), eq(orders.merchantId, viewerId), eq(orders.pilotId, viewerId)),
-      )).limit(1);
+      )).orderBy(desc(deliveries.updatedAt), desc(deliveries.id)).limit(1);
 
-      return stops ? { pickup: stops.pickup?.trim() || null, destination: stops.destination?.trim() || null } : null;
+      return stops ? {
+        pickup: stops.pickup?.trim() || null,
+        destination: stops.destination?.trim() || null,
+        recordedDeliveryMode: readMarketplaceTransportAssignment(stops, stops.delivery ?? undefined)?.deliveryMode ?? null,
+      } : null;
     }),
 
   myB2bTrackingStops: rbacProcedure({

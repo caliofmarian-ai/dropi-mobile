@@ -45,6 +45,12 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Recorded Marketplace transport in Live Tracking (#426)
+
+- `tests/marketplace-order-transport.test.ts` exercises the tracking procedure for valid, missing, stopped and courier-mismatched legs and checks that only stops and mode leave the read.
+- `tests/live-tracking-client-contract.test.ts` verifies that the named recorded mode shares the tracking card's fresh-read states and missing-mode behavior.
+- On a compatible Android build, open **Live Tracking → Delivery stops** for authorized synthetic Marketplace orders with a current transport mode and with no eligible assignment. Compare the **Recorded transport** section and record physical acceptance separately.
+
 ## M1 — Recorded B2B transport in Live Tracking (#426)
 
 - `tests/b2b-delivery-mode.test.ts` exercises the tracking procedure with saved modes and missing data, checks the merchant and courier query filters, and rejects mismatched personal sessions before a database read.
