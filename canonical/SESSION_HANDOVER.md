@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Refresh private parcel history on return (#362)
+
+In **Shop → P2P → My private parcels**, expand a synthetic record and return to the app after the recorded request status changes. During the read, earlier addresses and cancellation controls are hidden. A failed read offers **Retry private parcels**. Unconfirmed actions clear when the list is rechecked and draft fields keep their input. Verify the exact APK with an authorized account before recording physical acceptance.
+
 ## 2026-12-11 — Reconcile Android delivery checks (#275)
 
 Use the [mobile release guide](../docs/MOBILE_FIRST_SETUP.md) for the existing GitHub, EAS and Railway flows. Compare the standalone APK's SHA-256 with the emulator evidence for the exact build. The current grouped example is #554–#555. Keep the device acceptance record and the signed Play bundle evidence with their own versions.

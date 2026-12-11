@@ -176,10 +176,27 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   }, [refetchOfferHistory]);
   useRefreshOnForeground(offerHistoryInput !== undefined, refreshOfferHistory);
   const parcelHistoryInput = user ? { viewerId: user.id, includeLocations: canAttachParcelLocation } : undefined;
-  const parcelsQuery = trpc.p2p.myPrivateParcels.useQuery(parcelHistoryInput, { enabled: user?.dropiRole === "customer" });
+  const parcelsQuery = trpc.p2p.myPrivateParcels.useQuery(parcelHistoryInput, {
+    enabled: isFocused && parcelHistoryInput !== undefined,
+    staleTime: 0,
+    networkMode: "always",
+    retry: false,
+  });
+  const { refetch: refetchPrivateParcels } = parcelsQuery;
+  const refreshPrivateParcels = useCallback(() => {
+    void refetchPrivateParcels({ cancelRefetch: false });
+  }, [refetchPrivateParcels]);
+  useRefreshOnForeground(parcelHistoryInput !== undefined, refreshPrivateParcels);
   const parcelHistoryUnavailable = parcelsQuery.isError || parcelsQuery.isPaused;
-  const parcelHistoryReady = parcelsQuery.isSuccess && !parcelHistoryUnavailable;
+  const parcelHistoryReady = isFocused && parcelsQuery.isSuccess && !parcelHistoryUnavailable && !parcelsQuery.isFetching;
   const ownParcels = parcelHistoryReady ? parcelsQuery.data.filter((parcel) => parcel.ownerId === user?.id) : [];
+
+  useEffect(() => {
+    if (parcelHistoryReady) return;
+    setParcelToCancel(null);
+    setAddressReplacement(null);
+  }, [parcelHistoryReady]);
+
   const createOffer = trpc.p2p.createCommunityOffer.useMutation({ networkMode: "always", retry: false });
   const closeOffer = trpc.p2p.closeCommunityOffer.useMutation({ networkMode: "always", retry: false });
   const createParcel = trpc.p2p.createPrivateParcel.useMutation({ networkMode: "always", retry: false });
@@ -991,7 +1008,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               accessibilityRole="button"
               accessibilityState={{ busy: parcelsQuery.isFetching, disabled: parcelsQuery.isFetching }}
               disabled={parcelsQuery.isFetching}
-              onPress={() => void parcelsQuery.refetch({ cancelRefetch: false })}
+              onPress={refreshPrivateParcels}
               style={{ minHeight: 44, justifyContent: "center" }}
             >
               <Text style={{ color: colors.primary, fontWeight: "600" }}>
@@ -1000,8 +1017,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             </TouchableOpacity>
           )}
         </View>
-        {parcelsQuery.isPending && !parcelHistoryUnavailable && (
-          <ActivityIndicator accessibilityLabel="Loading private parcels" color={colors.primary} />
+        {(parcelsQuery.isPending || parcelsQuery.isFetching) && !parcelHistoryUnavailable && (
+          <ActivityIndicator accessibilityLabel="Checking private parcels" color={colors.primary} />
         )}
         {parcelHistoryUnavailable && (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>Private parcels could not be loaded.</Text>

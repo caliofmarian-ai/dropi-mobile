@@ -245,11 +245,15 @@ test("private parcel history supports refresh and retry with the current account
   assert.match(screen, /parcelHistoryInput = user \? \{ viewerId: user.id, includeLocations: canAttachParcelLocation \} : undefined/);
   assert.match(screen, /myPrivateParcels\.useQuery\(parcelHistoryInput/);
   assert.match(screen, /parcelHistoryUnavailable = parcelsQuery\.isError \|\| parcelsQuery\.isPaused/);
-  assert.match(screen, /parcelHistoryReady = parcelsQuery\.isSuccess && !parcelHistoryUnavailable/);
+  assert.match(screen, /parcelHistoryReady = isFocused && parcelsQuery\.isSuccess && !parcelHistoryUnavailable && !parcelsQuery\.isFetching/);
   assert.match(screen, /ownParcels = parcelHistoryReady \? parcelsQuery\.data\.filter/);
   assert.match(screen, /My private parcels<\/Text>\s*\{\(!parcelsQuery\.isPending \|\| parcelHistoryUnavailable\) &&/);
   assert.match(screen, /accessibilityState=\{\{ busy: parcelsQuery\.isFetching, disabled: parcelsQuery\.isFetching \}\}\s*disabled=\{parcelsQuery\.isFetching\}/);
-  assert.match(screen, /onPress=\{\(\) => void parcelsQuery\.refetch\(\{ cancelRefetch: false \}\)\}/);
+  assert.match(screen, /enabled: isFocused && parcelHistoryInput !== undefined/);
+  assert.match(screen, /refetchPrivateParcels\(\{ cancelRefetch: false \}\)/);
+  assert.match(screen, /useRefreshOnForeground\(parcelHistoryInput !== undefined, refreshPrivateParcels\)/);
+  assert.match(screen, /onPress=\{refreshPrivateParcels\}/);
+  assert.match(screen, /if \(parcelHistoryReady\) return;\s*setParcelToCancel\(null\);\s*setAddressReplacement\(null\);/);
   assert.match(screen, /parcelsQuery\.isFetching \? "Refreshing…" : parcelHistoryUnavailable \? "Retry private parcels" : "Refresh private parcels"/);
   assert.match(screen, /parcelHistoryUnavailable && \([\s\S]*?Private parcels could not be loaded/);
   assert.match(screen, /parcelHistoryReady && ownParcels\.length === 0/);
