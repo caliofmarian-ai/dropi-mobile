@@ -21,7 +21,7 @@ import {
 } from "@/lib/community-offer-expiry";
 import { safeGoBack } from "@/lib/safe-back";
 import { communityOfferRequirements } from "@/lib/community-offer-readiness";
-import { communityOfferFoodFields } from "@/lib/community-offer-visibility";
+import { communityOfferConditionLabel, communityOfferFoodFields } from "@/lib/community-offer-visibility";
 import { readPrivateParcelDeviceLocation } from "@/lib/private-parcel-location";
 import { trpc } from "@/lib/trpc";
 import { COMMUNITY_OFFER_CURRENCIES, formatCommunityOfferPrice, formatStoredCommunityOfferPrice, parseCommunityOfferPrice, type CommunityOfferCurrency } from "@/lib/community-offer-pricing";
@@ -1005,6 +1005,9 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             <Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text>
             <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
               {canClose && expiry?.expired ? "Expired" : OFFER_STATUS_LABELS[offer.status] ?? "Status unavailable"} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"}
+            </Text>
+            <Text className="mt-1 text-sm text-foreground">
+              Item condition: {communityOfferConditionLabel(offer.itemCondition)}
             </Text>
             {decisionAt && Number.isFinite(decisionAt.getTime()) && (
               <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>

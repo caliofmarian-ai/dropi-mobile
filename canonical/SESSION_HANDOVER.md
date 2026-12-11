@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Review the saved condition as the seller (#364)
+
+In **Shop → P2P → My community offers**, compare **Item condition** with the value submitted on your existing synthetic offer. Check **Condition unavailable** on an older fixture with no recognized condition. Refresh the history and verify that the card shows the current saved value. For food offers, check **View saved food declarations** on the same APK. Physical acceptance with the authorized seller remains open.
+
 ## 2026-12-11 — Review saved food declarations as the seller (#364)
 
 In **Shop → P2P → My community offers**, find your existing synthetic food offer and choose **View saved food declarations**. Compare the ingredients, allergens, storage and use-by information with the submitted values. Compare a historical prepared offer with missing fields and a nonfood offer. After a refresh, open the declarations again from the current history. Physical acceptance with the authorized seller remains open.
