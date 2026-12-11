@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+The [grouped #554–#555 delivery record](https://github.com/caliofmarian-ai/dropi-mobile/pull/555#issuecomment-7611633410) verifies the standalone APK at `c9fd99e`, its exact Android 11 x86-64 emulator smoke, the Railway revision and the separate development OTA. The APK embeds both Community Offer changes. Authenticated physical acceptance remains open. The [mobile release guide](../docs/MOBILE_FIRST_SETUP.md) describes how to match the delivered APK with the emulator evidence.
+
 The [#554 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/554#issuecomment-7610077760) verifies Railway at `00bc919` and the Android development OTA on runtime `1.0.3`. The standalone owner APK at `dea123a` precedes the seller history change.
 
 The [#553 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/553#issuecomment-7609246971) verifies Railway and the standalone owner APK at `dea123a`, including #552 and #553, the Android 11 x86-64 emulator smoke and the development OTA for runtime `1.0.3`. Authenticated physical acceptance remains open.

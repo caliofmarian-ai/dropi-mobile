@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Reconcile Android delivery checks (#275)
+
+Use the [mobile release guide](../docs/MOBILE_FIRST_SETUP.md) for the existing GitHub, EAS and Railway flows. Compare the standalone APK's SHA-256 with the emulator evidence for the exact build. The current grouped example is #554–#555. Keep the device acceptance record and the signed Play bundle evidence with their own versions.
+
 ## 2026-12-11 — Choose a primary Community Offer photo (#364)
 
 In **Shop → P2P → Community offer**, attach two synthetic photos through **Gallery**. The first starts as **Primary photo**. Use **Make primary** on the second and confirm it moves first. Remove it and confirm the remaining photo becomes primary. Removing the last photo restores the required-photo message and blocks submission. The photo controls and submit button wait for the picker to return. The selected order is passed to the existing submission and moderation flow. Record physical Android and role-based acceptance separately.
