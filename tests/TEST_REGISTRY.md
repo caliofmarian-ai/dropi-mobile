@@ -45,6 +45,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Submitted photos in seller offer history (#364)
+
+- `tests/p2p-db-media-storage-contract.test.ts` covers the submitted photo order, download scope, uncached rendering and retry for a failed image.
+- On the exact Android APK, expand a synthetic offer's photos in **Shop → P2P → My community offers**. Compare their order with the moderator's view. Retry an unavailable secondary photo and confirm its position stays the same. Return to the app and confirm that the previous photos are cleared while the current history loads.
+
 ## M1 — Primary photo in Community Offer moderation (#364)
 
 - Review a synthetic listing with two saved photos as an authorized moderator. Verify the first is labeled **Primary photo** in the queue and full-size preview, while the second retains **Item photo 2**.
