@@ -59,7 +59,14 @@ function DeliveryTrackingStops({ data, transportLabel, isPending, isFetching, is
 
   return (
     <View className="w-full max-w-[360px] mb-5 rounded-2xl border border-border bg-background p-4">
-      <Text className="text-base font-semibold text-foreground">Delivery stops</Text>
+      <View className="flex-row flex-wrap items-center justify-between gap-x-3">
+        <Text className="text-base font-semibold text-foreground">Delivery stops</Text>
+        {!isError && !isPaused && !isFetching && !isPending && (
+          <Pressable accessibilityRole="button" className="min-h-11 justify-center" onPress={refresh}>
+            <Text className="text-sm font-semibold text-primary">Refresh delivery stops</Text>
+          </Pressable>
+        )}
+      </View>
       {isError || isPaused ? (
         <MarketplaceOrderReadFeedback loading={isFetching} loadingMessage="Checking delivery stops…"
           unavailableMessage="Delivery stops couldn’t be loaded" onRetry={refresh} />

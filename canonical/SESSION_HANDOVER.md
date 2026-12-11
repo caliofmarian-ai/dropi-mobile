@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Refresh recorded delivery stops from Live Tracking (#426)
+
+In **Live Tracking → Delivery stops**, use an authorized synthetic Marketplace or B2B mission. Choose **Refresh delivery stops** and check that previous addresses and recorded transport are hidden while the read runs. Verify that a successful unavailable result can be checked again, and that a failed read offers its own retry. Tracking has a separate connection and retry. Fixed-point provenance, map selection, and physical Android acceptance remain open.
+
 ## 2026-12-11 — Review point changes before applying a saved parcel address (#362)
 
 In **Shop → P2P → Private parcel**, attach a point to a synthetic draft endpoint and open its saved address chooser. Compare a different saved point, the same saved point, and an address without a saved point. The action explains when it will replace or remove the attached point, including when the address text matches. Applying one endpoint preserves the other. The physical Android check remains open.

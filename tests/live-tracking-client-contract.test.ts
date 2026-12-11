@@ -54,6 +54,11 @@ describe("live-tracking client wiring", () => {
     expect(screen).toMatch(/recordedDeliveryMode === "drone" \? "Mode: Drone" : "Delivery mode unavailable"/);
     expect(screen).toMatch(/transportLabel=\{b2bDeliveryModeLabel\(query.data\?\.recordedDeliveryMode\)\}/);
     expect(screen).toMatch(/Recorded transport[\s\S]*?\{transportLabel\}/);
+    const stops = screen.slice(screen.indexOf("function DeliveryTrackingStops("), screen.indexOf("function MarketplaceTrackingStops("));
+    expect(stops).toMatch(/!isError && !isPaused && !isFetching && !isPending && \([\s\S]*?onPress=\{refresh\}[\s\S]*?Refresh delivery stops/);
+    expect(stops).toContain("onRetry={refresh}");
+    expect(stops).toContain("void refetch({ cancelRefetch: false })");
+    expect(stops).toMatch(/isFetching \|\| isPending \? \([\s\S]*?Checking delivery stops…[\s\S]*?\) : data \?/);
     expect(screen).toMatch(/useRefreshOnForeground\(true, refresh\)/);
     expect(screen).toMatch(/isError \|\| isPaused[\s\S]*?isFetching \|\| isPending[\s\S]*?data\.pickup \?\? "Pickup not recorded"/);
     expect(screen).not.toContain("LiveTrackingMap");
