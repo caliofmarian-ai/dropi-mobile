@@ -36,6 +36,9 @@ export async function renderCommunityOfferPhoto(buffer: Buffer): Promise<Buffer>
 
 export function registerP2pMediaRoutes(app: Express): void {
   app.get("/api/p2p-media/:mediaUid", async (req: Request, res: Response) => {
+    // A public offer can close before its expiry. Every new photo request must
+    // use the current listing state, including requests that follow a denial.
+    res.setHeader("Cache-Control", "private, no-store");
     try {
       const mediaUid = String(req.params.mediaUid || "").trim();
       if (!/^[0-9a-f-]{36}$/i.test(mediaUid)) {
@@ -101,7 +104,6 @@ export function registerP2pMediaRoutes(app: Express): void {
       res.setHeader("Content-Type", COMMUNITY_OFFER_PHOTO_CONTENT_TYPE);
       res.setHeader("Content-Length", String(photo.length));
       res.setHeader("Content-Disposition", "inline");
-      res.setHeader("Cache-Control", publicReadable ? "public, max-age=300" : "private, no-store");
       res.status(200).send(photo);
     } catch (error) {
       console.error("[P2P_MEDIA] media read failed", error instanceof Error ? error.message : "unknown error");

@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Community Offer photo access after closure or expiry (#364)
+
+- In the isolated HTTP test, load an approved photo. Both public successes and denials carry `private, no-store`. Recheck with the earlier ETag after the offer closes or expires. The public requester receives HTTP 401 and the authorized seller can still load the photo. The existing cases cover the reviewer and unrelated account.
+- On physical Android, use authorized synthetic data to compare an approved Marketplace preview with its availability after closing the offer, then reopen the same photo as the seller from **My community offers**. Record physical results independently.
+
 ## M1 — Keep the B2B telemetry vehicle unavailable without assignment (#425)
 
 - Check persisted, live and replayed B2B position samples with absent and reported vehicle types. Each sample keeps its position and reports the vehicle as unavailable. Marketplace continues to use the recorded vehicle from session authorization.

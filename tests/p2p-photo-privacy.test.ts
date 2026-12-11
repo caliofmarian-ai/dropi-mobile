@@ -60,7 +60,7 @@ it("removes EXIF from an approved JPEG and keeps the apparent orientation", asyn
   const response = await fetch(url);
   expect(response.status).toBe(200);
   expect(response.headers.get("content-type")).toBe("image/webp");
-  expect(response.headers.get("cache-control")).toBe("public, max-age=300");
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
   const delivered = Buffer.from(await response.arrayBuffer());
   expect(Number(response.headers.get("content-length"))).toBe(delivered.length);
   expect(delivered.includes(metadataMarker)).toBe(false);
@@ -98,6 +98,30 @@ it("keeps pending and expired photos restricted and returns a usable PNG preview
   }
   storedPhoto(source, { expiresAt: new Date("2000-01-01") });
   expect((await fetch(url)).status).toBe(401);
+});
+
+it("rechecks a previously public photo when its offer closes or expires", async () => {
+  const source = await pixels().png().toBuffer();
+  storedPhoto(source);
+  const published = await fetch(url);
+  expect(published.status).toBe(200);
+  expect(published.headers.get("cache-control")).toBe("private, no-store");
+  const etag = published.headers.get("etag");
+  expect(etag).toBeTruthy();
+  await published.arrayBuffer();
+
+  for (const change of [{ listingStatus: "closed" }, { expiresAt: new Date("2000-01-01") }]) {
+    storedPhoto(source, change);
+    const signedOut = await fetch(url, { headers: { "If-None-Match": etag! } });
+    expect(signedOut.status).toBe(401);
+    expect(signedOut.headers.get("cache-control")).toBe("private, no-store");
+    expect(await signedOut.text()).toBe("");
+
+    const seller = await fetch(url, { headers: { Authorization: "Bearer owner" } });
+    expect(seller.status).toBe(200);
+    expect(seller.headers.get("cache-control")).toBe("private, no-store");
+    await seller.arrayBuffer();
+  }
 });
 
 it("returns unavailable when stored bytes cannot be decoded instead of returning the original file", async () => {
