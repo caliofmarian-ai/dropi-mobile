@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+Community Offer photo requests check the current status and expiry on every reload. Public and protected preview responses now prohibit HTTP caching, so new responses cannot be reused after a seller closes the offer. The existing Android client requests these previews without its image cache. Physical acceptance remains tracked in #364.
+
 The [#572 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/572#issuecomment-7632317758) verifies new Community Offer photo normalization on Railway at `bc25f1b` and the separate development OTA. The installed internal APK already uses its submission API. Authenticated physical acceptance remains open.
 
 The [#571 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/571#issuecomment-7631217990) verifies metadata-free Community Offer previews on Railway at `d90de4a` and the separate development OTA. The installed internal APK already uses this photo route. Authenticated physical acceptance remains open.

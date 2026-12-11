@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Recheck Community Offer photo access after closure or expiry (#364)
+
+Compare a public preview with the same preview requested again after an authorized seller closes a synthetic offer or it expires. A new signed-out request is denied; the seller can still reopen their photo in **Shop → P2P → My community offers**. The isolated HTTP test covers requests carrying the earlier ETag. Prevailing cache directives on earlier responses and images already displayed on screen are outside this update. Record physical Android acceptance separately.
+
 ## 2026-12-11 — Keep the B2B telemetry vehicle unavailable without assignment (#425)
 
 With an existing authorized merchant or courier, open **B2B Orders → Open live tracking** or the corresponding assigned B2B mission. On a synthetic mission with position telemetry, **VEHICLE** shows **unavailable** because the telemetry does not establish a concrete B2B asset. **Delivery stops → Recorded transport** shows the stored mode when available. Compare the live and retained sample. Marketplace telemetry continues to identify its recorded assigned vehicle. Physical Android acceptance is tracked separately.
