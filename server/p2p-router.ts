@@ -177,15 +177,6 @@ export const p2pRouter = router({
         }
       }
 
-      const [countRow] = await db.select({ count: sql<number>`count(*)` })
-        .from(p2pCommunityListings)
-        .where(and(
-          eq(p2pCommunityListings.ownerId, actor.id),
-          inArray(p2pCommunityListings.status, ["pending_review", "approved"]),
-          gt(p2pCommunityListings.expiresAt, new Date()),
-        ));
-      assertP2pActiveListingLimit(Number(countRow?.count || 0));
-
       let normalized: ReturnType<typeof normalizeP2pCommunityOffer>;
       try {
         normalized = normalizeP2pCommunityOffer(input);
@@ -198,6 +189,32 @@ export const p2pRouter = router({
       const attestedAt = new Date();
 
       const listingId = await db.transaction(async (tx) => {
+        // Serialize submissions and erasure for this account before reading the active set.
+        const [owner] = await tx.select({
+          isActive: users.isActive,
+          dropiRole: users.dropiRole,
+          channel: users.channel,
+          zone: users.zone,
+        }).from(users).where(eq(users.id, actor.id)).for("update");
+        if (!owner?.isActive || owner.dropiRole !== "customer" || owner.channel !== "C1"
+          || (owner.zone && normalizeMarketplaceZone(owner.zone).toLowerCase() !== zone.toLowerCase())) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Community offers must use the active customer account and its operating zone." });
+        }
+
+        const [countRow] = await tx.select({ count: sql<number>`count(*)` })
+          .from(p2pCommunityListings)
+          .where(and(
+            eq(p2pCommunityListings.ownerId, actor.id),
+            inArray(p2pCommunityListings.status, ["pending_review", "approved"]),
+            gt(p2pCommunityListings.expiresAt, new Date()),
+          ));
+        try {
+          assertP2pActiveListingLimit(Number(countRow?.count ?? 0));
+        } catch (error) {
+          if (!(error instanceof Error)) throw error;
+          throw new TRPCError({ code: "CONFLICT", message: error.message, cause: error });
+        }
+
         const inserted = await tx.insert(p2pCommunityListings).values({
           ownerId: actor.id,
           title: input.title,

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { p2pCommunityListings } from "../drizzle/p2p-schema";
+import { users } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
 
@@ -36,11 +37,18 @@ function customer() {
 
 function mockListingStore() {
   const listingValues = vi.fn(() => ({ $returningId: async () => [{ id: 7 }] }));
+  const select = () => ({
+    from: (table: unknown) => ({
+      where: () => table === users
+        ? { for: async () => [{ isActive: true, dropiRole: "customer", channel: "C1", zone: "QA zone" }] }
+        : Promise.resolve([{ count: 0 }]),
+    }),
+  });
   const transaction = vi.fn(async (run) => run({
+    select,
     insert: (table: unknown) => ({ values: table === p2pCommunityListings ? listingValues : vi.fn() }),
   }));
   db.getDb.mockResolvedValue({
-    select: () => ({ from: () => ({ where: async () => [{ count: 0 }] }) }),
     transaction,
   });
   return { transaction, listingValues };
