@@ -1,7 +1,10 @@
+import { useCallback } from "react";
 import { RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { useIsFocused } from "@react-navigation/native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
 import { trpc } from "@/lib/trpc";
 import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
@@ -42,19 +45,13 @@ function AssignedDeliveriesReadState({ label, unavailable, retrying, onRetry }: 
 }
 
 export default function ActiveMissionScreen() {
-  const router = useRouter();
-  const colors = useColors();
+  const isFocused = useIsFocused();
   const { user, loading, token } = useDropiAuth();
   const viewerId = user?.id;
-  const canReadDeliveries = !loading && Boolean(token) && viewerId != null;
-  const marketplaceQuery = trpc.operations.myMarketplacePilotOrders.useQuery(
-    { viewerId }, { enabled: canReadDeliveries },
-  );
-  const b2bQuery = trpc.operations.myPilotMissions.useQuery(
-    { viewerId }, { enabled: canReadDeliveries },
-  );
 
-  if (!canReadDeliveries) {
+  if (!isFocused) return null;
+
+  if (loading || !token || viewerId == null) {
     return (
       <ScreenContainer className="px-4 pt-4">
         <Text className="text-2xl font-bold text-foreground mb-1">Active Deliveries</Text>
@@ -65,10 +62,39 @@ export default function ActiveMissionScreen() {
     );
   }
 
+  return <AssignedDeliveries key={viewerId} viewerId={viewerId} />;
+}
+
+const ASSIGNED_DELIVERIES_READ_OPTIONS = {
+  gcTime: 0,
+  staleTime: 0,
+  refetchOnMount: "always",
+  networkMode: "always",
+  retry: false,
+  trpc: { abortOnUnmount: true },
+} as const;
+
+function AssignedDeliveries({ viewerId }: { viewerId: number }) {
+  const router = useRouter();
+  const colors = useColors();
+  const marketplaceQuery = trpc.operations.myMarketplacePilotOrders.useQuery(
+    { viewerId }, ASSIGNED_DELIVERIES_READ_OPTIONS,
+  );
+  const b2bQuery = trpc.operations.myPilotMissions.useQuery(
+    { viewerId }, ASSIGNED_DELIVERIES_READ_OPTIONS,
+  );
+  const { refetch: refetchMarketplace } = marketplaceQuery;
+  const { refetch: refetchB2b } = b2bQuery;
+  const refresh = useCallback(() => {
+    void refetchMarketplace({ cancelRefetch: false });
+    void refetchB2b({ cancelRefetch: false });
+  }, [refetchMarketplace, refetchB2b]);
+  useRefreshOnForeground(true, refresh);
+
   const marketplaceUnavailable = marketplaceQuery.isError || marketplaceQuery.isPaused;
   const b2bUnavailable = b2bQuery.isError || b2bQuery.isPaused;
-  const hasMarketplaceResult = marketplaceQuery.isSuccess && !marketplaceUnavailable;
-  const hasB2bResult = b2bQuery.isSuccess && !b2bUnavailable;
+  const hasMarketplaceResult = marketplaceQuery.isSuccess && !marketplaceUnavailable && !marketplaceQuery.isFetching;
+  const hasB2bResult = b2bQuery.isSuccess && !b2bUnavailable && !b2bQuery.isFetching;
   const marketplaceDeliveries = hasMarketplaceResult ? marketplaceQuery.data.orders : [];
   const b2bMissions = hasB2bResult
     ? b2bQuery.data.missions.filter((mission) => mission.status !== "available")
@@ -77,18 +103,11 @@ export default function ActiveMissionScreen() {
   const assignedCount = marketplaceDeliveries.length + b2bMissions.length;
   const isRefreshing = marketplaceQuery.isFetching || b2bQuery.isFetching;
 
-  const refresh = async () => {
-    await Promise.all([
-      marketplaceQuery.refetch({ cancelRefetch: false }),
-      b2bQuery.refetch({ cancelRefetch: false }),
-    ]);
-  };
-
   return (
     <ScreenContainer>
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 100 }}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void refresh()} />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} />}
       >
         <Text className="text-2xl font-bold text-foreground mb-1">Active Deliveries</Text>
         {hasCompleteResult && (

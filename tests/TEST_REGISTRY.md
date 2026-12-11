@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Active Deliveries freshness (#431)
+
+- Use the authorized delivery partner and synthetic assignments. Navigate away and back and return from the background. While both feed responses are pending, verify that previous cards and the combined count are hidden. Release one successful feed and verify that it can render while the other is still checking.
+- Check that a failed feed offers its own retry, that a confirmed empty feed does not imply the other is empty, and that **No Active Delivery** appears only after both confirm zero assignments. Verify pull-to-refresh, existing order and mission links and the physical device separately.
+
 ## M1 — Community Offer moderation requirements (#364)
 
 - On an approved offer, the buyer's details show its recorded item condition after a successful scoped read. Verify a known condition, an unavailable historical value and the absence of the condition when the offer is withdrawn.

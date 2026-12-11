@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Refresh assigned work on returning to Active Deliveries (#431)
+
+With an existing authorized delivery partner, open **Active Deliveries**, open an assigned order or mission, then return to the tab. The Marketplace and B2B lists recheck independently. Returning from the background uses the same refresh as pull-to-refresh. During a recheck, the affected list hides its earlier cards. A failed feed offers its own retry. Only two successful empty reads can show **No Active Delivery**. Verify role-specific physical acceptance separately.
+
 ## 2026-12-11 — Show the recorded condition in approved Community Offer details (#364)
 
 In **Shop → Community offers → View offer details**, check **Item condition** on an approved synthetic listing. It reflects the seller's stored choice after the existing detail read succeeds. A missing or unsupported value displays **Condition unavailable**. The food declaration rules and listing visibility are verified independently. Authenticated physical acceptance remains open.
