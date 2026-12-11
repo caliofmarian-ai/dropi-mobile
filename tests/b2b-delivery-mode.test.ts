@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { MySqlDialect } from "drizzle-orm/mysql-core";
+import type { SQL } from "drizzle-orm";
 import { b2bDeliveries, stores } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
 import { operationsRouter } from "../server/operations-router";
@@ -20,6 +22,51 @@ function missionReader(id = 11) {
     res: {} as TrpcContext["res"],
   });
 }
+
+describe("B2B tracking context", () => {
+  function trackingReader(role: "merchant" | "delivery_partner", sessionUser = 11) {
+    return operationsRouter.createCaller({
+      user: { id: 11, role: "user", dropiRole: role, channel: "C1", isActive: true, isVerified: true } as TrpcContext["user"],
+      session: { userId: sessionUser, isPhantom: false, phantomAdminId: null } as TrpcContext["session"],
+      req: {} as TrpcContext["req"],
+      res: {} as TrpcContext["res"],
+    });
+  }
+
+  it.each([
+    ["merchant", "terrestrial", "ownerId"],
+    ["delivery_partner", "drone", "assignedPilotId"],
+    ["delivery_partner", null, "assignedPilotId"],
+  ] as const)("returns only saved stops and transport for the %s reader (%s)", async (role, recordedDeliveryMode, participantColumn) => {
+    const where = vi.fn((_condition: SQL) => ({
+      limit: async () => [{ pickup: " Synthetic pickup ", destination: " ", recordedDeliveryMode }],
+    }));
+    const select = vi.fn(() => ({ from: () => ({ innerJoin: () => ({ where }) }) }));
+    getDb.mockResolvedValueOnce({ select });
+
+    await expect(trackingReader(role).myB2bTrackingStops({ deliveryId: 7, viewerId: 11 })).resolves.toEqual({
+      pickup: "Synthetic pickup", destination: null, recordedDeliveryMode,
+    });
+
+    expect(select).toHaveBeenCalledWith({
+      pickup: b2bDeliveries.pickupAddress,
+      destination: b2bDeliveries.deliveryAddress,
+      recordedDeliveryMode: b2bDeliveries.deliveryMode,
+    });
+    const sql = new MySqlDialect().sqlToQuery(where.mock.calls[0][0]);
+    expect(sql.sql).toContain(`\`${participantColumn}\` = ?`);
+    expect(sql.params).toContain(11);
+    expect(sql.params).toContain("in_transit");
+    expect(sql.params).not.toContain("delivered");
+  });
+
+  it("denies mismatched callers before accessing the tracking context", async () => {
+    getDb.mockClear();
+    await expect(trackingReader("merchant").myB2bTrackingStops({ deliveryId: 7, viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(trackingReader("delivery_partner", 12).myB2bTrackingStops({ deliveryId: 7, viewerId: 11 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(getDb).not.toHaveBeenCalled();
+  });
+});
 
 describe("B2B delivery mode display", () => {
   it("shows a recorded category without turning it into a concrete vehicle", () => {

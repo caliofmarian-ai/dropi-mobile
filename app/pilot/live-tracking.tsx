@@ -20,6 +20,7 @@ import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
+import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
 
 /** Format speed from m/s to km/h */
 function formatSpeed(speedMs: number): string {
@@ -43,7 +44,12 @@ const TRACKING_STOPS_READ_OPTIONS = {
 } as const;
 
 type TrackingStopsRead = {
-  data: { pickup: string | null; destination: string | null } | null | undefined;
+  data: {
+    pickup: string | null;
+    destination: string | null;
+    recordedDeliveryMode?: "drone" | "terrestrial" | null;
+  } | null | undefined;
+  showRecordedMode?: boolean;
   isPending: boolean;
   isFetching: boolean;
   isError: boolean;
@@ -51,7 +57,7 @@ type TrackingStopsRead = {
   refetch: (options: { cancelRefetch: false }) => Promise<unknown>;
 };
 
-function DeliveryTrackingStops({ data, isPending, isFetching, isError, isPaused, refetch }: TrackingStopsRead) {
+function DeliveryTrackingStops({ data, showRecordedMode, isPending, isFetching, isError, isPaused, refetch }: TrackingStopsRead) {
   const refresh = useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]);
   useRefreshOnForeground(true, refresh);
 
@@ -73,6 +79,12 @@ function DeliveryTrackingStops({ data, isPending, isFetching, isError, isPaused,
             <Text className="text-xs text-muted">Recorded destination</Text>
             <Text className="text-sm text-foreground">{data.destination ?? "Destination not recorded"}</Text>
           </View>
+          {showRecordedMode && (
+            <View>
+              <Text className="text-xs text-muted">Recorded transport</Text>
+              <Text className="text-sm text-foreground">{b2bDeliveryModeLabel(data.recordedDeliveryMode)}</Text>
+            </View>
+          )}
         </View>
       ) : (
         <Text className="mt-2 text-sm text-muted">Delivery stops unavailable</Text>
@@ -88,7 +100,7 @@ function MarketplaceTrackingStops({ orderId, viewerId }: { orderId: number; view
 
 function B2bTrackingStops({ deliveryId, viewerId }: { deliveryId: number; viewerId: number }) {
   const query = trpc.operations.myB2bTrackingStops.useQuery({ deliveryId, viewerId }, TRACKING_STOPS_READ_OPTIONS);
-  return <DeliveryTrackingStops {...query} />;
+  return <DeliveryTrackingStops {...query} showRecordedMode />;
 }
 
 export default function LiveTrackingScreen() {

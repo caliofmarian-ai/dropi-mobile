@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Show recorded B2B transport in Live Tracking (#426)
+
+With an authorized merchant or assigned courier on an in-progress synthetic B2B delivery, open **Live Tracking → Delivery stops**. **Recorded transport** shows the stored mode even while telemetry is waiting. Compare a **Mode: Terrestrial** fixture with a row whose mode is missing, then repeat after returning to the app. A concrete vehicle assignment, map points and physical acceptance remain open.
+
 ## 2026-12-11 — Reuse a saved private parcel point from history (#362)
 
 In **Shop → P2P → My private parcels**, expand an authorized test request with a recorded point and choose **Use pickup address and saved point** or its delivery equivalent. Confirm if the draft already has a different address. The selected endpoint gets the saved point. The other endpoint and parcel contents keep their draft values. The existing text-only actions and editing can clear a point. Use a compatible Android build and record physical acceptance separately.
