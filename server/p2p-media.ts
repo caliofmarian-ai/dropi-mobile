@@ -19,7 +19,9 @@ async function authenticateOptional(req: Request) {
   }
 }
 
-async function preparePhotoForDelivery(buffer: Buffer): Promise<Buffer> {
+export const COMMUNITY_OFFER_PHOTO_CONTENT_TYPE = "image/webp";
+
+export async function renderCommunityOfferPhoto(buffer: Buffer): Promise<Buffer> {
   const image = sharp(buffer, { limitInputPixels: 40_000_000, autoOrient: true });
   const { format } = await image.metadata();
   if (format !== "jpeg" && format !== "png" && format !== "webp") {
@@ -95,8 +97,8 @@ export function registerP2pMediaRoutes(app: Express): void {
         return;
       }
 
-      const photo = await preparePhotoForDelivery(buffer);
-      res.setHeader("Content-Type", "image/webp");
+      const photo = await renderCommunityOfferPhoto(buffer);
+      res.setHeader("Content-Type", COMMUNITY_OFFER_PHOTO_CONTENT_TYPE);
       res.setHeader("Content-Length", String(photo.length));
       res.setHeader("Content-Disposition", "inline");
       res.setHeader("Cache-Control", publicReadable ? "public, max-age=300" : "private, no-store");

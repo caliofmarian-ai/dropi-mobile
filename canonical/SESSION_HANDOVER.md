@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Prepare new Community Offer photos before saving (#364)
+
+In **Shop → P2P → Community offer**, prepare a synthetic offer with a rotated JPEG and an additional PNG. Submit with the authorized seller and verify the corresponding private moderation entry preserves the photo order. With an unreadable image in the second slot, submission reports **Photo 2** and keeps the Android draft available for correction. The server stores oriented WebP copies and omits the original payload from the generic audit. Previously stored photo rows remain available through the governed preview route. Record testing with an authorized physical Android device separately.
+
 ## 2026-12-11 — Community Offer photo metadata in delivered previews (#364)
 
 With an authorized seller and a synthetic offer, open **Shop → P2P → My community offers → Show additional photos**. Compare the display orientation with the source photo and its saved order. Check the same photo as the reviewer in **Admin → Marketplace Overview → Review P2P Community Offers**, and in the buyer's approved offer where applicable. The server renders a WebP preview and discards embedded device metadata from the response. Keep checks for older DB-hosted photos, authorization, and physical Android acceptance separate.

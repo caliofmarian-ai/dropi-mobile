@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Prepare new Community Offer photos before saving (#364)
+
+- Check the stored WebP bytes for orientation, photo order, matching lengths and removal of the synthetic EXIF marker. An unreadable additional image must prevent listing, media and domain audit writes. Existing currency and expiry transaction tests now submit a valid synthetic PNG.
+- Check that the generic audit retains the action and actor without the photo payload for successful and failed submissions. On the existing Android APK, verify the indexed validation error and the new listing's photo order in moderation using approved synthetic fixtures. Record physical Android acceptance separately.
+
 ## M1 — Community Offer photo metadata in delivered previews (#364)
 
 - The isolated HTTP test covers stored JPEG, PNG and WebP, embedded EXIF and XMP, visible rotation, PNG and WebP transparency, length checks and unreadable bytes. Check that the signed-out buyer receives only approved, unexpired photos. Verify pending previews for the seller and reviewer and the unrelated account rejection.
