@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Reuse both private parcel stops and points from history (#362)
+
+In **Shop → P2P → My private parcels**, expand an authorized test request with two recorded points. Choose **Use both addresses and saved points**, then **Apply both addresses and points**. Verify that pickup and delivery each keep their own address and point, and that parcel contents remain in the draft. **Keep entered details** dismisses the prompt. With only one valid recorded point, use the individual endpoint action. Physical acceptance remains open.
+
 ## 2026-12-11 — Confirm private parcel draft point changes from history (#362)
 
 On a compatible Android build with an authorized C1 test customer, attach a point to a synthetic draft address. In **My private parcels**, expand a test request with the same address text and a different saved point. **Use pickup address and saved point** offers **Keep entered details** or **Replace details** and explains the replacement. Repeat with the address-only action and **Use both addresses** to check the removal warning. Dismissing the prompt keeps the draft intact. Choosing one endpoint preserves the other. Physical acceptance remains open.

@@ -12,7 +12,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
-import { PARCEL_LOCATION_FIELDS, planParcelAddressReuse, type ParcelAddressDraft, type ParcelAddressField, type ParcelAddresses } from "@/lib/private-parcel-addresses";
+import { PARCEL_LOCATION_FIELDS, planParcelAddressReuse, selectRecordedParcelPoints, type ParcelAddressDraft, type ParcelAddressField, type ParcelAddresses } from "@/lib/private-parcel-addresses";
 import {
   communityOfferExpiryOn,
   communityOfferExpiryRefreshDelay,
@@ -31,7 +31,7 @@ import {
   MARKETPLACE_MAX_LISTING_IMAGES,
   type MarketplaceItemCondition,
 } from "@/shared/marketplace-policy";
-import { normalizePrivateParcelLocation, parsePrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS, type PrivateParcelLocation } from "@/shared/private-parcel-policy";
+import { parsePrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS, type PrivateParcelLocation } from "@/shared/private-parcel-policy";
 
 type OfferType = "donation" | "free_transfer" | "fixed_price";
 const OFFER_STATUS_LABELS = {
@@ -539,18 +539,17 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     }));
   }
 
-  function getReusableParcelLocation(parcel: ParcelHistoryAddress, field?: ParcelAddressField) {
-    const location = field && canAttachParcelLocation ? parcel[PARCEL_LOCATION_FIELDS[field]] : undefined;
-    return location ? normalizePrivateParcelLocation(location) : undefined;
+  function getReusableParcelPoints(parcel: ParcelHistoryAddress, field?: ParcelAddressField) {
+    return canAttachParcelLocation ? selectRecordedParcelPoints(parcel, field) : undefined;
   }
 
   function reuseParcelAddresses(parcel: ParcelHistoryAddress, field?: ParcelAddressField, confirmed = false, withLocation = false) {
     if (parcel.ownerId !== user?.id || !parcelHistoryReady) return;
-    const location = withLocation ? getReusableParcelLocation(parcel, field) : undefined;
-    if (withLocation && !location) return;
+    const points = withLocation ? getReusableParcelPoints(parcel, field) : undefined;
+    if (withLocation && !points) return;
     if (!accountScreenActive.current || parcelSubmissionInFlight.current || parcelLocationRequest.current) return;
-    const { changes, replacesEnteredAddress, pointChange } = planParcelAddressReuse(parcelDraft, parcel, field, location);
-    if ((replacesEnteredAddress || pointChange) && !confirmed) {
+    const { changes, replacesEnteredAddress, pointChange } = planParcelAddressReuse(parcelDraft, parcel, field, points);
+    if ((replacesEnteredAddress || pointChange || (withLocation && !field)) && !confirmed) {
       setAddressReplacement({ requestId: parcel.id, field, withLocation, pointChange });
       return;
     }
@@ -1134,7 +1133,9 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                         {addressReplacement.field === "pickupAddress" ? "Use the pickup address from this request?"
                           : addressReplacement.field === "deliveryAddress" ? "Use the delivery address from this request?"
                           : "Use both addresses from this request?"}
-                        {addressReplacement.pointChange === "replace" ? " The saved GPS point will replace the one in your draft."
+                        {addressReplacement.withLocation && !addressReplacement.field
+                          ? " Both saved GPS points will be applied to your draft, replacing any points already there."
+                          : addressReplacement.pointChange === "replace" ? " The saved GPS point will replace the one in your draft."
                           : addressReplacement.pointChange === "remove"
                             ? " This will remove the draft GPS points for the addresses you replace."
                             : addressReplacement.withLocation ? " The saved GPS point will also be attached." : ""}
@@ -1144,7 +1145,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                           <Text style={{ color: colors.primary, fontWeight: "600" }}>Keep entered details</Text>
                         </TouchableOpacity>
                         <TouchableOpacity accessibilityRole="button" disabled={createParcel.isPending || capturingLocation !== null} onPress={() => reuseParcelAddresses(parcel, addressReplacement.field, true, addressReplacement.withLocation)} style={{ minHeight: 44, justifyContent: "center" }}>
-                          <Text style={{ color: colors.primary, fontWeight: "600" }}>Replace details</Text>
+                          <Text style={{ color: colors.primary, fontWeight: "600" }}>{addressReplacement.withLocation && !addressReplacement.field ? "Apply both addresses and points" : "Replace details"}</Text>
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -1158,14 +1159,14 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                       >
                         <Text style={{ color: colors.primary, fontWeight: "600" }}>{label}</Text>
                       </TouchableOpacity>
-                      {getReusableParcelLocation(parcel, field) && (
+                      {getReusableParcelPoints(parcel, field) && (
                         <TouchableOpacity
                           accessibilityRole="button"
                           disabled={createParcel.isPending || capturingLocation !== null}
                           onPress={() => reuseParcelAddresses(parcel, field, false, true)}
                           style={{ minHeight: 44, justifyContent: "center", opacity: createParcel.isPending ? 0.5 : 1 }}
                         >
-                          <Text style={{ color: colors.primary, fontWeight: "600" }}>{label} and saved point</Text>
+                          <Text style={{ color: colors.primary, fontWeight: "600" }}>{field ? label + " and saved point" : "Use both addresses and saved points"}</Text>
                         </TouchableOpacity>
                       )}
                     </View>
