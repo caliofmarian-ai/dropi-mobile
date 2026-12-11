@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Show the recorded condition in approved Community Offer details (#364)
+
+In **Shop → Community offers → View offer details**, check **Item condition** on an approved synthetic listing. It reflects the seller's stored choice after the existing detail read succeeds. A missing or unsupported value displays **Condition unavailable**. The food declaration rules and listing visibility are verified independently. Authenticated physical acceptance remains open.
+
 ## 2026-12-11 — Show Community Offer posting rules before acknowledgement (#364)
 
 In **Shop → P2P → Community offer**, open **Read Community Offer rules** under **Marketplace posting declarations**. The guidance covers occasional offers, expiry and moderation, evidence, and restrictions from 04-ZIP Anexa 6B §§3.3–3.3.1 and C1 positioning Resolution 2B. Expand and collapse it in a synthetic draft and confirm that the posting rules checkbox keeps its prior state. The existing policy identifier and moderation contract apply. Authenticated physical acceptance remains open.

@@ -10,7 +10,7 @@ import { getApiBaseUrl } from "@/constants/oauth";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
 import { formatStoredCommunityOfferPrice } from "@/lib/community-offer-pricing";
-import { communityOfferExpiryLabel, visibleCommunityOffers } from "@/lib/community-offer-visibility";
+import { communityOfferConditionLabel, communityOfferExpiryLabel, visibleCommunityOffers } from "@/lib/community-offer-visibility";
 import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
 import { publicCommunityOfferPhotoUris } from "@/lib/p2p-media-url";
 import { trpc } from "@/lib/trpc";
@@ -93,6 +93,10 @@ function CommunityOfferDetails({ offer, checking, unavailableMessage, onRetry, o
               <Text accessibilityRole="header" className="text-xl font-bold text-foreground">{offer.title}</Text>
               <Text className="mt-1 text-sm text-muted">{communityOfferExpiryLabel(offer.expiresAt)}</Text>
               {category && <Text className="mt-1 text-sm text-muted">{category.label}</Text>}
+              <View className="mt-3">
+                <Text className="text-sm font-semibold text-foreground">Item condition</Text>
+                <Text className="mt-1 text-sm text-foreground">{communityOfferConditionLabel(offer.itemCondition)}</Text>
+              </View>
               {!!offer.description?.trim() && (
                 <Text className="mt-3 text-sm text-foreground">{offer.description.trim()}</Text>
               )}

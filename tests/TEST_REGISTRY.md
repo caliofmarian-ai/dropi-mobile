@@ -7,6 +7,7 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ## M1 — Community Offer moderation requirements (#364)
 
+- On an approved offer, the buyer's details show its recorded item condition after a successful scoped read. Verify a known condition, an unavailable historical value and the absence of the condition when the offer is withdrawn.
 - Open and close **Read Community Offer rules** on a synthetic draft. Verify that the policy is visible next to the explicit acknowledgement, that opening it does not check the box, and that toggling it after acknowledgement preserves that choice. Verify the expand/collapse announcement on an authorized physical Android.
 - Check the seller's missing requirements, including valid expiry, fixed-price currency confirmation and the food declaration lengths. The draft must keep the moderation button disabled while any requirement is outstanding.
 - A new draft must show no selected condition. Choose **Other**, change the category and verify the condition is cleared. Select **Prepared** for food and verify the required use-by information. Confirm TalkBack announces each radio choice and its selected state on an authorized device.

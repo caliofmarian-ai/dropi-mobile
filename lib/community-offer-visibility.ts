@@ -1,3 +1,10 @@
+import { MARKETPLACE_ITEM_CONDITIONS } from "../shared/marketplace-policy";
+
+export function communityOfferConditionLabel(recorded: string | null | undefined): string {
+  const condition = MARKETPLACE_ITEM_CONDITIONS.find((value) => value === recorded);
+  return condition ? condition[0].toUpperCase() + condition.slice(1) : "Condition unavailable";
+}
+
 export function communityOfferExpiryLabel(expiresAt: Date | string): string {
   const expiry = new Date(expiresAt);
   return Number.isFinite(expiry.getTime())
