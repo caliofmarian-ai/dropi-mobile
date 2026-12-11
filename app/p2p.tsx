@@ -254,6 +254,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const parcelLocationRequest = useRef<{ controller: AbortController; field: ParcelAddressField } | null>(null);
   const [capturingLocation, setCapturingLocation] = useState<ParcelAddressField | null>(null);
   const [locationFeedback, setLocationFeedback] = useState<{ field: ParcelAddressField; message: string } | null>(null);
+  const [devicePointReplacement, setDevicePointReplacement] = useState<{
+    field: ParcelAddressField;
+    address: string;
+    point: PrivateParcelLocation;
+  } | null>(null);
   const [packageDescription, setPackageDescription] = useState("");
   const [weightGrams, setWeightGrams] = useState("");
   const [addressReplacement, setAddressReplacement] = useState<{ requestId: number; field?: ParcelAddressField; withLocation: boolean; pointChange?: "replace" | "remove" } | null>(null);
@@ -343,6 +348,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   useEffect(() => {
     return () => parcelLocationRequest.current?.controller.abort();
   }, [token]);
+
+  useLayoutEffect(() => {
+    setDevicePointReplacement(null);
+    if (!isFocused) parcelLocationRequest.current?.controller.abort();
+  }, [isFocused, token]);
 
   useEffect(() => {
     if (watchExpiry) setExpiryClock(new Date());
@@ -524,25 +534,29 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       setCapturingLocation(null);
     }
     setLocationFeedback((current) => !field || current?.field === field ? null : current);
+    setDevicePointReplacement(null);
   }
 
-  async function attachParcelLocation(field: ParcelAddressField, address: string) {
+  async function attachParcelLocation(field: ParcelAddressField, address: string, previousPoint?: PrivateParcelLocation) {
     if (!user || !canAttachParcelLocation || !isCurrentSession(token) || !accountScreenActive.current
-      || parcelLocationRequest.current || parcelSubmissionInFlight.current || !address.trim()) return;
+      || !isFocused || parcelLocationRequest.current || parcelSubmissionInFlight.current || !address.trim()) return;
 
     setAddressReplacement(null);
+    setDevicePointReplacement(null);
     const controller = new AbortController();
     parcelLocationRequest.current = { controller, field };
     setCapturingLocation(field);
     setLocationFeedback(null);
-    const isCurrent = () => accountScreenActive.current && isCurrentSession(token)
+    const isCurrent = () => !controller.signal.aborted && accountScreenActive.current && isCurrentSession(token)
       && parcelLocationRequest.current?.controller === controller;
     try {
       const location = await readPrivateParcelDeviceLocation(controller.signal);
       if (!location || !isCurrent() || parcelSubmissionInFlight.current) return;
       setParcelAddresses((current) => {
         if (current?.ownerId !== user.id || current[field] !== address) return current;
-        return { ...current, [PARCEL_LOCATION_FIELDS[field]]: location };
+        const key = PARCEL_LOCATION_FIELDS[field];
+        if (current[key] !== previousPoint) return current;
+        return { ...current, [key]: location };
       });
     } catch (error) {
       if (isCurrent()) {
@@ -588,6 +602,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     if (!accountScreenActive.current || parcelSubmissionInFlight.current || parcelLocationRequest.current) return;
     const { changes, replacesEnteredAddress, pointChange } = planParcelAddressReuse(parcelDraft, parcel, field, points);
     if ((replacesEnteredAddress || pointChange || (withLocation && !field)) && !confirmed) {
+      setDevicePointReplacement(null);
       setAddressReplacement({ requestId: parcel.id, field, withLocation, pointChange });
       return;
     }
@@ -615,6 +630,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     const weight = parsePrivateParcelWeightGrams(weightGrams);
     if (weight === undefined) return Alert.alert("Invalid weight", PARCEL_WEIGHT_GUIDANCE);
     setAddressReplacement(null);
+    setDevicePointReplacement(null);
     parcelSubmissionInFlight.current = true;
     try {
       await createParcel.mutateAsync({
@@ -646,6 +662,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     const location = parcelAddresses?.ownerId === user?.id
       ? parcelAddresses?.[PARCEL_LOCATION_FIELDS[field]] : undefined;
     const disabled = createParcel.isPending || (!capturing && (!!capturingLocation || !address.trim()));
+    const confirmingReplacement = !!location && isFocused && devicePointReplacement?.field === field
+      && devicePointReplacement.address === address && devicePointReplacement.point === location;
     return (
       <View>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
@@ -653,7 +671,12 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             accessibilityRole="button"
             accessibilityState={{ disabled, busy: capturing }}
             disabled={disabled}
-            onPress={() => capturing ? stopParcelLocation(field) : void attachParcelLocation(field, address)}
+            onPress={() => {
+              if (capturing) return stopParcelLocation(field);
+              if (!location) return void attachParcelLocation(field, address);
+              setAddressReplacement(null);
+              setDevicePointReplacement({ field, address, point: location });
+            }}
             style={{ minHeight: 44, justifyContent: "center", opacity: disabled ? 0.5 : 1 }}
           >
             <Text style={{ color: colors.primary, fontWeight: "600" }}>
@@ -672,6 +695,23 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           <Text style={{ color: colors.foreground }}>
             Attached {endpoint} coordinates: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
           </Text>
+        )}
+        {confirmingReplacement && (
+          <View>
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>
+              Replace the attached {endpoint} point with your current location?
+            </Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+              <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center"
+                onPress={() => setDevicePointReplacement(null)}>
+                <Text style={{ color: colors.foreground }}>Keep attached point</Text>
+              </TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center" disabled={disabled}
+                accessibilityState={{ disabled }} onPress={() => void attachParcelLocation(field, address, location)}>
+                <Text style={{ color: colors.primary, fontWeight: "600" }}>Use current location instead</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         )}
         {locationFeedback?.field === field && (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>{locationFeedback.message}</Text>

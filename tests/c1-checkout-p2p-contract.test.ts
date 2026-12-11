@@ -9,6 +9,20 @@ function source(path: string) {
   return readFileSync(resolve(process.cwd(), path), "utf8");
 }
 
+test("Private parcel confirms current location before replacing an attached point", () => {
+  const screen = source("app/p2p.tsx");
+  const view = screen.slice(screen.indexOf("function renderParcelLocation("), screen.indexOf("async function cancelPrivateParcel("));
+  assert.match(view, /if \(!location\) return void attachParcelLocation\(field, address\);[\s\S]*?setDevicePointReplacement\(\{ field, address, point: location \}\)/);
+  assert.match(view, /devicePointReplacement\.address === address && devicePointReplacement\.point === location/);
+  assert.match(view, /onPress=\{\(\) => setDevicePointReplacement\(null\)\}>[\s\S]*?Keep attached point/);
+  assert.match(view, /onPress=\{\(\) => void attachParcelLocation\(field, address, location\)\}>[\s\S]*?Use current location instead/);
+  const capture = screen.slice(screen.indexOf("async function attachParcelLocation("), screen.indexOf("function removeParcelLocation("));
+  assert.match(capture, /!controller\.signal\.aborted && accountScreenActive\.current && isCurrentSession\(token\)/);
+  assert.match(capture, /current\?\.ownerId !== user\.id \|\| current\[field\] !== address/);
+  assert.match(capture, /if \(current\[key\] !== previousPoint\) return current;/);
+  assert.match(screen, /if \(!isFocused\) parcelLocationRequest\.current\?\.controller\.abort\(\);\s*\}, \[isFocused, token\]\)/);
+});
+
 test("Marketplace discovery uses live APIs and contains no product or merchant mocks", () => {
   const file = source("app/(tabs)/marketplace.tsx");
   assert.match(file, /trpc\.product\.listActive\.useQuery/);
