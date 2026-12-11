@@ -106,10 +106,10 @@ jobs:
           tests/live-tracking-client-contract.test.ts
           tests/operational-safety-certification.test.ts
           tests/p2p-moderation-consistency.test.ts
+          tests/p2p-photo-privacy.test.ts
 
       - name: TypeScript check
         run: pnpm check
 
       - name: Reject whitespace errors
         run: git diff --check origin/main...HEAD
-          tests/p2p-photo-privacy.test.ts
