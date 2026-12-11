@@ -44,12 +44,8 @@ const TRACKING_STOPS_READ_OPTIONS = {
 } as const;
 
 type TrackingStopsRead = {
-  data: {
-    pickup: string | null;
-    destination: string | null;
-    recordedDeliveryMode?: "drone" | "terrestrial" | null;
-  } | null | undefined;
-  showRecordedMode?: boolean;
+  data: { pickup: string | null; destination: string | null } | null | undefined;
+  transportLabel: string;
   isPending: boolean;
   isFetching: boolean;
   isError: boolean;
@@ -57,7 +53,7 @@ type TrackingStopsRead = {
   refetch: (options: { cancelRefetch: false }) => Promise<unknown>;
 };
 
-function DeliveryTrackingStops({ data, showRecordedMode, isPending, isFetching, isError, isPaused, refetch }: TrackingStopsRead) {
+function DeliveryTrackingStops({ data, transportLabel, isPending, isFetching, isError, isPaused, refetch }: TrackingStopsRead) {
   const refresh = useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]);
   useRefreshOnForeground(true, refresh);
 
@@ -79,12 +75,10 @@ function DeliveryTrackingStops({ data, showRecordedMode, isPending, isFetching, 
             <Text className="text-xs text-muted">Recorded destination</Text>
             <Text className="text-sm text-foreground">{data.destination ?? "Destination not recorded"}</Text>
           </View>
-          {showRecordedMode && (
-            <View>
-              <Text className="text-xs text-muted">Recorded transport</Text>
-              <Text className="text-sm text-foreground">{b2bDeliveryModeLabel(data.recordedDeliveryMode)}</Text>
-            </View>
-          )}
+          <View>
+            <Text className="text-xs text-muted">Recorded transport</Text>
+            <Text className="text-sm text-foreground">{transportLabel}</Text>
+          </View>
         </View>
       ) : (
         <Text className="mt-2 text-sm text-muted">Delivery stops unavailable</Text>
@@ -95,12 +89,13 @@ function DeliveryTrackingStops({ data, showRecordedMode, isPending, isFetching, 
 
 function MarketplaceTrackingStops({ orderId, viewerId }: { orderId: number; viewerId: number }) {
   const query = trpc.operations.myMarketplaceTrackingStops.useQuery({ orderId, viewerId }, TRACKING_STOPS_READ_OPTIONS);
-  return <DeliveryTrackingStops {...query} />;
+  const transportLabel = query.data?.recordedDeliveryMode === "drone" ? "Mode: Drone" : "Delivery mode unavailable";
+  return <DeliveryTrackingStops {...query} transportLabel={transportLabel} />;
 }
 
 function B2bTrackingStops({ deliveryId, viewerId }: { deliveryId: number; viewerId: number }) {
   const query = trpc.operations.myB2bTrackingStops.useQuery({ deliveryId, viewerId }, TRACKING_STOPS_READ_OPTIONS);
-  return <DeliveryTrackingStops {...query} showRecordedMode />;
+  return <DeliveryTrackingStops {...query} transportLabel={b2bDeliveryModeLabel(query.data?.recordedDeliveryMode)} />;
 }
 
 export default function LiveTrackingScreen() {
