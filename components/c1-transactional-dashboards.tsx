@@ -5,20 +5,13 @@ import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { OnboardingNudgeBanner } from "@/components/onboarding-nudge-banner";
 import { useDropiAuth } from "@/lib/auth-context";
-import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
+import { DELIVERY_MODE_INFO, marketplaceVehicleAssignmentLabel } from "@/lib/marketplace-data";
 import type { DeliveryMode } from "@/lib/marketplace-data";
 import { trpc } from "@/lib/trpc";
 import { ORDER_STATUS_COLORS, ORDER_STATUS_LABELS } from "@/shared/types";
 import type { OrderStatus } from "@/shared/types";
 
 export type C1TransactionalRole = "customer" | "merchant" | "delivery_partner";
-
-const VEHICLE_ICONS: Record<string, string> = {
-  drone: "🚁",
-  auto: "🚗",
-  van: "🚐",
-  ebike: "🚲",
-};
 
 function DeliveryModeBadge({ mode }: { mode: DeliveryMode | null }) {
   if (!mode) return <Text className="text-xs text-muted">Transport assignment unavailable</Text>;
@@ -232,11 +225,11 @@ function DeliveryPartnerDashboard() {
                       <View className="flex-1">
                         <Text className="text-sm font-semibold text-foreground">{item.merchantName}</Text>
                         <Text className="text-xs text-muted mt-1">{item.orderUid}</Text>
-                        {(item as any).isOwnerQaFixture ? (
-                          <Text className="text-xs text-primary font-bold mt-1">{(item as any).ownerQaLabel}</Text>
+                        {item.isOwnerQaFixture ? (
+                          <Text className="text-xs text-primary font-bold mt-1">{item.ownerQaLabel}</Text>
                         ) : null}
                         <Text className="text-xs text-muted mt-1">
-                          {item.vehicleType ? `${VEHICLE_ICONS[item.vehicleType]} ${item.vehicleType}` : "Vehicle assignment unavailable"}
+                          {marketplaceVehicleAssignmentLabel(item) ?? "Vehicle assignment unavailable"}
                           {" · "}{item.status.replace(/_/g, " ").toUpperCase()}
                         </Text>
                       </View>
@@ -258,7 +251,7 @@ function DeliveryPartnerDashboard() {
                         <Text className="text-white text-sm font-bold">Confirm pickup & start delivery</Text>
                       </TouchableOpacity>
                     )}
-                    {item.status === "in_execution" && item.vehicleType && (
+                    {item.status === "in_execution" && marketplaceVehicleAssignmentLabel(item) && (
                       <TouchableOpacity
                         className="bg-primary/10 border border-primary rounded-lg py-2 items-center mt-3"
                         onPress={() => router.push({
@@ -294,18 +287,18 @@ function DeliveryPartnerDashboard() {
                 <Text className="text-sm font-semibold text-foreground">{item.merchantName}</Text>
                 <Text className="text-xs text-muted mt-1">{item.orderUid}</Text>
               </View>
-              {(item as any).isOwnerQaFixture ? (
+              {item.isOwnerQaFixture ? (
                 <View className="bg-primary/10 border border-primary rounded-lg px-2 py-1">
                   <Text className="text-primary text-xs font-bold">OWNER QA</Text>
                 </View>
               ) : null}
             </View>
-            {(item as any).isOwnerQaFixture ? (
-              <Text className="text-xs text-primary font-bold mt-2">{(item as any).ownerQaLabel}</Text>
+            {item.isOwnerQaFixture ? (
+              <Text className="text-xs text-primary font-bold mt-2">{item.ownerQaLabel}</Text>
             ) : null}
             <Text className="text-xs text-muted mt-1">
-              {item.vehicleType ? `${VEHICLE_ICONS[item.vehicleType]} ${item.vehicleType}` : "Vehicle assignment pending"}
-              {item.vehicleId ? ` · ${item.vehicleId}` : ""}
+              {marketplaceVehicleAssignmentLabel(item) ?? "Vehicle assignment pending"}
+              {marketplaceVehicleAssignmentLabel(item) ? ` · ${item.vehicleId}` : ""}
               {` · ${item.packageWeight} kg · ETA ${item.estimatedTime} min`}
             </Text>
             <Text className="text-xs text-muted mt-1">{item.pickupZone} → {item.deliveryZone}</Text>

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Compare Marketplace vehicle assignments in Mission Radar (#425)
+
+With the authorized test courier, open **Mission Radar → My Marketplace Deliveries**. Compare **Assigned vehicle**, **Test vehicle** and **Vehicle assignment unavailable** with the corresponding synthetic cards in **Activ → C1 Marketplace**. In **Marketplace — READY**, a fixture can show its test vehicle, while an order without a complete assignment shows **Vehicle assignment pending**. The broadcast shortcut requires a concrete assignment. Its existing screen and server checks remain in force. Physical acceptance remains open.
+
 ## 2026-12-11 — Review the saved condition as the seller (#364)
 
 In **Shop → P2P → My community offers**, compare **Item condition** with the value submitted on your existing synthetic offer. Check **Condition unavailable** on an older fixture with no recognized condition. Refresh the history and verify that the card shows the current saved value. For food offers, check **View saved food declarations** on the same APK. Physical acceptance with the authorized seller remains open.

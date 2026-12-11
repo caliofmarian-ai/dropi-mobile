@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { marketplaceVehicleAssignmentLabel } from "../lib/marketplace-data";
 
 const missionSource = () => readFileSync("app/mission/[id].tsx", "utf8");
 
@@ -43,15 +44,24 @@ test("mission supervision cannot present demo telemetry as LIVE operational stat
   assert.doesNotMatch(mission, /mission\.distance \* 0\.6/);
 });
 
-test("Active shows a Marketplace vehicle only from recorded assignment fields", () => {
+test("Marketplace courier views share recorded vehicle labels", () => {
   const active = readFileSync("app/(tabs)/active.tsx", "utf8");
   const marketplaceCards = active.split("{marketplaceDeliveries.map((item) => {")[1]
     .split("{b2bMissions.length > 0")[0];
-  assert.match(marketplaceCards, /item\.vehicleType && item\.vehicleId\?\.trim\(\)/);
-  assert.match(marketplaceCards, /DELIVERY_MODE_INFO\[item\.vehicleType\]\?\.label/);
-  assert.match(marketplaceCards, /item\.isOwnerQaFixture \? "Test vehicle" : "Assigned vehicle"/);
-  assert.match(marketplaceCards, /"Vehicle assignment unavailable"/);
+  const radar = readFileSync("components/c1-transactional-dashboards.tsx", "utf8");
+  assert.match(marketplaceCards, /vehicleLabel = marketplaceVehicleAssignmentLabel\(item\)/);
+  assert.match(marketplaceCards, /vehicleLabel \?\? "Vehicle assignment unavailable"/);
+  assert.match(radar, /marketplaceVehicleAssignmentLabel\(item\) \?\? "Vehicle assignment unavailable"/);
+  assert.match(radar, /marketplaceVehicleAssignmentLabel\(item\) \?\? "Vehicle assignment pending"/);
   assert.doesNotMatch(marketplaceCards, /item\.(deliveryMode|fallbackMode)/);
+});
+
+test("Marketplace vehicle labels require a supported concrete type and nonblank asset ID", () => {
+  assert.equal(marketplaceVehicleAssignmentLabel({ vehicleType: "van", vehicleId: "qa-1" }), "Assigned vehicle: Van");
+  assert.equal(marketplaceVehicleAssignmentLabel({ vehicleType: "auto", vehicleId: "qa-2", isOwnerQaFixture: true }), "Test vehicle: Car");
+  assert.equal(marketplaceVehicleAssignmentLabel({ vehicleType: "auto", vehicleId: " " }), null);
+  assert.equal(marketplaceVehicleAssignmentLabel({ vehicleId: "qa-3" }), null);
+  assert.equal(marketplaceVehicleAssignmentLabel({ vehicleType: "multimodal", vehicleId: "qa-4" }), null);
 });
 
 test("mission hooks remain stable across loading and resolved renders", () => {
