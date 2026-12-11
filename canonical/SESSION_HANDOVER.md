@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Review point changes before applying a saved parcel address (#362)
+
+In **Shop → P2P → Private parcel**, attach a point to a synthetic draft endpoint and open its saved address chooser. Compare a different saved point, the same saved point, and an address without a saved point. The action explains when it will replace or remove the attached point, including when the address text matches. Applying one endpoint preserves the other. The physical Android check remains open.
+
 ## 2026-12-11 — Confirm private parcel GPS replacement (#362)
 
 In **Shop → P2P → Private parcel**, use an authorized test account and a synthetic draft with an attached pickup or delivery point. Tap **Use current location for pickup** or the delivery equivalent. **Keep attached point** preserves the draft. **Use current location instead** starts the foreground capture. Cancel or deny permission and check that the existing point survives. Compare a successful capture and verify that the other endpoint is untouched. Editing the address or leaving the screen invalidates the pending capture. Record the physical permission and capture result separately.

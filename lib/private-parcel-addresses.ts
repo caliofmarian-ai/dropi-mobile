@@ -36,6 +36,13 @@ export function selectRecordedParcelPoints(parcel: RecordedParcelPoints, field?:
   return pickupLocation && deliveryLocation ? { pickupLocation, deliveryLocation } : undefined;
 }
 
+export function parcelPointChange(current?: PrivateParcelLocation, next?: PrivateParcelLocation | null) {
+  if (!current) return undefined;
+  if (!next) return "remove";
+  if (current.latitude !== next.latitude || current.longitude !== next.longitude) return "replace";
+  return undefined;
+}
+
 export function planParcelAddressReuse(
   draft: ParcelAddressDraft,
   saved: ParcelAddresses,
@@ -51,9 +58,7 @@ export function planParcelAddressReuse(
     const nextPoint = points?.[pointKey];
     changes[key] = saved[key];
     changes[pointKey] = nextPoint;
-    if (currentPoint && (currentPoint.latitude !== nextPoint?.latitude || currentPoint.longitude !== nextPoint?.longitude)) {
-      pointChange = nextPoint ? "replace" : "remove";
-    }
+    pointChange = parcelPointChange(currentPoint, nextPoint) ?? pointChange;
   }
 
   const replacesEnteredAddress = fields.some((key) => {

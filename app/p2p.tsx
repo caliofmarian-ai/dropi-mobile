@@ -249,7 +249,9 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   });
 
   const [parcelAddresses, setParcelAddresses] = useState<OwnedParcelAddresses | null>(null);
-  const parcelDraft = parcelAddresses && parcelAddresses.ownerId === user?.id ? parcelAddresses : EMPTY_PARCEL_ADDRESSES;
+  const parcelDraft: ParcelAddressDraft = parcelAddresses && parcelAddresses.ownerId === user?.id
+    ? parcelAddresses
+    : EMPTY_PARCEL_ADDRESSES;
   const { pickupAddress, deliveryAddress } = parcelDraft;
   const parcelLocationRequest = useRef<{ controller: AbortController; field: ParcelAddressField } | null>(null);
   const [capturingLocation, setCapturingLocation] = useState<ParcelAddressField | null>(null);
@@ -1124,14 +1126,14 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           {renderParcelLocation("pickupAddress", pickupAddress)}
           {canUseSavedAddresses && (
             <ParcelSavedAddressPicker key={`${token}:pickup`} userId={user.id} endpoint="pickup"
-              disabled={createParcel.isPending} allowLocation={canAttachParcelLocation}
+              disabled={createParcel.isPending} allowLocation={canAttachParcelLocation} draftLocation={parcelDraft.pickupLocation}
               onUse={(address, location) => editParcelAddress("pickupAddress", address, location)} />
           )}
           <TextInput editable={!createParcel.isPending} value={deliveryAddress} onChangeText={(value) => editParcelAddress("deliveryAddress", value)} placeholder="Delivery address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
           {renderParcelLocation("deliveryAddress", deliveryAddress)}
           {canUseSavedAddresses && (
             <ParcelSavedAddressPicker key={`${token}:delivery`} userId={user.id} endpoint="delivery"
-              disabled={createParcel.isPending} allowLocation={canAttachParcelLocation}
+              disabled={createParcel.isPending} allowLocation={canAttachParcelLocation} draftLocation={parcelDraft.deliveryLocation}
               onUse={(address, location) => editParcelAddress("deliveryAddress", address, location)} />
           )}
           <TextInput editable={!createParcel.isPending} value={packageDescription} onChangeText={setPackageDescription} placeholder="Package description" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />

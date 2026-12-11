@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Explain saved address point changes before applying (#362)
+
+- Check same, changed, missing and zero-valued point coordinates. Verify pickup and delivery receive only their own draft point, and replacement and removal messages describe the corresponding actions.
+- On the compatible Android release, select accounts' authorized synthetic address data. Check both actions with a point attached to each draft endpoint. Verify the action and its consequence with TalkBack, and record physical acceptance separately.
+
 ## M1 — Confirm replacing a private parcel point with device GPS (#362)
 
 - Check the existing point confirmation, the direct capture when there is no point, and the same-session and unchanged-endpoint guards. The foreground capture suite covers denial, cancellation, timeout, and watcher disposal.
