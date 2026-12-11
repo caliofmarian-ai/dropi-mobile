@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Review the seller's recorded item condition (#364)
+
+- The display contract uses the existing condition label on refreshed, owner-filtered history cards. Recognized values and the historical unavailable state use the same language as the buyer detail.
+- On a compatible Android build with the existing authorized C1 seller, compare a saved condition and a historical unavailable condition. Refresh and verify that the label follows the current owner read. Record physical acceptance separately.
+
 ## M1 — Review seller food declarations from private offer history (#364)
 
 - The display contract covers saved declarations, required missing details, optional and recorded dates, and the fresh owner-history gate. It keeps buyer acknowledgement and moderation fields out of the seller control.

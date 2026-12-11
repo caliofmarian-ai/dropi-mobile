@@ -56,6 +56,14 @@ test("the food disclosure distinguishes unknown required details and optional da
   assert.match(panel, /hasMissingDeclarations && \([\s\S]*?Treat the missing details as unknown/);
 });
 
+test("seller history shows the saved condition from the refreshed owner rows", () => {
+  const screen = source("app/p2p.tsx");
+  const history = screen.slice(screen.indexOf("ownOffers.map("), screen.indexOf("My private parcels</Text>"));
+  assert.match(history, /Item condition: \{communityOfferConditionLabel\(offer\.itemCondition\)\}/);
+  assert.match(screen, /offerHistory\.filter\(\(offer\) => offer\.ownerId === user\?\.id\)/);
+  assert.match(screen, /offerHistory = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
+});
+
 test("seller history displays the owner's recorded food declarations with no acknowledgement action", () => {
   const screen = source("app/p2p.tsx");
   const section = screen.slice(screen.indexOf("function OfferHistoryFoodDeclarations"), screen.indexOf("export default function P2pScreen"));
