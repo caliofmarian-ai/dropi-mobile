@@ -31,7 +31,7 @@ import {
   MARKETPLACE_MAX_LISTING_IMAGES,
   type MarketplaceItemCondition,
 } from "@/shared/marketplace-policy";
-import { parsePrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS, type PrivateParcelLocation } from "@/shared/private-parcel-policy";
+import { normalizePrivateParcelLocation, parsePrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS, type PrivateParcelLocation } from "@/shared/private-parcel-policy";
 
 type OfferType = "donation" | "free_transfer" | "fixed_price";
 const OFFER_STATUS_LABELS = {
@@ -43,6 +43,12 @@ const OFFER_STATUS_LABELS = {
 const PARCEL_LOCATION_FIELDS = { pickupAddress: "pickupLocation", deliveryAddress: "deliveryLocation" } as const;
 type ParcelLocations = Partial<Record<(typeof PARCEL_LOCATION_FIELDS)[ParcelAddressField], PrivateParcelLocation>>;
 type OwnedParcelAddresses = ParcelAddresses & ParcelLocations & { ownerId: number };
+type ParcelHistoryAddress = ParcelAddresses & {
+  id: number;
+  ownerId: number;
+  pickupLocation?: PrivateParcelLocation | null;
+  deliveryLocation?: PrivateParcelLocation | null;
+};
 const PARCEL_WEIGHT_GUIDANCE = `Enter 1 to ${PRIVATE_PARCEL_MAX_WEIGHT_GRAMS} grams using digits only.`;
 const EMPTY_PARCEL_ADDRESSES: ParcelAddresses = { pickupAddress: "", deliveryAddress: "" };
 const PARCEL_ADDRESS_REUSE_OPTIONS = [
@@ -215,7 +221,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const [locationFeedback, setLocationFeedback] = useState<{ field: ParcelAddressField; message: string } | null>(null);
   const [packageDescription, setPackageDescription] = useState("");
   const [weightGrams, setWeightGrams] = useState("");
-  const [addressReplacement, setAddressReplacement] = useState<{ requestId: number; field?: ParcelAddressField } | null>(null);
+  const [addressReplacement, setAddressReplacement] = useState<{ requestId: number; field?: ParcelAddressField; withLocation: boolean } | null>(null);
   const [expandedParcelId, setExpandedParcelId] = useState<number | null>(null);
   const [parcelToCancel, setParcelToCancel] = useState<{ requestId: number; viewerId: number } | null>(null);
   const screenScroll = useRef<ScrollView>(null);
@@ -534,8 +540,15 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     }));
   }
 
-  function reuseParcelAddresses(parcel: ParcelAddresses & { id: number; ownerId: number }, field?: ParcelAddressField, confirmed = false) {
-    if (parcel.ownerId !== user?.id) return;
+  function getReusableParcelLocation(parcel: ParcelHistoryAddress, field?: ParcelAddressField) {
+    const location = field && canAttachParcelLocation ? parcel[PARCEL_LOCATION_FIELDS[field]] : undefined;
+    return location ? normalizePrivateParcelLocation(location) : undefined;
+  }
+
+  function reuseParcelAddresses(parcel: ParcelHistoryAddress, field?: ParcelAddressField, confirmed = false, withLocation = false) {
+    if (parcel.ownerId !== user?.id || !parcelHistoryReady) return;
+    const location = withLocation ? getReusableParcelLocation(parcel, field) : undefined;
+    if (withLocation && !location) return;
     const { changes, replacesEnteredAddress } = planParcelAddressReuse(
       { pickupAddress, deliveryAddress },
       parcel,
@@ -543,18 +556,20 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     );
     if (!accountScreenActive.current || parcelSubmissionInFlight.current) return;
     if (replacesEnteredAddress && !confirmed) {
-      setAddressReplacement({ requestId: parcel.id, field });
+      setAddressReplacement({ requestId: parcel.id, field, withLocation });
       return;
     }
-    if (confirmed && (addressReplacement?.requestId !== parcel.id || addressReplacement.field !== field)) return;
+    if (confirmed && (addressReplacement?.requestId !== parcel.id || addressReplacement.field !== field
+      || addressReplacement.withLocation !== withLocation)) return;
     setAddressReplacement(null);
     stopParcelLocation(field);
+    const locations: ParcelLocations = field && location ? { [PARCEL_LOCATION_FIELDS[field]]: location } : {};
     setParcelAddresses((current) => {
       if (current && current.ownerId !== parcel.ownerId) return current;
       return {
         ...(current ?? EMPTY_PARCEL_ADDRESSES), ...changes, ownerId: parcel.ownerId,
-        pickupLocation: changes.pickupAddress === undefined ? current?.pickupLocation : undefined,
-        deliveryLocation: changes.deliveryAddress === undefined ? current?.deliveryLocation : undefined,
+        pickupLocation: changes.pickupAddress === undefined ? current?.pickupLocation : locations.pickupLocation,
+        deliveryLocation: changes.deliveryAddress === undefined ? current?.deliveryLocation : locations.deliveryLocation,
       };
     });
     screenScroll.current?.scrollTo({ y: parcelFormTop.current, animated: true });
@@ -1129,26 +1144,38 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                         {addressReplacement.field === "pickupAddress" ? "Replace the entered pickup address?"
                           : addressReplacement.field === "deliveryAddress" ? "Replace the entered delivery address?"
                           : "Replace both addresses with the ones from this request?"}
+                        {addressReplacement.withLocation ? " The saved point will also be attached." : ""}
                       </Text>
                       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
                         <TouchableOpacity accessibilityRole="button" onPress={() => setAddressReplacement(null)} style={{ minHeight: 44, justifyContent: "center" }}>
                           <Text style={{ color: colors.primary, fontWeight: "600" }}>Keep entered details</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity accessibilityRole="button" disabled={createParcel.isPending} onPress={() => reuseParcelAddresses(parcel, addressReplacement.field, true)} style={{ minHeight: 44, justifyContent: "center" }}>
+                        <TouchableOpacity accessibilityRole="button" disabled={createParcel.isPending} onPress={() => reuseParcelAddresses(parcel, addressReplacement.field, true, addressReplacement.withLocation)} style={{ minHeight: 44, justifyContent: "center" }}>
                           <Text style={{ color: colors.primary, fontWeight: "600" }}>Replace details</Text>
                         </TouchableOpacity>
                       </View>
                     </View>
                   ) : PARCEL_ADDRESS_REUSE_OPTIONS.map(({ field, label }) => (
-                    <TouchableOpacity
-                      key={label}
-                      accessibilityRole="button"
-                      disabled={createParcel.isPending}
-                      onPress={() => reuseParcelAddresses(parcel, field)}
-                      style={{ minHeight: 44, justifyContent: "center", opacity: createParcel.isPending ? 0.5 : 1 }}
-                    >
-                      <Text style={{ color: colors.primary, fontWeight: "600" }}>{label}</Text>
-                    </TouchableOpacity>
+                    <View key={label}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        disabled={createParcel.isPending}
+                        onPress={() => reuseParcelAddresses(parcel, field)}
+                        style={{ minHeight: 44, justifyContent: "center", opacity: createParcel.isPending ? 0.5 : 1 }}
+                      >
+                        <Text style={{ color: colors.primary, fontWeight: "600" }}>{label}</Text>
+                      </TouchableOpacity>
+                      {getReusableParcelLocation(parcel, field) && (
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          disabled={createParcel.isPending}
+                          onPress={() => reuseParcelAddresses(parcel, field, false, true)}
+                          style={{ minHeight: 44, justifyContent: "center", opacity: createParcel.isPending ? 0.5 : 1 }}
+                        >
+                          <Text style={{ color: colors.primary, fontWeight: "600" }}>{label} and saved point</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
                   ))}
                 </View>
               )}

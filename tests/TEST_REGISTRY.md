@@ -45,6 +45,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Reuse recorded private parcel points (#362)
+
+- The C1/P2P contract checks explicit point reuse, the private owner read, confirmation scope and preservation of the untouched endpoint. Android can copy the saved point only with the address for that endpoint.
+- On the exact APK, apply an existing authorized test request's pickup address and point. Confirm that the delivery draft stays intact. Repeat with address text only and verify that the pickup point is removed. Editing the pickup address also clears its point. Record physical Android acceptance separately.
+
 ## M1 — Submitted photos in seller offer history (#364)
 
 - `tests/p2p-db-media-storage-contract.test.ts` covers the submitted photo order, download scope, uncached rendering and retry for a failed image.

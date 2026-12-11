@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+The [#559 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/559#issuecomment-7614892206) verifies the seller photo gallery on the Android development channel and Railway at `a027ab0`. The standalone `3a48e64` APK precedes the gallery.
+
 The [#558 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/558#issuecomment-7614056697) verifies the grouped standalone APK at `3a48e64`, its exact Android 11 emulator smoke, the separate development OTA, and the same Railway revision. The APK embeds both private parcel history refresh and the primary photo label in moderation. Authenticated physical acceptance remains open.
 
 The [#557 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/557#issuecomment-7612572006) verifies the private parcel history update on Railway at `b476be2` and the separate Android development OTA. The installed owner APK at `c9fd99e` predates the change.
@@ -140,6 +142,7 @@ Key state:
   Parcel submission checks required fields, locks the visible draft during one outstanding request and keeps it when acknowledgement is unavailable. The app refreshes account-scoped history, and the server rejects an account mismatch on the submitted draft.
   Android lets the signed-in customer attach a one-time device position to either typed address with foreground permission. Editing, replacing or removing the address discards its draft coordinates. The owner can read the stored positions privately on a compatible build. Marketplace discovery and generic logs exclude them, and account erasure deletes them with the request. Physical-device permission and acceptance and map selection remain open.
   Signed-in account holders can add, edit or remove named addresses in Profile. The private parcel form lets a customer choose and confirm a saved pickup or delivery address, then edit the copied address. The book stays private to the personal session, participates in subject export and erasure, and never rewrites older parcel requests.
+  From the current owner's private history, Android can explicitly copy a recorded address and its saved point into the corresponding parcel draft field. Address-only choices still remove any old point on the affected field. Replacing entered text requires confirmation.
   Private parcel history checks the current account again when opening the screen or returning to the foreground. While it checks, older records and their actions are hidden. Cancel and address-replacement prompts clear, while the draft remains editable. A failed read offers a retry.
 - Data Persistence & Sync — partial; offline strategy and some persisted preferences/addresses remain open;
 - Community Offer pricing (#362) — the form and the server require an explicit currency for each fixed price. The form previews the validated amount with its currency and enables submission only after both are present. The server rejects amounts that do not fit the stored precision. My community offers, moderation and Marketplace show the same stored amount and currency. A missing or unreadable fixed price is shown as unavailable. Account preference, conversion and Android acceptance remain open;

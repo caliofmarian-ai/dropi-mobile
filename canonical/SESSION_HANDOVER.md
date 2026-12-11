@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Reuse a saved private parcel point from history (#362)
+
+In **Shop → P2P → My private parcels**, expand an authorized test request with a recorded point and choose **Use pickup address and saved point** or its delivery equivalent. Confirm if the draft already has a different address. The selected endpoint gets the saved point. The other endpoint and parcel contents keep their draft values. The existing text-only actions and editing can clear a point. Use a compatible Android build and record physical acceptance separately.
+
 ## 2026-12-11 — Review submitted Community Offer photos in seller history (#364)
 
 In **Shop → P2P → My community offers**, locate an authorized synthetic listing whose primary photo was changed before submission. The saved first photo is **Primary photo**. Use **Show additional photos** to check the remaining saved order. If a photo cannot load, use its **Retry photo** action. Refreshing history or leaving the seller session removes the current gallery. Record Android physical acceptance separately.
