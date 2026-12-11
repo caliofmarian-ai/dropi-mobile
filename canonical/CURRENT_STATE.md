@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+The [#550 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/550#issuecomment-7605535011) verifies Railway and the development OTA at `2ebbecb`. The owner APK at `cf0186d` uses its embedded bundle.
+
 The [#549 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/549#issuecomment-7604628022) verifies the grouped #548 and #549 owner APK at `cf0186d`, the matching Railway revision and the development OTA. The exact APK passed guest navigation on Android 11. Authenticated physical acceptance remains open.
 
 The [#548 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/548#issuecomment-7603089507) verifies Railway and the development OTA at `6c4e015`. The owner APK at `926696d` uses its embedded bundle.
@@ -220,6 +222,8 @@ The seller's existing Community Offer form lists the requirements still outstand
 The Community Offer form requires the seller to choose **Item condition**. A new draft or a change of category clears the selection. **Other** remains available as an explicit choice. Moderation receives the existing condition field from the submission.
 
 The form shows the existing occasional Community Offer rules beside the Marketplace posting declarations. Opening or closing the guidance leaves the explicit acknowledgement as the seller's own choice. The guidance follows 04-ZIP Anexa 6B §§3.3–3.3.1 and the C1 positioning resolution.
+
+The approved Community Offer details show the recorded item condition after the current listing is rechecked. Missing or unsupported historical values display as unavailable. The same panel continues to show seller food declarations where applicable.
 
 The food panel uses a listing-specific filter on the approved, unexpired discovery read. New entries can change the first page without hiding the selected offer. The panel keeps its own expiry and retry state. The selection belongs to the current Marketplace visit, account and zone. Leaving that context clears it.
 

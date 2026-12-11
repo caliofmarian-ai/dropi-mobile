@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { filterSavedParcelAddresses, planParcelAddressReuse } from "../lib/private-parcel-addresses";
-import { communityOfferExpiryLabel, visibleCommunityOffers } from "../lib/community-offer-visibility";
+import { communityOfferConditionLabel, communityOfferExpiryLabel, visibleCommunityOffers } from "../lib/community-offer-visibility";
 
 function source(path: string) {
   return readFileSync(resolve(process.cwd(), path), "utf8");
@@ -52,6 +52,18 @@ test("the food disclosure distinguishes unknown required details and optional da
   assert.match(panel, /filter\(\(\{ required, value \}\) => required \|\| value\)/);
   assert.match(panel, /hasMissingDeclarations = fields\.some\(\(\{ value \}\) => !value\)/);
   assert.match(panel, /hasMissingDeclarations && \([\s\S]*?Treat the missing details as unknown/);
+});
+
+test("offer details show only the recorded condition after the selected offer is rechecked", () => {
+  for (const [value, label] of [["new", "New"], ["used", "Used"], ["prepared", "Prepared"], ["other", "Other"]]) {
+    assert.equal(communityOfferConditionLabel(value), label);
+  }
+  for (const value of [null, undefined, "", "legacy", "constructor"]) {
+    assert.equal(communityOfferConditionLabel(value), "Condition unavailable");
+  }
+  const file = source("app/(tabs)/marketplace.tsx");
+  const panel = file.slice(file.indexOf("function CommunityOfferDetails("), file.indexOf("function ProductCard("));
+  assert.match(panel, /checking \? \([\s\S]*?\) : offer \? \([\s\S]*?communityOfferConditionLabel\(offer.itemCondition\)/);
 });
 
 test("Marketplace and food declarations show the stored offer expiry as local date and time", () => {
