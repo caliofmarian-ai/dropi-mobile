@@ -515,13 +515,18 @@ export const operationsRouter = router({
       const [stops] = await db.select({
         pickup: b2bDeliveries.pickupAddress,
         destination: b2bDeliveries.deliveryAddress,
+        recordedDeliveryMode: b2bDeliveries.deliveryMode,
       }).from(b2bDeliveries).innerJoin(stores, eq(stores.id, b2bDeliveries.storeId)).where(and(
         eq(b2bDeliveries.id, input.deliveryId),
         inArray(b2bDeliveries.status, B2B_IN_PROGRESS_STATUSES),
         participant,
       )).limit(1);
 
-      return stops ? { pickup: stops.pickup?.trim() || null, destination: stops.destination?.trim() || null } : null;
+      return stops ? {
+        pickup: stops.pickup?.trim() || null,
+        destination: stops.destination?.trim() || null,
+        recordedDeliveryMode: stops.recordedDeliveryMode,
+      } : null;
     }),
 
   myPilotMissions: protectedProcedure

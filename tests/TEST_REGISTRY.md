@@ -45,6 +45,12 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Recorded B2B transport in Live Tracking (#426)
+
+- `tests/b2b-delivery-mode.test.ts` exercises the tracking procedure with saved modes and missing data, checks the merchant and courier query filters, and rejects mismatched personal sessions before a database read.
+- `tests/live-tracking-client-contract.test.ts` verifies that the B2B mode uses the existing display helper and the tracking card's fresh-read states.
+- On a compatible Android build, verify **Recorded transport** in **Live Tracking → Delivery stops** for assigned B2B fixtures with a saved mode and with no mode. Repeat as the authorized merchant and courier. Record physical acceptance separately.
+
 ## M1 — Reuse recorded private parcel points (#362)
 
 - The C1/P2P contract checks explicit point reuse, the private owner read, confirmation scope and preservation of the untouched endpoint. Android can copy the saved point only with the address for that endpoint.
