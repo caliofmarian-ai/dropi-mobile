@@ -1,0 +1,76 @@
+import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { expect, it } from "vitest";
+import { p2pCommunityListings, p2pListingMedia } from "../../drizzle/p2p-schema";
+import { auditLogs, users } from "../../drizzle/schema";
+import type { TrpcContext } from "../../server/_core/context";
+import { getDb } from "../../server/db";
+import { p2pRouter } from "../../server/p2p-router";
+
+it("allows only one submission for the seller's final active Community Offer slot", async () => {
+  const database = new URL(process.env.DATABASE_URL || "");
+  expect(database.hostname).toBe("127.0.0.1");
+  expect(database.pathname).toBe("/dropi_privacy_qa");
+  const db = (await getDb())!;
+  const suffix = randomUUID();
+  const zone = "Offer QA " + suffix;
+  const [{ id: ownerId }] = await db.insert(users).values({
+    openId: "offer-qa-" + suffix, dropiRole: "customer", channel: "C1", isActive: true, zone,
+  }).$returningId();
+  const [user] = await db.select().from(users).where(eq(users.id, ownerId));
+  const caller = p2pRouter.createCaller({
+    user, req: { headers: {}, ip: "127.0.0.1" }, res: {},
+  } as TrpcContext);
+  const expiresAt = new Date(Date.now() + 3_600_000);
+  const [first, second] = await db.insert(p2pCommunityListings).values([
+    { ownerId, zone, title: "Existing approved fixture", offerType: "donation", status: "approved", expiresAt },
+    { ownerId, zone, title: "Existing pending fixture", offerType: "donation", status: "pending_review", expiresAt },
+    { ownerId, zone, title: "Closed fixture", offerType: "donation", status: "closed", expiresAt },
+    { ownerId, zone, title: "Expired fixture", offerType: "donation", status: "approved", expiresAt: new Date(Date.now() - 3_600_000) },
+  ]).$returningId();
+
+  const draft = {
+    viewerId: ownerId,
+    offerType: "donation",
+    expiresAt,
+    zone,
+    category: "Other",
+    itemCondition: "used",
+    images: [{
+      fileBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQmPYBAAJoAZ/uQxFeAAAAAElFTkSuQmCC",
+      fileName: "synthetic.png",
+      contentType: "image/png",
+    }],
+    attestation: {
+      rulesAccepted: true, truthfulListing: true, authorizedToOffer: true,
+      notProhibitedRestricted: true, moderationAcknowledged: true,
+    },
+  } as const;
+
+  const results = await Promise.allSettled(["First draft", "Second draft", "Third draft"].map((title) =>
+    caller.createCommunityOffer({ ...draft, title, images: [...draft.images] }),
+  ));
+  const saved = results.filter((result) => result.status === "fulfilled");
+  const rejected = results.filter((result) => result.status === "rejected");
+  expect(saved).toHaveLength(1);
+  expect(rejected).toHaveLength(2);
+  for (const result of rejected) {
+    expect(result.reason).toMatchObject({ code: "CONFLICT", message: expect.stringContaining("at most 3") });
+  }
+  expect(saved[0].value.status).toBe("pending_review");
+  const photos = await db.select().from(p2pListingMedia).where(eq(p2pListingMedia.ownerId, ownerId));
+  expect(photos.map((photo) => photo.listingId)).toEqual([saved[0].value.listingId]);
+  const audit = await db.select().from(auditLogs).where(and(
+    eq(auditLogs.userId, ownerId), eq(auditLogs.action, "p2p.community_offer.created"),
+  ));
+  expect(audit.map((event) => event.resourceId)).toEqual([String(saved[0].value.listingId)]);
+
+  await caller.closeCommunityOffer({ listingId: first.id, viewerId: ownerId });
+  await expect(caller.createCommunityOffer({ ...draft, title: "Retry retained draft", images: [...draft.images] }))
+    .resolves.toMatchObject({ status: "pending_review" });
+  const history = await caller.myCommunityOffers({ viewerId: ownerId });
+  expect(history.find((offer) => offer.id === second.id)?.status).toBe("pending_review");
+  await db.update(users).set({ isActive: false }).where(eq(users.id, ownerId));
+  await expect(caller.createCommunityOffer({ ...draft, title: "Inactive seller draft", images: [...draft.images] }))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
+});

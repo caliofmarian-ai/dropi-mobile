@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Enforce the active Community Offer limit on MySQL (#364)
+
+- Two parallel submissions with two active offers must create exactly one pending offer and one associated photo and audit event. Closed and expired rows do not consume a slot. Closing an active offer allows the retained draft to be sent.
+- On compatible Android, use an authorized synthetic seller and check the limit and draft retention from **Shop → P2P → Community offer**. Report physical-device results separately.
+
 ## M1 — Community Offer photo access after closure or expiry (#364)
 
 - In the isolated HTTP test, load an approved photo. Both public successes and denials carry `private, no-store`. Recheck with the earlier ETag after the offer closes or expires. The public requester receives HTTP 401 and the authorized seller can still load the photo. The existing cases cover the reviewer and unrelated account.

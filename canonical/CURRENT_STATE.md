@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+Community Offer submission enforces the existing three-active-offer limit inside the seller transaction. A concurrent submission at the last available slot can save one pending offer. Other drafts receive the limit message and stay available for editing. Android physical acceptance remains in #364.
+
 Community Offer photo requests check the current status and expiry on every reload. Public and protected preview responses now prohibit HTTP caching, so new responses cannot be reused after a seller closes the offer. The existing Android client requests these previews without its image cache. Physical acceptance remains tracked in #364.
 
 The [#572 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/572#issuecomment-7632317758) verifies new Community Offer photo normalization on Railway at `bc25f1b` and the separate development OTA. The installed internal APK already uses its submission API. Authenticated physical acceptance remains open.

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Enforce the active Community Offer limit for simultaneous submissions (#364)
+
+In **Shop → P2P → Community offer**, use an authorized synthetic seller with two unexpired offers. When submissions compete for the last slot, one enters moderation and the other keeps its draft with the existing three-active-offer message. The seller can close an active offer in **My community offers** before using the freed slot. The MySQL test uses disposable data. Record physical Android acceptance separately.
+
 ## 2026-12-11 — Recheck Community Offer photo access after closure or expiry (#364)
 
 Compare a public preview with the same preview requested again after an authorized seller closes a synthetic offer or it expires. A new signed-out request is denied; the seller can still reopen their photo in **Shop → P2P → My community offers**. The isolated HTTP test covers requests carrying the earlier ETag. Prevailing cache directives on earlier responses and images already displayed on screen are outside this update. Record physical Android acceptance separately.

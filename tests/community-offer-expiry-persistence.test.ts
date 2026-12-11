@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { p2pCommunityListings, p2pListingMedia, type InsertP2pListingMedia } from "../drizzle/p2p-schema";
+import { users } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
 
@@ -39,11 +40,17 @@ function prepareTransaction(mediaSavedAt: Date) {
   const insert = vi.fn((table: typeof p2pCommunityListings | typeof p2pListingMedia) => ({
     values: table === p2pCommunityListings ? listingValues : mediaValues,
   }));
+  const select = () => ({
+    from: (table: unknown) => ({
+      where: () => table === users
+        ? { for: async () => [{ isActive: true, dropiRole: "customer", channel: "C1", zone: "Test Zone" }] }
+        : Promise.resolve([{ count: 0 }]),
+    }),
+  });
   const committed = vi.fn();
   db.getDb.mockResolvedValue({
-    select: () => ({ from: () => ({ where: async () => [{ count: 0 }] }) }),
-    transaction: async (run: (tx: { insert: typeof insert }) => Promise<number>) => {
-      const listingId = await run({ insert });
+    transaction: async (run: (tx: { insert: typeof insert; select: typeof select }) => Promise<number>) => {
+      const listingId = await run({ insert, select });
       committed();
       return listingId;
     },

@@ -46,14 +46,14 @@ jobs:
           tests/audit-capture-attribution.test.ts
           tests/c1-audit-separation-contract.test.ts
           tests/audit-investigator-export.test.ts
-      - name: Account erasure over HTTP with persisted account media
+      - name: Account erasure and Community Offers on MySQL
         env:
           DATABASE_URL: mysql://qa:disposable-local-qa@127.0.0.1:${{ job.services.mysql.ports[3306] }}/dropi_privacy_qa
           JWT_SECRET: ci-privacy-erasure-secret
           VITE_APP_ID: dropi-privacy-qa
         run: |
           node --import tsx scripts/migrate.ts
-          pnpm exec vitest run scripts/qa/privacy-erasure.mysql.test.ts
+          pnpm exec vitest run scripts/qa/privacy-erasure.mysql.test.ts scripts/qa/community-offer-limit.mysql.test.ts
       - name: Operational regressions
         run: >-
           pnpm exec vitest run
