@@ -12,7 +12,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
-import { planParcelAddressReuse, type ParcelAddresses, type ParcelAddressField } from "@/lib/private-parcel-addresses";
+import { PARCEL_LOCATION_FIELDS, planParcelAddressReuse, type ParcelAddressDraft, type ParcelAddressField, type ParcelAddresses } from "@/lib/private-parcel-addresses";
 import {
   communityOfferExpiryOn,
   communityOfferExpiryRefreshDelay,
@@ -40,9 +40,7 @@ const OFFER_STATUS_LABELS = {
   rejected: "Rejected",
   closed: "Closed",
 };
-const PARCEL_LOCATION_FIELDS = { pickupAddress: "pickupLocation", deliveryAddress: "deliveryLocation" } as const;
-type ParcelLocations = Partial<Record<(typeof PARCEL_LOCATION_FIELDS)[ParcelAddressField], PrivateParcelLocation>>;
-type OwnedParcelAddresses = ParcelAddresses & ParcelLocations & { ownerId: number };
+type OwnedParcelAddresses = ParcelAddressDraft & { ownerId: number };
 type ParcelHistoryAddress = ParcelAddresses & {
   id: number;
   ownerId: number;
@@ -213,15 +211,14 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   });
 
   const [parcelAddresses, setParcelAddresses] = useState<OwnedParcelAddresses | null>(null);
-  const { pickupAddress, deliveryAddress } = parcelAddresses && parcelAddresses.ownerId === user?.id
-    ? parcelAddresses
-    : EMPTY_PARCEL_ADDRESSES;
+  const parcelDraft = parcelAddresses && parcelAddresses.ownerId === user?.id ? parcelAddresses : EMPTY_PARCEL_ADDRESSES;
+  const { pickupAddress, deliveryAddress } = parcelDraft;
   const parcelLocationRequest = useRef<{ controller: AbortController; field: ParcelAddressField } | null>(null);
   const [capturingLocation, setCapturingLocation] = useState<ParcelAddressField | null>(null);
   const [locationFeedback, setLocationFeedback] = useState<{ field: ParcelAddressField; message: string } | null>(null);
   const [packageDescription, setPackageDescription] = useState("");
   const [weightGrams, setWeightGrams] = useState("");
-  const [addressReplacement, setAddressReplacement] = useState<{ requestId: number; field?: ParcelAddressField; withLocation: boolean } | null>(null);
+  const [addressReplacement, setAddressReplacement] = useState<{ requestId: number; field?: ParcelAddressField; withLocation: boolean; pointChange?: "replace" | "remove" } | null>(null);
   const [expandedParcelId, setExpandedParcelId] = useState<number | null>(null);
   const [parcelToCancel, setParcelToCancel] = useState<{ requestId: number; viewerId: number } | null>(null);
   const screenScroll = useRef<ScrollView>(null);
@@ -495,6 +492,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     if (!user || !canAttachParcelLocation || !isCurrentSession(token) || !accountScreenActive.current
       || parcelLocationRequest.current || parcelSubmissionInFlight.current || !address.trim()) return;
 
+    setAddressReplacement(null);
     const controller = new AbortController();
     parcelLocationRequest.current = { controller, field };
     setCapturingLocation(field);
@@ -522,6 +520,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
 
   function removeParcelLocation(field: ParcelAddressField) {
     if (!user || parcelSubmissionInFlight.current) return;
+    setAddressReplacement(null);
     stopParcelLocation(field);
     setParcelAddresses((current) => current?.ownerId === user.id
       ? { ...current, [PARCEL_LOCATION_FIELDS[field]]: undefined }
@@ -549,28 +548,19 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     if (parcel.ownerId !== user?.id || !parcelHistoryReady) return;
     const location = withLocation ? getReusableParcelLocation(parcel, field) : undefined;
     if (withLocation && !location) return;
-    const { changes, replacesEnteredAddress } = planParcelAddressReuse(
-      { pickupAddress, deliveryAddress },
-      parcel,
-      field,
-    );
-    if (!accountScreenActive.current || parcelSubmissionInFlight.current) return;
-    if (replacesEnteredAddress && !confirmed) {
-      setAddressReplacement({ requestId: parcel.id, field, withLocation });
+    if (!accountScreenActive.current || parcelSubmissionInFlight.current || parcelLocationRequest.current) return;
+    const { changes, replacesEnteredAddress, pointChange } = planParcelAddressReuse(parcelDraft, parcel, field, location);
+    if ((replacesEnteredAddress || pointChange) && !confirmed) {
+      setAddressReplacement({ requestId: parcel.id, field, withLocation, pointChange });
       return;
     }
     if (confirmed && (addressReplacement?.requestId !== parcel.id || addressReplacement.field !== field
-      || addressReplacement.withLocation !== withLocation)) return;
+      || addressReplacement.withLocation !== withLocation || addressReplacement.pointChange !== pointChange)) return;
     setAddressReplacement(null);
     stopParcelLocation(field);
-    const locations: ParcelLocations = field && location ? { [PARCEL_LOCATION_FIELDS[field]]: location } : {};
     setParcelAddresses((current) => {
       if (current && current.ownerId !== parcel.ownerId) return current;
-      return {
-        ...(current ?? EMPTY_PARCEL_ADDRESSES), ...changes, ownerId: parcel.ownerId,
-        pickupLocation: changes.pickupAddress === undefined ? current?.pickupLocation : locations.pickupLocation,
-        deliveryLocation: changes.deliveryAddress === undefined ? current?.deliveryLocation : locations.deliveryLocation,
-      };
+      return { ...(current ?? EMPTY_PARCEL_ADDRESSES), ...changes, ownerId: parcel.ownerId };
     });
     screenScroll.current?.scrollTo({ y: parcelFormTop.current, animated: true });
   }
@@ -1141,16 +1131,19 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                   {addressReplacement?.requestId === parcel.id ? (
                     <View>
                       <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>
-                        {addressReplacement.field === "pickupAddress" ? "Replace the entered pickup address?"
-                          : addressReplacement.field === "deliveryAddress" ? "Replace the entered delivery address?"
-                          : "Replace both addresses with the ones from this request?"}
-                        {addressReplacement.withLocation ? " The saved point will also be attached." : ""}
+                        {addressReplacement.field === "pickupAddress" ? "Use the pickup address from this request?"
+                          : addressReplacement.field === "deliveryAddress" ? "Use the delivery address from this request?"
+                          : "Use both addresses from this request?"}
+                        {addressReplacement.pointChange === "replace" ? " The saved GPS point will replace the one in your draft."
+                          : addressReplacement.pointChange === "remove"
+                            ? " This will remove the draft GPS points for the addresses you replace."
+                            : addressReplacement.withLocation ? " The saved GPS point will also be attached." : ""}
                       </Text>
                       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
                         <TouchableOpacity accessibilityRole="button" onPress={() => setAddressReplacement(null)} style={{ minHeight: 44, justifyContent: "center" }}>
                           <Text style={{ color: colors.primary, fontWeight: "600" }}>Keep entered details</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity accessibilityRole="button" disabled={createParcel.isPending} onPress={() => reuseParcelAddresses(parcel, addressReplacement.field, true, addressReplacement.withLocation)} style={{ minHeight: 44, justifyContent: "center" }}>
+                        <TouchableOpacity accessibilityRole="button" disabled={createParcel.isPending || capturingLocation !== null} onPress={() => reuseParcelAddresses(parcel, addressReplacement.field, true, addressReplacement.withLocation)} style={{ minHeight: 44, justifyContent: "center" }}>
                           <Text style={{ color: colors.primary, fontWeight: "600" }}>Replace details</Text>
                         </TouchableOpacity>
                       </View>
@@ -1159,7 +1152,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                     <View key={label}>
                       <TouchableOpacity
                         accessibilityRole="button"
-                        disabled={createParcel.isPending}
+                        disabled={createParcel.isPending || capturingLocation !== null}
                         onPress={() => reuseParcelAddresses(parcel, field)}
                         style={{ minHeight: 44, justifyContent: "center", opacity: createParcel.isPending ? 0.5 : 1 }}
                       >
@@ -1168,7 +1161,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                       {getReusableParcelLocation(parcel, field) && (
                         <TouchableOpacity
                           accessibilityRole="button"
-                          disabled={createParcel.isPending}
+                          disabled={createParcel.isPending || capturingLocation !== null}
                           onPress={() => reuseParcelAddresses(parcel, field, false, true)}
                           style={{ minHeight: 44, justifyContent: "center", opacity: createParcel.isPending ? 0.5 : 1 }}
                         >

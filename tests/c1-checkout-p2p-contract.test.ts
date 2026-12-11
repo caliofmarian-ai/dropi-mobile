@@ -265,19 +265,20 @@ test("reusing private parcel addresses only fills the current owner's draft", ()
   const reuse = screen.split("function reuseParcelAddresses(")[1].split("async function submitParcel(")[0];
   assert.match(screen, /parcelAddresses && parcelAddresses.ownerId === user\?\.id/);
   assert.match(reuse, /if \(parcel.ownerId !== user\?\.id \|\| !parcelHistoryReady\) return/);
-  assert.match(reuse, /planParcelAddressReuse\(\s*\{ pickupAddress, deliveryAddress \},\s*parcel,\s*field,/);
+  assert.match(reuse, /planParcelAddressReuse\(parcelDraft, parcel, field, location\)/);
   assert.match(reuse, /if \(current && current.ownerId !== parcel.ownerId\) return current/);
   assert.match(reuse, /\.\.\.changes, ownerId: parcel.ownerId/);
-  assert.match(reuse, /replacesEnteredAddress && !confirmed/);
+  assert.match(reuse, /\(replacesEnteredAddress \|\| pointChange\) && !confirmed/);
   assert.match(screen, /onPress=\{\(\) => setAddressReplacement\(null\)\}[\s\S]*?>Keep entered details</);
   assert.match(screen, /reuseParcelAddresses\(parcel, addressReplacement.field, true, addressReplacement.withLocation\)[\s\S]*?>Replace details</);
   assert.match(screen, /field && canAttachParcelLocation \? parcel\[PARCEL_LOCATION_FIELDS\[field\]\]/);
   assert.match(screen, /getReusableParcelLocation\(parcel, field\) && \([\s\S]*?reuseParcelAddresses\(parcel, field, false, true\)/);
   assert.match(reuse, /if \(withLocation && !location\) return/);
   assert.match(reuse, /addressReplacement.withLocation !== withLocation/);
-  assert.match(reuse, /const locations: ParcelLocations = field && location \? \{ \[PARCEL_LOCATION_FIELDS\[field\]\]: location \} : \{\}/);
-  assert.match(reuse, /pickupLocation: changes.pickupAddress === undefined \? current\?\.pickupLocation : locations.pickupLocation/);
-  assert.match(reuse, /deliveryLocation: changes.deliveryAddress === undefined \? current\?\.deliveryLocation : locations.deliveryLocation/);
+  assert.match(reuse, /parcelLocationRequest\.current\) return/);
+  assert.match(reuse, /addressReplacement\.pointChange !== pointChange/);
+  assert.match(screen, /The saved GPS point will replace the one in your draft/);
+  assert.match(screen, /This will remove the draft GPS points for the addresses you replace/);
   assert.doesNotMatch(reuse, /mutate|submitParcel|AsyncStorage/);
   assert.match(screen, /onPress=\{\(\) => reuseParcelAddresses\(parcel, field\)\}/);
   assert.match(screen, /pickupAddress: pickupAddress.trim\(\), deliveryAddress: deliveryAddress.trim\(\)/);
@@ -305,7 +306,7 @@ test("switching P2P accounts remounts the draft and discards late parcel UI call
   assert.match(accountScreen, /const \[packageDescription, setPackageDescription\] = useState\(""\)/);
   assert.match(accountScreen, /const \[weightGrams, setWeightGrams\] = useState\(""\)/);
   assert.match(accountScreen, /useLayoutEffect\(\(\) => \{\s*accountScreenActive\.current = true;\s*return \(\) => \{ accountScreenActive\.current = false; \};/);
-  assert.match(accountScreen, /if \(!accountScreenActive\.current \|\| parcelSubmissionInFlight\.current\) return;/);
+  assert.match(accountScreen, /if \(!accountScreenActive\.current \|\| parcelSubmissionInFlight\.current \|\| parcelLocationRequest\.current\) return;/);
   assert.match(accountScreen, /await createParcel\.mutateAsync\([\s\S]*?\}\);\s*if \(!accountScreenActive\.current\) return;\s*setParcelAddresses\(null\)/);
 });
 
@@ -313,18 +314,48 @@ test("reusing one saved parcel address leaves the other field intact", () => {
   const draft = { pickupAddress: "", deliveryAddress: "Entered destination" };
   const saved = { pickupAddress: "Saved pickup", deliveryAddress: "Saved destination" };
   const pickup = planParcelAddressReuse(draft, saved, "pickupAddress");
-  assert.deepEqual(pickup.changes, { pickupAddress: "Saved pickup" });
+  assert.deepEqual(pickup.changes, { pickupAddress: "Saved pickup", pickupLocation: undefined });
   assert.equal(pickup.replacesEnteredAddress, false);
   assert.deepEqual({ ...draft, ...pickup.changes }, {
     pickupAddress: "Saved pickup",
+    pickupLocation: undefined,
     deliveryAddress: "Entered destination",
   });
   assert.deepEqual(planParcelAddressReuse(draft, saved, "deliveryAddress"), {
-    changes: { deliveryAddress: "Saved destination" },
+    changes: { deliveryAddress: "Saved destination", deliveryLocation: undefined },
     replacesEnteredAddress: true,
+    pointChange: undefined,
   });
-  assert.deepEqual(planParcelAddressReuse(draft, saved), { changes: saved, replacesEnteredAddress: true });
+  assert.deepEqual(planParcelAddressReuse(draft, saved), {
+    changes: { ...saved, pickupLocation: undefined, deliveryLocation: undefined },
+    replacesEnteredAddress: true,
+    pointChange: undefined,
+  });
   assert.equal(planParcelAddressReuse({ ...draft, deliveryAddress: " Saved destination " }, saved, "deliveryAddress").replacesEnteredAddress, false);
+});
+
+test("private parcel reuse detects draft point replacement and removal even when addresses match", () => {
+  const saved = { pickupAddress: "Pickup", deliveryAddress: "Delivery" };
+  const draft = {
+    ...saved,
+    pickupLocation: { latitude: 14.56, longitude: 120.99 },
+    deliveryLocation: { latitude: 14.42, longitude: 120.95 },
+  };
+  const recordedPoint = { latitude: 14.58, longitude: 120.99 };
+  const replace = planParcelAddressReuse(draft, saved, "pickupAddress", recordedPoint);
+  assert.equal(replace.replacesEnteredAddress, false);
+  assert.equal(replace.pointChange, "replace");
+  assert.deepEqual({ ...draft, ...replace.changes }, { ...draft, pickupLocation: recordedPoint });
+  assert.equal(planParcelAddressReuse(draft, saved, "pickupAddress", { ...draft.pickupLocation }).pointChange, undefined);
+  assert.equal(planParcelAddressReuse(saved, saved, "pickupAddress", recordedPoint).pointChange, undefined);
+
+  const removeDelivery = planParcelAddressReuse(draft, saved, "deliveryAddress");
+  assert.equal(removeDelivery.replacesEnteredAddress, false);
+  assert.equal(removeDelivery.pointChange, "remove");
+  assert.deepEqual({ ...draft, ...removeDelivery.changes }, { ...draft, deliveryLocation: undefined });
+  const removeBoth = planParcelAddressReuse(draft, saved);
+  assert.equal(removeBoth.pointChange, "remove");
+  assert.deepEqual(removeBoth.changes, { ...saved, pickupLocation: undefined, deliveryLocation: undefined });
 });
 
 test("private parcel cancellation confirms the server result and refreshes owner history", () => {
