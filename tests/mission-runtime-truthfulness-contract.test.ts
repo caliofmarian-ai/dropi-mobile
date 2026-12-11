@@ -9,13 +9,15 @@ test("Active shows independent read errors and requires both feeds to confirm an
 
   for (const procedure of ["myMarketplacePilotOrders", "myPilotMissions"]) {
     assert.ok(active.includes(`${procedure}.useQuery(
-    { viewerId }, { enabled: canReadDeliveries },`));
+    { viewerId }, ASSIGNED_DELIVERIES_READ_OPTIONS,`));
   }
-  assert.ok(active.indexOf("if (!canReadDeliveries)") < active.indexOf("const marketplaceDeliveries"));
+  assert.match(active, /if \(!isFocused\) return null;[\s\S]*?if \(loading \|\| !token \|\| viewerId == null\)[\s\S]*?<AssignedDeliveries key=\{viewerId\} viewerId=\{viewerId\}/);
+  assert.match(active, /gcTime: 0,[\s\S]*?refetchOnMount: "always"/);
+  assert.match(active, /refetchMarketplace\(\{ cancelRefetch: false \}\);[\s\S]*?refetchB2b\(\{ cancelRefetch: false \}\);[\s\S]*?useRefreshOnForeground\(true, refresh\)/);
   assert.match(active, /marketplaceUnavailable = marketplaceQuery\.isError \|\| marketplaceQuery\.isPaused/);
   assert.match(active, /b2bUnavailable = b2bQuery\.isError \|\| b2bQuery\.isPaused/);
-  assert.match(active, /hasMarketplaceResult = marketplaceQuery\.isSuccess && !marketplaceUnavailable/);
-  assert.match(active, /hasB2bResult = b2bQuery\.isSuccess && !b2bUnavailable/);
+  assert.match(active, /hasMarketplaceResult = marketplaceQuery\.isSuccess && !marketplaceUnavailable && !marketplaceQuery\.isFetching/);
+  assert.match(active, /hasB2bResult = b2bQuery\.isSuccess && !b2bUnavailable && !b2bQuery\.isFetching/);
   assert.match(active, /marketplaceDeliveries = hasMarketplaceResult \? marketplaceQuery\.data\.orders : \[\]/);
   assert.match(active, /b2bMissions = hasB2bResult\s*\? b2bQuery\.data\.missions\.filter[\s\S]*?: \[\]/);
   assert.match(active, /hasCompleteResult = hasMarketplaceResult && hasB2bResult/);

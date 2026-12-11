@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+The [#551 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/551#issuecomment-7607192165) verifies the owner APK at `abd5c43` with both #550 and #551, its exact Android 11 x86-64 emulator smoke, and the development OTA for runtime `1.0.3`. Railway remained on compatible revision `2ebbecb`. Authenticated physical acceptance remains open.
+
 The [#550 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/550#issuecomment-7605535011) verifies Railway and the development OTA at `2ebbecb`. The owner APK at `cf0186d` uses its embedded bundle.
 
 The [#549 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/549#issuecomment-7604628022) verifies the grouped #548 and #549 owner APK at `cf0186d`, the matching Railway revision and the development OTA. The exact APK passed guest navigation on Android 11. Authenticated physical acceptance remains open.
@@ -190,6 +192,7 @@ Key state:
   The same card can read stored B2B pickup and destination text for an in-progress delivery. A direct personal C1 session must belong to the assigned courier or the store owner. The tracking query returns only the two addresses. The card hides its content when out of focus or rechecking.
   The merchant's B2B Orders entry binds the list read to the current personal C1 account. An unavailable read hides the order rows and counts and offers retry. An empty successful read has its own message.
 - #468 — Logistics Network unavailable state; standalone build verified, owner device acceptance pending.
+- #431 — Active Deliveries rechecks both assigned-work feeds on opening, returning to the foreground and pull-to-refresh. Each feed hides its own prior rows during revalidation; both reads must confirm emptiness before showing the global empty state. Authenticated physical acceptance remains open.
 - #258 / #259 — real multimodal fleet registry and availability/assignment/location.
 - #461 — controlled future Express 5 migration; Express major is not routine dependency maintenance.
 - #475 — repository/public metadata still uses obsolete drone-only / `not a marketplace` identity and must be reconciled to current multimodal canon without rewriting historical archives.
