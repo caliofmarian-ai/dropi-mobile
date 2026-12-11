@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Show current moderation decisions in seller offer history (#364)
+
+In **Shop → P2P → My community offers**, follow an existing synthetic offer from **Pending review** to **Approved** or **Rejected**. Return to the app and check that the history refreshes and shows the recorded decision time where available. A failed read offers a retry. Draft input stays in place while the history reloads. Record acceptance with authorized seller and moderator roles separately.
+
 ## 2026-12-11 — Show the assigned Marketplace vehicle in Active Deliveries (#425)
 
 With an existing authorized delivery partner, open **Activ → Active Deliveries → C1 Marketplace**. Compare the card with the assigned-delivery feed. **Assigned vehicle** reflects a confirmed type and vehicle ID. Existing owner QA fixtures display **Test vehicle**. A missing assignment displays **Vehicle assignment unavailable**. The update also includes the #552 fresh-read behavior. Record physical Android acceptance separately.
