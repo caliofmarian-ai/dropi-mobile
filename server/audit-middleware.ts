@@ -87,9 +87,10 @@ export async function logProcedureCall(opts: {
   if (path.includes("phantom") || path.includes("changeRole") || path.includes("toggle")) severity = "critical";
 
   const attribution = buildAuditAttribution(channelOverride ?? (ctx.user as any).channel, ctx.session);
-  // Keep the action and attribution while omitting personal settings and parcel content.
+  // Keep the action and attribution while omitting private settings and P2P submissions.
   const auditInput = [
     "p2p.createPrivateParcel",
+    "p2p.createCommunityOffer",
     "dropiAuth.currencyPreference",
     "dropiAuth.setCurrencyPreference",
     "dropiAuth.savedAddresses",

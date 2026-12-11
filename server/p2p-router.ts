@@ -27,7 +27,7 @@ import {
   normalizeP2pCommunityOffer,
   privateParcelLocationSchema,
 } from "./p2p-policy";
-import { p2pMediaPath } from "./p2p-media";
+import { COMMUNITY_OFFER_PHOTO_CONTENT_TYPE, p2pMediaPath, renderCommunityOfferPhoto } from "./p2p-media";
 import { communityFoodDisclosure, readCommunityFoodAcknowledgement, saveCommunityFoodAcknowledgement } from "./community-food-acknowledgement";
 
 const communityFoodAcknowledgementTargetSchema = z.object({
@@ -61,7 +61,7 @@ const foodSafetySchema = z.object({
 
 type PreparedListingImage = {
   mediaUid: string;
-  contentType: "image/jpeg" | "image/png" | "image/webp";
+  contentType: typeof COMMUNITY_OFFER_PHOTO_CONTENT_TYPE;
   byteLength: number;
   dataBase64: string;
 };
@@ -101,19 +101,39 @@ async function audit(input: {
   });
 }
 
-function prepareListingImages(images: z.infer<typeof listingImageSchema>[]): PreparedListingImage[] {
-  return images.map((image) => {
+async function prepareListingImages(images: z.infer<typeof listingImageSchema>[]): Promise<PreparedListingImage[]> {
+  const prepared: PreparedListingImage[] = [];
+  for (const [index, image] of images.entries()) {
+    const label = `Photo ${index + 1}`;
+    if (image.fileBase64.length > 4 * Math.ceil(MARKETPLACE_MAX_IMAGE_BYTES / 3)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `${label} exceeds 2 MB. Choose a smaller photo.` });
+    }
     const buffer = Buffer.from(image.fileBase64, "base64");
     if (buffer.length <= 0 || buffer.length > MARKETPLACE_MAX_IMAGE_BYTES) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "Each listing image must be between 1 byte and 2 MB." });
+      throw new TRPCError({ code: "BAD_REQUEST", message: `${label} must be a readable file up to 2 MB.` });
     }
-    return {
+
+    let photo: Buffer;
+    try {
+      photo = await renderCommunityOfferPhoto(buffer);
+    } catch (cause) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `${label} could not be prepared. Replace it with a readable JPEG, PNG or WebP photo.`,
+        cause,
+      });
+    }
+    if (photo.length > MARKETPLACE_MAX_IMAGE_BYTES) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `${label} is too large after processing. Choose a smaller photo.` });
+    }
+    prepared.push({
       mediaUid: randomUUID(),
-      contentType: image.contentType,
-      byteLength: buffer.length,
-      dataBase64: buffer.toString("base64"),
-    };
-  });
+      contentType: COMMUNITY_OFFER_PHOTO_CONTENT_TYPE,
+      byteLength: photo.length,
+      dataBase64: photo.toString("base64"),
+    });
+  }
+  return prepared;
 }
 
 export const p2pRouter = router({
@@ -173,7 +193,7 @@ export const p2pRouter = router({
         if (!(error instanceof Error)) throw error;
         throw new TRPCError({ code: "BAD_REQUEST", message: error.message, cause: error });
       }
-      const preparedImages = prepareListingImages(input.images);
+      const preparedImages = await prepareListingImages(input.images);
       const imageUrls = preparedImages.map((image) => p2pMediaPath(image.mediaUid));
       const attestedAt = new Date();
 

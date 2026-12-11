@@ -5,7 +5,20 @@ import type { TrpcContext } from "../server/_core/context";
 const { createAuditLog } = vi.hoisted(() => ({ createAuditLog: vi.fn() }));
 vi.mock("../server/db", () => ({ createAuditLog }));
 
-describe("private parcel audit minimization", () => {
+describe("P2P audit minimization", () => {
+  it.each([true, false])("omits original Community Offer uploads when success is %s", async (success) => {
+    await logProcedureCall({
+      ctx: { user: { id: 41, channel: "C1", dropiRole: "customer" }, req: { headers: {} } } as TrpcContext,
+      path: "p2p.createCommunityOffer", procedureType: "mutation", startTime: Date.now(), success,
+      input: { images: [{ fileBase64: "synthetic-photo", fileName: "synthetic-device.jpg" }] },
+    });
+    expect(createAuditLog).toHaveBeenLastCalledWith(expect.objectContaining({
+      userId: 41,
+      action: "p2p.createCommunityOffer",
+      details: expect.objectContaining({ accessKind: "WRITE", input: null, decision: null, success }),
+    }));
+  });
+
   it("omits a private address mutation's label, id, address and point from generic audit details", async () => {
     await logProcedureCall({
       ctx: { user: { id: 41, channel: "C1", dropiRole: "customer" }, req: { headers: {} } } as TrpcContext,

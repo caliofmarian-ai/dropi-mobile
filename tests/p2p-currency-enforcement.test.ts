@@ -16,7 +16,7 @@ const input = {
   zone: "QA zone",
   category: "Other",
   itemCondition: "used" as const,
-  images: [{ fileBase64: "YQ==", contentType: "image/png" as const, fileName: "qa.png" }],
+  images: [{ fileBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQmPYBAAJoAZ/uQxFeAAAAAElFTkSuQmCC", contentType: "image/png" as const, fileName: "qa.png" }],
   attestation: {
     rulesAccepted: true,
     truthfulListing: true,
