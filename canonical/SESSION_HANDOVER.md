@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Choose a primary Community Offer photo (#364)
+
+In **Shop → P2P → Community offer**, attach two synthetic photos through **Gallery**. The first starts as **Primary photo**. Use **Make primary** on the second and confirm it moves first. Remove it and confirm the remaining photo becomes primary. Removing the last photo restores the required-photo message and blocks submission. The photo controls and submit button wait for the picker to return. The selected order is passed to the existing submission and moderation flow. Record physical Android and role-based acceptance separately.
+
 ## 2026-12-11 — Show current moderation decisions in seller offer history (#364)
 
 In **Shop → P2P → My community offers**, follow an existing synthetic offer from **Pending review** to **Approved** or **Rejected**. Return to the app and check that the history refreshes and shows the recorded decision time where available. A failed read offers a retry. Draft input stays in place while the history reloads. Record acceptance with authorized seller and moderator roles separately.
