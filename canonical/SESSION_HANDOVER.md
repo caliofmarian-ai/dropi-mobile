@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Show the assigned Marketplace vehicle in Active Deliveries (#425)
+
+With an existing authorized delivery partner, open **Activ → Active Deliveries → C1 Marketplace**. Compare the card with the assigned-delivery feed. **Assigned vehicle** reflects a confirmed type and vehicle ID. Existing owner QA fixtures display **Test vehicle**. A missing assignment displays **Vehicle assignment unavailable**. The update also includes the #552 fresh-read behavior. Record physical Android acceptance separately.
+
 ## 2026-12-11 — Refresh assigned work on returning to Active Deliveries (#431)
 
 With an existing authorized delivery partner, open **Active Deliveries**, open an assigned order or mission, then return to the tab. The Marketplace and B2B lists recheck independently. Returning from the background uses the same refresh as pull-to-refresh. During a recheck, the affected list hides its earlier cards. A failed feed offers its own retry. Only two successful empty reads can show **No Active Delivery**. Verify role-specific physical acceptance separately.

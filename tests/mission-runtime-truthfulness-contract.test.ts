@@ -43,6 +43,17 @@ test("mission supervision cannot present demo telemetry as LIVE operational stat
   assert.doesNotMatch(mission, /mission\.distance \* 0\.6/);
 });
 
+test("Active shows a Marketplace vehicle only from recorded assignment fields", () => {
+  const active = readFileSync("app/(tabs)/active.tsx", "utf8");
+  const marketplaceCards = active.split("{marketplaceDeliveries.map((item) => {")[1]
+    .split("{b2bMissions.length > 0")[0];
+  assert.match(marketplaceCards, /item\.vehicleType && item\.vehicleId\?\.trim\(\)/);
+  assert.match(marketplaceCards, /DELIVERY_MODE_INFO\[item\.vehicleType\]\?\.label/);
+  assert.match(marketplaceCards, /item\.isOwnerQaFixture \? "Test vehicle" : "Assigned vehicle"/);
+  assert.match(marketplaceCards, /"Vehicle assignment unavailable"/);
+  assert.doesNotMatch(marketplaceCards, /item\.(deliveryMode|fallbackMode)/);
+});
+
 test("mission hooks remain stable across loading and resolved renders", () => {
   const mission = missionSource();
   const mutationHook = mission.indexOf("trpc.b2bDelivery.pilotUpdateStatus.useMutation");
