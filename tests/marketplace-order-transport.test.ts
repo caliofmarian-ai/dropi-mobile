@@ -103,16 +103,20 @@ describe("Marketplace order transport authority", () => {
     const api = caller();
     const listed = await api.myOrders();
     const detail = await api.myOrderById({ id: 7 });
-    expect(listed.orders[0]).toMatchObject({ deliveryMode: legacyMode, transportAssignment: null });
-    expect(detail).toMatchObject({ deliveryMode: legacyMode, transportAssignment: null });
+    const expected = {
+      deliveryMode: legacyMode, transportAssignment: null, vehicleId: null, vehicleType: null, fallbackMode: null,
+    };
+    expect(listed.orders[0]).toMatchObject(expected);
+    expect(detail).toMatchObject(expected);
   });
 
   it("preserves persisted drone evidence for the customer and merchant", async () => {
     useOrder("completed", "DRONE-7");
-    const expected = { deliveryMode: "drone", vehicleType: "drone", vehicleId: "DRONE-7" };
+    const assignment = { deliveryMode: "drone", vehicleType: "drone", vehicleId: "DRONE-7" };
+    const expected = { ...assignment, transportAssignment: assignment, fallbackMode: null };
     for (const api of [caller(), caller(12, "merchant")]) {
-      expect((await api.myOrders()).orders[0].transportAssignment).toEqual(expected);
-      expect((await api.myOrderById({ id: 7 }))?.transportAssignment).toEqual(expected);
+      expect((await api.myOrders()).orders[0]).toMatchObject(expected);
+      expect(await api.myOrderById({ id: 7 })).toMatchObject(expected);
     }
   });
 
@@ -129,9 +133,15 @@ describe("Marketplace order transport authority", () => {
   }) => {
     useOrder(status, "DRONE-7", deliveryStatus, deliveryPilotId);
     const assignment = hasAssignment ? { deliveryMode: "drone", vehicleType: "drone", vehicleId: "DRONE-7" } : null;
+    const expected = {
+      transportAssignment: assignment,
+      vehicleId: assignment?.vehicleId ?? null,
+      vehicleType: assignment?.vehicleType ?? null,
+      fallbackMode: null,
+    };
     for (const api of [caller(), caller(12, "merchant")]) {
-      expect((await api.myOrders()).orders[0].transportAssignment).toEqual(assignment);
-      expect((await api.myOrderById({ id: 7 }))?.transportAssignment).toEqual(assignment);
+      expect((await api.myOrders()).orders[0]).toMatchObject(expected);
+      expect(await api.myOrderById({ id: 7 })).toMatchObject(expected);
     }
   });
 

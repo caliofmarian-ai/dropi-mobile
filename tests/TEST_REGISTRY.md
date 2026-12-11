@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Use recorded evidence for legacy Marketplace assigned vehicles (#425)
+
+- In order list and detail responses, verify that optional vehicle fields match the recorded assignment and that the optional fallback field remains null. Compare older rows without authority and valid current or completed drone evidence. Check customer and merchant reads and the existing viewer boundary.
+
 ## M1 — Enforce the active Community Offer limit on MySQL (#364)
 
 - Two parallel submissions with two active offers must create exactly one pending offer and one associated photo and audit event. Closed and expired rows do not consume a slot. Closing an active offer allows the retained draft to be sent.

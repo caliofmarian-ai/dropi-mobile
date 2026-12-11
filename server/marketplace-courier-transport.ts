@@ -23,6 +23,23 @@ export function readMarketplaceTransportAssignment(
   return { deliveryMode: "drone", vehicleType: "drone", vehicleId: droneId } as const;
 }
 
+export function readMarketplaceOrderTransport(
+  order: Pick<Order, "id" | "status" | "pilotId">,
+  delivery?: DeliveryAssignment,
+) {
+  const transportAssignment = readMarketplaceTransportAssignment(order, delivery);
+  // Older Android builds render this required mode without a null guard.
+  const deliveryMode = delivery?.droneId ? "drone" : order.status === "fallback" ? "multimodal" : "auto";
+
+  return {
+    transportAssignment,
+    deliveryMode,
+    fallbackMode: null,
+    vehicleId: transportAssignment?.vehicleId ?? null,
+    vehicleType: transportAssignment?.vehicleType ?? null,
+  };
+}
+
 export function readCourierTransport(order: CourierOrder, delivery?: DeliveryAssignment) {
   const fixture = readOwnerQaMissionMetadata(order.items);
   const assigned = order.status === "accepted" || order.status === "in_execution";
