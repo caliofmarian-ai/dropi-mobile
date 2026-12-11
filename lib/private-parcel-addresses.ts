@@ -1,12 +1,11 @@
-import type { PrivateParcelLocation } from "../shared/private-parcel-policy";
+import { normalizePrivateParcelLocation, type PrivateParcelLocation } from "../shared/private-parcel-policy";
 
 export type ParcelAddresses = { pickupAddress: string; deliveryAddress: string };
 export type ParcelAddressField = keyof ParcelAddresses;
 export const PARCEL_LOCATION_FIELDS = { pickupAddress: "pickupLocation", deliveryAddress: "deliveryLocation" } as const;
-export type ParcelAddressDraft = ParcelAddresses & {
-  pickupLocation?: PrivateParcelLocation;
-  deliveryLocation?: PrivateParcelLocation;
-};
+type ParcelPoints = { pickupLocation?: PrivateParcelLocation; deliveryLocation?: PrivateParcelLocation };
+export type ParcelAddressDraft = ParcelAddresses & ParcelPoints;
+type RecordedParcelPoints = { [K in keyof ParcelPoints]: ParcelPoints[K] | null };
 
 function normalizeAddressSearch(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -24,11 +23,24 @@ export function filterSavedParcelAddresses<T extends { label: string; address: s
   });
 }
 
+export function selectRecordedParcelPoints(parcel: RecordedParcelPoints, field?: ParcelAddressField): ParcelPoints | undefined {
+  if (field) {
+    const key = PARCEL_LOCATION_FIELDS[field];
+    const recorded = parcel[key];
+    const point = recorded && normalizePrivateParcelLocation(recorded);
+    return point ? { [key]: point } : undefined;
+  }
+
+  const pickupLocation = parcel.pickupLocation && normalizePrivateParcelLocation(parcel.pickupLocation);
+  const deliveryLocation = parcel.deliveryLocation && normalizePrivateParcelLocation(parcel.deliveryLocation);
+  return pickupLocation && deliveryLocation ? { pickupLocation, deliveryLocation } : undefined;
+}
+
 export function planParcelAddressReuse(
   draft: ParcelAddressDraft,
   saved: ParcelAddresses,
   field?: ParcelAddressField,
-  location?: PrivateParcelLocation,
+  points?: ParcelPoints,
 ) {
   const fields: ParcelAddressField[] = field ? [field] : ["pickupAddress", "deliveryAddress"];
   const changes: Partial<ParcelAddressDraft> = {};
@@ -36,7 +48,7 @@ export function planParcelAddressReuse(
   for (const key of fields) {
     const pointKey = PARCEL_LOCATION_FIELDS[key];
     const currentPoint = draft[pointKey];
-    const nextPoint = key === field ? location : undefined;
+    const nextPoint = points?.[pointKey];
     changes[key] = saved[key];
     changes[pointKey] = nextPoint;
     if (currentPoint && (currentPoint.latitude !== nextPoint?.latitude || currentPoint.longitude !== nextPoint?.longitude)) {

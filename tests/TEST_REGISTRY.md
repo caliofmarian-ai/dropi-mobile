@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Reuse both private parcel points together (#362)
+
+- The parcel contract checks that pair reuse requires two valid recorded points, each endpoint keeps its own coordinates, and a valid single point is still reusable. It covers replacement, zero coordinates and invalid or missing points.
+- In the same authorized Android test account, choose **Use both addresses and saved points** from **My private parcels**. Compare **Keep entered details** and **Apply both addresses and points**. Verify that the parcel stays in the draft and no request is submitted. Repeat with a record that has only one point and record physical acceptance separately.
+
 ## M1 — Confirm changes to a private parcel draft point (#362)
 
 - The parcel contract checks an unchanged point, a different point with matching address text, adding a point to an empty field, text-only reuse and both-address reuse. The plan changes only the selected endpoints and requires confirmation for an existing point that would change.
