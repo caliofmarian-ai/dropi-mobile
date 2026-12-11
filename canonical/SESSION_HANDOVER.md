@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Use recorded vehicle evidence in legacy Marketplace order reads (#425)
+
+Compare a customer and merchant order with a recorded matching drone leg against an unassigned, stopped, mismatched or fallback order. Older Android builds no longer receive an assigned car or status-derived car fallback in the optional fields. A completed drone leg still appears as recorded history. Current Android uses the same authoritative assignment. The required legacy display mode remains until a supported installed-client transition. Record physical Android acceptance separately.
+
 ## 2026-12-11 — Enforce the active Community Offer limit for simultaneous submissions (#364)
 
 In **Shop → P2P → Community offer**, use an authorized synthetic seller with two unexpired offers. When submissions compete for the last slot, one enters moderation and the other keeps its draft with the existing three-active-offer message. The seller can close an active offer in **My community offers** before using the freed slot. The MySQL test uses disposable data. Record physical Android acceptance separately.

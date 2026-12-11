@@ -14,7 +14,7 @@ import {
 } from "./order-management-service";
 import { B2B_IN_PROGRESS_STATUSES, isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
 import { RECEPTION_METHODS } from "../shared/operational-trace-policy";
-import { loadLatestCourierDeliveries, readCourierTransport, readMarketplaceTransportAssignment } from "./marketplace-courier-transport";
+import { loadLatestCourierDeliveries, readCourierTransport, readMarketplaceOrderTransport, readMarketplaceTransportAssignment } from "./marketplace-courier-transport";
 import { attestDeliveryProof, getOperationalTrace } from "./operational-trace-service";
 import { hasPersonalParcelSession } from "./p2p-policy";
 
@@ -39,7 +39,6 @@ const COMPLETION_PROOF_SCHEMA = z.object({
   longitude: z.number().min(-180).max(180).optional(),
 });
 
-type MobileDeliveryMode = "drone" | "auto" | "van" | "ebike" | "multimodal";
 type MobileVehicleType = "drone" | "auto" | "van" | "ebike" | null;
 
 function readB2bMissionTransport(recordedDeliveryMode: (typeof b2bDeliveries.$inferSelect)["deliveryMode"]) {
@@ -58,20 +57,6 @@ function toNumber(value: unknown, fallback = 0): number {
     return Number.isFinite(parsed) ? parsed : fallback;
   }
   return fallback;
-}
-
-// Legacy response fields are retained for installed clients that require a mode.
-// Current order views use transportAssignment, which only reflects persisted evidence.
-function inferDeliveryMode(orderStatus: string, deliveryRow?: { droneId: string | null } | null): MobileDeliveryMode {
-  if (deliveryRow?.droneId) return "drone";
-  if (orderStatus === "fallback") return "multimodal";
-  return "auto";
-}
-
-function inferVehicleType(orderStatus: string, deliveryRow?: { droneId: string | null } | null): MobileVehicleType {
-  if (deliveryRow?.droneId) return "drone";
-  if (["accepted", "in_execution", "completed", "fallback"].includes(orderStatus)) return "auto";
-  return null;
 }
 
 const orderReadViewer = z.object({ viewerId: z.number().int().positive().optional() });
@@ -377,8 +362,6 @@ export const operationsRouter = router({
       return {
         orders: orderRows.map((row) => {
           const deliveryRow = deliveryByOrderId.get(row.id);
-          const deliveryMode = inferDeliveryMode(row.status, deliveryRow);
-          const vehicleType = inferVehicleType(row.status, deliveryRow);
           return {
             id: row.id,
             orderUid: row.orderUid,
@@ -396,12 +379,8 @@ export const operationsRouter = router({
             estimatedTime: row.estimatedTime ?? 0,
             packageWeight: toNumber(row.packageWeight, 0),
             createdAt: row.createdAt.toISOString(),
-            transportAssignment: readMarketplaceTransportAssignment(row, deliveryRow),
-            deliveryMode,
-            fallbackMode: row.status === "fallback" ? "auto" : null,
+            ...readMarketplaceOrderTransport(row, deliveryRow),
             receptionType: null as string | null,
-            vehicleId: deliveryRow?.droneId || null,
-            vehicleType,
           };
         }),
       };
@@ -438,8 +417,6 @@ export const operationsRouter = router({
       ]);
 
       const delivery = deliveryRow[0];
-      const deliveryMode = inferDeliveryMode(orderRow.status, delivery);
-      const vehicleType = inferVehicleType(orderRow.status, delivery);
 
       return {
         id: orderRow.id,
@@ -458,12 +435,8 @@ export const operationsRouter = router({
         estimatedTime: orderRow.estimatedTime ?? 0,
         packageWeight: toNumber(orderRow.packageWeight, 0),
         createdAt: orderRow.createdAt.toISOString(),
-        transportAssignment: readMarketplaceTransportAssignment(orderRow, delivery),
-        deliveryMode,
-        fallbackMode: orderRow.status === "fallback" ? "auto" : null,
+        ...readMarketplaceOrderTransport(orderRow, delivery),
         receptionType: null as string | null,
-        vehicleId: delivery?.droneId || null,
-        vehicleType,
       };
     }),
 
