@@ -116,10 +116,10 @@ test("the seller sees the recorded moderation decision without internal notes", 
 test("an offer submission holds the tap guard through photo preparation and expiry validation", () => {
   const form = readFileSync("app/p2p.tsx", "utf8");
   const handler = form.slice(form.indexOf("async function submitOffer()"), form.indexOf("async function submitParcel()"));
-  assert.match(handler, /if \([^\n]*\|\| offerSubmission.current\) return;/);
+  assert.match(handler, /if \([^\n]*\|\| offerSubmission.current \|\| photoPickerInFlight.current\) return;/);
   assert.match(handler, /offerSubmission.current = true;[\s\S]*?setIsSubmittingOffer\(true\);[\s\S]*?await Promise\.all/);
   assert.match(handler, /await createOffer\.mutateAsync\([\s\S]*?finally \{\s*offerSubmission.current = false;\s*setIsSubmittingOffer\(false\);/);
-  assert.match(form, /const offerSubmitDisabled = isSubmittingOffer \|\|/);
+  assert.match(form, /const offerSubmitDisabled = photoControlsDisabled \|\|/);
 });
 
 test("offer drafts and in-flight photo preparation stay with the signed-in customer", () => {

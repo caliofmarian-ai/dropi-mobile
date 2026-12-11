@@ -64,7 +64,7 @@ test("the price preview and submission gate use the same validated amount and cu
   const screen = readFileSync("app/p2p.tsx", "utf8");
   assert.match(screen, /const price = offerType === "fixed_price" \? parseCommunityOfferPrice\(fixedPrice\) : undefined/);
   assert.match(screen, /const offerDraft = \{[\s\S]*?offerType, price, currency, pendingPriceCurrency/);
-  assert.match(screen, /const offerSubmitDisabled = isSubmittingOffer \|\| offerRequirements.length > 0;/);
+  assert.match(screen, /const offerSubmitDisabled = photoControlsDisabled \|\| offerRequirements.length > 0;/);
   assert.match(screen, /disabled=\{offerSubmitDisabled\}/);
   assert.match(screen, /\x60Offer price \$\{formatCommunityOfferPrice\(price, currency\)\}\x60/);
   assert.match(screen, /currency,\s*fixedPrice: price,/);
@@ -77,7 +77,7 @@ test("changing an entered price currency shows both amounts before applying the 
   assert.match(screen, /onPress=\{\(\) => setPendingPriceCurrency\(undefined\)\}[\s\S]*?Keep \{currency\}/);
   assert.match(screen, /onPress=\{\(\) => \{ setPriceCurrency\(pendingPriceCurrency\); setPendingPriceCurrency\(undefined\); \}\}[\s\S]*?Use \{pendingPriceCurrency\}/);
   assert.match(screen, /offerDraft = \{[\s\S]*?pendingPriceCurrency,[\s\S]*?offerRequirements = communityOfferRequirements\(offerDraft, expiryClock\)/);
-  assert.match(screen, /async function submitOffer\(\) \{\s*if \(!offerHistoryInput \|\| !accountScreenActive.current \|\| offerSubmission.current\) return;/);
+  assert.match(screen, /async function submitOffer\(\) \{\s*if \(!offerHistoryInput \|\| !accountScreenActive.current \|\| offerSubmission.current \|\| photoPickerInFlight.current\) return;/);
   assert.match(screen, /onChangeText=\{\(value\) => \{ setFixedPrice\(value\); setPendingPriceCurrency\(undefined\); \}\}/);
 });
 

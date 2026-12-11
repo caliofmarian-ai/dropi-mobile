@@ -131,6 +131,9 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const [pendingPriceCurrency, setPendingPriceCurrency] = useState<CommunityOfferCurrency>();
   const [itemCondition, setItemCondition] = useState<MarketplaceItemCondition | null>(null);
   const [selectedImages, setSelectedImages] = useState<SelectedImage[]>([]);
+  const photoPickerInFlight = useRef(false);
+  const [isPickingPhoto, setIsPickingPhoto] = useState(false);
+  const photoControlsDisabled = isPickingPhoto || isSubmittingOffer;
   const [ingredients, setIngredients] = useState("");
   const [allergens, setAllergens] = useState("");
   const [storageInstructions, setStorageInstructions] = useState("");
@@ -193,7 +196,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     ingredients, allergens, storageInstructions, useByDate,
   };
   const offerRequirements = communityOfferRequirements(offerDraft, expiryClock);
-  const offerSubmitDisabled = isSubmittingOffer || offerRequirements.length > 0;
+  const offerSubmitDisabled = photoControlsDisabled || offerRequirements.length > 0;
   const offerHistoryUnavailable = offersQuery.isError || offersQuery.isPaused;
   const offerHistory = isFocused && offersQuery.isSuccess && !offerHistoryUnavailable && !offersQuery.isFetching ? offersQuery.data : [];
   const ownOffers = offerHistory.filter((offer) => offer.ownerId === user?.id).map((offer) => ({
@@ -270,32 +273,51 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   }
 
   async function addPhoto(source: "gallery" | "camera") {
+    if (photoPickerInFlight.current || offerSubmission.current) return;
     if (selectedImages.length >= MARKETPLACE_MAX_LISTING_IMAGES) {
       return Alert.alert("Photo limit", `You can attach up to ${MARKETPLACE_MAX_LISTING_IMAGES} photos.`);
     }
+    const isCurrentDraft = () => accountScreenActive.current && (token === null || isCurrentSession(token));
+    photoPickerInFlight.current = true;
+    setIsPickingPhoto(true);
     try {
       const ImagePicker = require("expo-image-picker");
       if (Platform.OS !== "web") {
         const permission = source === "camera"
           ? await ImagePicker.requestCameraPermissionsAsync()
           : await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!accountScreenActive.current) return;
+        if (!isCurrentDraft()) return;
         if (permission.status !== "granted") return Alert.alert("Permission required", `Allow ${source === "camera" ? "camera" : "photo library"} access to attach item evidence.`);
       }
       const result = source === "camera"
         ? await ImagePicker.launchCameraAsync({ quality: 0.7, allowsEditing: false })
         : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7, allowsEditing: false });
       const asset = !result.canceled ? result.assets?.[0] : null;
-      if (!accountScreenActive.current || !asset?.uri) return;
+      if (!isCurrentDraft() || !asset?.uri) return;
       setSelectedImages((current) => [...current, {
         uri: asset.uri,
         fileName: asset.fileName || `listing_${Date.now()}.jpg`,
         contentType: contentTypeForAsset(asset),
       }]);
     } catch (error) {
-      if (!accountScreenActive.current) return;
+      if (!isCurrentDraft()) return;
       Alert.alert("Photo could not be added", error instanceof Error ? error.message : "Image selection failed.");
+    } finally {
+      photoPickerInFlight.current = false;
+      if (accountScreenActive.current) setIsPickingPhoto(false);
     }
+  }
+
+  function makePrimaryPhoto(image: SelectedImage) {
+    if (photoPickerInFlight.current || offerSubmission.current) return;
+    setSelectedImages((current) => current.includes(image)
+      ? [image, ...current.filter((photo) => photo !== image)]
+      : current);
+  }
+
+  function removePhoto(image: SelectedImage) {
+    if (photoPickerInFlight.current || offerSubmission.current) return;
+    setSelectedImages((current) => current.filter((photo) => photo !== image));
   }
 
   function resetOfferForm() {
@@ -310,7 +332,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   }
 
   async function submitOffer() {
-    if (!offerHistoryInput || !accountScreenActive.current || offerSubmission.current) return;
+    if (!offerHistoryInput || !accountScreenActive.current || offerSubmission.current || photoPickerInFlight.current) return;
     const now = new Date();
     const expiresAt = expiryDate;
     const requirements = communityOfferRequirements(offerDraft, now);
@@ -681,11 +703,62 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           </View>
 
           <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 10 }}>Item photos * ({selectedImages.length}/{MARKETPLACE_MAX_LISTING_IMAGES})</Text>
-          <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>At least one real item photo is required before moderation.</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 8 }}>
-            {selectedImages.map((image, index) => <View key={`${image.uri}-${index}`} style={{ marginRight: 8, marginBottom: 8 }}><Image source={{ uri: image.uri }} style={{ width: 82, height: 82, borderRadius: 10 }} /><TouchableOpacity onPress={() => setSelectedImages((items) => items.filter((_, i) => i !== index))}><Text style={{ color: colors.error, fontSize: 11, marginTop: 3 }}>Remove</Text></TouchableOpacity></View>)}
+          <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
+            Add at least one real photo for moderation. The primary photo appears first in your offer.
+          </Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 8, gap: 12 }}>
+            {selectedImages.map((image, index) => (
+              <View key={`${image.uri}-${index}`} style={{ minWidth: 105 }}>
+                <Image source={{ uri: image.uri }} style={{ width: 82, height: 82, borderRadius: 10 }} />
+                {index === 0 ? (
+                  <Text style={{ color: colors.foreground, fontWeight: "600", minHeight: 44, textAlignVertical: "center" }}>
+                    Primary photo
+                  </Text>
+                ) : (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={`Make photo ${index + 1} primary`}
+                    disabled={photoControlsDisabled}
+                    onPress={() => makePrimaryPhoto(image)}
+                    style={{ minHeight: 44, justifyContent: "center" }}
+                  >
+                    <Text style={{ color: colors.primary, fontWeight: "600" }}>Make primary</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={index === 0 ? "Remove primary photo" : `Remove photo ${index + 1}`}
+                  disabled={photoControlsDisabled}
+                  onPress={() => removePhoto(image)}
+                  style={{ minHeight: 44, justifyContent: "center" }}
+                >
+                  <Text style={{ color: colors.error }}>Remove</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
           </View>
-          {selectedImages.length < MARKETPLACE_MAX_LISTING_IMAGES && <View style={{ flexDirection: "row", marginTop: 4 }}><TouchableOpacity onPress={() => void addPhoto("gallery")} style={{ backgroundColor: colors.background, borderRadius: 10, padding: 10, marginRight: 8 }}><Text style={{ color: colors.primary, fontWeight: "600", fontSize: 12 }}>🖼️ Gallery</Text></TouchableOpacity>{Platform.OS !== "web" && <TouchableOpacity onPress={() => void addPhoto("camera")} style={{ backgroundColor: colors.background, borderRadius: 10, padding: 10 }}><Text style={{ color: colors.primary, fontWeight: "600", fontSize: 12 }}>📷 Camera</Text></TouchableOpacity>}</View>}
+          {selectedImages.length < MARKETPLACE_MAX_LISTING_IMAGES && (
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                disabled={photoControlsDisabled}
+                onPress={() => void addPhoto("gallery")}
+                style={{ backgroundColor: colors.background, borderRadius: 10, paddingHorizontal: 10, minHeight: 44, justifyContent: "center" }}
+              >
+                <Text style={{ color: colors.primary, fontWeight: "600" }}>Gallery</Text>
+              </TouchableOpacity>
+              {Platform.OS !== "web" && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  disabled={photoControlsDisabled}
+                  onPress={() => void addPhoto("camera")}
+                  style={{ backgroundColor: colors.background, borderRadius: 10, paddingHorizontal: 10, minHeight: 44, justifyContent: "center" }}
+                >
+                  <Text style={{ color: colors.primary, fontWeight: "600" }}>Camera</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
 
           {isFood && <View style={{ marginTop: 14, borderTopWidth: 0.5, borderColor: colors.border, paddingTop: 12 }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>Food / consumption information *</Text><Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>These declarations are shown to moderation and, after approval, to recipients/customers. They are user-provided information, not a DROPi safety certification.</Text><TextInput value={ingredients} onChangeText={setIngredients} placeholder="Ingredients" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 55 }} /><TextInput value={allergens} onChangeText={setAllergens} placeholder="Allergens (write ‘none known’ if applicable)" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 55 }} /><TextInput value={storageInstructions} onChangeText={setStorageInstructions} placeholder="Storage instructions" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 55 }} />{itemCondition === "prepared" && <TextInput value={useByDate} onChangeText={setUseByDate} placeholder="Use-by / consumption date" placeholderTextColor={colors.muted} style={inputStyle} />}</View>}
 

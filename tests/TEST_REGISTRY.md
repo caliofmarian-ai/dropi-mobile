@@ -45,6 +45,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Community Offer primary photo (#364)
+
+- In an isolated seller draft, add multiple synthetic photos and promote a secondary photo. Confirm the request sends the promoted photo first while retaining the other photos in order. Verify removal promotes the next photo and that removing the last photo restores the existing submission requirement.
+- On the exact Android APK, verify Gallery, Camera and picker cancellation with an authorized QA customer. Use an authorized synthetic listing to compare the submitted photo order in seller history and the moderation queue.
+
 ## M1 — Approved Community Offer details and seller photos (#364)
 
 - `tests/c1-checkout-p2p-contract.test.ts` checks the account and zone selection, fresh detail read, hide-on-refresh behavior, expiry, retry and food acknowledgement placement.

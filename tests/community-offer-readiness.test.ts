@@ -96,7 +96,7 @@ test("a fixed price requires the amount, chosen currency and any pending confirm
 test("the displayed requirements, button and submit handler use the same draft", () => {
   const screen = readFileSync("app/p2p.tsx", "utf8");
   assert.match(screen, /offerRequirements = communityOfferRequirements\(offerDraft, expiryClock\)/);
-  assert.match(screen, /offerSubmitDisabled = isSubmittingOffer \|\| offerRequirements.length > 0/);
+  assert.match(screen, /offerSubmitDisabled = photoControlsDisabled \|\| offerRequirements.length > 0/);
   assert.match(screen, /offerRequirements.map\(\(requirement\)/);
   assert.match(screen, /disabled=\{offerSubmitDisabled\}/);
   assert.match(screen, /async function submitOffer\(\)[\s\S]*?communityOfferRequirements\(offerDraft, now\)[\s\S]*?await Promise\.all\(selectedImages/);
