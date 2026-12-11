@@ -55,7 +55,6 @@ type AuthenticateMessage = {
 const activeDeliveries = new Map<string, TrackedDelivery>();
 const pilotConnections = new Map<WebSocket, PilotConnection>();
 const AUTH_TIMEOUT_MS = 10_000;
-const ALLOWED_VEHICLE_TYPES = new Set(["drone", "auto", "van", "ebike", "terrestrial"]);
 
 function streamKey(target: TrackingTarget, deliveryId: number): string {
   return `${target}:${deliveryId}`;
@@ -110,10 +109,10 @@ function parsePositionMessage(
     return null;
   }
 
-  const rawVehicleType = typeof msg.vehicleType === "string" ? msg.vehicleType : "auto";
+  // B2B records a transport category, but has no concrete asset assignment.
   const vehicleType = authorization.target === "order"
     ? authorization.marketplaceVehicleType
-    : ALLOWED_VEHICLE_TYPES.has(rawVehicleType) ? rawVehicleType : "auto";
+    : "unavailable";
   if (!vehicleType) return null;
 
   return {

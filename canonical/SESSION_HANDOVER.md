@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Keep the B2B telemetry vehicle unavailable without assignment (#425)
+
+With an existing authorized merchant or courier, open **B2B Orders → Open live tracking** or the corresponding assigned B2B mission. On a synthetic mission with position telemetry, **VEHICLE** shows **unavailable** because the telemetry does not establish a concrete B2B asset. **Delivery stops → Recorded transport** shows the stored mode when available. Compare the live and retained sample. Marketplace telemetry continues to identify its recorded assigned vehicle. Physical Android acceptance is tracked separately.
+
 ## 2026-12-11 — Prepare new Community Offer photos before saving (#364)
 
 In **Shop → P2P → Community offer**, prepare a synthetic offer with a rotated JPEG and an additional PNG. Submit with the authorized seller and verify the corresponding private moderation entry preserves the photo order. With an unreadable image in the second slot, submission reports **Photo 2** and keeps the Android draft available for correction. The server stores oriented WebP copies and omits the original payload from the generic audit. Previously stored photo rows remain available through the governed preview route. Record testing with an authorized physical Android device separately.
