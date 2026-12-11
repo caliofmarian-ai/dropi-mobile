@@ -9,7 +9,7 @@ vi.mock("../server/live-tracking-access", () => ({
   authorizeTrackingSession: vi.fn(async (request: Parameters<typeof authorizeTrackingSession>[0]) => ({
     ...request,
     pilotId: request.mode === "pilot" ? 9 : null,
-    marketplaceVehicleType: request.mode === "pilot" ? "van" : null,
+    marketplaceVehicleType: request.target === "order" && request.mode === "pilot" ? "van" : null,
   })),
 }));
 vi.mock("../server/operational-trace-service", () => ({
@@ -107,3 +107,42 @@ it("does not register a broadcaster after its assignment lookup finishes on a cl
     server.close();
   }
 });
+
+it.each([{}, { vehicleType: "auto" }, { vehicleType: "drone" }, { vehicleType: "terrestrial" }])(
+  "keeps the B2B vehicle unavailable in persisted, live and replayed samples for %j",
+  async (vehiclePayload) => {
+    const server = initLiveTracking();
+    const connect = async (mode: "pilot" | "subscriber") => {
+      const socket = new TrackingSocket();
+      sockets.push(socket);
+      server.emit("connection", socket, {
+        url: "/ws/tracking?target=b2b&deliveryId=5",
+        headers: { host: "localhost" },
+      });
+      await socket.receive({ type: "authenticate", mode, token: mode });
+      return socket;
+    };
+
+    try {
+      const subscriber = await connect("subscriber");
+      const pilot = await connect("pilot");
+      await pilot.receive({ type: "position", lat: 1, lng: 2, ...vehiclePayload });
+
+      expect(recordTelemetrySample).toHaveBeenCalledOnce();
+      expect(recordTelemetrySample).toHaveBeenCalledWith(expect.objectContaining({
+        targetType: "b2b", latitude: 1, longitude: 2, vehicleType: "unavailable",
+      }));
+      const position = {
+        type: "position",
+        data: { target: "b2b", deliveryId: 5, lat: 1, lng: 2, vehicleType: "unavailable" },
+      };
+      expect(subscriber.messages.at(-1)).toMatchObject(position);
+      const reconnectingSubscriber = await connect("subscriber");
+      expect(reconnectingSubscriber.messages).toContainEqual(expect.objectContaining({
+        ...position, data: expect.objectContaining(position.data),
+      }));
+    } finally {
+      server.close();
+    }
+  },
+);

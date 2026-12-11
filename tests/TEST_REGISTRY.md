@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Keep the B2B telemetry vehicle unavailable without assignment (#425)
+
+- Check persisted, live and replayed B2B position samples with absent and reported vehicle types. Each sample keeps its position and reports the vehicle as unavailable. Marketplace continues to use the recorded vehicle from session authorization.
+- On the existing Android APK, compare **VEHICLE** with **Delivery stops → Recorded transport** for an authorized synthetic B2B mission. Record physical Android acceptance separately.
+
 ## M1 — Prepare new Community Offer photos before saving (#364)
 
 - Check the stored WebP bytes for orientation, photo order, matching lengths and removal of the synthetic EXIF marker. An unreadable additional image must prevent listing, media and domain audit writes. Existing currency and expiry transaction tests now submit a valid synthetic PNG.
