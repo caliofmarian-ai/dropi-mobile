@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Consistent Marketplace assignments in Mission Radar (#425)
+
+- The courier view and Active Deliveries share checks for a concrete vehicle type and a nonblank asset ID. Test fixtures use **Test vehicle**, and missing or incomplete assignments keep the pending or unavailable label. **Broadcast Position** in Mission Radar requires a visible concrete assignment and the existing in-execution status.
+- On the compatible Android release as the authorized courier, compare an assigned synthetic order in **Mission Radar → My Marketplace Deliveries** and **Activ → C1 Marketplace**. Check **Marketplace — READY** with an existing QA fixture and an unassigned order. Record the phone check separately.
+
 ## M1 — Review the seller's recorded item condition (#364)
 
 - The display contract uses the existing condition label on refreshed, owner-filtered history cards. Recognized values and the historical unavailable state use the same language as the buyer detail.

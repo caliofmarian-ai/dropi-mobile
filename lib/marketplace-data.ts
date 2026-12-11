@@ -20,6 +20,20 @@ export const DELIVERY_MODE_INFO: Record<DeliveryMode, { label: string; icon: str
   multimodal: { label: "Multimodal", icon: "🔄", color: "#6366F1", description: "Combined: merchant → DronePort → client" },
 };
 
+export function marketplaceVehicleAssignmentLabel(assignment: {
+  vehicleType?: DeliveryMode | null;
+  vehicleId?: string | null;
+  isOwnerQaFixture?: boolean;
+}): string | null {
+  const { vehicleType, vehicleId, isOwnerQaFixture } = assignment;
+  if (!vehicleId?.trim() || !vehicleType || vehicleType === "multimodal") return null;
+
+  const label = DELIVERY_MODE_INFO[vehicleType]?.label;
+  if (!label) return null;
+
+  return `${isOwnerQaFixture ? "Test vehicle" : "Assigned vehicle"}: ${label}`;
+}
+
 // ===== PRODUCT CATEGORIES =====
 export interface ProductCategory {
   id: string;

@@ -6,7 +6,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
-import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
+import { marketplaceVehicleAssignmentLabel } from "@/lib/marketplace-data";
 import { trpc } from "@/lib/trpc";
 import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
 import { b2bDeliveryStatusLabel, isB2bDeliveryInProgress } from "@/shared/b2b-delivery-status";
@@ -152,10 +152,7 @@ function AssignedDeliveries({ viewerId }: { viewerId: number }) {
             {marketplaceDeliveries.map((item) => {
               const statusLabel = item.status.replace(/_/g, " ").toUpperCase();
               const statusColor = item.status === "in_execution" ? colors.primary : item.status === "fallback" ? colors.warning : colors.success;
-              const vehicleLabel = item.vehicleType && item.vehicleId?.trim()
-                ? DELIVERY_MODE_INFO[item.vehicleType]?.label
-                : undefined;
-              const vehicleHeading = item.isOwnerQaFixture ? "Test vehicle" : "Assigned vehicle";
+              const vehicleLabel = marketplaceVehicleAssignmentLabel(item);
               return (
                 <View key={`market-${item.id}`} className="bg-surface border border-border rounded-2xl p-4 mb-3">
                   <View className="flex-row justify-between items-start gap-3">
@@ -164,7 +161,7 @@ function AssignedDeliveries({ viewerId }: { viewerId: number }) {
                       <Text className="text-base font-semibold text-foreground">{item.merchantName}</Text>
                       <Text className="text-xs text-muted mt-1">{item.orderUid}</Text>
                       <Text className="text-xs text-muted mt-1">
-                        {vehicleLabel ? `${vehicleHeading}: ${vehicleLabel}` : "Vehicle assignment unavailable"}
+                        {vehicleLabel ?? "Vehicle assignment unavailable"}
                       </Text>
                     </View>
                     <StatusPill label={statusLabel} color={statusColor} />

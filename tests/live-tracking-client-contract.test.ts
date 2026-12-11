@@ -291,7 +291,7 @@ describe("live-tracking client wiring", () => {
 
   it("routes active C1 Marketplace pilots to real order broadcasting with the persisted vehicle type", () => {
     const text = source("components/c1-transactional-dashboards.tsx");
-    expect(text).toContain('item.status === "in_execution" && item.vehicleType');
+    expect(text).toContain('item.status === "in_execution" && marketplaceVehicleAssignmentLabel(item)');
     expect(text).toContain('pathname: "/pilot/broadcast"');
     expect(text).toContain('deliveryId: String(item.id)');
     expect(text).toContain('target: "order"');

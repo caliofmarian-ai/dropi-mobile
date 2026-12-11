@@ -235,6 +235,8 @@ Key state:
 
 ### #425 — Marketplace order transport display
 
+The courier sees consistent vehicle labels in Mission Radar and Active Deliveries. Both views require a recorded concrete type and asset ID, and owner QA fixtures read **Test vehicle**. Pending or unavailable assignments remain explicit. Mission Radar requires that same evidence before showing **Broadcast Position**. The oldest Marketplace order screens dereference the legacy mode without a null guard, so legacy order DTO retirement requires a compatible installed-client transition. Physical Android acceptance remains open.
+
 The customer delivery list and customer/merchant order details use the nullable `transportAssignment` in the `myOrders` and `myOrderById` responses. A persisted drone ID supplies an active assignment when the recorded leg matches the order state and its assigned courier, or historical evidence when both records are completed. Missing, stopped, mismatched and fallback assignments show as unavailable. Active customer orders link to authenticated Live Tracking. Older standalone clients still read the legacy fields during the compatibility window. Partner and B2B vehicle authority, the retirement of legacy fields and owner Android acceptance remain open in #425.
 
 PR #511 also distinguishes unavailable Marketplace order reads from successful empty or missing results in My Deliveries, Order Queue, History and customer/merchant order details. The Android screens offer a retry and hide stale counts and order actions when a read fails. The order endpoints report a database outage as unavailable. This change is on the verified #536 standalone baseline above. Authenticated physical acceptance remains open.
