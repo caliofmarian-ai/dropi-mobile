@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Review saved food declarations as the seller (#364)
+
+In **Shop → P2P → My community offers**, find your existing synthetic food offer and choose **View saved food declarations**. Compare the ingredients, allergens, storage and use-by information with the submitted values. Compare a historical prepared offer with missing fields and a nonfood offer. After a refresh, open the declarations again from the current history. Physical acceptance with the authorized seller remains open.
+
 ## 2026-12-11 — Reuse both private parcel stops and points from history (#362)
 
 In **Shop → P2P → My private parcels**, expand an authorized test request with two recorded points. Choose **Use both addresses and saved points**, then **Apply both addresses and points**. Verify that pickup and delivery each keep their own address and point, and that parcel contents remain in the draft. **Keep entered details** dismisses the prompt. With only one valid recorded point, use the individual endpoint action. Physical acceptance remains open.

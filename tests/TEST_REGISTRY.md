@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Review seller food declarations from private offer history (#364)
+
+- The display contract covers saved declarations, required missing details, optional and recorded dates, and the fresh owner-history gate. It keeps buyer acknowledgement and moderation fields out of the seller control.
+- On a compatible Android build with the existing authorized C1 seller, use a synthetic prepared offer with complete declarations and a historical fixture with missing fields. Open and close the saved details in **My community offers**, refresh, and compare a nonfood offer. Record physical acceptance separately.
+
 ## M1 — Reuse both private parcel points together (#362)
 
 - The parcel contract checks that pair reuse requires two valid recorded points, each endpoint keeps its own coordinates, and a valid single point is still reusable. It covers replacement, zero coordinates and invalid or missing points.

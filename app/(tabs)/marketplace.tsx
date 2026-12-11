@@ -10,7 +10,7 @@ import { getApiBaseUrl } from "@/constants/oauth";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
 import { formatStoredCommunityOfferPrice } from "@/lib/community-offer-pricing";
-import { communityOfferConditionLabel, communityOfferExpiryLabel, visibleCommunityOffers } from "@/lib/community-offer-visibility";
+import { communityOfferConditionLabel, communityOfferExpiryLabel, communityOfferFoodFields, visibleCommunityOffers } from "@/lib/community-offer-visibility";
 import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
 import { publicCommunityOfferPhotoUris } from "@/lib/p2p-media-url";
 import { trpc } from "@/lib/trpc";
@@ -62,17 +62,7 @@ function CommunityOfferDetails({ offer, checking, unavailableMessage, onRetry, o
   const { user, isDemo, isPhantom } = useDropiAuth();
   const category = offer?.category ? getMarketplaceCategoryPolicy(offer.category) : null;
   const isFood = category?.id === "food-groceries";
-  const declarations = offer?.foodSafety;
-  const fields = [
-    { label: "Ingredients", value: declarations?.ingredients, required: true },
-    { label: "Allergens", value: declarations?.allergens, required: true },
-    { label: "Storage and handling", value: declarations?.storageInstructions, required: true },
-    { label: "Use-by or consumption date", value: declarations?.useByDate, required: offer?.itemCondition === "prepared" },
-  ].map(({ label, value, required }) => ({
-    label,
-    required,
-    value: typeof value === "string" ? value.trim() : "",
-  })).filter(({ required, value }) => required || value);
+  const fields = communityOfferFoodFields(offer?.foodSafety, offer?.itemCondition);
   const hasMissingDeclarations = fields.some(({ value }) => !value);
   const photos = publicCommunityOfferPhotoUris(offer?.imageUrls, getApiBaseUrl());
 

@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { filterSavedParcelAddresses, planParcelAddressReuse, selectRecordedParcelPoints } from "../lib/private-parcel-addresses";
-import { communityOfferConditionLabel, communityOfferExpiryLabel, visibleCommunityOffers } from "../lib/community-offer-visibility";
+import { communityOfferConditionLabel, communityOfferExpiryLabel, communityOfferFoodFields, visibleCommunityOffers } from "../lib/community-offer-visibility";
 
 function source(path: string) {
   return readFileSync(resolve(process.cwd(), path), "utf8");
@@ -25,12 +25,8 @@ test("Marketplace reads seller food declarations from governed community discove
   assert.match(panel, /const isFood = category\?\.id === "food-groceries"/);
   assert.match(panel, /\{isFood && \([\s\S]*?<CommunityFoodAcknowledgement/);
   assert.match(file, /offer=\{selectedOffer\}/);
-  assert.match(panel, /const declarations = offer\?\.foodSafety/);
-  for (const field of ["ingredients", "allergens", "storageInstructions", "useByDate"]) {
-    assert.ok(panel.includes(`declarations?.${field}`));
-  }
+  assert.match(panel, /communityOfferFoodFields\(offer\?\.foodSafety, offer\?\.itemCondition\)/);
   assert.match(panel, /provided by the seller/);
-  assert.match(panel, /itemCondition === "prepared"/);
   assert.match(panel, /\|\| "Not provided"/);
   assert.match(panel, /\{unavailableMessage\}/);
   assert.match(file, /unavailableMessage=\{offerDetailUnavailable \? "This offer could not be checked\." : "This offer is no longer available\."\}/);
@@ -46,12 +42,31 @@ test("Marketplace reads seller food declarations from governed community discove
 test("the food disclosure distinguishes unknown required details and optional dates", () => {
   const file = source("app/(tabs)/marketplace.tsx");
   const panel = file.slice(file.indexOf("function CommunityOfferDetails("), file.indexOf("function ProductCard("));
-  assert.match(panel, /value: declarations\?\.allergens, required: true/);
-  assert.match(panel, /value: declarations\?\.useByDate, required: offer\?\.itemCondition === "prepared"/);
-  assert.match(panel, /value: typeof value === "string" \? value\.trim\(\) : ""/);
-  assert.match(panel, /filter\(\(\{ required, value \}\) => required \|\| value\)/);
+  const saved = { ingredients: " Rice ", allergens: "   ", storageInstructions: " Chilled ", useByDate: "" };
+  const labels = ["Ingredients", "Allergens", "Storage and handling", "Use-by or consumption date"];
+  assert.deepEqual(communityOfferFoodFields(saved, "prepared").map(({ label }) => label), labels);
+  assert.deepEqual(communityOfferFoodFields(saved, "prepared").map(({ value }) => value), ["Rice", "", "Chilled", ""]);
+  assert.deepEqual(communityOfferFoodFields(saved, "new").map(({ label }) => label), labels.slice(0, 3));
+  assert.deepEqual(
+    communityOfferFoodFields({ ...saved, useByDate: " 2027-01-02 " }, "new").map(({ value }) => value),
+    ["Rice", "", "Chilled", "2027-01-02"],
+  );
+  assert.ok(communityOfferFoodFields(null, "prepared").every(({ value }) => value === ""));
   assert.match(panel, /hasMissingDeclarations = fields\.some\(\(\{ value \}\) => !value\)/);
   assert.match(panel, /hasMissingDeclarations && \([\s\S]*?Treat the missing details as unknown/);
+});
+
+test("seller history displays the owner's recorded food declarations with no acknowledgement action", () => {
+  const screen = source("app/p2p.tsx");
+  const section = screen.slice(screen.indexOf("function OfferHistoryFoodDeclarations"), screen.indexOf("export default function P2pScreen"));
+  assert.match(screen, /offerHistory = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
+  assert.match(screen, /offerHistory\.filter\(\(offer\) => offer\.ownerId === user\?\.id\)/);
+  assert.match(screen, /ownOffers\.map[\s\S]*?getMarketplaceCategoryPolicy\(offer\.category \?\? ""\)\?\.id === "food-groceries" && \([\s\S]*?<OfferHistoryFoodDeclarations declarations=\{offer\.foodSafety\} itemCondition=\{offer\.itemCondition\}/);
+  assert.match(section, /accessibilityState=\{\{ expanded \}\}/);
+  assert.match(section, /communityOfferFoodFields\(declarations, itemCondition\)\.map/);
+  assert.match(section, /View saved food declarations/);
+  assert.match(section, /Not provided/);
+  assert.doesNotMatch(section, /Acknowledgement|moderationNote|trpc|mutate|foodDisclosureRevision/);
 });
 
 test("offer details show only the recorded condition after the selected offer is rechecked", () => {
@@ -76,7 +91,7 @@ test("Marketplace and food declarations show the stored offer expiry as local da
   const file = source("app/(tabs)/marketplace.tsx");
   const panel = file.slice(file.indexOf("function CommunityOfferDetails("), file.indexOf("function ProductCard("));
   assert.match(panel, /communityOfferExpiryLabel\(offer\.expiresAt\)/);
-  assert.match(panel, /label: "Use-by or consumption date", value: declarations\?\.useByDate/);
+  assert.equal(communityOfferFoodFields({ useByDate: "2027-01-02" }, "prepared").at(-1)?.value, "2027-01-02");
   assert.match(file, /communityOffers\.map[\s\S]*?communityOfferExpiryLabel\(offer\.expiresAt\)/);
 });
 
