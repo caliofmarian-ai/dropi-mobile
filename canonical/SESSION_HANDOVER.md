@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-11 — Community Offer photo metadata in delivered previews (#364)
+
+With an authorized seller and a synthetic offer, open **Shop → P2P → My community offers → Show additional photos**. Compare the display orientation with the source photo and its saved order. Check the same photo as the reviewer in **Admin → Marketplace Overview → Review P2P Community Offers**, and in the buyer's approved offer where applicable. The server renders a WebP preview and discards embedded device metadata from the response. Keep checks for older DB-hosted photos, authorization, and physical Android acceptance separate.
+
+The server image library requires Node 20.9 or later. Railway's existing Nixpacks deployment selects Node 22 through `.nvmrc`, in line with the main CI test suite. Verify the selected build version and the live health endpoint during promotion.
+
 ## 2026-12-11 — Refresh recorded delivery stops from Live Tracking (#426)
 
 In **Live Tracking → Delivery stops**, use an authorized synthetic Marketplace or B2B mission. Choose **Refresh delivery stops** and check that previous addresses and recorded transport are hidden while the read runs. Verify that a successful unavailable result can be checked again, and that a failed read offers its own retry. Tracking has a separate connection and retry. Fixed-point provenance, map selection, and physical Android acceptance remain open.
