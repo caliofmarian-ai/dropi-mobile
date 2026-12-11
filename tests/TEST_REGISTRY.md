@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Marketplace vehicle on Active Deliveries cards (#425)
+
+- Check an authorized synthetic Marketplace assignment with a known vehicle, a test fixture labeled **Test vehicle**, and a missing assignment labeled **Vehicle assignment unavailable**. Verify that a vehicle type without a vehicle ID remains unavailable and that neither the status nor a legacy delivery mode supplies a fallback. Check both feeds on the exact APK, then record role and device evidence separately.
+
 ## M1 — Active Deliveries freshness (#431)
 
 - Use the authorized delivery partner and synthetic assignments. Navigate away and back and return from the background. While both feed responses are pending, verify that previous cards and the combined count are hidden. Release one successful feed and verify that it can render while the other is still checking.

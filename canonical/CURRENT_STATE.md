@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+The [#552 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/552#issuecomment-7607908315) verifies Railway at `13661a7` and an Android development OTA for runtime `1.0.3`. The standalone owner APK at `abd5c43` predates the Active Deliveries refresh.
+
 The [#551 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/551#issuecomment-7607192165) verifies the owner APK at `abd5c43` with both #550 and #551, its exact Android 11 x86-64 emulator smoke, and the development OTA for runtime `1.0.3`. Railway remained on compatible revision `2ebbecb`. Authenticated physical acceptance remains open.
 
 The [#550 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/550#issuecomment-7605535011) verifies Railway and the development OTA at `2ebbecb`. The owner APK at `cf0186d` uses its embedded bundle.
@@ -137,6 +139,7 @@ Key state:
 - B2B delivery mode (#425) — the candidate shows the persisted delivery mode in merchant orders, delivery-partner active missions and mission details. Missing modes display as unavailable. Mission details distinguish an unavailable read from a missing mission and allow a retry. Acceptance and start require a recorded concrete vehicle assignment;
   Mission details also display the recorded B2B delivery status, including when a concrete vehicle is unavailable. An in-progress delivery with a persisted ID links to authenticated, read-only Live Tracking. Both courier feeds and mission details are scoped to the signed-in account. The legacy mission status category remains in the API for installed clients.
   Active Deliveries reports unavailable Marketplace orders and B2B missions separately. Each feed can be retried on its own. The combined count and empty state require successful reads from both feeds. The server reports unavailable database reads as errors for both feeds, including a failure to load Marketplace assignment details.
+  Active Deliveries shows the vehicle on Marketplace cards only when the assigned-delivery feed returns both a known vehicle type and a vehicle ID. Owner QA fixtures label this information as a test vehicle. Other cards show when the assignment is unavailable.
   The B2B Active Deliveries card uses the recorded delivery step, matching Mission Details. The list and detail APIs expose the same recorded transport category and leave the concrete vehicle unavailable. The legacy status category remains available to installed clients.
   Expanded B2B Orders show the saved pickup and delivery timestamps when present. The status badge reports the recorded outcome for a cancelled or failed delivery. The last row update keeps its own label.
   STOP and fallback actions describe incident recording. The acknowledgement screen shows that the mission was marked failed after the server saves the incident.
