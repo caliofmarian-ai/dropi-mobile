@@ -7,6 +7,7 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ## M1 — Community Offer moderation requirements (#364)
 
+- Open and close **Read Community Offer rules** on a synthetic draft. Verify that the policy is visible next to the explicit acknowledgement, that opening it does not check the box, and that toggling it after acknowledgement preserves that choice. Verify the expand/collapse announcement on an authorized physical Android.
 - Check the seller's missing requirements, including valid expiry, fixed-price currency confirmation and the food declaration lengths. The draft must keep the moderation button disabled while any requirement is outstanding.
 - A new draft must show no selected condition. Choose **Other**, change the category and verify the condition is cleared. Select **Prepared** for food and verify the required use-by information. Confirm TalkBack announces each radio choice and its selected state on an authorized device.
 - On the compatible Android release, use an existing authorized C1 customer and a synthetic **Community offer** draft. Change the category and condition, confirm that only applicable requirements are displayed, and verify checkbox state with TalkBack. Record physical acceptance separately.

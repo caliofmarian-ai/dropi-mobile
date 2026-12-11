@@ -103,3 +103,15 @@ test("the displayed requirements, button and submit handler use the same draft",
   assert.match(screen, /useByDate: itemCondition === "prepared" \? useByDate.trim\(\) : undefined/);
   assert.match(screen, /accessibilityRole="checkbox"[\s\S]*?aria-checked=\{attestation\[key\]\}[\s\S]*?accessibilityState=\{\{ checked: attestation\[key\] \}\}/);
 });
+
+test("the posting guidance is beside the explicit acknowledgement and does not change it", () => {
+  const screen = readFileSync("app/p2p.tsx", "utf8");
+  const declarations = screen.slice(
+    screen.indexOf("Marketplace posting declarations *"),
+    screen.indexOf("Submit complete listing for moderation"),
+  );
+  assert.match(declarations, /MARKETPLACE_LISTING_POLICY_VERSION[\s\S]*?aria-expanded=\{showPostingRules\}/);
+  assert.match(declarations, /onPress=\{\(\) => setShowPostingRules\(\(visible\) => !visible\)\}/);
+  assert.match(declarations, /Read Community Offer rules[\s\S]*?COMMUNITY_OFFER_POSTING_GUIDANCE\.map[\s\S]*?ATTESTATIONS\.map/);
+  assert.match(declarations, /onPress=\{\(\) => setAttestation\(\(current\) => \(\{ \.\.\.current, \[key\]: !current\[key\] \}\)\)\}/);
+});

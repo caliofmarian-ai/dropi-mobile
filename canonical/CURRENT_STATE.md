@@ -1,7 +1,7 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-12-10
+> Updated: 2026-12-11
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
@@ -31,6 +31,8 @@ For a new working session:
 Repository code/contracts remain the implementation source of truth. Canon remains the strategic/governance authority. Conflicts are documented and reconciled rather than silently ignored.
 
 ## 3. Canonical main checkpoint
+
+The [#549 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/549#issuecomment-7604628022) verifies the grouped #548 and #549 owner APK at `cf0186d`, the matching Railway revision and the development OTA. The exact APK passed guest navigation on Android 11. Authenticated physical acceptance remains open.
 
 The [#548 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/548#issuecomment-7603089507) verifies Railway and the development OTA at `6c4e015`. The owner APK at `926696d` uses its embedded bundle.
 
@@ -216,6 +218,8 @@ PR #513 rechecks the zone-scoped discovery result when a food panel opens or com
 The seller's existing Community Offer form lists the requirements still outstanding before submission. It applies the existing food declaration limits, requires use-by information for prepared food and distinguishes a pending currency change. The client checks the same draft when the button is pressed. The server continues to validate the submission and keep it pending until moderation. Full Android acceptance of the seller and moderator roles remains open in #364.
 
 The Community Offer form requires the seller to choose **Item condition**. A new draft or a change of category clears the selection. **Other** remains available as an explicit choice. Moderation receives the existing condition field from the submission.
+
+The form shows the existing occasional Community Offer rules beside the Marketplace posting declarations. Opening or closing the guidance leaves the explicit acknowledgement as the seller's own choice. The guidance follows 04-ZIP Anexa 6B §§3.3–3.3.1 and the C1 positioning resolution.
 
 The food panel uses a listing-specific filter on the approved, unexpired discovery read. New entries can change the first page without hiding the selected offer. The panel keeps its own expiry and retry state. The selection belongs to the current Marketplace visit, account and zone. Leaving that context clears it.
 

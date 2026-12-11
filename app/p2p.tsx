@@ -53,6 +53,15 @@ const ATTESTATIONS: { key: AttestationKey; label: string }[] = [
   { key: "moderationAcknowledged", label: "I understand DROPi moderation may reject or remove this listing." },
 ];
 
+// Existing occasional Community Offer rules from 04-ZIP Anexa 6B §§3.3–3.3.1.
+const COMMUNITY_OFFER_POSTING_GUIDANCE = [
+  "Use Community Offers for occasional donations, free transfers or fixed-price sales.",
+  "Keep offers within the active-offer limit and set an expiry. DROPi reviews offers before publication.",
+  "Use accurate descriptions and real photos of items you own or are authorized to offer.",
+  "Auctions, price negotiation, speculative sales and recurring commercial activity are prohibited.",
+  "Community Offers do not receive paid promotion or delivery priority.",
+];
+
 function contentTypeForAsset(asset: any): SelectedImage["contentType"] {
   if (asset?.mimeType === "image/png" || /\.png$/i.test(asset?.fileName || "")) return "image/png";
   if (asset?.mimeType === "image/webp" || /\.webp$/i.test(asset?.fileName || "")) return "image/webp";
@@ -117,6 +126,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const [allergens, setAllergens] = useState("");
   const [storageInstructions, setStorageInstructions] = useState("");
   const [useByDate, setUseByDate] = useState("");
+  const [showPostingRules, setShowPostingRules] = useState(false);
   const [attestation, setAttestation] = useState<Record<AttestationKey, boolean>>({
     rulesAccepted: false,
     truthfulListing: false,
@@ -280,6 +290,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   function resetOfferForm() {
     setTitle(""); setDescription(""); setFixedPrice(""); setExpiryDate(null); setOfferType("donation");
     setShowExpiryCalendar(false);
+    setShowPostingRules(false);
     setCategory(""); setItemCondition(null); setSelectedImages([]);
     setPriceCurrency(undefined);
     setPendingPriceCurrency(undefined);
@@ -704,6 +715,24 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           <View style={{ marginTop: 14, borderTopWidth: 0.5, borderColor: colors.border, paddingTop: 12 }}>
             <Text style={{ color: colors.foreground, fontWeight: "700" }}>Marketplace posting declarations *</Text>
             <Text style={{ color: colors.muted, fontSize: 10, marginTop: 3 }}>Policy version: {MARKETPLACE_LISTING_POLICY_VERSION}. Acceptance is recorded for audit and does not replace moderation.</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              aria-expanded={showPostingRules}
+              accessibilityState={{ expanded: showPostingRules }}
+              onPress={() => setShowPostingRules((visible) => !visible)}
+              style={{ minHeight: 44, justifyContent: "center" }}
+            >
+              <Text style={{ color: colors.primary, fontWeight: "600" }}>
+                {showPostingRules ? "Hide Community Offer rules" : "Read Community Offer rules"}
+              </Text>
+            </TouchableOpacity>
+            {showPostingRules && (
+              <View style={{ gap: 7, marginBottom: 8 }}>
+                {COMMUNITY_OFFER_POSTING_GUIDANCE.map((rule) => (
+                  <Text key={rule} style={{ color: colors.foreground }}>• {rule}</Text>
+                ))}
+              </View>
+            )}
             {ATTESTATIONS.map(({ key, label }) => (
               <TouchableOpacity
                 key={key}
