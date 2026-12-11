@@ -2,17 +2,18 @@ import { useState } from "react";
 import { ActivityIndicator, Keyboard, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
-import { filterSavedParcelAddresses } from "@/lib/private-parcel-addresses";
+import { filterSavedParcelAddresses, parcelPointChange } from "@/lib/private-parcel-addresses";
 import { trpc } from "@/lib/trpc";
 import type { PrivateParcelLocation } from "@/shared/private-parcel-policy";
 
 const ACTION_STYLE = "min-h-11 justify-center px-2";
 
-export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLocation, onUse }: {
+export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLocation, draftLocation, onUse }: {
   userId: number;
   endpoint: "pickup" | "delivery";
   disabled: boolean;
   allowLocation: boolean;
+  draftLocation?: PrivateParcelLocation;
   onUse: (address: string, location?: PrivateParcelLocation) => void;
 }) {
   const { token, isCurrentSession } = useDropiAuth();
@@ -28,6 +29,11 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
     ? filterSavedParcelAddresses(addresses.data, query) : [];
   const selected = matches.find(({ id }) => id === selectedId);
   const savedLocation = allowLocation ? selected?.location : undefined;
+  const replacesPoint = parcelPointChange(draftLocation, savedLocation) === "replace";
+  const addressOnlyHint = draftLocation ? `Removes the attached ${endpoint} GPS point.` : undefined;
+  const useSavedPointHint = replacesPoint ? `Replaces the attached ${endpoint} GPS point.` : undefined;
+  const addressOnlyLabel = savedLocation ? `Use address only for ${endpoint}` : `Use for ${endpoint}`;
+  const useSavedPointLabel = `Use address and GPS point for ${endpoint}`;
 
   function close() {
     setOpen(false);
@@ -102,14 +108,16 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
                     <>
                       <Text className="text-xs text-muted">GPS point: {savedLocation.latitude.toFixed(5)}, {savedLocation.longitude.toFixed(5)}</Text>
                       <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={disabled}
-                        onPress={() => apply(true)}>
-                        <Text className="text-primary font-semibold">Use address and GPS point for {endpoint}</Text>
+                        accessibilityLabel={useSavedPointLabel} accessibilityHint={useSavedPointHint} onPress={() => apply(true)}>
+                        <Text className="text-primary font-semibold">{useSavedPointLabel}</Text>
+                        {useSavedPointHint && <Text className="text-xs text-muted">{useSavedPointHint}</Text>}
                       </TouchableOpacity>
                     </>
                   )}
                   <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={disabled}
-                    onPress={() => apply(false)}>
-                    <Text className="text-primary font-semibold">{savedLocation ? `Use address only for ${endpoint}` : `Use for ${endpoint}`}</Text>
+                    accessibilityLabel={addressOnlyLabel} accessibilityHint={addressOnlyHint} onPress={() => apply(false)}>
+                    <Text className="text-primary font-semibold">{addressOnlyLabel}</Text>
+                    {addressOnlyHint && <Text className="text-xs text-muted">{addressOnlyHint}</Text>}
                   </TouchableOpacity>
                 </View>
               )}

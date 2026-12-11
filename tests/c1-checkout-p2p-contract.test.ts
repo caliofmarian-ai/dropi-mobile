@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { filterSavedParcelAddresses, planParcelAddressReuse, selectRecordedParcelPoints } from "../lib/private-parcel-addresses";
+import { filterSavedParcelAddresses, parcelPointChange, planParcelAddressReuse, selectRecordedParcelPoints } from "../lib/private-parcel-addresses";
 import { communityOfferConditionLabel, communityOfferExpiryLabel, communityOfferFoodFields, visibleCommunityOffers } from "../lib/community-offer-visibility";
 
 function source(path: string) {
@@ -443,12 +443,29 @@ test("a chosen saved address changes one editable private parcel field after con
   assert.match(picker, /if \(!selected \|\| disabled \|\| !isCurrentSession\(token\)\) return;/);
   assert.match(picker, /selectedId === item.id[\s\S]*?item.address/);
   assert.match(picker, /onUse\(selected.address, includeLocation \? savedLocation \?\? undefined : undefined\)/);
-  assert.match(picker, /onPress=\{\(\) => apply\(true\)\}[\s\S]*?Use address and GPS point/);
-  assert.match(picker, /onPress=\{\(\) => apply\(false\)\}[\s\S]*?Use address only/);
+  assert.match(picker, /const useSavedPointLabel = `Use address and GPS point for/);
+  assert.match(picker, /accessibilityLabel=\{useSavedPointLabel\} accessibilityHint=\{useSavedPointHint\} onPress=\{\(\) => apply\(true\)\}/);
+  assert.match(picker, /const addressOnlyLabel = savedLocation \? `Use address only for/);
+  assert.match(picker, /accessibilityLabel=\{addressOnlyLabel\} accessibilityHint=\{addressOnlyHint\} onPress=\{\(\) => apply\(false\)\}/);
   assert.doesNotMatch(picker, /createPrivateParcel|\.mutate/);
   assert.match(screen, /onUse=\{\(address, location\) => editParcelAddress\("pickupAddress", address, location\)\}/);
   assert.match(screen, /onUse=\{\(address, location\) => editParcelAddress\("deliveryAddress", address, location\)\}/);
   assert.match(screen, /\[PARCEL_LOCATION_FIELDS\[field\]\]: canAttachParcelLocation \? location : undefined/);
+});
+
+test("saved parcel addresses disclose replacement and removal for the selected endpoint", () => {
+  const point = { latitude: 0, longitude: 10 };
+  assert.equal(parcelPointChange(undefined, point), undefined);
+  assert.equal(parcelPointChange(point, { ...point }), undefined);
+  assert.equal(parcelPointChange(point, { ...point, longitude: 11 }), "replace");
+  assert.equal(parcelPointChange(point, null), "remove");
+  const picker = source("components/parcel-saved-address-picker.tsx");
+  const screen = source("app/p2p.tsx");
+  assert.match(screen, /endpoint="pickup"[^>]+draftLocation=\{parcelDraft.pickupLocation\}/);
+  assert.match(screen, /endpoint="delivery"[^>]+draftLocation=\{parcelDraft.deliveryLocation\}/);
+  assert.match(picker, /parcelPointChange\(draftLocation, savedLocation\) === "replace"/);
+  assert.match(picker, /\{useSavedPointHint && <Text[^>]+>\{useSavedPointHint\}/);
+  assert.match(picker, /\{addressOnlyHint && <Text[^>]+>\{addressOnlyHint\}/);
 });
 
 test("saved parcel addresses match terms across labels and streets without changing saved data", () => {
