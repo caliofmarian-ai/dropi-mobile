@@ -45,6 +45,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Private parcel history recheck (#362)
+
+- Return to the app with an isolated customer and verify that **My private parcels** rechecks the signed-in account. Test a delayed response, an unavailable read and a successful retry. Earlier records and their controls stay hidden while the read is unresolved. A saved cancellation is reflected by the fresh list.
+- Open a cancellation or address-replacement prompt before the recheck. Verify it clears without sending a mutation and retains typed draft values. Repeat in authenticated physical Android acceptance using the exact installed version.
+
 ## M1 — Community Offer primary photo (#364)
 
 - In an isolated seller draft, add multiple synthetic photos and promote a secondary photo. Confirm the request sends the promoted photo first while retaining the other photos in order. Verify removal promotes the next photo and that removing the last photo restores the existing submission requirement.
