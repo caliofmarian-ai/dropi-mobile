@@ -26,7 +26,7 @@ import { readPrivateParcelDeviceLocation } from "@/lib/private-parcel-location";
 import { trpc } from "@/lib/trpc";
 import { COMMUNITY_OFFER_CURRENCIES, formatCommunityOfferPrice, formatStoredCommunityOfferPrice, parseCommunityOfferPrice, type CommunityOfferCurrency } from "@/lib/community-offer-pricing";
 import {
-  isFoodMarketplaceCategory,
+  getMarketplaceCategoryPolicy,
   MARKETPLACE_CATEGORY_POLICIES,
   MARKETPLACE_ITEM_CONDITIONS,
   MARKETPLACE_LISTING_POLICY_VERSION,
@@ -1024,7 +1024,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             {Array.isArray(offer.imageUrls) && offer.imageUrls.length > 0 ? (
               <OfferHistoryPhotos urls={offer.imageUrls} />
             ) : null}
-            {isFoodMarketplaceCategory(offer.category ?? "") && (
+            {getMarketplaceCategoryPolicy(offer.category ?? "")?.id === "food-groceries" && (
               <OfferHistoryFoodDeclarations declarations={offer.foodSafety} itemCondition={offer.itemCondition} />
             )}
             {canClose && (
