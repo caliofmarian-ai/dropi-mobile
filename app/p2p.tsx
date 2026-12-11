@@ -21,10 +21,12 @@ import {
 } from "@/lib/community-offer-expiry";
 import { safeGoBack } from "@/lib/safe-back";
 import { communityOfferRequirements } from "@/lib/community-offer-readiness";
+import { communityOfferFoodFields } from "@/lib/community-offer-visibility";
 import { readPrivateParcelDeviceLocation } from "@/lib/private-parcel-location";
 import { trpc } from "@/lib/trpc";
 import { COMMUNITY_OFFER_CURRENCIES, formatCommunityOfferPrice, formatStoredCommunityOfferPrice, parseCommunityOfferPrice, type CommunityOfferCurrency } from "@/lib/community-offer-pricing";
 import {
+  isFoodMarketplaceCategory,
   MARKETPLACE_CATEGORY_POLICIES,
   MARKETPLACE_ITEM_CONDITIONS,
   MARKETPLACE_LISTING_POLICY_VERSION,
@@ -156,6 +158,42 @@ function OfferHistoryPhotos({ urls }: { urls: string[] }) {
             {expanded ? "Hide additional photos" : "Show additional photos"}
           </Text>
         </TouchableOpacity>
+      )}
+    </View>
+  );
+}
+
+function OfferHistoryFoodDeclarations({
+  declarations,
+  itemCondition,
+}: {
+  declarations: Parameters<typeof communityOfferFoodFields>[0];
+  itemCondition: string | null | undefined;
+}) {
+  const colors = useColors();
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <View className="mt-2">
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded(!expanded)}
+        className="min-h-11 justify-center"
+      >
+        <Text style={{ color: colors.primary, fontWeight: "600" }}>
+          {expanded ? "Hide saved food declarations" : "View saved food declarations"}
+        </Text>
+      </TouchableOpacity>
+      {expanded && (
+        <View className="gap-2">
+          {communityOfferFoodFields(declarations, itemCondition).map(({ label, value }) => (
+            <View key={label}>
+              <Text className="text-sm font-semibold text-foreground">{label}</Text>
+              <Text className="text-sm text-foreground">{value || "Not provided"}</Text>
+            </View>
+          ))}
+        </View>
       )}
     </View>
   );
@@ -986,6 +1024,9 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             {Array.isArray(offer.imageUrls) && offer.imageUrls.length > 0 ? (
               <OfferHistoryPhotos urls={offer.imageUrls} />
             ) : null}
+            {isFoodMarketplaceCategory(offer.category ?? "") && (
+              <OfferHistoryFoodDeclarations declarations={offer.foodSafety} itemCondition={offer.itemCondition} />
+            )}
             {canClose && (
               offerToClose?.listingId === offer.id && offerToClose.viewerId === offer.ownerId ? (
                 <View style={{ marginTop: 8 }}>

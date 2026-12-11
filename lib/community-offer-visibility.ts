@@ -12,6 +12,29 @@ export function communityOfferExpiryLabel(expiresAt: Date | string): string {
     : "Offer expiry unavailable";
 }
 
+type CommunityOfferFoodDisclosure = {
+  ingredients?: string | null;
+  allergens?: string | null;
+  storageInstructions?: string | null;
+  useByDate?: string | null;
+};
+
+export function communityOfferFoodFields(
+  declarations: CommunityOfferFoodDisclosure | null | undefined,
+  itemCondition: string | null | undefined,
+) {
+  return [
+    { label: "Ingredients", value: declarations?.ingredients, required: true },
+    { label: "Allergens", value: declarations?.allergens, required: true },
+    { label: "Storage and handling", value: declarations?.storageInstructions, required: true },
+    { label: "Use-by or consumption date", value: declarations?.useByDate, required: itemCondition === "prepared" },
+  ].map(({ label, value, required }) => ({
+    label,
+    required,
+    value: typeof value === "string" ? value.trim() : "",
+  })).filter(({ required, value }) => required || value);
+}
+
 export function visibleCommunityOffers<T extends { expiresAt: Date | string }>(
   offers: readonly T[],
   now: number,
