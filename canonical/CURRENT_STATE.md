@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+The [#570 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/570#issuecomment-7629139330) verifies the grouped APK at `5ad11d9`, the Android 11 guest emulator on that APK, Railway and the development OTA. The installed APK includes both the Live Tracking stops refresh and the saved parcel point warnings. Authenticated physical acceptance remains open.
+
 The [#565 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/565#issuecomment-7621730334) verifies the seller food declaration history on Railway at `f5b5bdd` and the separate Android development OTA. The standalone APK at `8408ba9` precedes that change.
 
 The [#564 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/564#issuecomment-7621297252) verifies the grouped internal APK at `8408ba9`, the successful Android 11 guest emulator retry and the development OTA. The app uses the compatible Railway backend at `9b667ef`. Authenticated physical acceptance remains open.
@@ -176,6 +178,7 @@ Key state:
   Sellers can select the primary photo in the draft and remove photos before submission. The first photo is the primary one, with the next photo moving into that position after removal. Moderation and saved offer views keep the submitted image order. The existing required photo and moderation checks still apply.
   In **My community offers**, sellers can expand their saved photos in submission order and retry one unavailable image. The primary photo stays in its stored slot. The history continues to require a fresh read for the current owner.
   In moderation, the first saved item photo is labeled **Primary photo** in the queue and the full-size preview. Other photos retain their saved number. If the primary image cannot be loaded, the label stays with its original slot.
+  The DROPi-hosted Community Offer photo endpoint serves a rendered WebP preview without embedded device metadata. Existing authorization governs seller, moderator and buyer reads, including earlier DB-hosted photos. This slice changes the response and leaves source records in place.
   Queue data, previews and an unfinished rejection form are scoped to the current reviewer in Android. The server verifies that the reviewer supplied by current clients matches the authenticated account.
   A rejection reason belongs to the offer selected by that reviewer. Opening another offer's rejection form starts a blank reason. The queue sends one moderation decision at a time. If the decision response cannot be confirmed, the queue hides review actions until a fresh read succeeds. A rejection draft is kept only for an offer that is still pending.
   Submission and moderation validate the same food disclosure fields. Approval stays disabled when saved ingredients, allergens or storage instructions are incomplete, or when prepared food lacks its use-by or consumption date.

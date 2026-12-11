@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Community Offer photo metadata in delivered previews (#364)
+
+- The isolated HTTP test covers stored JPEG, PNG and WebP, embedded EXIF and XMP, visible rotation, PNG and WebP transparency, length checks and unreadable bytes. Check that the signed-out buyer receives only approved, unexpired photos. Verify pending previews for the seller and reviewer and the unrelated account rejection.
+- In the signed-in Android flows, compare a synthetic rotated photo in **My community offers**, moderation and the approved buyer view. Verify primary and additional photo order. Record physical Android acceptance separately.
+
 ## M1 — Refresh recorded stops in Live Tracking (#426)
 
 - Check that the refresh control appears only after a successful settled read and remains available when the read returns no stops. Existing failed and paused reads use the retry control. A pending recheck hides recorded details.
