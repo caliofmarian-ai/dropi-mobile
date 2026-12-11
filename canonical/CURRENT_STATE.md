@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+The [#553 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/553#issuecomment-7609246971) verifies Railway and the standalone owner APK at `dea123a`, including #552 and #553, the Android 11 x86-64 emulator smoke and the development OTA for runtime `1.0.3`. Authenticated physical acceptance remains open.
+
 The [#552 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/552#issuecomment-7607908315) verifies Railway at `13661a7` and an Android development OTA for runtime `1.0.3`. The standalone owner APK at `abd5c43` predates the Active Deliveries refresh.
 
 The [#551 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/551#issuecomment-7607192165) verifies the owner APK at `abd5c43` with both #550 and #551, its exact Android 11 x86-64 emulator smoke, and the development OTA for runtime `1.0.3`. Railway remained on compatible revision `2ebbecb`. Authenticated physical acceptance remains open.
@@ -230,6 +232,8 @@ The Community Offer form requires the seller to choose **Item condition**. A new
 The form shows the existing occasional Community Offer rules beside the Marketplace posting declarations. Opening or closing the guidance leaves the explicit acknowledgement as the seller's own choice. The guidance follows 04-ZIP Anexa 6B §§3.3–3.3.1 and the C1 positioning resolution.
 
 The approved Community Offer details show the recorded item condition after the current listing is rechecked. Missing or unsupported historical values display as unavailable. The same panel continues to show seller food declarations where applicable.
+
+The seller's **My community offers** history rechecks the signed-in account on return. Cards use readable moderation statuses and show the recorded decision time for approvals and rejections when it is available. While the read runs or fails, prior status and closure actions stay hidden.
 
 The food panel uses a listing-specific filter on the approved, unexpired discovery read. New entries can change the first page without hiding the selected offer. The panel keeps its own expiry and retry state. The selection belongs to the current Marketplace visit, account and zone. Leaving that context clears it.
 

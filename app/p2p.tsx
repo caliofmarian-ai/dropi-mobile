@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { TRPCClientError } from "@trpc/client";
-import { ActivityIndicator, Alert, AppState, Image, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useIsFocused } from "@react-navigation/native";
 import { useRouter } from "expo-router";
 import { Image as ExpoImage } from "expo-image";
 import { getApiBaseUrl } from "@/constants/oauth";
@@ -9,6 +10,7 @@ import { ParcelSavedAddressPicker } from "@/components/parcel-saved-address-pick
 import { CommunityOfferCalendar } from "@/components/community-offer-calendar";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
 import { planParcelAddressReuse, type ParcelAddresses, type ParcelAddressField } from "@/lib/private-parcel-addresses";
 import {
@@ -32,6 +34,12 @@ import {
 import { parsePrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS, type PrivateParcelLocation } from "@/shared/private-parcel-policy";
 
 type OfferType = "donation" | "free_transfer" | "fixed_price";
+const OFFER_STATUS_LABELS = {
+  pending_review: "Pending review",
+  approved: "Approved",
+  rejected: "Rejected",
+  closed: "Closed",
+};
 const PARCEL_LOCATION_FIELDS = { pickupAddress: "pickupLocation", deliveryAddress: "deliveryLocation" } as const;
 type ParcelLocations = Partial<Record<(typeof PARCEL_LOCATION_FIELDS)[ParcelAddressField], PrivateParcelLocation>>;
 type OwnedParcelAddresses = ParcelAddresses & ParcelLocations & { ownerId: number };
@@ -98,6 +106,7 @@ export default function P2pScreen() {
 
 function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["user"] }) {
   const { token, isDemo, isPhantom, isCurrentSession } = useDropiAuth();
+  const isFocused = useIsFocused();
   const canUseSavedAddresses = !!token && !isDemo && !isPhantom;
   const canAttachParcelLocation = canUseSavedAddresses && Platform.OS !== "web";
   const colors = useColors();
@@ -151,7 +160,18 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const parcelFormTop = useRef(0);
 
   const offerHistoryInput = user ? { viewerId: user.id } : undefined;
-  const offersQuery = trpc.p2p.myCommunityOffers.useQuery(offerHistoryInput, { enabled: user?.dropiRole === "customer" });
+  const offersQuery = trpc.p2p.myCommunityOffers.useQuery(offerHistoryInput, {
+    enabled: isFocused && offerHistoryInput !== undefined,
+    staleTime: 0,
+    networkMode: "always",
+    retry: false,
+  });
+  const { refetch: refetchOfferHistory } = offersQuery;
+  const refreshOfferHistory = useCallback(() => {
+    setExpiryClock(new Date());
+    void refetchOfferHistory({ cancelRefetch: false });
+  }, [refetchOfferHistory]);
+  useRefreshOnForeground(offerHistoryInput !== undefined, refreshOfferHistory);
   const parcelHistoryInput = user ? { viewerId: user.id, includeLocations: canAttachParcelLocation } : undefined;
   const parcelsQuery = trpc.p2p.myPrivateParcels.useQuery(parcelHistoryInput, { enabled: user?.dropiRole === "customer" });
   const parcelHistoryUnavailable = parcelsQuery.isError || parcelsQuery.isPaused;
@@ -175,11 +195,14 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const offerRequirements = communityOfferRequirements(offerDraft, expiryClock);
   const offerSubmitDisabled = isSubmittingOffer || offerRequirements.length > 0;
   const offerHistoryUnavailable = offersQuery.isError || offersQuery.isPaused;
-  const offerHistory = offersQuery.isSuccess && !offerHistoryUnavailable ? offersQuery.data : [];
+  const offerHistory = isFocused && offersQuery.isSuccess && !offerHistoryUnavailable && !offersQuery.isFetching ? offersQuery.data : [];
   const ownOffers = offerHistory.filter((offer) => offer.ownerId === user?.id).map((offer) => ({
     offer,
     canClose: offer.status === "pending_review" || offer.status === "approved",
     expiry: communityOfferHistoryExpiry(offer.expiresAt, expiryClock),
+    decisionAt: offer.moderatedAt && (offer.status === "approved" || offer.status === "rejected")
+      ? new Date(offer.moderatedAt)
+      : null,
   }));
   const nextOfferExpiry = ownOffers.reduce(
     (earliest, { canClose, expiry }) =>
@@ -202,14 +225,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   }, [token]);
 
   useEffect(() => {
-    if (!watchExpiry) return;
-
-    const refreshClock = () => setExpiryClock(new Date());
-    refreshClock();
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") refreshClock();
-    });
-    return () => subscription.remove();
+    if (watchExpiry) setExpiryClock(new Date());
   }, [watchExpiry]);
 
   useEffect(() => {
@@ -218,11 +234,6 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     const timer = setTimeout(() => setExpiryClock(new Date()), communityOfferExpiryRefreshDelay(nextExpiry, Date.now()));
     return () => clearTimeout(timer);
   }, [expiryClock, nextExpiry, watchExpiry]);
-
-  function refreshOfferHistory() {
-    setExpiryClock(new Date());
-    void offersQuery.refetch({ cancelRefetch: false });
-  }
 
   async function closeCommunityOffer(listingId: number) {
     if (!offerHistoryInput || !accountScreenActive.current || offerCloseInFlight.current
@@ -793,17 +804,22 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, marginBottom: 8 }}>
             Offer history could not be loaded.
           </Text>
-        ) : offersQuery.isPending ? (
-          <ActivityIndicator accessibilityLabel="Loading offer history" color={colors.primary} />
+        ) : offersQuery.isPending || offersQuery.isFetching ? (
+          <ActivityIndicator accessibilityLabel="Checking offer history" color={colors.primary} />
         ) : ownOffers.length === 0 ? (
           <Text style={{ color: colors.muted }}>No community offers yet.</Text>
         ) : null}
-        {ownOffers.map(({ offer, canClose, expiry }) => (
+        {ownOffers.map(({ offer, canClose, expiry, decisionAt }) => (
           <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}>
             <Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text>
             <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
-              {canClose && expiry?.expired ? "Expired" : offer.status} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"}
+              {canClose && expiry?.expired ? "Expired" : OFFER_STATUS_LABELS[offer.status] ?? "Status unavailable"} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"}
             </Text>
+            {decisionAt && Number.isFinite(decisionAt.getTime()) && (
+              <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
+                Moderation decision: {decisionAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+              </Text>
+            )}
             <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
               {expiry
                 ? `Offer expiry: ${expiry.date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`
