@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Confirm replacing a private parcel point with device GPS (#362)
+
+- Check the existing point confirmation, the direct capture when there is no point, and the same-session and unchanged-endpoint guards. The foreground capture suite covers denial, cancellation, timeout, and watcher disposal.
+- On the exact APK, use a synthetic parcel draft and an authorized Android customer. Compare **Keep attached point** with **Use current location instead**. Cancel, deny permission or navigate away during capture and verify the existing point survives. With a successful test capture, verify that only the selected endpoint changes. Record the phone proof separately.
+
 ## M1 — Consistent Marketplace assignments in Mission Radar (#425)
 
 - The courier view and Active Deliveries share checks for a concrete vehicle type and a nonblank asset ID. Test fixtures use **Test vehicle**, and missing or incomplete assignments keep the pending or unavailable label. **Broadcast Position** in Mission Radar requires a visible concrete assignment and the existing in-execution status.

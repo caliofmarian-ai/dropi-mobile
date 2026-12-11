@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Confirm private parcel GPS replacement (#362)
+
+In **Shop → P2P → Private parcel**, use an authorized test account and a synthetic draft with an attached pickup or delivery point. Tap **Use current location for pickup** or the delivery equivalent. **Keep attached point** preserves the draft. **Use current location instead** starts the foreground capture. Cancel or deny permission and check that the existing point survives. Compare a successful capture and verify that the other endpoint is untouched. Editing the address or leaving the screen invalidates the pending capture. Record the physical permission and capture result separately.
+
 ## 2026-12-11 — Compare Marketplace vehicle assignments in Mission Radar (#425)
 
 With the authorized test courier, open **Mission Radar → My Marketplace Deliveries**. Compare **Assigned vehicle**, **Test vehicle** and **Vehicle assignment unavailable** with the corresponding synthetic cards in **Activ → C1 Marketplace**. In **Marketplace — READY**, a fixture can show its test vehicle, while an order without a complete assignment shows **Vehicle assignment pending**. The broadcast shortcut requires a concrete assignment. Its existing screen and server checks remain in force. Physical acceptance remains open.
