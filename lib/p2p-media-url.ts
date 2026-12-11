@@ -11,6 +11,10 @@ function firstPartyP2pMediaUri(value: unknown, apiBaseUrl: string) {
   return P2P_MEDIA_PATH.test(path) ? `${base}${path}` : null;
 }
 
+export function communityOfferPhotoLabel(number: number) {
+  return number === 1 ? "Primary photo" : `Item photo ${number}`;
+}
+
 export function publicCommunityOfferPhotoUris(values: unknown, apiBaseUrl: string) {
   if (!Array.isArray(values)) return [];
   const uris = values.map(value => firstPartyP2pMediaUri(value, apiBaseUrl))

@@ -5,7 +5,7 @@ import { useIsFocused } from "@react-navigation/native";
 import { useRouter } from "expo-router";
 import { Image as ExpoImage } from "expo-image";
 import { getApiBaseUrl } from "@/constants/oauth";
-import { p2pMediaSource } from "@/lib/p2p-media-url";
+import { communityOfferPhotoLabel, p2pMediaSource } from "@/lib/p2p-media-url";
 import { ParcelSavedAddressPicker } from "@/components/parcel-saved-address-picker";
 import { CommunityOfferCalendar } from "@/components/community-offer-calendar";
 import { ScreenContainer } from "@/components/screen-container";
@@ -91,11 +91,70 @@ async function imageToBase64(image: SelectedImage): Promise<string> {
   });
 }
 
-function OfferHistoryPhoto({ url }: { url: string }) {
+function OfferHistoryPhoto({ url, number }: { url: string; number: number }) {
   const { token } = useDropiAuth();
+  const colors = useColors();
   const source = useMemo(() => p2pMediaSource(url, token, getApiBaseUrl()), [url, token]);
-  if (!source) return null;
-  return <ExpoImage source={source} cachePolicy="none" style={{ width: 88, height: 88, borderRadius: 10, marginTop: 8 }} />;
+  const [failedSource, setFailedSource] = useState<typeof source>(null);
+  const label = communityOfferPhotoLabel(number);
+  const frame = { width: 120, height: 120, borderRadius: 10 };
+
+  return (
+    <View style={{ width: frame.width }}>
+      {source && source !== failedSource ? (
+        <ExpoImage
+          source={source}
+          cachePolicy="none"
+          accessible
+          accessibilityLabel={label}
+          contentFit="contain"
+          style={frame}
+          onError={() => setFailedSource(source)}
+        />
+      ) : (
+        <View style={{ ...frame, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}>
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>Photo unavailable</Text>
+          {source && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={`Retry ${label.toLowerCase()}`}
+              onPress={() => setFailedSource(null)}
+              style={{ minHeight: 44, justifyContent: "center" }}
+            >
+              <Text style={{ color: colors.primary, fontWeight: "600" }}>Retry photo</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+      <Text style={{ color: colors.foreground, fontWeight: number === 1 ? "700" : "500", marginTop: 4 }}>{label}</Text>
+    </View>
+  );
+}
+
+function OfferHistoryPhotos({ urls }: { urls: string[] }) {
+  const colors = useColors();
+  const [expanded, setExpanded] = useState(false);
+  const photos = urls.slice(0, expanded ? MARKETPLACE_MAX_LISTING_IMAGES : 1);
+
+  return (
+    <View style={{ marginTop: 8 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        {photos.map((url, index) => <OfferHistoryPhoto key={`${index}:${url}`} url={url} number={index + 1} />)}
+      </View>
+      {urls.length > 1 && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          onPress={() => setExpanded(!expanded)}
+          style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
+        >
+          <Text style={{ color: colors.primary, fontWeight: "600" }}>
+            {expanded ? "Hide additional photos" : "Show additional photos"}
+          </Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
 }
 
 export default function P2pScreen() {
@@ -920,8 +979,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                 {formatStoredCommunityOfferPrice(offer.fixedPrice, offer.currency) ?? "Offer price unavailable"}
               </Text>
             )}
-            {Array.isArray(offer.imageUrls) && offer.imageUrls[0] ? (
-              <OfferHistoryPhoto url={offer.imageUrls[0]} />
+            {Array.isArray(offer.imageUrls) && offer.imageUrls.length > 0 ? (
+              <OfferHistoryPhotos urls={offer.imageUrls} />
             ) : null}
             {canClose && (
               offerToClose?.listingId === offer.id && offerToClose.viewerId === offer.ownerId ? (

@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+The [#558 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/558#issuecomment-7614056697) verifies the grouped standalone APK at `3a48e64`, its exact Android 11 emulator smoke, the separate development OTA, and the same Railway revision. The APK embeds both private parcel history refresh and the primary photo label in moderation. Authenticated physical acceptance remains open.
+
 The [#557 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/557#issuecomment-7612572006) verifies the private parcel history update on Railway at `b476be2` and the separate Android development OTA. The installed owner APK at `c9fd99e` predates the change.
 
 The [grouped #554–#555 delivery record](https://github.com/caliofmarian-ai/dropi-mobile/pull/555#issuecomment-7611633410) verifies the standalone APK at `c9fd99e`, its exact Android 11 x86-64 emulator smoke, the Railway revision and the separate development OTA. The APK embeds both Community Offer changes. Authenticated physical acceptance remains open. The [mobile release guide](../docs/MOBILE_FIRST_SETUP.md) describes how to match the delivered APK with the emulator evidence.
@@ -155,6 +157,7 @@ Key state:
 - Marketplace C1 — **reconciled on 2026-09-12 from `completed` back to `in-progress`** because #362/#364 and current source prove remaining canonical gaps;
 - Community Offer moderation (#364) — the candidate shares approval rules between the admin screen and the server, shows saved seller declarations and expiry, and blocks approval when declarations are missing or incomplete. Moderators can pull to refresh the queue. An open photo closes if the listing or image disappears from the current queue or if the queue becomes unavailable. Android and Railway verification follow promotion;
   Sellers can select the primary photo in the draft and remove photos before submission. The first photo is the primary one, with the next photo moving into that position after removal. Moderation and saved offer views keep the submitted image order. The existing required photo and moderation checks still apply.
+  In **My community offers**, sellers can expand their saved photos in submission order and retry one unavailable image. The primary photo stays in its stored slot. The history continues to require a fresh read for the current owner.
   In moderation, the first saved item photo is labeled **Primary photo** in the queue and the full-size preview. Other photos retain their saved number. If the primary image cannot be loaded, the label stays with its original slot.
   Queue data, previews and an unfinished rejection form are scoped to the current reviewer in Android. The server verifies that the reviewer supplied by current clients matches the authenticated account.
   A rejection reason belongs to the offer selected by that reviewer. Opening another offer's rejection form starts a blank reason. The queue sends one moderation decision at a time. If the decision response cannot be confirmed, the queue hides review actions until a fresh read succeeds. A rejection draft is kept only for an offer that is still pending.

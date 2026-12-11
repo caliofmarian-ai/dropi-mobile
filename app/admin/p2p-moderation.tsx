@@ -10,7 +10,7 @@ import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
 import { formatStoredCommunityOfferPrice } from "@/lib/community-offer-pricing";
 import { getApiBaseUrl } from "@/constants/oauth";
-import { p2pMediaSource } from "@/lib/p2p-media-url";
+import { communityOfferPhotoLabel, p2pMediaSource } from "@/lib/p2p-media-url";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
 import { MARKETPLACE_LISTING_DECLARATIONS, communityOfferApprovalBlock } from "@/shared/marketplace-policy";
@@ -20,16 +20,12 @@ const MODERATOR_ROLES = ["system_administrator", "security_officer", "audit_mana
 type ModerationPhoto = { url: string; token: string | null; apiBaseUrl: string; number: number };
 type PhotoPreview = { listingId: number; url: string; number: number };
 
-function moderationPhotoLabel(number: number) {
-  return number === 1 ? "Primary photo" : `Item photo ${number}`;
-}
-
 function ModerationPhotoThumbnail({ url, token, apiBaseUrl, number, onOpen }: ModerationPhoto & { onOpen: () => void }) {
   const colors = useColors();
   const source = useMemo(() => p2pMediaSource(url, token, apiBaseUrl), [url, token, apiBaseUrl]);
   const [failed, setFailed] = useState(false);
   const frame = { width: 130, height: 130, borderRadius: 10 };
-  const label = moderationPhotoLabel(number);
+  const label = communityOfferPhotoLabel(number);
 
   return (
     <TouchableOpacity
@@ -59,7 +55,7 @@ function ModerationPhotoPreview({ url, token, apiBaseUrl, number, onClose }: Mod
   const colors = useColors();
   const source = useMemo(() => p2pMediaSource(url, token, apiBaseUrl), [url, token, apiBaseUrl]);
   const [failed, setFailed] = useState(false);
-  const label = moderationPhotoLabel(number);
+  const label = communityOfferPhotoLabel(number);
 
   return (
     <Modal animationType="fade" onRequestClose={onClose}>

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Review submitted Community Offer photos in seller history (#364)
+
+In **Shop → P2P → My community offers**, locate an authorized synthetic listing whose primary photo was changed before submission. The saved first photo is **Primary photo**. Use **Show additional photos** to check the remaining saved order. If a photo cannot load, use its **Retry photo** action. Refreshing history or leaving the seller session removes the current gallery. Record Android physical acceptance separately.
+
 ## 2026-12-11 — Identify the seller's primary photo in moderation (#364)
 
 In **Admin → P2P Moderation**, open an authorized synthetic listing with at least two photos. Compare the first thumbnail and full-size preview with the seller's saved primary photo. The second keeps **Item photo 2**. If the primary image is unavailable, the label stays on the first slot and the same photo can be retried from its preview. Preserve the existing approval and rejection gates. Record physical Android acceptance separately.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { p2pMediaSource, publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
+import { communityOfferPhotoLabel, p2pMediaSource, publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
 
 function source(path: string) {
   return readFileSync(resolve(process.cwd(), path), "utf8");
@@ -82,10 +82,11 @@ test("moderators can open complete photo evidence and close it with Android Back
 
 test("the stored first photo is identified in both moderation views", () => {
   const moderation = source("app/admin/p2p-moderation.tsx");
-  assert.match(moderation, /return number === 1 \? "Primary photo" : `Item photo \$\{number\}`/);
+  assert.equal(communityOfferPhotoLabel(1), "Primary photo");
+  assert.equal(communityOfferPhotoLabel(2), "Item photo 2");
   assert.match(moderation, /images\.map\(\(url, index\) => \([\s\S]*?number=\{index \+ 1\}/);
-  assert.match(moderation, /function ModerationPhotoThumbnail[\s\S]*?const label = moderationPhotoLabel\(number\)[\s\S]*?\{label\}/);
-  assert.match(moderation, /function ModerationPhotoPreview[\s\S]*?const label = moderationPhotoLabel\(number\)[\s\S]*?accessibilityRole="header"[^>]*>\{label\}/);
+  assert.match(moderation, /function ModerationPhotoThumbnail[\s\S]*?const label = communityOfferPhotoLabel\(number\)[\s\S]*?\{label\}/);
+  assert.match(moderation, /function ModerationPhotoPreview[\s\S]*?const label = communityOfferPhotoLabel\(number\)[\s\S]*?accessibilityRole="header"[^>]*>\{label\}/);
 });
 
 test("a failed moderation photo can retry the same scoped source inside the preview", () => {
@@ -120,7 +121,20 @@ test("offer history loads protected item photos with the owner session at the co
   assert.deepEqual(p2pMediaSource(legacy, token, base), { uri: legacy });
   assert.equal(p2pMediaSource("//images.example.invalid" + path, token, base), null);
   const form = source("app/p2p.tsx");
-  assert.match(form, /<OfferHistoryPhoto url=\{offer\.imageUrls\[0\]\}/);
+  assert.match(form, /<OfferHistoryPhotos urls=\{offer\.imageUrls\}/);
+  assert.match(form, /p2pMediaSource\(url, token, getApiBaseUrl\(\)\)/);
+});
+
+test("seller history displays submitted photos in order and retries only a failed image", () => {
+  const form = source("app/p2p.tsx");
+  const gallery = form.slice(form.indexOf("function OfferHistoryPhoto("), form.indexOf("export default function P2pScreen()"));
+
+  assert.match(gallery, /communityOfferPhotoLabel\(number\)/);
+  assert.match(gallery, /urls\.slice\(0, expanded \? MARKETPLACE_MAX_LISTING_IMAGES : 1\)/);
+  assert.match(gallery, /photos\.map\(\(url, index\) => [^\n]+number=\{index \+ 1\}/);
+  assert.match(gallery, /source=\{source\}\s+cachePolicy="none"[\s\S]*?onError=\{\(\) => setFailedSource\(source\)\}/);
+  assert.match(gallery, /Photo unavailable[\s\S]*?onPress=\{\(\) => setFailedSource\(null\)\}/);
+  assert.doesNotMatch(gallery, /mutate|refetch/);
 });
 test("public offer details use only bounded and distinct DROPi photo URLs", () => {
   const base = "https://dropi.example.invalid";
