@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-11 — Identify the seller's primary photo in moderation (#364)
+
+In **Admin → P2P Moderation**, open an authorized synthetic listing with at least two photos. Compare the first thumbnail and full-size preview with the seller's saved primary photo. The second keeps **Item photo 2**. If the primary image is unavailable, the label stays on the first slot and the same photo can be retried from its preview. Preserve the existing approval and rejection gates. Record physical Android acceptance separately.
+
 ## 2026-12-11 — Refresh private parcel history on return (#362)
 
 In **Shop → P2P → My private parcels**, expand a synthetic record and return to the app after the recorded request status changes. During the read, earlier addresses and cancellation controls are hidden. A failed read offers **Retry private parcels**. Unconfirmed actions clear when the list is rechecked and draft fields keep their input. Verify the exact APK with an authorized account before recording physical acceptance.
