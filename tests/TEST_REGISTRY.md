@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Refresh recorded stops in Live Tracking (#426)
+
+- Check that the refresh control appears only after a successful settled read and remains available when the read returns no stops. Existing failed and paused reads use the retry control. A pending recheck hides recorded details.
+- On the compatible Android release, use an authorized synthetic mission in Marketplace and B2B. Open **Live Tracking → Delivery stops**, refresh the card, and record the result separately from telemetry and physical device acceptance.
+
 ## M1 — Explain saved address point changes before applying (#362)
 
 - Check same, changed, missing and zero-valued point coordinates. Verify pickup and delivery receive only their own draft point, and replacement and removal messages describe the corresponding actions.
