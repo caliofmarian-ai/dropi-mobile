@@ -20,26 +20,37 @@ const MODERATOR_ROLES = ["system_administrator", "security_officer", "audit_mana
 type ModerationPhoto = { url: string; token: string | null; apiBaseUrl: string; number: number };
 type PhotoPreview = { listingId: number; url: string; number: number };
 
+function moderationPhotoLabel(number: number) {
+  return number === 1 ? "Primary photo" : `Item photo ${number}`;
+}
+
 function ModerationPhotoThumbnail({ url, token, apiBaseUrl, number, onOpen }: ModerationPhoto & { onOpen: () => void }) {
   const colors = useColors();
   const source = useMemo(() => p2pMediaSource(url, token, apiBaseUrl), [url, token, apiBaseUrl]);
   const [failed, setFailed] = useState(false);
   const frame = { width: 130, height: 130, borderRadius: 10 };
+  const label = moderationPhotoLabel(number);
 
   return (
     <TouchableOpacity
       accessibilityRole="button"
-      accessibilityLabel={source ? `Open item photo ${number}` : `Item photo ${number} unavailable`}
+      accessibilityLabel={source && !failed ? `Open ${label.toLowerCase()}` : `${label} unavailable`}
       accessibilityState={{ disabled: !source }}
       disabled={!source}
       onPress={onOpen}
-      style={{ ...frame, marginRight: 8, backgroundColor: colors.background, justifyContent: "center" }}
+      accessibilityHint={source && failed ? "Opens the photo preview, where you can retry it." : undefined}
+      style={{ width: frame.width, marginRight: 8 }}
     >
-      {source && !failed ? (
-        <Image source={source} cachePolicy="none" style={frame} onError={() => setFailed(true)} />
-      ) : (
-        <Text style={{ color: colors.muted, textAlign: "center" }}>Photo unavailable</Text>
-      )}
+      <View style={{ ...frame, backgroundColor: colors.background, justifyContent: "center" }}>
+        {source && !failed ? (
+          <Image source={source} cachePolicy="none" style={frame} onError={() => setFailed(true)} />
+        ) : (
+          <Text style={{ color: colors.muted, textAlign: "center" }}>Photo unavailable</Text>
+        )}
+      </View>
+      <Text style={{ color: colors.foreground, fontWeight: number === 1 ? "700" : "500", marginTop: 4 }}>
+        {label}
+      </Text>
     </TouchableOpacity>
   );
 }
@@ -48,13 +59,14 @@ function ModerationPhotoPreview({ url, token, apiBaseUrl, number, onClose }: Mod
   const colors = useColors();
   const source = useMemo(() => p2pMediaSource(url, token, apiBaseUrl), [url, token, apiBaseUrl]);
   const [failed, setFailed] = useState(false);
+  const label = moderationPhotoLabel(number);
 
   return (
     <Modal animationType="fade" onRequestClose={onClose}>
       <ScreenContainer edges={["top", "bottom", "left", "right"]}>
         <View accessibilityViewIsModal style={{ flex: 1, padding: 16 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ color: colors.foreground, fontWeight: "700" }}>Item photo {number}</Text>
+            <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700" }}>{label}</Text>
             <TouchableOpacity accessibilityRole="button" onPress={onClose} style={{ padding: 12 }}>
               <Text style={{ color: colors.primary }}>Close</Text>
             </TouchableOpacity>
@@ -62,7 +74,7 @@ function ModerationPhotoPreview({ url, token, apiBaseUrl, number, onClose }: Mod
           {source && !failed ? (
             <Image
               accessible
-              accessibilityLabel={`Item photo ${number}`}
+              accessibilityLabel={label}
               source={source}
               cachePolicy="none"
               contentFit="contain"
@@ -77,7 +89,7 @@ function ModerationPhotoPreview({ url, token, apiBaseUrl, number, onClose }: Mod
               {source && (
                 <TouchableOpacity
                   accessibilityRole="button"
-                  accessibilityLabel={`Retry item photo ${number}`}
+                  accessibilityLabel={`Retry ${label.toLowerCase()}`}
                   onPress={() => setFailed(false)}
                   style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
                 >

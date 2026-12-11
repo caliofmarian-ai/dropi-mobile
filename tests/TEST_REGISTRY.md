@@ -45,6 +45,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Primary photo in Community Offer moderation (#364)
+
+- Review a synthetic listing with two saved photos as an authorized moderator. Verify the first is labeled **Primary photo** in the queue and full-size preview, while the second retains **Item photo 2**.
+- Make the first image unreachable and retry it from the preview. Verify the second image keeps its number and the moderator's approval and rejection controls keep their existing behavior.
+
 ## M1 — Private parcel history recheck (#362)
 
 - Return to the app with an isolated customer and verify that **My private parcels** rechecks the signed-in account. Test a delayed response, an unavailable read and a successful retry. Earlier records and their controls stay hidden while the read is unresolved. A saved cancellation is reflected by the fresh list.

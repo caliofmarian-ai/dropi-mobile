@@ -80,6 +80,14 @@ test("moderators can open complete photo evidence and close it with Android Back
   assert.match(moderation, /Photo unavailable/);
 });
 
+test("the stored first photo is identified in both moderation views", () => {
+  const moderation = source("app/admin/p2p-moderation.tsx");
+  assert.match(moderation, /return number === 1 \? "Primary photo" : `Item photo \$\{number\}`/);
+  assert.match(moderation, /images\.map\(\(url, index\) => \([\s\S]*?number=\{index \+ 1\}/);
+  assert.match(moderation, /function ModerationPhotoThumbnail[\s\S]*?const label = moderationPhotoLabel\(number\)[\s\S]*?\{label\}/);
+  assert.match(moderation, /function ModerationPhotoPreview[\s\S]*?const label = moderationPhotoLabel\(number\)[\s\S]*?accessibilityRole="header"[^>]*>\{label\}/);
+});
+
 test("a failed moderation photo can retry the same scoped source inside the preview", () => {
   const moderation = source("app/admin/p2p-moderation.tsx");
   const preview = moderation.slice(
