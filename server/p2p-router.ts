@@ -423,7 +423,7 @@ export const p2pRouter = router({
       const zone = normalizeMarketplaceZone(input.zone);
       const requestUid = randomUUID();
       // Erasure takes the same account lock before removing private parcels.
-      const requestId = await db.transaction(async (tx) => {
+      return db.transaction(async (tx) => {
         const [owner] = await tx.select({ isActive: users.isActive, zone: users.zone }).from(users)
           .where(eq(users.id, actor.id)).for("update");
         if (!owner?.isActive || (owner.zone && normalizeMarketplaceZone(owner.zone).toLowerCase() !== zone.toLowerCase())) {
@@ -441,18 +441,26 @@ export const p2pRouter = router({
           zone,
           status: "initiated",
         }).$returningId();
-        return inserted?.id;
+        const requestId = inserted?.id;
+        if (!requestId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Private parcel request could not be created" });
+        try {
+          await tx.insert(auditLogs).values({
+            ...buildAuditAttribution("C1", ctx.session),
+            userId: actor.id,
+            userRole: actor.dropiRole || "customer",
+            action: "p2p.private_parcel.created",
+            resourceType: "p2p_private_parcel",
+            resourceId: String(requestId),
+            details: { requestUid, zone, weightGrams: input.weightGrams },
+            severity: "info",
+            retentionClass: "operational",
+            isAIAction: Boolean(ctx.user?.isAIAgent),
+          });
+        } catch (cause) {
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Private parcel request could not be recorded", cause });
+        }
+        return { requestId, requestUid, status: "initiated" as const };
       });
-      if (!requestId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Private parcel request could not be created" });
-      await audit({
-        user: ctx.user,
-        session: ctx.session,
-        action: "p2p.private_parcel.created",
-        resourceType: "p2p_private_parcel",
-        resourceId: String(requestId),
-        details: { requestUid, zone, weightGrams: input.weightGrams },
-      });
-      return { requestId, requestUid, status: "initiated" as const };
     }),
 
   myPrivateParcels: protectedProcedure
