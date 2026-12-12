@@ -142,6 +142,16 @@ function canSubscribe(user: User, resource: TrackingResource): boolean {
   return resource.storeOwnerId === user.id || resource.assignedPilotId === user.id;
 }
 
+export async function isTrackingSubscriberCurrent(
+  authorization: Pick<TrackingAuthorization, "session" | "target" | "resourceId">,
+): Promise<boolean> {
+  const [user, resource] = await Promise.all([
+    db.getUserById(authorization.session.userId),
+    loadTrackingResource(authorization.target, authorization.resourceId),
+  ]);
+  return !!user?.isActive && !!resource && canSubscribe(user, resource);
+}
+
 function assertPilotAccess(
   user: User,
   resource: TrackingResource,

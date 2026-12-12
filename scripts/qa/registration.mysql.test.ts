@@ -13,7 +13,7 @@ import { createContext } from "../../server/_core/context";
 import { sendPlatformEmail } from "../../server/_core/mail";
 import { hashOneTimeCode } from "../../server/account-lifecycle";
 import { createUser, getDb, getUserById } from "../../server/db";
-import { authorizeTrackingSession, isTrackingSessionCurrent } from "../../server/live-tracking-access";
+import { authorizeTrackingSession, isTrackingSessionCurrent, isTrackingSubscriberCurrent } from "../../server/live-tracking-access";
 import { appRouter, type AppRouter } from "../../server/routers";
 
 // Capture outbound test mail. HTTP, sessions, the router and the migrated SQL database are real.
@@ -218,7 +218,7 @@ it("returns B2B and Marketplace stops only to the current delivery participants"
     const email = `qa-b2b-${randomUUID()}@example.invalid`;
     const user = await createUser({ email, name: "Synthetic B2B tracking identity", passwordHash, dropiRole, channel, zone });
     const login = await client().dropiAuth.login.mutate({ identifier: email, password });
-    return { id: user.id, api: client(login.token) };
+    return { id: user.id, api: client(login.token), token: login.token };
   }
   const [owner, courier, outsider, crossChannel, admin] = await Promise.all([
     session("merchant"), session("delivery_partner"), session("merchant"),
@@ -255,6 +255,11 @@ it("returns B2B and Marketplace stops only to the current delivery participants"
   await expect(client(phantom.token).b2bDelivery.list.query({ viewerId: owner.id })).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(read(owner)).resolves.toEqual(expected);
   await expect(read(courier)).resolves.toEqual(expected);
+  const subscribe = (token: string, target: "order" | "b2b", resourceId: number) =>
+    authorizeTrackingSession({ token, target, resourceId, mode: "subscriber" });
+  const b2bCourierViewer = await subscribe(courier.token, "b2b", mission.id);
+  const b2bOwnerViewer = await subscribe(owner.token, "b2b", mission.id);
+  await expect(isTrackingSubscriberCurrent(b2bCourierViewer)).resolves.toBe(true);
 
   const [marketplaceOrder] = await db.insert(orders).values({
     orderUid: randomUUID(), customerId: admin.id, merchantId: owner.id, pilotId: courier.id,
@@ -268,15 +273,23 @@ it("returns B2B and Marketplace stops only to the current delivery participants"
   await expect(readMarketplace(owner)).resolves.toEqual(expectedMarketplace);
   await expect(readMarketplace(courier)).resolves.toEqual(expectedMarketplace);
   await expect(readMarketplace(outsider)).resolves.toBeNull();
+  const marketplaceViewer = await subscribe(courier.token, "order", marketplaceOrder.id);
+  await expect(isTrackingSubscriberCurrent(marketplaceViewer)).resolves.toBe(true);
+
   await db.update(orders).set({ merchantId: courier.id, pilotId: owner.id }).where(eq(orders.id, marketplaceOrder.id));
   await expect(readMarketplace(owner)).resolves.toBeNull();
   await expect(readMarketplace(courier)).resolves.toBeNull();
+  await db.update(orders).set({ merchantId: owner.id }).where(eq(orders.id, marketplaceOrder.id));
+  await expect(isTrackingSubscriberCurrent(marketplaceViewer)).resolves.toBe(false);
 
   await db.update(b2bDeliveries).set({ assignedPilotId: crossChannel.id, deliveryAddress: " " })
     .where(eq(b2bDeliveries.id, mission.id));
   await expect(read(crossChannel)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(read(courier)).resolves.toBeNull();
   await expect(read(owner)).resolves.toEqual({ ...expected, destination: null });
+  await expect(isTrackingSubscriberCurrent(b2bCourierViewer)).resolves.toBe(false);
+  await expect(isTrackingSubscriberCurrent(b2bOwnerViewer)).resolves.toBe(true);
+
   await db.update(b2bDeliveries).set({ assignedPilotId: null, status: "cancelled" })
     .where(eq(b2bDeliveries.id, mission.id));
   const cancelled = await owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "cancelled" });

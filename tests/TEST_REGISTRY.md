@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Recheck viewer access during Live Tracking (#396)
+
+- Verify with isolated Marketplace and B2B deliveries that the viewer can watch while assigned and loses access after reassignment. The B2B owner retains access. Verify that both viewing sockets send the existing access error and remove the subscription on the next heartbeat after access changes. Session revocation remains checked first.
+
 ## M1 — Show unexpired offers first in the Community Offer moderation queue (#364)
 
 - In isolated MySQL, compare older expired offers with unexpired offers and verify that expiry moves an offer down on the next read. Both groups retain stable oldest-first ordering. An expired offer remains available for review and rejection. The existing public discovery and seller-history ordering tests still apply.

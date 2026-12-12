@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { getTrackingStats, initLiveTracking } from "../server/live-tracking";
-import { authorizeTrackingSession, isTrackingSessionCurrent, loadMarketplacePilotVehicle, type TrackingAuthorization } from "../server/live-tracking-access";
+import { authorizeTrackingSession, isTrackingSessionCurrent, isTrackingSubscriberCurrent, loadMarketplacePilotVehicle, type TrackingAuthorization } from "../server/live-tracking-access";
 import { recordTelemetrySample } from "../server/operational-trace-service";
 
 vi.mock("../server/live-tracking-access", () => ({
@@ -13,6 +13,7 @@ vi.mock("../server/live-tracking-access", () => ({
     marketplaceVehicleType: request.target === "order" && request.mode === "pilot" ? "van" : null,
   })),
   isTrackingSessionCurrent: vi.fn(),
+  isTrackingSubscriberCurrent: vi.fn(async () => true),
   loadMarketplacePilotVehicle: vi.fn(),
 }));
 vi.mock("../server/operational-trace-service", () => ({
@@ -47,6 +48,7 @@ afterEach(() => {
   for (const socket of sockets.splice(0)) socket.close();
   vi.mocked(recordTelemetrySample).mockReset();
   vi.mocked(isTrackingSessionCurrent).mockReset();
+  vi.mocked(isTrackingSubscriberCurrent).mockReset().mockResolvedValue(true);
   vi.mocked(loadMarketplacePilotVehicle).mockReset();
   vi.useRealTimers();
 });
@@ -187,6 +189,7 @@ it.each([
 
     await vi.advanceTimersByTimeAsync(60_000);
     expect(isTrackingSessionCurrent).toHaveBeenCalledTimes(2);
+    expect(isTrackingSubscriberCurrent).toHaveBeenCalledTimes(mode === "subscriber" ? 1 : 0);
   } finally {
     server.close();
   }
@@ -233,3 +236,30 @@ it.each([null, "drone", new Error("Assignment lookup failed")] as const)(
     }
   },
 );
+
+it.each(["order", "b2b"] as const)("removes a viewer from %s tracking when access changes", async (target) => {
+  vi.useFakeTimers();
+  vi.mocked(isTrackingSessionCurrent).mockResolvedValue(true);
+  vi.mocked(isTrackingSubscriberCurrent).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  const server = initLiveTracking();
+  const socket = new TrackingSocket();
+  sockets.push(socket);
+  server.emit("connection", socket, { url: `/ws/tracking?target=${target}&deliveryId=7`, headers: { host: "localhost" } });
+
+  try {
+    await socket.receive({ type: "authenticate", mode: "subscriber", token: "viewer" });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(isTrackingSubscriberCurrent).toHaveBeenCalledWith(expect.objectContaining({
+      target, resourceId: 7, session: { id: 7, userId: 9, phantomAdminId: null },
+    }));
+    expect(socket.ping).toHaveBeenCalledOnce();
+    expect(socket.readyState).toBe(WebSocket.OPEN);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(socket.messages.at(-1)).toMatchObject({ type: "error", code: "FORBIDDEN" });
+    expect(socket.readyState).toBe(WebSocket.CLOSED);
+    expect(getTrackingStats()).toEqual({ activeDeliveries: 0, totalSubscribers: 0, activePilots: 0 });
+  } finally {
+    server.close();
+  }
+});

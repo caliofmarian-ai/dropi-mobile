@@ -13,6 +13,7 @@ import { URL } from "url";
 import {
   authorizeTrackingSession,
   isTrackingSessionCurrent,
+  isTrackingSubscriberCurrent,
   loadMarketplacePilotVehicle,
   TrackingAccessError,
   type TrackingAuthorization,
@@ -294,6 +295,14 @@ export function initLiveTracking(): WebSocketServer {
           closeWithPolicyError(ws, "AUTH_INVALID", "Your live-tracking session has ended. Sign in again.");
           return;
         }
+        if (authorization.mode === "subscriber") {
+          const canKeepWatching = await isTrackingSubscriberCurrent(authorization);
+          if (ws.readyState !== WebSocket.OPEN) return;
+          if (!canKeepWatching) {
+            closeWithPolicyError(ws, "FORBIDDEN", "This account no longer has access to view this delivery live.");
+            return;
+          }
+        }
         if (authorization.target === "order" && authorization.pilotId !== null) {
           const currentVehicle = await loadMarketplacePilotVehicle(authorization.resourceId, authorization.pilotId)
             .catch(() => null);
@@ -309,7 +318,7 @@ export function initLiveTracking(): WebSocketServer {
         }
         ws.ping();
       } catch {
-        closeWithPolicyError(ws, "SESSION_CHECK_UNAVAILABLE", "Live tracking could not check the session. Retry tracking.");
+        closeWithPolicyError(ws, "SESSION_CHECK_UNAVAILABLE", "Live tracking could not recheck access. Retry tracking.");
       } finally {
         checkingAccess = false;
       }
