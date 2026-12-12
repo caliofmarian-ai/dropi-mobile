@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Show unexpired offers first in the Community Offer moderation queue (#364)
+
+- In isolated MySQL, compare older expired offers with unexpired offers and verify that expiry moves an offer down on the next read. Both groups retain stable oldest-first ordering. An expired offer remains available for review and rejection. The existing public discovery and seller-history ordering tests still apply.
+
 ## M1 — Keep private parcel submission and its audit together (#362)
 
 - In the isolated HTTP/MySQL test, force the creation audit to fail. The same account sees an error and an empty parcel history. Retry after removing the isolated failure and verify the parcel, the saved GPS point and the single creation audit with its existing minimized details. Continue to verify the existing generic audit omission and cancellation behavior.
