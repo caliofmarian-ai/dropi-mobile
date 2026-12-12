@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Check the saved login session on Live Tracking connections (#396)
+
+In **Live Tracking**, a new connection checks the signed-in account and its persisted session before opening the stream. The isolated MySQL scenario checks authorization before logout, rejects reconnect after logout and accepts the fresh sign-in on the same account. Physical Android acceptance is tracked in #396.
+
 ## 2026-12-12 — Match Marketplace delivery stops to the current participant role (#426)
 
 In **Live Tracking → Delivery stops**, the active order must identify the signed-in customer as the buyer, merchant as the seller, or courier as the assigned pilot. The isolated HTTP test verifies access for the matching roles and an unavailable result if the same accounts appear under different roles. Governed map coordinates and physical Android acceptance remain open in #426.
