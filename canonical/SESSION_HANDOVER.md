@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Recheck viewer access during Live Tracking (#396)
+
+A Marketplace or B2B **Live Tracking** viewing connection checks the viewer's current account and current delivery participants on the existing heartbeat. If the account loses permission to watch, the existing Android screen receives the access error and clears the live sample. The isolated MySQL scenario checks reassigned couriers and confirms the B2B store owner can still watch. Socket tests verify disconnect and subscription cleanup. Physical Android acceptance is tracked in #396.
+
 ## 2026-12-12 — Show unexpired offers first in the moderation queue (#364)
 
 When a reviewer opens or refreshes **Admin → Marketplace Overview → Review P2P Community Offers**, offers whose expiry is still in the future appear first. Both groups retain oldest-first ordering with listing ID breaking ties. Expired offers remain available for rejection and remain in seller history. The queue checks expiry using the database clock. Isolated MySQL covers an expired row, expiry between reads and rejection. Physical Android acceptance is tracked in #364.
