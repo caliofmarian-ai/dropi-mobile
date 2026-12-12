@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Order assigned B2B missions by their latest update (#431)
+
+- Use the existing synthetic courier in the isolated MySQL HTTP test. Compare an assigned mission created earlier but updated more recently with a newer record and a same-second update. Change one mission to **En Route to Pickup** and verify that it appears first on refresh with the recorded status. The existing assignment removal and terminal-status checks still apply.
+
 ## Android delivery — Verify Play bundle prerequisites without a build (#275)
 
 - The workflow contract checks that a trusted `main` change or a manual preflight can only run the prerequisite job. The signed build requires a manual build request, a valid transfer recipient and a fresh quota check before the EAS submission. The live prerequisite job confirms the current Expo Free Android usage, project and existing signer independently of an AAB or physical-device result.

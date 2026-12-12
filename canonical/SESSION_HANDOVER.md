@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Order assigned B2B missions by their latest update (#431)
+
+**Active Deliveries → B2B Logistics** shows a mission with a recent recorded update above older updates. The database breaks ties using the mission ID, so a refresh keeps the same order within the same second. The existing screen reads the server order and shows the recorded mission status. Isolated MySQL verifies the order and the result of a later status update. Physical Android acceptance is tracked in #431.
+
 ## 2026-12-12 — Verify Android App Bundle prerequisites without a build (#275)
 
 The existing signed Play bundle workflow can read the Expo Free Android quota, project linkage and existing signing fingerprint without a transfer certificate or an EAS build. GitHub runs this check on `main` when the workflow or its checker changes. It is also available through **preflight_only** on a manual run. The signed bundle still requires a manual build run and its own quota and signer check. Store validation and physical Android acceptance remain separate.

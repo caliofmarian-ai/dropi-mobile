@@ -545,7 +545,7 @@ export const operationsRouter = router({
             eq(b2bDeliveries.assignedPilotId, user.id),
           ),
         )
-        .orderBy(desc(b2bDeliveries.createdAt))
+        .orderBy(desc(b2bDeliveries.updatedAt), desc(b2bDeliveries.id))
         .limit(100);
 
       if (rows.length === 0) return { missions: [] };

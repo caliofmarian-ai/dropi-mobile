@@ -231,7 +231,7 @@ it("keeps operational applicants signed out when verification email fails", asyn
   await expect(client().dropiAuth.login.mutate({ identifier: email, password })).rejects.toThrow();
 });
 
-it("returns B2B and Marketplace stops only to the current delivery participants", async () => {
+it("scopes tracking stops to participants and sorts assigned B2B missions by latest update", async () => {
   const password = `Qa1${randomBytes(18).toString("hex")}`;
   const passwordHash = await bcrypt.hash(password, 4);
   const zone = "Isolated B2B tracking QA";
@@ -347,6 +347,26 @@ it("returns B2B and Marketplace stops only to the current delivery participants"
   })]);
   await expect(read(owner)).resolves.toBeNull();
   await expect(read(courier)).resolves.toBeNull();
+
+  const early = new Date("2026-01-03T08:00:00Z");
+  const newer = new Date("2026-01-03T09:00:00Z");
+  const sameSecond = new Date("2026-01-03T10:00:00Z");
+  const later = new Date("2026-01-03T11:00:00Z");
+  const [olderMission, newerMission, sameSecondMission] = await db.insert(b2bDeliveries).values(
+    [[early, sameSecond], [newer, newer], [newer, sameSecond]].map(([createdAt, updatedAt]) => ({
+      storeId: store.id, externalOrderId: randomUUID(), trackingCode: randomUUID(),
+      pickupAddress: "Synthetic pickup", deliveryAddress: "Synthetic destination",
+      status: "assigned" as const, assignedPilotId: courier.id, createdAt, updatedAt,
+    })),
+  ).$returningId();
+  expect((await missionList()).missions.map(({ id }) => id))
+    .toEqual([sameSecondMission.id, olderMission.id, newerMission.id]);
+
+  await db.update(b2bDeliveries).set({ status: "pickup_enroute", updatedAt: later })
+    .where(eq(b2bDeliveries.id, olderMission.id));
+  const refreshed = (await missionList()).missions;
+  expect(refreshed.map(({ id }) => id)).toEqual([olderMission.id, sameSecondMission.id, newerMission.id]);
+  expect(refreshed[0].recordedDeliveryStatus).toBe("pickup_enroute");
 });
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {
