@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Recheck the courier assignment during B2B Live Tracking (#426)
+
+A B2B **Broadcast Position** connection checks the saved courier assignment on the existing 30-second heartbeat. After reassignment, the former courier's connection closes and the app asks the courier to refresh their missions. A viewer receives the existing pilot-disconnected indication. The isolated MySQL scenario checks the saved assignment and socket tests verify closure, the viewer event, and no new sample from the stopped connection. Physical Android acceptance is tracked in #426.
+
 ## 2026-12-12 — Keep same-second private parcel requests in order (#362)
 
 In **Shop → P2P → My private parcels**, the most recently created request appears first even if two requests have the same timestamp. An older request retains its chronological position. Both the current location-aware history and the legacy read use the same order. The existing screen renders the server order when it opens or refreshes. Isolated HTTP/MySQL verifies this with separate synthetic requests. Physical Android acceptance is tracked in #362.

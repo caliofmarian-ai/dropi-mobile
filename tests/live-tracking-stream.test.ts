@@ -2,7 +2,14 @@ import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { getTrackingStats, initLiveTracking } from "../server/live-tracking";
-import { authorizeTrackingSession, isTrackingSessionCurrent, isTrackingSubscriberCurrent, loadMarketplacePilotVehicle, type TrackingAuthorization } from "../server/live-tracking-access";
+import {
+  authorizeTrackingSession,
+  isB2bTrackingAssignmentCurrent,
+  isTrackingSessionCurrent,
+  isTrackingSubscriberCurrent,
+  loadMarketplacePilotVehicle,
+  type TrackingAuthorization,
+} from "../server/live-tracking-access";
 import { recordTelemetrySample } from "../server/operational-trace-service";
 
 vi.mock("../server/live-tracking-access", () => ({
@@ -12,6 +19,7 @@ vi.mock("../server/live-tracking-access", () => ({
     pilotId: request.mode === "pilot" ? 9 : null,
     marketplaceVehicleType: request.target === "order" && request.mode === "pilot" ? "van" : null,
   })),
+  isB2bTrackingAssignmentCurrent: vi.fn(async () => true),
   isTrackingSessionCurrent: vi.fn(),
   isTrackingSubscriberCurrent: vi.fn(async () => true),
   loadMarketplacePilotVehicle: vi.fn(),
@@ -47,6 +55,7 @@ const sockets: TrackingSocket[] = [];
 afterEach(() => {
   for (const socket of sockets.splice(0)) socket.close();
   vi.mocked(recordTelemetrySample).mockReset();
+  vi.mocked(isB2bTrackingAssignmentCurrent).mockReset().mockResolvedValue(true);
   vi.mocked(isTrackingSessionCurrent).mockReset();
   vi.mocked(isTrackingSubscriberCurrent).mockReset().mockResolvedValue(true);
   vi.mocked(loadMarketplacePilotVehicle).mockReset();
@@ -231,6 +240,52 @@ it.each([null, "drone", new Error("Assignment lookup failed")] as const)(
       expect(recordTelemetrySample).toHaveBeenCalledOnce();
       const newViewer = await connect("subscriber");
       expect(newViewer.messages.map(({ type }) => type)).toEqual(["waiting", "authenticated"]);
+    } finally {
+      server.close();
+    }
+  },
+);
+
+it.each([false, new Error("Assignment lookup failed")])(
+  "stops a B2B broadcast when its current assignment cannot be confirmed (%s)",
+  async (assignment) => {
+    vi.useFakeTimers();
+    vi.mocked(isTrackingSessionCurrent).mockResolvedValue(true);
+    const assignmentCheck = vi.mocked(isB2bTrackingAssignmentCurrent);
+    assignmentCheck.mockResolvedValueOnce(true);
+    if (assignment instanceof Error) {
+      assignmentCheck.mockRejectedValueOnce(assignment);
+    } else {
+      assignmentCheck.mockResolvedValueOnce(assignment);
+    }
+
+    const server = initLiveTracking();
+    const connect = async (mode: "pilot" | "subscriber") => {
+      const socket = new TrackingSocket();
+      sockets.push(socket);
+      server.emit("connection", socket, { url: "/ws/tracking?target=b2b&deliveryId=7", headers: { host: "localhost" } });
+      await socket.receive({ type: "authenticate", mode, token: mode });
+      return socket;
+    };
+
+    try {
+      const pilot = await connect("pilot");
+      const viewer = await connect("subscriber");
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(pilot.ping).toHaveBeenCalledOnce();
+      await pilot.receive({ type: "position", lat: 1, lng: 1 });
+      expect(viewer.messages.at(-1)).toMatchObject({ type: "position" });
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(assignmentCheck.mock.calls).toEqual([[7, 9], [7, 9]]);
+      expect(pilot.messages.at(-1)).toMatchObject({
+        type: "error", code: assignment instanceof Error ? "SESSION_CHECK_UNAVAILABLE" : "FORBIDDEN",
+      });
+      expect(pilot.readyState).toBe(WebSocket.CLOSED);
+      expect(viewer.messages.at(-1)).toMatchObject({ type: "pilot_disconnected", target: "b2b", deliveryId: 7 });
+
+      await pilot.receive({ type: "position", lat: 2, lng: 2 });
+      expect(recordTelemetrySample).toHaveBeenCalledOnce();
     } finally {
       server.close();
     }

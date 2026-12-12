@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Recheck the courier assignment during B2B Live Tracking (#426)
+
+- Check the existing B2B courier assignment in isolated MySQL before reassignment, after reassignment, and after cancellation clears it. Verify at the WebSocket boundary that the assigned courier continues to broadcast, the next heartbeat closes the former courier's connection, and the viewer is told that the pilot disconnected. A failed lookup also closes the connection. A closed socket writes no new sample.
+
 ## M1 — Keep same-second private parcel requests in order (#362)
 
 - Compare the owner's location-aware and legacy history for two distinct requests with the same creation timestamp and a third older request inserted later. Check that creation time still has priority, that IDs break ties newest first, and that location disclosure still follows the existing session rule.

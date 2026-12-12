@@ -152,6 +152,11 @@ export async function isTrackingSubscriberCurrent(
   return !!user?.isActive && !!resource && canSubscribe(user, resource);
 }
 
+export async function isB2bTrackingAssignmentCurrent(deliveryId: number, pilotId: number): Promise<boolean> {
+  const resource = await loadTrackingResource("b2b", deliveryId);
+  return resource?.assignedPilotId === pilotId;
+}
+
 function assertPilotAccess(
   user: User,
   resource: TrackingResource,

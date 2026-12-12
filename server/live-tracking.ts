@@ -12,6 +12,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { URL } from "url";
 import {
   authorizeTrackingSession,
+  isB2bTrackingAssignmentCurrent,
   isTrackingSessionCurrent,
   isTrackingSubscriberCurrent,
   loadMarketplacePilotVehicle,
@@ -313,6 +314,14 @@ export function initLiveTracking(): WebSocketServer {
               "VEHICLE_ASSIGNMENT_UNAVAILABLE",
               "The recorded vehicle assignment is no longer available for this broadcast. Refresh the mission before restarting.",
             );
+            return;
+          }
+        }
+        if (authorization.target === "b2b" && authorization.pilotId !== null) {
+          const assigned = await isB2bTrackingAssignmentCurrent(authorization.resourceId, authorization.pilotId);
+          if (ws.readyState !== WebSocket.OPEN) return;
+          if (!assigned) {
+            closeWithPolicyError(ws, "FORBIDDEN", "This delivery is no longer assigned to you. Refresh your missions.");
             return;
           }
         }
