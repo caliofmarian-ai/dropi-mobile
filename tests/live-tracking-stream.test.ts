@@ -4,7 +4,7 @@ import { WebSocket } from "ws";
 import { getTrackingStats, initLiveTracking } from "../server/live-tracking";
 import {
   authorizeTrackingSession,
-  isB2bTrackingAssignmentCurrent,
+  isB2bBroadcastCurrent,
   isTrackingSessionCurrent,
   isTrackingSubscriberCurrent,
   loadMarketplacePilotVehicle,
@@ -19,7 +19,7 @@ vi.mock("../server/live-tracking-access", () => ({
     pilotId: request.mode === "pilot" ? 9 : null,
     marketplaceVehicleType: request.target === "order" && request.mode === "pilot" ? "van" : null,
   })),
-  isB2bTrackingAssignmentCurrent: vi.fn(async () => true),
+  isB2bBroadcastCurrent: vi.fn(async () => true),
   isTrackingSessionCurrent: vi.fn(),
   isTrackingSubscriberCurrent: vi.fn(async () => true),
   loadMarketplacePilotVehicle: vi.fn(),
@@ -55,7 +55,7 @@ const sockets: TrackingSocket[] = [];
 afterEach(() => {
   for (const socket of sockets.splice(0)) socket.close();
   vi.mocked(recordTelemetrySample).mockReset();
-  vi.mocked(isB2bTrackingAssignmentCurrent).mockReset().mockResolvedValue(true);
+  vi.mocked(isB2bBroadcastCurrent).mockReset().mockResolvedValue(true);
   vi.mocked(isTrackingSessionCurrent).mockReset();
   vi.mocked(isTrackingSubscriberCurrent).mockReset().mockResolvedValue(true);
   vi.mocked(loadMarketplacePilotVehicle).mockReset();
@@ -247,11 +247,11 @@ it.each([null, "drone", new Error("Assignment lookup failed")] as const)(
 );
 
 it.each([false, new Error("Assignment lookup failed")])(
-  "stops a B2B broadcast when its current assignment cannot be confirmed (%s)",
+  "stops a B2B broadcast when its current eligibility cannot be confirmed (%s)",
   async (assignment) => {
     vi.useFakeTimers();
     vi.mocked(isTrackingSessionCurrent).mockResolvedValue(true);
-    const assignmentCheck = vi.mocked(isB2bTrackingAssignmentCurrent);
+    const assignmentCheck = vi.mocked(isB2bBroadcastCurrent);
     assignmentCheck.mockResolvedValueOnce(true);
     if (assignment instanceof Error) {
       assignmentCheck.mockRejectedValueOnce(assignment);

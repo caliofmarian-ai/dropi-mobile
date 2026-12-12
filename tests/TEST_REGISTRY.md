@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Stop B2B broadcasts when delivery is no longer in progress (#396)
+
+- Check all recorded B2B delivery statuses on broadcaster authorization. Isolated MySQL verifies the existing heartbeat check before and after the same assigned delivery is marked delivered. The socket test covers notification to viewers and rejection of further telemetry after the connection closes. Read-only owner visibility remains a separate check.
+
 ## M1 — Check current customer eligibility when saving a private parcel (#362)
 
 - Use the already-authorized customer snapshot in the isolated MySQL test, change its stored role before the save, and expect a forbidden result with no parcel or creation audit. Restore the stored customer role and verify the existing submission scenario. Unit coverage checks changes to role, channel, active status and operating zone after the initial authentication read.

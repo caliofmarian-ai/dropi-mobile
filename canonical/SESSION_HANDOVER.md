@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Stop B2B broadcasts when delivery is no longer in progress (#396)
+
+**Broadcast Position** uses the recorded B2B delivery status when connecting and at the existing 30-second heartbeat. The server applies the same in-progress statuses used by the mission screen and delivery stops. A completed delivery ends the live stream even if its courier remains assigned. The viewer receives the existing disconnect event and may still see a clearly labelled last-known position. Physical Android acceptance is tracked in #396.
+
 ## 2026-12-12 — Check current customer eligibility when saving a private parcel (#362)
 
 In **Shop → P2P → Private parcel**, the server checks the account's current role, channel, activity and operating zone under the existing account lock before saving a request. If the role changes after the request was authenticated, the app receives the existing submission-error alert and the draft stays open. The isolated MySQL scenario checks that the stale request saves neither a parcel nor its audit, then submits successfully with the customer role restored. Physical Android acceptance is tracked in #362.
