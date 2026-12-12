@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { p2pCommunityListings, p2pListingMedia, type InsertP2pListingMedia } from "../drizzle/p2p-schema";
-import { users } from "../drizzle/schema";
+import { auditLogs, users } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
 
@@ -37,8 +37,14 @@ const input = {
 function prepareTransaction(mediaSavedAt: Date) {
   const mediaValues = vi.fn(async (_photos: InsertP2pListingMedia[]) => { vi.setSystemTime(mediaSavedAt); });
   const listingValues = vi.fn(() => ({ $returningId: async () => [{ id: 17 }] }));
-  const insert = vi.fn((table: typeof p2pCommunityListings | typeof p2pListingMedia) => ({
-    values: table === p2pCommunityListings ? listingValues : mediaValues,
+  const auditValues = vi.fn(async (_event: typeof auditLogs.$inferInsert) => {});
+  const inserts = new Map<unknown, unknown>([
+    [p2pCommunityListings, listingValues],
+    [p2pListingMedia, mediaValues],
+    [auditLogs, auditValues],
+  ]);
+  const insert = vi.fn((table: typeof p2pCommunityListings | typeof p2pListingMedia | typeof auditLogs) => ({
+    values: inserts.get(table),
   }));
   const select = () => ({
     from: (table: unknown) => ({
@@ -55,7 +61,7 @@ function prepareTransaction(mediaSavedAt: Date) {
       return listingId;
     },
   });
-  return { listingValues, mediaValues, committed };
+  return { listingValues, mediaValues, auditValues, committed };
 }
 
 describe("Community Offer expiry during persistence", () => {
@@ -82,6 +88,7 @@ describe("Community Offer expiry during persistence", () => {
     });
     expect(tx.listingValues).toHaveBeenCalledWith(expect.objectContaining({ expiresAt }));
     expect(tx.mediaValues).toHaveBeenCalledOnce();
+    expect(tx.auditValues).toHaveBeenCalledOnce();
     expect(tx.committed).not.toHaveBeenCalled();
     expect(db.createAuditLog).not.toHaveBeenCalled();
   });
@@ -97,10 +104,21 @@ describe("Community Offer expiry during persistence", () => {
     });
     expect(tx.listingValues).toHaveBeenCalledWith(expect.objectContaining({ ownerId: 11 }));
     expect(tx.committed).toHaveBeenCalledOnce();
-    expect(db.createAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+    expect(tx.auditValues).toHaveBeenCalledWith(expect.objectContaining({
       action: "p2p.community_offer.created",
       resourceId: "17",
     }));
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
+  it("aborts submission if the audit write itself reaches expiry", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(expiresAt.getTime() - 2_000);
+    const tx = prepareTransaction(new Date(expiresAt.getTime() - 1));
+    tx.auditValues.mockImplementationOnce(async () => { vi.setSystemTime(expiresAt); });
+    await expect(api.createCommunityOffer({ ...input, images: [...input.images] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(tx.auditValues).toHaveBeenCalledOnce();
+    expect(tx.committed).not.toHaveBeenCalled();
   });
 
   it("persists oriented metadata-free photos in the submitted order", async () => {
@@ -145,6 +163,7 @@ describe("Community Offer expiry during persistence", () => {
     })).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("Photo 2 could not be prepared") });
     expect(tx.listingValues).not.toHaveBeenCalled();
     expect(tx.mediaValues).not.toHaveBeenCalled();
+    expect(tx.auditValues).not.toHaveBeenCalled();
     expect(tx.committed).not.toHaveBeenCalled();
     expect(db.createAuditLog).not.toHaveBeenCalled();
   });

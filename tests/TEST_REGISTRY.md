@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Save Community Offer submission with its audit record (#364)
+
+- Force the submission's audit write to fail in isolated MySQL. Check that the seller sees an error and that neither the listing nor its photos persist. Remove the failure and check concurrent submissions for the final active slot, including the saved media and a single audit with the policy version and acceptance time. The unit test also checks expiry while the audit is saving.
+
 ## M1 — Check Logistics Network on the installed Android APK (#468)
 
 - Run the existing owner APK smoke test on Android 11. After the guest and Customer demo checks, open **Visual Demo Mode → Marketplace → Delivery Partner → Logistics**. Require the Logistics Network heading, the unavailable state and the absence of the old request, transfer and maintenance action labels. Use an existing downloadable stand-alone build. The visual demo check uses no server account. Track the physical-device result separately.

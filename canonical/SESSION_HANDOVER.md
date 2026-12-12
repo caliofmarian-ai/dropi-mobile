@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Save Community Offer submission with its audit record (#364)
+
+In **Shop → P2P → Community offer**, sending an offer for review commits the listing, photos and submission audit together. If the audit write fails, the existing Android form retains the draft and asks the seller to retry. The full transaction still respects the expiry and active-offer limit. The isolated MySQL scenario checks rollback, successful submission and the single audit record. Physical Android acceptance is tracked in #364.
+
 ## 2026-12-12 — Check Logistics Network on the installed Android APK (#468)
 
 The standalone owner APK smoke test opens **Visual Demo Mode → Marketplace → Delivery Partner → Logistics** on the emulator. It checks the unavailable state and rejects the old request, transfer and maintenance actions. Changes to the smoke test can use an existing downloadable owner APK on a same-repository PR. The workflow records APK provenance in the job log. A physical-device check with the authorized role remains open in #468. The fleet registry dependencies remain #258 and #259.
