@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Show B2B mission addresses only to the assigned courier (#426)
+
+**Missions → B2B Logistics** reads the courier's recorded assignments. Pending deliveries without an assignment stay out of the list. A saved mission link returns **Mission not found** on the next read once the courier loses that assignment. The assigned courier still sees the recorded pickup and destination. The isolated MySQL scenario checks removal and restoration of the assignment. Physical Android acceptance is tracked in #426.
+
 ## 2026-12-12 — Stop B2B broadcasts when delivery is no longer in progress (#396)
 
 **Broadcast Position** uses the recorded B2B delivery status when connecting and at the existing 30-second heartbeat. The server applies the same in-progress statuses used by the mission screen and delivery stops. A completed delivery ends the live stream even if its courier remains assigned. The viewer receives the existing disconnect event and may still see a clearly labelled last-known position. Physical Android acceptance is tracked in #396.

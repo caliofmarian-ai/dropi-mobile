@@ -253,6 +253,20 @@ it("returns B2B and Marketplace stops only to the current delivery participants"
     pickupContactName: "Synthetic contact", deliveryNotes: "Synthetic notes",
     deliveryMode: "terrestrial", status: "in_transit", assignedPilotId: courier.id,
   }).$returningId();
+  const missionList = () => courier.api.operations.myPilotMissions.query({ viewerId: courier.id });
+  const missionDetails = () => courier.api.operations.myPilotMissionById.query({ id: mission.id, viewerId: courier.id });
+  const savedStops = { id: mission.id, pickupZone: " Synthetic B2B pickup ", deliveryZone: "Synthetic B2B destination" };
+  await expect(missionList()).resolves.toMatchObject({ missions: [savedStops] });
+  await expect(missionDetails()).resolves.toMatchObject(savedStops);
+
+  await db.update(b2bDeliveries).set({ status: "pending", assignedPilotId: null }).where(eq(b2bDeliveries.id, mission.id));
+  await expect(missionList()).resolves.toEqual({ missions: [] });
+  await expect(missionDetails()).resolves.toBeNull();
+
+  await db.update(b2bDeliveries).set({ status: "in_transit", assignedPilotId: courier.id }).where(eq(b2bDeliveries.id, mission.id));
+  await expect(missionList()).resolves.toMatchObject({ missions: [savedStops] });
+  await expect(missionDetails()).resolves.toMatchObject(savedStops);
+
   const scope = (viewerId: number) => ({ deliveryId: mission.id, viewerId });
   const read = ({ api, id }: typeof owner) => api.operations.myB2bTrackingStops.query(scope(id));
   const expected = { pickup: "Synthetic B2B pickup", destination: "Synthetic B2B destination", recordedDeliveryMode: "terrestrial" };

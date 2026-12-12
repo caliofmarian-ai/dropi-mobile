@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, not, or } from "drizzle-orm";
+import { and, desc, eq, inArray, not } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { b2bDeliveries, deliveries, orders, stores, users } from "../drizzle/schema";
@@ -541,8 +541,8 @@ export const operationsRouter = router({
         .from(b2bDeliveries)
         .where(
           and(
-            inArray(b2bDeliveries.status, ["pending", "assigned", "pickup_enroute", "picked_up", "in_transit"]),
-            or(eq(b2bDeliveries.assignedPilotId, user.id), eq(b2bDeliveries.status, "pending")),
+            inArray(b2bDeliveries.status, ["assigned", ...B2B_IN_PROGRESS_STATUSES]),
+            eq(b2bDeliveries.assignedPilotId, user.id),
           ),
         )
         .orderBy(desc(b2bDeliveries.createdAt))
@@ -595,9 +595,7 @@ export const operationsRouter = router({
       if (rows.length === 0) return null;
       const row = rows[0];
 
-      if (!isAdmin && row.assignedPilotId && row.assignedPilotId !== user.id) {
-        throw new Error("Mission not accessible for current user");
-      }
+      if (!isAdmin && row.assignedPilotId !== user.id) return null;
 
       const storeRows = await db.select().from(stores).where(eq(stores.id, row.storeId)).limit(1);
 
