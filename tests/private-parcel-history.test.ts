@@ -110,8 +110,10 @@ describe("Private parcel history", () => {
     await expect(customer(11).cancelPrivateParcel(input)).resolves.toEqual({ success: true });
     expect(readOwner).not.toHaveBeenCalled();
     await expect(customer(11).cancelPrivateParcel(input)).resolves.toEqual({ success: true });
-    expect(insert).toHaveBeenCalledExactlyOnceWith(auditLogs);
-    expect(values).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    expect(insert).toHaveBeenCalledOnce();
+    expect(insert).toHaveBeenCalledWith(auditLogs);
+    expect(values).toHaveBeenCalledOnce();
+    expect(values).toHaveBeenCalledWith(expect.objectContaining({
       action: "p2p.private_parcel.cancelled", resourceId: "21", userId: 11, channel: "C1", retentionClass: "operational",
     }));
     expect(readOwner).toHaveBeenCalledOnce();
