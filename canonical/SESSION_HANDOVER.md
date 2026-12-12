@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Verify Android App Bundle prerequisites without a build (#275)
+
+The existing signed Play bundle workflow can read the Expo Free Android quota, project linkage and existing signing fingerprint without a transfer certificate or an EAS build. GitHub runs this check on `main` when the workflow or its checker changes. It is also available through **preflight_only** on a manual run. The signed bundle still requires a manual build run and its own quota and signer check. Store validation and physical Android acceptance remain separate.
+
 ## 2026-12-12 — Show B2B mission addresses only to the assigned courier (#426)
 
 **Missions → B2B Logistics** reads the courier's recorded assignments. Pending deliveries without an assignment stay out of the list. A saved mission link returns **Mission not found** on the next read once the courier loses that assignment. The assigned courier still sees the recorded pickup and destination. The isolated MySQL scenario checks removal and restoration of the assignment. Physical Android acceptance is tracked in #426.
