@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Recheck the Marketplace vehicle during a live broadcast (#425)
+
+- Verify the current vehicle by order and signed-in pilot on the existing heartbeat. If the assignment disappears, its recorded vehicle type changes, or the lookup fails, close with the existing vehicle-assignment error. Verify that the recipient receives the disconnect event, the stopped socket writes no new sample, and a new viewer waits for the pilot. Verify that a persisted session is still checked first and subscriber heartbeats do not load the pilot vehicle.
+
 ## M1 — Confirm private parcel cancellation after a retry (#362)
 
 - In the existing HTTP/MySQL account test, cancel the same isolated request concurrently, retry, and check one cancellation audit and the stored cancelled state with its original point. The unit suite also checks the owner-scoped fallback read, absent parcel, and conflict without a confirmed cancellation.

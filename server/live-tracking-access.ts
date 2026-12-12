@@ -99,7 +99,7 @@ async function loadTrackingResource(target: TrackingTarget, resourceId: number):
   };
 }
 
-async function loadMarketplacePilotVehicle(orderId: number, pilotId: number) {
+export async function loadMarketplacePilotVehicle(orderId: number, pilotId: number) {
   const database = await db.getDb();
   if (!database) return null;
 

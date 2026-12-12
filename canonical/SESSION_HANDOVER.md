@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Recheck the Marketplace vehicle during a live broadcast (#425)
+
+A Marketplace **Broadcast Position** connection reuses the recorded vehicle lookup on the existing 30-second heartbeat. Loss or change of the available vehicle type stops the broadcast and asks the courier to refresh the mission. Connected viewers receive the existing pilot-disconnected indication. New viewers wait for an active Marketplace broadcaster once the last one disconnects. The isolated socket regression covers missing, changed and unreadable vehicle evidence. Record physical Android acceptance separately.
+
 ## 2026-12-12 — Keep same-second Community Offers in order (#364)
 
 Marketplace and seller history use listing ID to break ties between offers with the same creation timestamp, newest first. The moderation queue applies the same ordering oldest first. Isolated MySQL covers buyer pagination, seller history and moderator priority. The change is server-side and uses the existing Android screens. Record physical acceptance separately in #364.
