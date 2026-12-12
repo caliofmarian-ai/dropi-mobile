@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import { p2pCommunityListings, p2pListingMedia } from "../../drizzle/p2p-schema";
 import { auditLogs, users } from "../../drizzle/schema";
 import type { TrpcContext } from "../../server/_core/context";
 import { getDb } from "../../server/db";
 import { p2pRouter } from "../../server/p2p-router";
+import { MARKETPLACE_LISTING_POLICY_VERSION } from "../../shared/marketplace-policy";
 
-it("allows only one submission for the seller's final active Community Offer slot", async () => {
+it("rolls back a failed Community Offer audit and allows only one submission for the final active slot", async () => {
   const database = new URL(process.env.DATABASE_URL || "");
   expect(database.hostname).toBe("127.0.0.1");
   expect(database.pathname).toBe("/dropi_privacy_qa");
@@ -47,6 +48,23 @@ it("allows only one submission for the seller's final active Community Offer slo
     },
   } as const;
 
+  await db.execute(sql`
+    ALTER TABLE auditLogs ADD CONSTRAINT community_submit_qa_audit_failure
+    CHECK (userId <> ${sql.raw(String(ownerId))} OR action <> 'p2p.community_offer.created')
+  `);
+  try {
+    await expect(caller.createCommunityOffer({ ...draft, title: "First draft", images: [...draft.images] }))
+      .rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR", message: "The offer submission could not be recorded. Try again." });
+    const history = await caller.myCommunityOffers({ viewerId: ownerId });
+    expect(history).toHaveLength(4);
+    expect(await db.select().from(p2pListingMedia).where(eq(p2pListingMedia.ownerId, ownerId))).toHaveLength(0);
+    expect(await db.select().from(auditLogs).where(and(
+      eq(auditLogs.userId, ownerId), eq(auditLogs.action, "p2p.community_offer.created"),
+    ))).toHaveLength(0);
+  } finally {
+    await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT community_submit_qa_audit_failure`);
+  }
+
   const results = await Promise.allSettled(["First draft", "Second draft", "Third draft"].map((title) =>
     caller.createCommunityOffer({ ...draft, title, images: [...draft.images] }),
   ));
@@ -64,6 +82,15 @@ it("allows only one submission for the seller's final active Community Offer slo
     eq(auditLogs.userId, ownerId), eq(auditLogs.action, "p2p.community_offer.created"),
   ));
   expect(audit.map((event) => event.resourceId)).toEqual([String(saved[0].value.listingId)]);
+  expect(audit[0]).toMatchObject({
+    retentionClass: "operational",
+    details: {
+      imageCount: 1,
+      mediaStorage: "dropi_db",
+      policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
+      attestedAt: expect.any(String),
+    },
+  });
 
   await caller.closeCommunityOffer({ listingId: first.id, viewerId: ownerId });
   await expect(caller.createCommunityOffer({ ...draft, title: "Retry retained draft", images: [...draft.images] }))

@@ -248,6 +248,33 @@ export const p2pRouter = router({
           dataBase64: image.dataBase64,
         })));
 
+        try {
+          await tx.insert(auditLogs).values({
+            ...buildAuditAttribution("C1", ctx.session),
+            userId: actor.id,
+            userRole: actor.dropiRole || "customer",
+            action: "p2p.community_offer.created",
+            resourceType: "p2p_community_offer",
+            resourceId: String(createdListingId),
+            details: {
+              offerType: input.offerType,
+              zone,
+              category,
+              itemCondition: input.itemCondition,
+              imageCount: imageUrls.length,
+              mediaStorage: "dropi_db",
+              policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
+              attestedAt: attestedAt.toISOString(),
+              expiresAt: input.expiresAt.toISOString(),
+            },
+            severity: "info",
+            retentionClass: "operational",
+            isAIAction: Boolean(ctx.user?.isAIAgent),
+          });
+        } catch (cause) {
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The offer submission could not be recorded. Try again.", cause });
+        }
+
         if (normalized.expiresAt <= new Date()) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "The offer expiry passed while saving. Choose a future date and try again." });
         }
@@ -255,24 +282,6 @@ export const p2pRouter = router({
         return createdListingId;
       });
 
-      await audit({
-        user: ctx.user,
-        session: ctx.session,
-        action: "p2p.community_offer.created",
-        resourceType: "p2p_community_offer",
-        resourceId: String(listingId),
-        details: {
-          offerType: input.offerType,
-          zone,
-          category,
-          itemCondition: input.itemCondition,
-          imageCount: imageUrls.length,
-          mediaStorage: "dropi_db",
-          policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
-          attestedAt: attestedAt.toISOString(),
-          expiresAt: input.expiresAt.toISOString(),
-        },
-      });
       const confirmation: {
         listingId: number;
         status: "pending_review";
