@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Show B2B mission addresses only to the assigned courier (#426)
+
+- In the existing isolated HTTP/MySQL delivery scenario, check the courier's list and mission detail when assigned. Unassign the same delivery and check the empty list and unavailable detail. Restore the assignment and check that both reads again return the stored pickup and destination. Unit coverage also checks details for a delivery assigned to another courier.
+
 ## M1 — Stop B2B broadcasts when delivery is no longer in progress (#396)
 
 - Check all recorded B2B delivery statuses on broadcaster authorization. Isolated MySQL verifies the existing heartbeat check before and after the same assigned delivery is marked delivered. The socket test covers notification to viewers and rejection of further telemetry after the connection closes. Read-only owner visibility remains a separate check.

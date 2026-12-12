@@ -89,7 +89,6 @@ describe("B2B delivery mode display", () => {
   });
 
   it.each([
-    ["pending", "available", null, "drone"],
     ["assigned", "accepted", "terrestrial", "drone"],
     ["pickup_enroute", "in_progress", "terrestrial", "any"],
     ["picked_up", "in_progress", "drone", "any"],
@@ -222,11 +221,11 @@ describe("B2B delivery mode display", () => {
     expect(getDb).toHaveBeenCalledOnce();
   });
 
-  it("preserves the assigned pilot's access boundary", async () => {
+  it.each([null, 11])("returns no mission details unless the courier has the recorded assignment (%s)", async (assignedPilotId) => {
     getDb.mockResolvedValueOnce({
-      select: () => ({ from: () => ({ where: () => ({ limit: async () => [{ assignedPilotId: 11 }] }) }) }),
+      select: () => ({ from: () => ({ where: () => ({ limit: async () => [{ assignedPilotId }] }) }) }),
     });
-    await expect(missionReader(12).myPilotMissionById({ id: 7 })).rejects.toThrow("Mission not accessible for current user");
+    await expect(missionReader(12).myPilotMissionById({ id: 7 })).resolves.toBeNull();
   });
 
   it("offers a retry without exposing cached mission controls after an unavailable read", () => {
