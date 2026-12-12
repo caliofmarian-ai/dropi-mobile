@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Keep same-second Marketplace orders in a stable sequence (#103)
+
+- Use the existing synthetic customer in isolated MySQL. Read active deliveries and the list that includes finished orders. Verify newest ID first for the same creation second, chronological priority for an older row inserted later, and that completed and cancelled orders appear only in the inclusive result.
+
 ## M1 — Match B2B mission history to the recorded delivery outcome (#103)
 
 - Read the completed history as the existing synthetic courier in isolated MySQL. Check that failed and cancelled rows and a delivery assigned to a different courier stay outside the completed list. Verify the recorded completion date after later updates, the date fallback for an older delivered row, and stable ordering within the same second.

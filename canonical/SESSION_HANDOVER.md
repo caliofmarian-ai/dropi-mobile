@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Keep same-second Marketplace orders in a stable sequence (#103)
+
+**My Deliveries**, **Order Queue** and **Istoric** read the same participant-scoped order list. When orders have the same recorded creation time, the bigger order ID appears first. Older orders keep their position even if imported later. The order filters keep their existing meaning. Isolated HTTP/MySQL verifies the order with and without completed and cancelled entries. Authenticated physical Android acceptance remains open.
+
 ## 2026-12-12 — Match B2B mission history to the recorded delivery outcome (#103)
 
 **History → Mission History** in the standalone Android app shows completed deliveries. The server supplies only the courier's delivered B2B missions to that screen. It uses the recorded completion time when available and retains the last recorded update time for older delivered missions that lack a completion time. It orders by the displayed date and uses the mission ID to break ties. Isolated MySQL verifies the delivered-only result and date order. Authenticated physical Android acceptance remains open.

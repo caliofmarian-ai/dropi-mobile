@@ -410,6 +410,26 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const directLogin = await client().dropiAuth.login.mutate({ identifier: email, password });
   let direct = client(directLogin.token);
   const store = (await getDb())!;
+  const sameSecond = new Date("2026-01-03T10:00:00Z");
+  const orderScenarios = [
+    { status: "preparing", createdAt: sameSecond },
+    { status: "completed", createdAt: sameSecond },
+    { status: "ready", createdAt: sameSecond },
+    { status: "cancelled", createdAt: sameSecond },
+    { status: "initiated", createdAt: new Date("2026-01-03T09:00:00Z") },
+  ] satisfies Pick<typeof orders.$inferInsert, "status" | "createdAt">[];
+  const orderIds = await store.insert(orders).values(orderScenarios.map((scenario) => ({
+    orderUid: randomUUID(), customerId: customer.id, merchantId: login.user.id, ...scenario,
+  }))).$returningId();
+  const [preparing, completed, ready, cancelled, older] = orderIds;
+  const customerOrders = async (includeCompleted: boolean) => {
+    const result = await direct.operations.myOrders.query({ viewerId: customer.id, includeCompleted });
+    return result.orders.map(({ id }) => id);
+  };
+  await expect(customerOrders(true)).resolves.toEqual([cancelled.id, ready.id, completed.id, preparing.id, older.id]);
+  await expect(customerOrders(false)).resolves.toEqual([ready.id, preparing.id, older.id]);
+  await store.delete(orders).where(inArray(orders.id, orderIds.map(({ id }) => id)));
+
   const [tracked] = await store.insert(orders).values({
     orderUid: randomUUID(), customerId: customer.id, merchantId: login.user.id,
     status: "in_execution", pickupAddress: " Synthetic pickup ", deliveryAddress: "Synthetic destination",
