@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import { p2pCommunityListings, p2pListingMedia } from "../../drizzle/p2p-schema";
-import { users } from "../../drizzle/schema";
+import { auditLogs, users } from "../../drizzle/schema";
 import type { TrpcContext } from "../../server/_core/context";
 import { getDb } from "../../server/db";
 import { p2pRouter } from "../../server/p2p-router";
 import { MARKETPLACE_LISTING_POLICY_VERSION } from "../../shared/marketplace-policy";
 
-it("requires the buyer-visible photos to belong to the offer and seller before approval", async () => {
+it("requires the offer photos and records each moderation decision together with its audit", async () => {
   const database = new URL(process.env.DATABASE_URL || "");
   expect(database.hostname).toBe("127.0.0.1");
   expect(database.pathname).toBe("/dropi_privacy_qa");
@@ -52,8 +52,45 @@ it("requires the buyer-visible photos to belong to the offer and seller before a
   await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({ code: "BAD_REQUEST" });
 
   await db.update(p2pListingMedia).set({ ownerId: seller.id }).where(eq(p2pListingMedia.mediaUid, photoId));
+  const reject = { viewerId: reviewer.id, listingId: source.id, action: "reject", note: "No photo" } as const;
+  const readDecisionAudits = () => db.select().from(auditLogs).where(and(
+    eq(auditLogs.resourceType, "p2p_community_offer"),
+    eq(auditLogs.userId, reviewer.id),
+  ));
+  // Fail only the Domain audit inserts, leaving the generic procedure audit intact.
+  await db.execute(sql`
+    ALTER TABLE auditLogs ADD CONSTRAINT offer_review_qa_audit_failure
+      CHECK (action NOT IN ('p2p.community_offer.approved', 'p2p.community_offer.rejected')
+        OR userId <> ${sql.raw(String(reviewer.id))})
+  `);
+  try {
+    for (const decision of [approve, reject]) {
+      await expect(caller.moderateCommunityOffer(decision)).rejects.toMatchObject({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "The decision could not be recorded. Refresh the queue before trying again.",
+      });
+    }
+    const queue = await caller.pendingCommunityOffers({ viewerId: reviewer.id });
+    for (const { id } of [candidate, source]) {
+      expect(queue).toContainEqual(expect.objectContaining({
+        id, status: "pending_review", moderatedBy: null, moderatedAt: null, moderationNote: null,
+      }));
+    }
+    expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+    expect(await readDecisionAudits()).toHaveLength(0);
+  } finally {
+    await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT offer_review_qa_audit_failure`);
+  }
+
   await expect(caller.moderateCommunityOffer(approve)).resolves.toEqual({ success: true, status: "approved" });
   const result = await caller.publicCommunityOffers({ zone, listingId: candidate.id });
   expect(result.total).toBe(1);
   expect(result.offers[0].imageUrls).toEqual([`/api/p2p-media/${photoId}`]);
+  await expect(caller.moderateCommunityOffer(reject)).resolves.toEqual({ success: true, status: "rejected" });
+  expect(await readDecisionAudits()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ action: "p2p.community_offer.approved", resourceId: String(candidate.id), channel: "C1" }),
+    expect.objectContaining({ action: "p2p.community_offer.rejected", resourceId: String(source.id), channel: "C1",
+      details: { note: reject.note, policyVersion: MARKETPLACE_LISTING_POLICY_VERSION } }),
+  ]));
+  expect(await readDecisionAudits()).toHaveLength(2);
 });

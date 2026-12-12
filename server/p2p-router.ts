@@ -566,28 +566,47 @@ export const p2pRouter = router({
         }
       }
       const status = input.action === "approve" ? "approved" : "rejected";
-      const [result] = await db.update(p2pCommunityListings).set({
-        status,
-        moderationNote: input.note || null,
-        moderatedBy: Number((ctx.user as any).id),
-        moderatedAt: new Date(),
-      }).where(and(
-        eq(p2pCommunityListings.id, listing.id),
-        eq(p2pCommunityListings.status, "pending_review"),
-        input.action === "approve" ? gt(p2pCommunityListings.expiresAt, sql`CURRENT_TIMESTAMP`) : undefined,
-      ));
-      if (result.affectedRows !== 1) {
-        throw new TRPCError({ code: "CONFLICT", message: "This offer changed or expired during review. Check the refreshed queue." });
-      }
-      await audit({
-        user: ctx.user,
-        session: ctx.session,
-        action: `p2p.community_offer.${status}`,
-        resourceType: "p2p_community_offer",
-        resourceId: String(listing.id),
-        details: { note: input.note || null, policyVersion: listing.policyVersion || "legacy-missing" },
-        severity: input.action === "reject" ? "warning" : "info",
+      const reviewerId = Number(ctx.user?.id);
+      const note = input.note || null;
+      const isAIAction = Boolean(ctx.user?.isAIAgent);
+      const userRole = ctx.user?.dropiRole || "customer";
+
+      return db.transaction(async (tx) => {
+        const [result] = await tx.update(p2pCommunityListings).set({
+          status,
+          moderationNote: note,
+          moderatedBy: reviewerId,
+          moderatedAt: new Date(),
+        }).where(and(
+          eq(p2pCommunityListings.id, listing.id),
+          eq(p2pCommunityListings.status, "pending_review"),
+          input.action === "approve" ? gt(p2pCommunityListings.expiresAt, sql`CURRENT_TIMESTAMP`) : undefined,
+        ));
+        if (result.affectedRows !== 1) {
+          throw new TRPCError({ code: "CONFLICT", message: "This offer changed or expired during review. Check the refreshed queue." });
+        }
+
+        try {
+          await tx.insert(auditLogs).values({
+            ...buildAuditAttribution("C1", ctx.session),
+            userId: reviewerId,
+            userRole,
+            action: `p2p.community_offer.${status}`,
+            resourceType: "p2p_community_offer",
+            resourceId: String(listing.id),
+            details: { note, policyVersion: listing.policyVersion || "legacy-missing" },
+            severity: input.action === "reject" ? "warning" : "info",
+            retentionClass: "operational",
+            isAIAction,
+          });
+        } catch (cause) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "The decision could not be recorded. Refresh the queue before trying again.",
+            cause,
+          });
+        }
+        return { success: true, status };
       });
-      return { success: true, status };
     }),
 });
