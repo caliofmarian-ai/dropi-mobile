@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Show unexpired offers first in the moderation queue (#364)
+
+When a reviewer opens or refreshes **Admin → Marketplace Overview → Review P2P Community Offers**, offers whose expiry is still in the future appear first. Both groups retain oldest-first ordering with listing ID breaking ties. Expired offers remain available for rejection and remain in seller history. The queue checks expiry using the database clock. Isolated MySQL covers an expired row, expiry between reads and rejection. Physical Android acceptance is tracked in #364.
+
 ## 2026-12-12 — Keep private parcel submission and its audit together (#362)
 
 In **Shop → P2P → Private parcel**, a successful submission saves the request, its private location fields and its creation audit together. If the audit write fails, the request does not appear in **My private parcels** and the existing Android submission error keeps the draft open. The isolated HTTP/MySQL test forces the audit write to fail, then checks successful resubmission and a single creation record without private locations or addresses in its details. Physical Android acceptance remains open.

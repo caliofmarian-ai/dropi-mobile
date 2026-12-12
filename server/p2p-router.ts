@@ -530,7 +530,11 @@ export const p2pRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Moderation queue unavailable" });
       return db.select().from(p2pCommunityListings)
         .where(eq(p2pCommunityListings.status, "pending_review"))
-        .orderBy(p2pCommunityListings.createdAt, p2pCommunityListings.id);
+        .orderBy(
+          sql`CASE WHEN ${p2pCommunityListings.expiresAt} > CURRENT_TIMESTAMP THEN 0 ELSE 1 END`,
+          p2pCommunityListings.createdAt,
+          p2pCommunityListings.id,
+        );
     }),
 
   moderateCommunityOffer: adminProcedure
