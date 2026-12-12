@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import type { Session, User } from "../drizzle/schema";
 import { b2bDeliveries, orders, sessions, stores, users } from "../drizzle/schema";
+import { isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
 import * as db from "./db";
 import { isOperationalPilotVerified } from "./pilot-operational-verification";
 import { sdk, type SessionPayload } from "./_core/sdk";
@@ -22,6 +23,7 @@ export type TrackingResource =
       id: number;
       storeOwnerId: number;
       assignedPilotId: number | null;
+      status: (typeof b2bDeliveries.$inferSelect)["status"];
     };
 
 type TrackingSessionRecord = Pick<Session, "id" | "userId" | "expiresAt" | "isPhantom" | "phantomAdminId">;
@@ -96,6 +98,7 @@ async function loadTrackingResource(target: TrackingTarget, resourceId: number):
     id: row.id,
     storeOwnerId: store.ownerId,
     assignedPilotId: row.assignedPilotId ?? null,
+    status: row.status,
   };
 }
 
@@ -152,9 +155,9 @@ export async function isTrackingSubscriberCurrent(
   return !!user?.isActive && !!resource && canSubscribe(user, resource);
 }
 
-export async function isB2bTrackingAssignmentCurrent(deliveryId: number, pilotId: number): Promise<boolean> {
+export async function isB2bBroadcastCurrent(deliveryId: number, pilotId: number): Promise<boolean> {
   const resource = await loadTrackingResource("b2b", deliveryId);
-  return resource?.assignedPilotId === pilotId;
+  return resource?.target === "b2b" && resource.assignedPilotId === pilotId && isB2bDeliveryInProgress(resource.status);
 }
 
 function assertPilotAccess(
@@ -255,6 +258,8 @@ export async function authorizeTrackingSession(
           "An active delivery with a recorded vehicle assignment is required for live broadcasting.",
         );
       }
+    } else if (!isB2bDeliveryInProgress(resource.status)) {
+      throw new TrackingAccessError("FORBIDDEN", "Live broadcasting requires an in-progress delivery.");
     }
   } else if (!canSubscribe(user, resource)) {
     throw new TrackingAccessError("FORBIDDEN", "This account is not allowed to subscribe to this tracking target.");

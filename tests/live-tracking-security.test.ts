@@ -162,6 +162,7 @@ describe("live-tracking subscriber ownership", () => {
       id: 51,
       storeOwnerId: 22,
       assignedPilotId: 30,
+      status: "in_transit",
     };
     const deps = dependencies(currentUser, resource);
 
@@ -196,6 +197,7 @@ describe("live-tracking subscriber ownership", () => {
       id: 51,
       storeOwnerId: 22,
       assignedPilotId: 30,
+      status: "in_transit",
     });
 
     await expect(
@@ -230,6 +232,7 @@ describe("live-tracking pilot authorization", () => {
     id: 71,
     storeOwnerId: 44,
     assignedPilotId: 30,
+    status: "in_transit",
   };
 
   it("rejects a verified non-delivery role from broadcasting", async () => {
@@ -259,19 +262,31 @@ describe("live-tracking pilot authorization", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
-  it("derives pilot identity and completion recipient from server-side ownership", async () => {
-    const currentUser = user({ id: 30, dropiRole: "delivery_partner", isVerified: true });
-    const deps = dependencies(currentUser, resource);
+  it.each(["pending", "assigned", "delivered", "cancelled", "failed"] as const)(
+    "rejects a B2B broadcast in status %s even when the courier remains assigned", async (status) => {
+      const currentUser = user({ id: 30, dropiRole: "delivery_partner", isVerified: true });
+      const deps = dependencies(currentUser, { ...resource, status });
+      await expect(authorizeTrackingSession(
+        { token: "valid-token", target: "b2b", resourceId: 71, mode: "pilot" }, deps,
+      )).rejects.toMatchObject({ code: "FORBIDDEN", message: "Live broadcasting requires an in-progress delivery." });
+    },
+  );
 
-    const result = await authorizeTrackingSession(
-      { token: "valid-token", target: "b2b", resourceId: 71, mode: "pilot" },
-      deps,
-    );
+  it.each(["pickup_enroute", "picked_up", "in_transit"] as const)(
+    "derives pilot identity and completion recipient in B2B status %s", async (status) => {
+      const currentUser = user({ id: 30, dropiRole: "delivery_partner", isVerified: true });
+      const deps = dependencies(currentUser, { ...resource, status });
 
-    expect(result.pilotId).toBe(30);
-    expect(result.notificationRecipientId).toBe(44);
-    expect(result.resourceId).toBe(71);
-  });
+      const result = await authorizeTrackingSession(
+        { token: "valid-token", target: "b2b", resourceId: 71, mode: "pilot" },
+        deps,
+      );
+
+      expect(result.pilotId).toBe(30);
+      expect(result.notificationRecipientId).toBe(44);
+      expect(result.resourceId).toBe(71);
+    },
+  );
 });
 
 describe("live-tracking error contract", () => {

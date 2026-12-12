@@ -12,7 +12,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { URL } from "url";
 import {
   authorizeTrackingSession,
-  isB2bTrackingAssignmentCurrent,
+  isB2bBroadcastCurrent,
   isTrackingSessionCurrent,
   isTrackingSubscriberCurrent,
   loadMarketplacePilotVehicle,
@@ -318,10 +318,10 @@ export function initLiveTracking(): WebSocketServer {
           }
         }
         if (authorization.target === "b2b" && authorization.pilotId !== null) {
-          const assigned = await isB2bTrackingAssignmentCurrent(authorization.resourceId, authorization.pilotId);
+          const canBroadcast = await isB2bBroadcastCurrent(authorization.resourceId, authorization.pilotId);
           if (ws.readyState !== WebSocket.OPEN) return;
-          if (!assigned) {
-            closeWithPolicyError(ws, "FORBIDDEN", "This delivery is no longer assigned to you. Refresh your missions.");
+          if (!canBroadcast) {
+            closeWithPolicyError(ws, "FORBIDDEN", "Live broadcasting requires an in-progress delivery assigned to you.");
             return;
           }
         }

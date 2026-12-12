@@ -17,7 +17,7 @@ import { hashOneTimeCode } from "../../server/account-lifecycle";
 import { createUser, getDb, getUserById } from "../../server/db";
 import {
   authorizeTrackingSession,
-  isB2bTrackingAssignmentCurrent,
+  isB2bBroadcastCurrent,
   isTrackingSessionCurrent,
   isTrackingSubscriberCurrent,
 } from "../../server/live-tracking-access";
@@ -281,7 +281,7 @@ it("returns B2B and Marketplace stops only to the current delivery participants"
   const b2bCourierViewer = await subscribe(courier.token, "b2b", mission.id);
   const b2bOwnerViewer = await subscribe(owner.token, "b2b", mission.id);
   await expect(isTrackingSubscriberCurrent(b2bCourierViewer)).resolves.toBe(true);
-  await expect(isB2bTrackingAssignmentCurrent(mission.id, courier.id)).resolves.toBe(true);
+  await expect(isB2bBroadcastCurrent(mission.id, courier.id)).resolves.toBe(true);
 
   const [marketplaceOrder] = await db.insert(orders).values({
     orderUid: randomUUID(), customerId: admin.id, merchantId: owner.id, pilotId: courier.id,
@@ -311,11 +311,11 @@ it("returns B2B and Marketplace stops only to the current delivery participants"
   await expect(read(owner)).resolves.toEqual({ ...expected, destination: null });
   await expect(isTrackingSubscriberCurrent(b2bCourierViewer)).resolves.toBe(false);
   await expect(isTrackingSubscriberCurrent(b2bOwnerViewer)).resolves.toBe(true);
-  await expect(isB2bTrackingAssignmentCurrent(mission.id, courier.id)).resolves.toBe(false);
+  await expect(isB2bBroadcastCurrent(mission.id, courier.id)).resolves.toBe(false);
 
   await db.update(b2bDeliveries).set({ assignedPilotId: null, status: "cancelled" })
     .where(eq(b2bDeliveries.id, mission.id));
-  await expect(isB2bTrackingAssignmentCurrent(mission.id, courier.id)).resolves.toBe(false);
+  await expect(isB2bBroadcastCurrent(mission.id, courier.id)).resolves.toBe(false);
   const cancelled = await owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "cancelled" });
   expect(cancelled.deliveries).toEqual([expect.objectContaining({
     id: mission.id, status: "cancelled", actualPickupAt: null, actualDeliveryAt: null,
@@ -325,6 +325,8 @@ it("returns B2B and Marketplace stops only to the current delivery participants"
   await db.update(b2bDeliveries).set({ assignedPilotId: courier.id, status: "delivered", actualPickupAt, actualDeliveryAt })
     .where(eq(b2bDeliveries.id, mission.id));
   const completed = await owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "delivered" });
+  await expect(isB2bBroadcastCurrent(mission.id, courier.id)).resolves.toBe(false);
+  await expect(isTrackingSubscriberCurrent(b2bOwnerViewer)).resolves.toBe(true);
   expect(completed.deliveries).toEqual([expect.objectContaining({
     id: mission.id, status: "delivered",
     actualPickupAt: actualPickupAt.toISOString(), actualDeliveryAt: actualDeliveryAt.toISOString(),
