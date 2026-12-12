@@ -8,7 +8,7 @@ import { getDb } from "../../server/db";
 import { p2pRouter } from "../../server/p2p-router";
 import { MARKETPLACE_LISTING_POLICY_VERSION } from "../../shared/marketplace-policy";
 
-it("rolls back a failed Community Offer audit and allows only one submission for the final active slot", async () => {
+it("keeps the active Community Offer limit and rolls back submission or withdrawal if its audit fails", async () => {
   const database = new URL(process.env.DATABASE_URL || "");
   expect(database.hostname).toBe("127.0.0.1");
   expect(database.pathname).toBe("/dropi_privacy_qa");
@@ -92,10 +92,38 @@ it("rolls back a failed Community Offer audit and allows only one submission for
     },
   });
 
-  await caller.closeCommunityOffer({ listingId: first.id, viewerId: ownerId });
+  const closeOffer = () => caller.closeCommunityOffer({ listingId: first.id, viewerId: ownerId });
+  const readPublicOffer = () => caller.publicCommunityOffers({ zone, listingId: first.id });
+  const closeAudit = () => db.select().from(auditLogs).where(and(
+    eq(auditLogs.userId, ownerId),
+    eq(auditLogs.action, "p2p.community_offer.closed"),
+    eq(auditLogs.resourceId, String(first.id)),
+  ));
+  await db.execute(sql`
+    ALTER TABLE auditLogs ADD CONSTRAINT community_close_qa_audit_failure
+    CHECK (userId <> ${sql.raw(String(ownerId))} OR action <> 'p2p.community_offer.closed')
+  `);
+  try {
+    await expect(closeOffer()).rejects.toMatchObject({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "The offer closure could not be recorded. Try again.",
+    });
+    const history = await caller.myCommunityOffers({ viewerId: ownerId });
+    expect(history.find((offer) => offer.id === first.id)?.status).toBe("approved");
+    await expect(readPublicOffer()).resolves.toMatchObject({ offers: [{ id: first.id }], total: 1 });
+    expect(await closeAudit()).toHaveLength(0);
+  } finally {
+    await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT community_close_qa_audit_failure`);
+  }
+
+  await expect(Promise.all([closeOffer(), closeOffer()])).resolves.toEqual([{ success: true }, { success: true }]);
+  await expect(closeOffer()).resolves.toEqual({ success: true });
+  await expect(readPublicOffer()).resolves.toEqual({ offers: [], total: 0 });
+  expect(await closeAudit()).toMatchObject([{ resourceId: String(first.id), retentionClass: "operational" }]);
   await expect(caller.createCommunityOffer({ ...draft, title: "Retry retained draft", images: [...draft.images] }))
     .resolves.toMatchObject({ status: "pending_review" });
   const history = await caller.myCommunityOffers({ viewerId: ownerId });
+  expect(history.find((offer) => offer.id === first.id)?.status).toBe("closed");
   expect(history.find((offer) => offer.id === second.id)?.status).toBe("pending_review");
   await db.update(users).set({ isActive: false }).where(eq(users.id, ownerId));
   await expect(caller.createCommunityOffer({ ...draft, title: "Inactive seller draft", images: [...draft.images] }))

@@ -18,8 +18,8 @@ import { auditLogs, users } from "../drizzle/schema";
 import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
 import { PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
-import { buildAuditAttribution, type AuditSessionLike } from "./audit-policy";
-import { createAuditLog, getDb } from "./db";
+import { buildAuditAttribution } from "./audit-policy";
+import { getDb } from "./db";
 import {
   assertP2pActiveListingLimit,
   assertP2pActor,
@@ -75,31 +75,6 @@ function actorFromContext(user: any) {
     isActive: Boolean(user.isActive),
     zone: user.zone as string | null,
   };
-}
-
-async function audit(input: {
-  user: any;
-  session?: AuditSessionLike;
-  action: string;
-  resourceType: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  severity?: "info" | "warning" | "critical";
-}) {
-  const attribution = buildAuditAttribution("C1", input.session);
-  await createAuditLog({
-    userId: Number(input.user.id),
-    userRole: String(input.user.dropiRole || "customer"),
-    action: input.action,
-    resourceType: input.resourceType,
-    resourceId: input.resourceId,
-    details: input.details || null,
-    severity: input.severity || "info",
-    channel: attribution.channel,
-    isPhantomMode: attribution.isPhantomMode,
-    phantomAdminId: attribution.phantomAdminId,
-    isAIAction: Boolean(input.user.isAIAgent),
-  });
 }
 
 async function prepareListingImages(images: z.infer<typeof listingImageSchema>[]): Promise<PreparedListingImage[]> {
@@ -321,20 +296,37 @@ export const p2pRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const ownerFilter = and(eq(p2pCommunityListings.id, input.listingId), eq(p2pCommunityListings.ownerId, actor.id));
-      const [result] = await db.update(p2pCommunityListings).set({ status: "closed" }).where(and(
-        ownerFilter,
-        inArray(p2pCommunityListings.status, ["pending_review", "approved"]),
-      ));
-      if (result.affectedRows !== 1) {
-        const [listing] = await db.select({ status: p2pCommunityListings.status }).from(p2pCommunityListings)
-          .where(ownerFilter)
-          .limit(1);
-        if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
-        if (listing.status === "closed") return { success: true };
-        throw new TRPCError({ code: "CONFLICT", message: "This offer has changed and can no longer be closed." });
-      }
-      await audit({ user: ctx.user, session: ctx.session, action: "p2p.community_offer.closed", resourceType: "p2p_community_offer", resourceId: String(input.listingId) });
-      return { success: true };
+      return db.transaction(async (tx) => {
+        const [result] = await tx.update(p2pCommunityListings).set({ status: "closed" }).where(and(
+          ownerFilter,
+          inArray(p2pCommunityListings.status, ["pending_review", "approved"]),
+        ));
+        if (result.affectedRows !== 1) {
+          const [listing] = await tx.select({ status: p2pCommunityListings.status }).from(p2pCommunityListings)
+            .where(ownerFilter)
+            .limit(1);
+          if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
+          if (listing.status === "closed") return { success: true };
+          throw new TRPCError({ code: "CONFLICT", message: "This offer has changed and can no longer be closed." });
+        }
+
+        try {
+          await tx.insert(auditLogs).values({
+            ...buildAuditAttribution("C1", ctx.session),
+            userId: actor.id,
+            userRole: actor.dropiRole || "customer",
+            action: "p2p.community_offer.closed",
+            resourceType: "p2p_community_offer",
+            resourceId: String(input.listingId),
+            severity: "info",
+            retentionClass: "operational",
+            isAIAction: Boolean(ctx.user?.isAIAgent),
+          });
+        } catch (cause) {
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The offer closure could not be recorded. Try again.", cause });
+        }
+        return { success: true };
+      });
     }),
 
   acknowledgeCommunityFood: protectedProcedure
