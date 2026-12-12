@@ -425,10 +425,18 @@ export const p2pRouter = router({
       const requestUid = randomUUID();
       // Erasure takes the same account lock before removing private parcels.
       return db.transaction(async (tx) => {
-        const [owner] = await tx.select({ isActive: users.isActive, zone: users.zone }).from(users)
-          .where(eq(users.id, actor.id)).for("update");
-        if (!owner?.isActive || (owner.zone && normalizeMarketplaceZone(owner.zone).toLowerCase() !== zone.toLowerCase())) {
-          throw new TRPCError({ code: "FORBIDDEN", message: "Private parcel must use the active account and its operating zone." });
+        const [owner] = await tx.select({
+          isActive: users.isActive,
+          dropiRole: users.dropiRole,
+          channel: users.channel,
+          zone: users.zone,
+        }).from(users).where(eq(users.id, actor.id)).for("update");
+        if (!owner?.isActive || owner.dropiRole !== "customer" || owner.channel !== "C1"
+          || (owner.zone && normalizeMarketplaceZone(owner.zone).toLowerCase() !== zone.toLowerCase())) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Private parcels require an active Marketplace customer account in its operating zone.",
+          });
         }
         const [inserted] = await tx.insert(p2pParcelRequests).values({
           requestUid,

@@ -10,7 +10,8 @@ import { createTRPCClient, httpLink } from "@trpc/client";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import superjson from "superjson";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { createContext } from "../../server/_core/context";
+import { createContext, type TrpcContext } from "../../server/_core/context";
+import { sdk } from "../../server/_core/sdk";
 import { sendPlatformEmail } from "../../server/_core/mail";
 import { hashOneTimeCode } from "../../server/account-lifecycle";
 import { createUser, getDb, getUserById } from "../../server/db";
@@ -435,6 +436,28 @@ it("keeps account profiles consistent in the directory and when switching sessio
     eq(auditLogs.userId, customer.id),
     eq(auditLogs.action, "p2p.private_parcel.created"),
   ));
+
+  // Keep the customer and session as read by request authentication, then
+  // change the role before the service opens its parcel transaction.
+  const [customerSnapshot, parcelSession] = await Promise.all([
+    getUserById(customer.id),
+    sdk.getPersistedSessionForToken(freshLogin.token),
+  ]);
+  expect(customerSnapshot).toMatchObject({ dropiRole: "customer", channel: "C1" });
+  expect(parcelSession).toMatchObject({ userId: customer.id, isPhantom: false });
+  const staleCaller = appRouter.createCaller({
+    user: customerSnapshot, session: parcelSession, req: { headers: {} }, res: {},
+  } as TrpcContext);
+  await store.update(users).set({ dropiRole: "merchant" }).where(eq(users.id, customer.id));
+  try {
+    await expect(staleCaller.p2p.createPrivateParcel(parcel)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(store.select().from(p2pParcelRequests).where(eq(p2pParcelRequests.ownerId, customer.id)))
+      .resolves.toEqual([]);
+    await expect(readParcelCreationAudit()).resolves.toEqual([]);
+  } finally {
+    await store.update(users).set({ dropiRole: "customer" }).where(eq(users.id, customer.id));
+  }
+
   await store.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT parcel_create_qa_audit_failure
       CHECK (action <> 'p2p.private_parcel.created' OR userId <> ${sql.raw(String(customer.id))})

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Check current customer eligibility when saving a private parcel (#362)
+
+In **Shop → P2P → Private parcel**, the server checks the account's current role, channel, activity and operating zone under the existing account lock before saving a request. If the role changes after the request was authenticated, the app receives the existing submission-error alert and the draft stays open. The isolated MySQL scenario checks that the stale request saves neither a parcel nor its audit, then submits successfully with the customer role restored. Physical Android acceptance is tracked in #362.
+
 ## 2026-12-12 — Save Community Offer withdrawal with its audit record (#364)
 
 In **Shop → P2P → My community offers**, closing a pending or approved offer saves the status and its withdrawal audit together. If the audit write fails, the offer retains its existing status and the Android app refreshes the seller's history. A confirmed withdrawal removes the offer from discovery. Concurrent and repeated confirmations produce a single withdrawal audit. The isolated MySQL scenario checks both seller history and buyer discovery. Physical Android acceptance is tracked in #364.

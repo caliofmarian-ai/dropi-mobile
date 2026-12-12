@@ -60,7 +60,12 @@ describe("Private parcel history", () => {
       .toEqual(Array.from({ length: 3 }, () => ["`p2pParcelRequests`.`createdAt` desc", "`p2pParcelRequests`.`id` desc"]));
   });
 
-  it("rejects precise locations from a session whose account has just been erased", async () => {
+  it.each([
+    ["account was erased", { isActive: false, dropiRole: "customer", channel: "C1", zone: "Synthetic zone" }],
+    ["role was changed", { isActive: true, dropiRole: "merchant", channel: "C1", zone: "Synthetic zone" }],
+    ["channel was changed", { isActive: true, dropiRole: "customer", channel: "C2", zone: "Synthetic zone" }],
+    ["operating zone was changed", { isActive: true, dropiRole: "customer", channel: "C1", zone: "Another zone" }],
+  ])("rejects a parcel with precise locations if the %s after the request context was read", async (_reason, savedOwner) => {
     const caller = p2pRouter.createCaller({
       user: { id: 11, role: "user", dropiRole: "customer", channel: "C1", isActive: true },
       session: { userId: 11, isPhantom: false, phantomAdminId: null },
@@ -68,7 +73,7 @@ describe("Private parcel history", () => {
       res: {},
     } as TrpcContext);
     const insert = vi.fn();
-    const lock = vi.fn(async () => [{ isActive: false, zone: "Synthetic zone" }]);
+    const lock = vi.fn(async () => [savedOwner]);
     const tx = { insert, select: () => ({ from: () => ({ where: () => ({ for: lock }) }) }) };
     db.getDb.mockResolvedValue({ transaction: (callback: (connection: typeof tx) => unknown) => callback(tx) });
 
