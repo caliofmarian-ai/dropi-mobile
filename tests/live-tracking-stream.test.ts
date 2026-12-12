@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { getTrackingStats, initLiveTracking } from "../server/live-tracking";
-import { authorizeTrackingSession, isTrackingSessionCurrent, type TrackingAuthorization } from "../server/live-tracking-access";
+import { authorizeTrackingSession, isTrackingSessionCurrent, loadMarketplacePilotVehicle, type TrackingAuthorization } from "../server/live-tracking-access";
 import { recordTelemetrySample } from "../server/operational-trace-service";
 
 vi.mock("../server/live-tracking-access", () => ({
@@ -13,6 +13,7 @@ vi.mock("../server/live-tracking-access", () => ({
     marketplaceVehicleType: request.target === "order" && request.mode === "pilot" ? "van" : null,
   })),
   isTrackingSessionCurrent: vi.fn(),
+  loadMarketplacePilotVehicle: vi.fn(),
 }));
 vi.mock("../server/operational-trace-service", () => ({
   recordTelemetrySample: vi.fn(),
@@ -46,6 +47,7 @@ afterEach(() => {
   for (const socket of sockets.splice(0)) socket.close();
   vi.mocked(recordTelemetrySample).mockReset();
   vi.mocked(isTrackingSessionCurrent).mockReset();
+  vi.mocked(loadMarketplacePilotVehicle).mockReset();
   vi.useRealTimers();
 });
 
@@ -155,19 +157,27 @@ it.each([{}, { vehicleType: "auto" }, { vehicleType: "drone" }, { vehicleType: "
 );
 
 
-it.each(["pilot", "subscriber"] as const)("closes an active %s when its login ends", async (mode) => {
+it.each([
+  ["pilot", "order"], ["subscriber", "order"], ["pilot", "b2b"],
+] as const)("closes an active %s on %s when its login ends", async (mode, target) => {
   vi.useFakeTimers();
+  vi.mocked(loadMarketplacePilotVehicle).mockResolvedValue("van");
   vi.mocked(isTrackingSessionCurrent).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
   const server = initLiveTracking();
   const socket = new TrackingSocket();
   sockets.push(socket);
-  server.emit("connection", socket, { url: "/ws/tracking?target=order&deliveryId=7", headers: { host: "localhost" } });
+  server.emit("connection", socket, { url: `/ws/tracking?target=${target}&deliveryId=7`, headers: { host: "localhost" } });
 
   try {
     await socket.receive({ type: "authenticate", mode, token: mode });
     await vi.advanceTimersByTimeAsync(30_000);
     expect(isTrackingSessionCurrent).toHaveBeenCalledWith({ id: 7, userId: 9, phantomAdminId: null });
     expect(socket.ping).toHaveBeenCalledOnce();
+    if (mode === "pilot" && target === "order") {
+      expect(loadMarketplacePilotVehicle).toHaveBeenCalledWith(7, 9);
+    } else {
+      expect(loadMarketplacePilotVehicle).not.toHaveBeenCalled();
+    }
     expect(socket.readyState).toBe(WebSocket.OPEN);
 
     await vi.advanceTimersByTimeAsync(30_000);
@@ -181,3 +191,45 @@ it.each(["pilot", "subscriber"] as const)("closes an active %s when its login en
     server.close();
   }
 });
+
+it.each([null, "drone", new Error("Assignment lookup failed")] as const)(
+  "stops a Marketplace broadcast when its recorded vehicle is no longer current (%s)",
+  async (vehicle) => {
+    vi.useFakeTimers();
+    vi.mocked(isTrackingSessionCurrent).mockResolvedValue(true);
+    if (vehicle instanceof Error) {
+      vi.mocked(loadMarketplacePilotVehicle).mockRejectedValueOnce(vehicle);
+    } else {
+      vi.mocked(loadMarketplacePilotVehicle).mockResolvedValueOnce(vehicle);
+    }
+    const server = initLiveTracking();
+    const connect = async (mode: "pilot" | "subscriber") => {
+      const socket = new TrackingSocket();
+      sockets.push(socket);
+      server.emit("connection", socket, { url: "/ws/tracking?target=order&deliveryId=7", headers: { host: "localhost" } });
+      await socket.receive({ type: "authenticate", mode, token: mode });
+      return socket;
+    };
+
+    try {
+      const pilot = await connect("pilot");
+      const viewer = await connect("subscriber");
+      await pilot.receive({ type: "position", lat: 1, lng: 1 });
+      expect(viewer.messages.at(-1)).toMatchObject({ type: "position", data: { vehicleType: "van" } });
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(loadMarketplacePilotVehicle).toHaveBeenCalledOnce();
+      expect(loadMarketplacePilotVehicle).toHaveBeenCalledWith(7, 9);
+      expect(pilot.messages.at(-1)).toMatchObject({ type: "error", code: "VEHICLE_ASSIGNMENT_UNAVAILABLE" });
+      expect(pilot.readyState).toBe(WebSocket.CLOSED);
+      expect(viewer.messages.at(-1)).toMatchObject({ type: "pilot_disconnected", target: "order", deliveryId: 7 });
+
+      await pilot.receive({ type: "position", lat: 2, lng: 2 });
+      expect(recordTelemetrySample).toHaveBeenCalledOnce();
+      const newViewer = await connect("subscriber");
+      expect(newViewer.messages.map(({ type }) => type)).toEqual(["waiting", "authenticated"]);
+    } finally {
+      server.close();
+    }
+  },
+);

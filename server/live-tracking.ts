@@ -13,6 +13,7 @@ import { URL } from "url";
 import {
   authorizeTrackingSession,
   isTrackingSessionCurrent,
+  loadMarketplacePilotVehicle,
   TrackingAccessError,
   type TrackingAuthorization,
   type TrackingMode,
@@ -266,7 +267,7 @@ export function initLiveTracking(): WebSocketServer {
     let authorization: TrackingAuthorization | null = null;
     let subscriberStreamKey: string | null = null;
     let authenticating = false;
-    let checkingSession = false;
+    let checkingAccess = false;
 
     const authTimeout = setTimeout(() => {
       if (!authorization) {
@@ -280,12 +281,12 @@ export function initLiveTracking(): WebSocketServer {
         return;
       }
       if (!authorization) return;
-      if (checkingSession) {
-        closeWithPolicyError(ws, "SESSION_CHECK_UNAVAILABLE", "Live tracking could not check the session. Retry tracking.");
+      if (checkingAccess) {
+        closeWithPolicyError(ws, "SESSION_CHECK_UNAVAILABLE", "Live tracking could not recheck access. Retry tracking.");
         return;
       }
 
-      checkingSession = true;
+      checkingAccess = true;
       try {
         const current = await isTrackingSessionCurrent(authorization.session);
         if (ws.readyState !== WebSocket.OPEN) return;
@@ -293,11 +294,24 @@ export function initLiveTracking(): WebSocketServer {
           closeWithPolicyError(ws, "AUTH_INVALID", "Your live-tracking session has ended. Sign in again.");
           return;
         }
+        if (authorization.target === "order" && authorization.pilotId !== null) {
+          const currentVehicle = await loadMarketplacePilotVehicle(authorization.resourceId, authorization.pilotId)
+            .catch(() => null);
+          if (ws.readyState !== WebSocket.OPEN) return;
+          if (!currentVehicle || currentVehicle !== authorization.marketplaceVehicleType) {
+            closeWithPolicyError(
+              ws,
+              "VEHICLE_ASSIGNMENT_UNAVAILABLE",
+              "The recorded vehicle assignment is no longer available for this broadcast. Refresh the mission before restarting.",
+            );
+            return;
+          }
+        }
         ws.ping();
       } catch {
         closeWithPolicyError(ws, "SESSION_CHECK_UNAVAILABLE", "Live tracking could not check the session. Retry tracking.");
       } finally {
-        checkingSession = false;
+        checkingAccess = false;
       }
     }, HEARTBEAT_INTERVAL_MS);
 
@@ -385,6 +399,8 @@ export function initLiveTracking(): WebSocketServer {
         pilotConnections.delete(ws);
         const delivery = activeDeliveries.get(pilot.streamKey);
         if (delivery && !hasPilotForStream(pilot.streamKey)) {
+          // A new Marketplace viewer should wait for a current broadcaster.
+          if (pilot.target === "order") delivery.lastPosition = null;
           broadcastToSubscribers(delivery, {
             type: "pilot_disconnected",
             target: pilot.target,

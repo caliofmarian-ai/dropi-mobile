@@ -270,7 +270,7 @@ describe("live-tracking client wiring", () => {
     const server = source("server/live-tracking.ts");
     const hook = source("hooks/use-live-tracking.ts");
     const screen = source("app/pilot/live-tracking.tsx");
-    expect(server).toMatch(/pilotConnections\.delete\(ws\);[\s\S]*?if \(delivery && !hasPilotForStream\(pilot.streamKey\)\) \{\s*broadcastToSubscribers\(delivery, \{\s*type: "pilot_disconnected"/);
+    expect(server).toMatch(/pilotConnections\.delete\(ws\);[\s\S]*?if \(delivery && !hasPilotForStream\(pilot.streamKey\)\) \{[\s\S]*?broadcastToSubscribers\(delivery, \{\s*type: "pilot_disconnected"/);
     expect(hook).toMatch(/data\.type === "pilot_disconnected"\) \{\s*if \(!authenticated \|\| data\.deliveryId !== deliveryId \|\| data\.target !== target\) return;\s*setPilotInterruptedScope\(scope\);\s*markPositionStale\(\)/);
     expect(hook).toMatch(/const liveUntil = authenticated \? liveTrackingSampleDeadline[\s\S]*?if \(liveUntil !== null\) setPilotInterruptedScope\(null\)/);
     expect(hook).toContain("pilotInterrupted: connected && !hasLivePosition && pilotInterruptedScope === scope");
