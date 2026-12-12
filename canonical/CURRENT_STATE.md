@@ -1,7 +1,7 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-12-11
+> Updated: 2026-12-12
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
@@ -31,6 +31,8 @@ For a new working session:
 Repository code/contracts remain the implementation source of truth. Canon remains the strategic/governance authority. Conflicts are documented and reconciled rather than silently ignored.
 
 ## 3. Canonical main checkpoint
+
+Community Offer approval checks that the buyer-visible photos exist in DROPi storage for the same offer and seller. A pending listing with missing or external-only photos can still be rejected. The existing moderator app displays the approval failure and leaves the decision pending. Physical acceptance remains tracked in #364.
 
 Community Offer submission enforces the existing three-active-offer limit inside the seller transaction. A concurrent submission at the last available slot can save one pending offer. Other drafts receive the limit message and stay available for editing. Android physical acceptance remains in #364.
 

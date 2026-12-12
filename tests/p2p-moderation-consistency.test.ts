@@ -1,6 +1,8 @@
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { SQL } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { p2pListingMedia } from "../drizzle/p2p-schema";
+import { MARKETPLACE_MAX_IMAGE_BYTES } from "../shared/marketplace-policy";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
 
@@ -13,8 +15,12 @@ vi.mock("../server/db", () => dbMock);
 vi.mock("../server/_core/sdk", () => ({ sdk: {} }));
 vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockResolvedValue(undefined) }));
 
+const mediaUid = "1f682440-0c44-4e56-a15b-9fd636071741";
+const photoPath = `/api/p2p-media/${mediaUid}`;
+
 const listing = {
   id: 11,
+  ownerId: 55,
   status: "pending_review",
   category: "Other",
   itemCondition: "used",
@@ -27,7 +33,7 @@ const listing = {
     notProhibitedRestricted: true,
     moderationAcknowledged: true,
   },
-  imageUrls: ["/test.jpg"],
+  imageUrls: [photoPath],
   foodSafety: null,
   expiresAt: new Date("2100-01-01T00:00:00Z"),
 };
@@ -43,14 +49,19 @@ function moderator(id: number) {
 function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSafety"> & {
   attestationData: Partial<typeof listing.attestationData> | null;
   foodSafety: unknown;
-} = listing) {
+} = listing, photoCount = 1) {
   const where = vi.fn<(condition: SQL) => Promise<[{ affectedRows: number }]>>();
   const set = vi.fn(() => ({ where }));
+  const photoFilter = vi.fn(async (_condition: SQL) => [{ count: photoCount }]);
   dbMock.getDb.mockResolvedValue({
-    select: () => ({ from: () => ({ where: () => ({ limit: async () => [row] }) }) }),
+    select: () => ({
+      from: (table: unknown) => ({
+        where: table === p2pListingMedia ? photoFilter : () => ({ limit: async () => [row] }),
+      }),
+    }),
     update: () => ({ set }),
   });
-  return where;
+  return Object.assign(where, { photoFilter });
 }
 
 describe("Community Offer moderation consistency", () => {
@@ -92,6 +103,42 @@ describe("Community Offer moderation consistency", () => {
     });
     expect(where).not.toHaveBeenCalled();
     expect(dbMock.createAuditLog).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { imageUrls: ["https://legacy.example/item.jpg"], photoCount: 0 },
+    { imageUrls: [photoPath], photoCount: 0 },
+    { imageUrls: [photoPath, "/api/p2p-media/8c30d9aa-6e26-49d5-9696-3ba645535e9e"], photoCount: 1 },
+  ])("blocks approval when the public photo list lacks its stored evidence (%j)", async ({ imageUrls, photoCount }) => {
+    const where = mockListingStore({ ...listing, imageUrls }, photoCount);
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("photos are missing from this offer"),
+    });
+    expect(where).not.toHaveBeenCalled();
+    expect(dbMock.createAuditLog).not.toHaveBeenCalled();
+  });
+
+  it("matches the public photo to the listing and seller before saving approval", async () => {
+    const where = mockListingStore().mockResolvedValue([{ affectedRows: 1 }]);
+
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" }))
+      .resolves.toEqual({ success: true, status: "approved" });
+    expect(where.photoFilter).toHaveBeenCalledOnce();
+    const [condition] = where.photoFilter.mock.calls[0];
+    const query = new MySqlDialect().sqlToQuery(condition);
+    expect(query.sql).toMatch(/listingId.*ownerId.*mediaUid.*byteLength/);
+    expect(query.params).toEqual([11, 55, mediaUid, 0, MARKETPLACE_MAX_IMAGE_BYTES]);
+    expect(dbMock.createAuditLog).toHaveBeenCalledOnce();
+  });
+
+  it("allows rejection when the offer lacks a governed photo", async () => {
+    const where = mockListingStore({ ...listing, imageUrls: ["https://legacy.example/item.jpg"] }, 0)
+      .mockResolvedValue([{ affectedRows: 1 }]);
+
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "reject", note: "Missing item photo" }))
+      .resolves.toEqual({ success: true, status: "rejected" });
+    expect(where.photoFilter).not.toHaveBeenCalled();
   });
 
   it("records one decision and one audit event when two pending snapshots are reviewed", async () => {

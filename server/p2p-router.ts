@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { p2pCommunityListings, p2pListingMedia, p2pParcelRequests } from "../drizzle/p2p-schema";
 import {
@@ -15,6 +15,7 @@ import {
   normalizeMarketplaceZone,
 } from "../shared/marketplace-policy";
 import { users } from "../drizzle/schema";
+import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
 import { PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { buildAuditAttribution, type AuditSessionLike } from "./audit-policy";
@@ -530,6 +531,26 @@ export const p2pRouter = router({
       if (input.action === "approve") {
         const approvalBlock = communityOfferApprovalBlock(listing);
         if (approvalBlock) throw new TRPCError({ code: "BAD_REQUEST", message: approvalBlock });
+
+        // The buyer view accepts only these governed photo paths. Confirm that
+        // each referenced photo in that view belongs to this seller and offer.
+        const photoIds = publicCommunityOfferPhotoUris(listing.imageUrls, "")
+          .map((path) => path.slice("/api/p2p-media/".length));
+        const [photos] = photoIds.length > 0
+          ? await db.select({ count: sql<number>`count(*)` }).from(p2pListingMedia).where(and(
+              eq(p2pListingMedia.listingId, listing.id),
+              eq(p2pListingMedia.ownerId, listing.ownerId),
+              inArray(p2pListingMedia.mediaUid, photoIds),
+              gt(p2pListingMedia.byteLength, 0),
+              lte(p2pListingMedia.byteLength, MARKETPLACE_MAX_IMAGE_BYTES),
+            ))
+          : [];
+        if (!photos || Number(photos.count) !== photoIds.length) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "The item photos are missing from this offer. Ask the seller to submit the offer again with the photos attached.",
+          });
+        }
       }
       const status = input.action === "approve" ? "approved" : "rejected";
       const [result] = await db.update(p2pCommunityListings).set({

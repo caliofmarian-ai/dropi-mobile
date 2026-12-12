@@ -1,0 +1,59 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { expect, it } from "vitest";
+import { p2pCommunityListings, p2pListingMedia } from "../../drizzle/p2p-schema";
+import { users } from "../../drizzle/schema";
+import type { TrpcContext } from "../../server/_core/context";
+import { getDb } from "../../server/db";
+import { p2pRouter } from "../../server/p2p-router";
+import { MARKETPLACE_LISTING_POLICY_VERSION } from "../../shared/marketplace-policy";
+
+it("requires the buyer-visible photos to belong to the offer and seller before approval", async () => {
+  const database = new URL(process.env.DATABASE_URL || "");
+  expect(database.hostname).toBe("127.0.0.1");
+  expect(database.pathname).toBe("/dropi_privacy_qa");
+  const db = (await getDb())!;
+  const suffix = randomUUID();
+  const zone = "Offer QA " + suffix;
+  const [seller, reviewer] = await db.insert(users).values([
+    { openId: "offer-seller-" + suffix, dropiRole: "customer", channel: "C1", isActive: true, zone },
+    { openId: "offer-reviewer-" + suffix, role: "admin", dropiRole: "system_administrator", channel: "ADMIN", isActive: true },
+  ]).$returningId();
+  const [user] = await db.select().from(users).where(eq(users.id, reviewer.id));
+  const caller = p2pRouter.createCaller({
+    user, req: { headers: {}, ip: "127.0.0.1" }, res: {},
+  } as TrpcContext);
+  const photoId = randomUUID();
+  const listing = {
+    title: "Synthetic item for review", zone, ownerId: seller.id, offerType: "donation", category: "Other",
+    itemCondition: "used", policyVersion: MARKETPLACE_LISTING_POLICY_VERSION, attestedAt: new Date(),
+    expiresAt: new Date(Date.now() + 3_600_000),
+    attestationData: {
+      rulesAccepted: true, truthfulListing: true, authorizedToOffer: true,
+      notProhibitedRestricted: true, moderationAcknowledged: true,
+    },
+  } as const;
+  const [source, candidate] = await db.insert(p2pCommunityListings).values([
+    listing, { ...listing, imageUrls: [`/api/p2p-media/${photoId}`] },
+  ]).$returningId();
+
+  const dataBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQmPYBAAJoAZ/uQxFeAAAAAElFTkSuQmCC";
+  await db.insert(p2pListingMedia).values({
+    mediaUid: photoId, listingId: source.id, ownerId: seller.id, contentType: "image/png",
+    byteLength: Buffer.from(dataBase64, "base64").length, dataBase64,
+  });
+
+  const approve = { viewerId: reviewer.id, listingId: candidate.id, action: "approve" } as const;
+  await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+
+  await db.update(p2pListingMedia).set({ listingId: candidate.id, ownerId: reviewer.id })
+    .where(eq(p2pListingMedia.mediaUid, photoId));
+  await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+  await db.update(p2pListingMedia).set({ ownerId: seller.id }).where(eq(p2pListingMedia.mediaUid, photoId));
+  await expect(caller.moderateCommunityOffer(approve)).resolves.toEqual({ success: true, status: "approved" });
+  const result = await caller.publicCommunityOffers({ zone, listingId: candidate.id });
+  expect(result.total).toBe(1);
+  expect(result.offers[0].imageUrls).toEqual([`/api/p2p-media/${photoId}`]);
+});
