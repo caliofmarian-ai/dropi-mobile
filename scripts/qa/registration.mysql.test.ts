@@ -2,8 +2,8 @@ import { createServer } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import { eq } from "drizzle-orm";
-import { b2bDeliveries, orders, savedAccountAddresses, stores, users } from "../../drizzle/schema";
+import { and, eq } from "drizzle-orm";
+import { auditLogs, b2bDeliveries, orders, savedAccountAddresses, stores, users } from "../../drizzle/schema";
 import bcrypt from "bcryptjs";
 import { createTRPCClient, httpLink } from "@trpc/client";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -395,7 +395,20 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const returned = await phantom.adminAuth.exitPhantom.mutate();
   expectAccountProfile(returned.user, adminEmail);
   expect(returned.user).toMatchObject({ id: login.user.id, dropiRole: "system_administrator", channel: "ADMIN" });
-  await direct.p2p.cancelPrivateParcel.mutate({ requestId: saved.requestId, viewerId: customer.id });
+  const cancel = { requestId: saved.requestId, viewerId: customer.id };
+  expect(await Promise.all([
+    direct.p2p.cancelPrivateParcel.mutate(cancel),
+    direct.p2p.cancelPrivateParcel.mutate(cancel),
+  ])).toEqual([{ success: true }, { success: true }]);
+  await expect(direct.p2p.cancelPrivateParcel.mutate(cancel)).resolves.toEqual({ success: true });
+  expect(await direct.p2p.myPrivateParcels.query({ viewerId: customer.id, includeLocations: true })).toContainEqual(
+    expect.objectContaining({ requestUid: saved.requestUid, status: "cancelled", pickupLocation: parcel.pickupLocation }),
+  );
+  expect(await store.select({ id: auditLogs.id }).from(auditLogs).where(and(
+    eq(auditLogs.userId, customer.id),
+    eq(auditLogs.action, "p2p.private_parcel.cancelled"),
+    eq(auditLogs.resourceId, String(saved.requestId)),
+  ))).toHaveLength(1);
   await direct.privacy.eraseAccount.mutate({ confirm: "ERASE_MY_DROPI_ACCOUNT", currentPassword: password });
   expect(await store.select().from(savedAccountAddresses).where(eq(savedAccountAddresses.ownerId, customer.id))).toEqual([]);
 });
