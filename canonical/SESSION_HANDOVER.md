@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Check stored item photos before Community Offer approval (#364)
+
+Use the authorized test reviewer in **Admin → Marketplace Overview → Review P2P Community Offers**. A pending synthetic offer with missing or unlinked buyer-visible photos shows the existing error dialog with an instruction to ask for a new submission. Rejection remains available. A complete synthetic offer with stored photos proceeds to approval. Previously approved offers retain their current visibility rules. Record physical Android acceptance separately.
+
 ## 2026-12-11 — Use recorded vehicle evidence in legacy Marketplace order reads (#425)
 
 Compare a customer and merchant order with a recorded matching drone leg against an unassigned, stopped, mismatched or fallback order. Older Android builds no longer receive an assigned car or status-derived car fallback in the optional fields. A completed drone leg still appears as recorded history. Current Android uses the same authoritative assignment. The required legacy display mode remains until a supported installed-client transition. Record physical Android acceptance separately.

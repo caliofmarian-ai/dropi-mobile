@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check stored item photos before Community Offer approval (#364)
+
+- Compare stored item photos, external-only paths and missing photo rows. Approval checks each buyer-visible reference against its listing and seller. A failed gate writes neither a moderation decision nor a decision audit. Rejection and the compare-and-set approval/expiry guard remain covered. The disposable MySQL test verifies that another listing’s photo and a photo with the wrong owner cannot publish the candidate.
+
 ## M1 — Use recorded evidence for legacy Marketplace assigned vehicles (#425)
 
 - In order list and detail responses, verify that optional vehicle fields match the recorded assignment and that the optional fallback field remains null. Compare older rows without authority and valid current or completed drone evidence. Check customer and merchant reads and the existing viewer boundary.
