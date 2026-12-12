@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Check Logistics Network on the installed Android APK (#468)
+
+The standalone owner APK smoke test opens **Visual Demo Mode → Marketplace → Delivery Partner → Logistics** on the emulator. It checks the unavailable state and rejects the old request, transfer and maintenance actions. Changes to the smoke test can use an existing downloadable owner APK on a same-repository PR. The workflow records APK provenance in the job log. A physical-device check with the authorized role remains open in #468. The fleet registry dependencies remain #258 and #259.
+
 ## 2026-12-12 — Recheck the courier assignment during B2B Live Tracking (#426)
 
 A B2B **Broadcast Position** connection checks the saved courier assignment on the existing 30-second heartbeat. After reassignment, the former courier's connection closes and the app asks the courier to refresh their missions. A viewer receives the existing pilot-disconnected indication. The isolated MySQL scenario checks the saved assignment and socket tests verify closure, the viewer event, and no new sample from the stopped connection. Physical Android acceptance is tracked in #426.

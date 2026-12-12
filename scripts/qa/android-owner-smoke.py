@@ -67,6 +67,35 @@ def capture_failure(evidence):
         print(f"Could not capture failure UI: {error}", file=sys.stderr)
 
 
+def check_logistics(evidence, launch_args):
+    # Clear the local Customer demo before opening the Delivery Partner demo.
+    # This script runs on the fresh CI emulator; refuse to reset a physical device.
+    if adb("shell", "getprop", "ro.kernel.qemu").strip() != b"1":
+        raise RuntimeError("The Logistics demo check requires a fresh Android emulator.")
+    if adb("shell", "pm", "clear", PACKAGE).strip() != b"Success":
+        raise RuntimeError("Could not clear the local demo state on the emulator.")
+    (evidence / "logistics-launch.txt").write_bytes(adb(*launch_args))
+    tap_label("Enter Visual Demo Mode", evidence, "10-logistics-demo-entry")
+    tap_label("Marketplace", evidence, "11-logistics-demo-channel")
+    tap_label("Delivery Partner", evidence, "12-logistics-demo-role")
+    tap_label("Logistics", evidence, "13-delivery-partner-tabs")
+    screen = "14-logistics-network"
+    wait_for_label("Live network unavailable", evidence, screen)
+    root = ET.parse(evidence / f"{screen}.xml").getroot()
+    labels = {
+        node.get(attribute, "").strip()
+        for node in root.iter("node") if node.get("package") == PACKAGE
+        for attribute in ("text", "content-desc")
+    }
+    if "Logistics Network" not in labels:
+        raise RuntimeError("The Logistics Network heading is missing.")
+    prohibited = ("Request Drone", "Request Vehicle", "Initiate Transfer", "Schedule Maint.")
+    if any(label.startswith(prohibited) for label in labels):
+        raise RuntimeError("The unavailable Logistics Network still displays an operational action.")
+    print("Android verified Marketplace visual demo → Delivery Partner → Logistics: "
+          "Live network unavailable and no operational action labels.")
+
+
 def main():
     evidence = Path(sys.argv[1])
     try:
@@ -90,6 +119,7 @@ def main():
         adb("shell", "am", "force-stop", PACKAGE)
         (evidence / "demo-relaunch.txt").write_bytes(adb(*launch_args))
         wait_for_label("My Deliveries", evidence, "09-restored-demo-dashboard")
+        check_logistics(evidence, launch_args)
     except Exception:
         capture_failure(evidence)
         raise
