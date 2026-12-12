@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Confirm private parcel cancellation after a retry (#362)
+
+In **Shop → P2P → My private parcels**, the owner can confirm cancellation again if a previous response was uncertain and the request still looks initiated on that device. A cancelled request returns success, and the existing Android screen updates the history to Cancelled. The HTTP/MySQL test checks simultaneous calls and a subsequent retry on an isolated request. Record physical Android acceptance separately.
+
 ## 2026-12-12 — Check stored item photos before Community Offer approval (#364)
 
 Use the authorized test reviewer in **Admin → Marketplace Overview → Review P2P Community Offers**. A pending synthetic offer with missing or unlinked buyer-visible photos shows the existing error dialog with an instruction to ask for a new submission. Rejection remains available. A complete synthetic offer with stored photos proceeds to approval. Previously approved offers retain their current visibility rules. Record physical Android acceptance separately.

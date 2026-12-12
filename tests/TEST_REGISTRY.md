@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Confirm private parcel cancellation after a retry (#362)
+
+- In the existing HTTP/MySQL account test, cancel the same isolated request concurrently, retry, and check one cancellation audit and the stored cancelled state with its original point. The unit suite also checks the owner-scoped fallback read, absent parcel, and conflict without a confirmed cancellation.
+
 ## M1 — Check stored item photos before Community Offer approval (#364)
 
 - Compare stored item photos, external-only paths and missing photo rows. Approval checks each buyer-visible reference against its listing and seller. A failed gate writes neither a moderation decision nor a decision audit. Rejection and the compare-and-set approval/expiry guard remain covered. The disposable MySQL test verifies that another listing’s photo and a photo with the wrong owner cannot publish the candidate.

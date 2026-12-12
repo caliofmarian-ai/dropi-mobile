@@ -2,8 +2,8 @@ import { createServer } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import { eq } from "drizzle-orm";
-import { b2bDeliveries, orders, savedAccountAddresses, stores, users } from "../../drizzle/schema";
+import { and, eq } from "drizzle-orm";
+import { auditLogs, b2bDeliveries, orders, savedAccountAddresses, stores, users } from "../../drizzle/schema";
 import bcrypt from "bcryptjs";
 import { createTRPCClient, httpLink } from "@trpc/client";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -229,11 +229,11 @@ it("returns only recorded B2B stops to the current in-progress delivery particip
     storeId: store.id, externalOrderId: randomUUID(), trackingCode: randomUUID(),
     pickupAddress: " Synthetic B2B pickup ", deliveryAddress: "Synthetic B2B destination",
     pickupContactName: "Synthetic contact", deliveryNotes: "Synthetic notes",
-    status: "in_transit", assignedPilotId: courier.id,
+    deliveryMode: "terrestrial", status: "in_transit", assignedPilotId: courier.id,
   }).$returningId();
   const scope = (viewerId: number) => ({ deliveryId: mission.id, viewerId });
   const read = ({ api, id }: typeof owner) => api.operations.myB2bTrackingStops.query(scope(id));
-  const expected = { pickup: "Synthetic B2B pickup", destination: "Synthetic B2B destination" };
+  const expected = { pickup: "Synthetic B2B pickup", destination: "Synthetic B2B destination", recordedDeliveryMode: "terrestrial" };
 
   await expect(client().operations.myB2bTrackingStops.query(scope(owner.id)))
     .rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
@@ -259,7 +259,7 @@ it("returns only recorded B2B stops to the current in-progress delivery particip
     .where(eq(b2bDeliveries.id, mission.id));
   await expect(read(crossChannel)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(read(courier)).resolves.toBeNull();
-  await expect(read(owner)).resolves.toEqual({ pickup: expected.pickup, destination: null });
+  await expect(read(owner)).resolves.toEqual({ ...expected, destination: null });
   await db.update(b2bDeliveries).set({ assignedPilotId: null, status: "cancelled" })
     .where(eq(b2bDeliveries.id, mission.id));
   const cancelled = await owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "cancelled" });
@@ -311,13 +311,13 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(direct.operations.myMarketplaceTrackingStops.query({ ...trackingScope, viewerId: login.user.id }))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
-  expect(await readStops()).toEqual({ pickup: "Synthetic pickup", destination: "Synthetic destination" });
+  expect(await readStops()).toEqual({ pickup: "Synthetic pickup", destination: "Synthetic destination", recordedDeliveryMode: null });
   await store.update(orders).set({ customerId: login.user.id }).where(eq(orders.id, tracked.id));
   expect(await readStops()).toBeNull();
   await store.update(orders).set({ customerId: customer.id, status: "completed" }).where(eq(orders.id, tracked.id));
   expect(await readStops()).toBeNull();
   await store.update(orders).set({ status: "in_execution", deliveryAddress: "  " }).where(eq(orders.id, tracked.id));
-  expect(await readStops()).toEqual({ pickup: "Synthetic pickup", destination: null });
+  expect(await readStops()).toEqual({ pickup: "Synthetic pickup", destination: null, recordedDeliveryMode: null });
   const saveAddress = {
     ...targetScope, action: "save" as const, label: " Test address ", address: " Synthetic lane 7 ",
   };
@@ -395,7 +395,20 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const returned = await phantom.adminAuth.exitPhantom.mutate();
   expectAccountProfile(returned.user, adminEmail);
   expect(returned.user).toMatchObject({ id: login.user.id, dropiRole: "system_administrator", channel: "ADMIN" });
-  await direct.p2p.cancelPrivateParcel.mutate({ requestId: saved.requestId, viewerId: customer.id });
+  const cancel = { requestId: saved.requestId, viewerId: customer.id };
+  expect(await Promise.all([
+    direct.p2p.cancelPrivateParcel.mutate(cancel),
+    direct.p2p.cancelPrivateParcel.mutate(cancel),
+  ])).toEqual([{ success: true }, { success: true }]);
+  await expect(direct.p2p.cancelPrivateParcel.mutate(cancel)).resolves.toEqual({ success: true });
+  expect(await direct.p2p.myPrivateParcels.query({ viewerId: customer.id, includeLocations: true })).toContainEqual(
+    expect.objectContaining({ requestUid: saved.requestUid, status: "cancelled", pickupLocation: parcel.pickupLocation }),
+  );
+  expect(await store.select({ id: auditLogs.id }).from(auditLogs).where(and(
+    eq(auditLogs.userId, customer.id),
+    eq(auditLogs.action, "p2p.private_parcel.cancelled"),
+    eq(auditLogs.resourceId, String(saved.requestId)),
+  ))).toHaveLength(1);
   await direct.privacy.eraseAccount.mutate({ confirm: "ERASE_MY_DROPI_ACCOUNT", currentPassword: password });
   expect(await store.select().from(savedAccountAddresses).where(eq(savedAccountAddresses.ownerId, customer.id))).toEqual([]);
 });

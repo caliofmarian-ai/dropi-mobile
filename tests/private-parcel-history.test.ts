@@ -91,6 +91,40 @@ describe("Private parcel history", () => {
     expect(db.createAuditLog).not.toHaveBeenCalled();
   });
 
+  it("confirms a repeated cancellation without writing a second domain audit", async () => {
+    const where = vi.fn<(condition: SQL) => Promise<[{ affectedRows: number }]>>()
+      .mockResolvedValueOnce([{ affectedRows: 1 }])
+      .mockResolvedValueOnce([{ affectedRows: 0 }]);
+    const readOwner = vi.fn((_condition: SQL) => ({ limit: async () => [{ status: "cancelled" }] }));
+    db.getDb.mockResolvedValue({
+      select: () => ({ from: () => ({ where: readOwner }) }),
+      update: () => ({ set: () => ({ where }) }),
+    });
+
+    const input = { requestId: 21, viewerId: 11 };
+    await expect(customer(11).cancelPrivateParcel(input)).resolves.toEqual({ success: true });
+    expect(readOwner).not.toHaveBeenCalled();
+    await expect(customer(11).cancelPrivateParcel(input)).resolves.toEqual({ success: true });
+    expect(db.createAuditLog).toHaveBeenCalledOnce();
+    expect(db.createAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+      action: "p2p.private_parcel.cancelled", resourceId: "21",
+    }));
+    expect(readOwner).toHaveBeenCalledOnce();
+    expect(new MySqlDialect().sqlToQuery(readOwner.mock.calls[0][0])).toMatchObject({
+      sql: expect.stringMatching(/id.*ownerId/), params: [21, 11],
+    });
+  });
+
+  it("keeps an absent or unrelated request unavailable to the cancelling account", async () => {
+    db.getDb.mockResolvedValue({
+      select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
+      update: () => ({ set: () => ({ where: async () => [{ affectedRows: 0 }] }) }),
+    });
+    await expect(customer(12).cancelPrivateParcel({ requestId: 21, viewerId: 12 }))
+      .rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
   it("only updates and audits cancellation while the owner's request is still initiated", async () => {
     const request = { id: 21, ownerId: 11, status: "initiated" };
     const where = vi.fn<(condition: SQL) => Promise<[{ affectedRows: number }]>>()
