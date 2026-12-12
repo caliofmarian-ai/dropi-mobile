@@ -298,7 +298,7 @@ export const p2pRouter = router({
       }
       return db.select().from(p2pCommunityListings)
         .where(eq(p2pCommunityListings.ownerId, actor.id))
-        .orderBy(desc(p2pCommunityListings.createdAt));
+        .orderBy(desc(p2pCommunityListings.createdAt), desc(p2pCommunityListings.id));
     }),
 
   closeCommunityOffer: protectedProcedure
@@ -382,7 +382,9 @@ export const p2pRouter = router({
         attestationData: p2pCommunityListings.attestationData,
         expiresAt: p2pCommunityListings.expiresAt,
         createdAt: p2pCommunityListings.createdAt,
-      }).from(p2pCommunityListings).where(where).orderBy(desc(p2pCommunityListings.createdAt)).limit(input.limit).offset(input.offset);
+      }).from(p2pCommunityListings).where(where)
+        .orderBy(desc(p2pCommunityListings.createdAt), desc(p2pCommunityListings.id))
+        .limit(input.limit).offset(input.offset);
       const [countRow] = await db.select({ count: sql<number>`count(*)` }).from(p2pCommunityListings).where(where);
       return {
         offers: offers.map((offer) => {
@@ -520,7 +522,7 @@ export const p2pRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Moderation queue unavailable" });
       return db.select().from(p2pCommunityListings)
         .where(eq(p2pCommunityListings.status, "pending_review"))
-        .orderBy(p2pCommunityListings.createdAt);
+        .orderBy(p2pCommunityListings.createdAt, p2pCommunityListings.id);
     }),
 
   moderateCommunityOffer: adminProcedure

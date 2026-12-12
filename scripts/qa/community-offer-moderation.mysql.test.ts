@@ -94,3 +94,56 @@ it("requires the offer photos and records each moderation decision together with
   ]));
   expect(await readDecisionAudits()).toHaveLength(2);
 });
+
+it("keeps Marketplace cards and moderation in order when offer timestamps tie", async () => {
+  const database = new URL(process.env.DATABASE_URL || "");
+  expect(database.hostname).toBe("127.0.0.1");
+  expect(database.pathname).toBe("/dropi_privacy_qa");
+  const db = (await getDb())!;
+  const suffix = randomUUID();
+  const zone = "Offer order QA " + suffix;
+  const [seller, reviewer] = await db.insert(users).values([
+    { openId: "offer-order-seller-" + suffix, dropiRole: "customer", channel: "C1", isActive: true, zone },
+    { openId: "offer-order-reviewer-" + suffix, role: "admin", dropiRole: "system_administrator", channel: "ADMIN", isActive: true },
+  ]).$returningId();
+  const callerFor = async (id: number) => {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return p2pRouter.createCaller({ user, req: { headers: {}, ip: "127.0.0.1" }, res: {} } as TrpcContext);
+  };
+  const sellerCaller = await callerFor(seller.id);
+  const reviewerCaller = await callerFor(reviewer.id);
+  const sameSecond = new Date();
+  const earlier = new Date(sameSecond.getTime() - 1000);
+  const offer = {
+    title: "Synthetic item for ordering",
+    zone,
+    ownerId: seller.id,
+    offerType: "donation",
+    createdAt: sameSecond,
+    expiresAt: new Date(sameSecond.getTime() + 3_600_000),
+  } as const;
+
+  const [first, second, oldest, firstPending, secondPending, oldestPending] =
+    await db.insert(p2pCommunityListings).values([
+      { ...offer, status: "approved" },
+      { ...offer, status: "approved" },
+      { ...offer, status: "approved", createdAt: earlier },
+      { ...offer, status: "pending_review" },
+      { ...offer, status: "pending_review" },
+      { ...offer, status: "pending_review", createdAt: earlier },
+    ]).$returningId();
+
+  const firstPage = await sellerCaller.publicCommunityOffers({ zone, limit: 1, offset: 0 });
+  const secondPage = await sellerCaller.publicCommunityOffers({ zone, limit: 2, offset: 1 });
+  expect(firstPage.offers.map(({ id }) => id)).toEqual([second.id]);
+  expect(secondPage.offers.map(({ id }) => id)).toEqual([first.id, oldest.id]);
+  expect([firstPage.total, secondPage.total]).toEqual([3, 3]);
+
+  const history = await sellerCaller.myCommunityOffers({ viewerId: seller.id });
+  expect(history.map(({ id }) => id)).toEqual([
+    secondPending.id, firstPending.id, second.id, first.id, oldestPending.id, oldest.id,
+  ]);
+  const queue = await reviewerCaller.pendingCommunityOffers({ viewerId: reviewer.id });
+  expect(queue.filter(({ ownerId }) => ownerId === seller.id).map(({ id }) => id))
+    .toEqual([oldestPending.id, firstPending.id, secondPending.id]);
+});
