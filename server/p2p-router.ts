@@ -480,7 +480,7 @@ export const p2pRouter = router({
       }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      const isAIAction = Boolean(ctx.user.isAIAgent);
+      const isAIAction = Boolean(ctx.user?.isAIAgent);
       const ownerFilter = and(eq(p2pParcelRequests.id, input.requestId), eq(p2pParcelRequests.ownerId, actor.id));
       return db.transaction(async (tx) => {
         const [result] = await tx.update(p2pParcelRequests).set({ status: "cancelled" }).where(and(
