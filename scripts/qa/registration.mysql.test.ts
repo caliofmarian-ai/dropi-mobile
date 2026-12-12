@@ -367,6 +367,27 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const refreshed = (await missionList()).missions;
   expect(refreshed.map(({ id }) => id)).toEqual([olderMission.id, sameSecondMission.id, newerMission.id]);
   expect(refreshed[0].recordedDeliveryStatus).toBe("pickup_enroute");
+
+  const outcomes = [
+    { status: "delivered", assignedPilotId: courier.id, actualDeliveryAt, updatedAt: later },
+    { status: "delivered", assignedPilotId: courier.id, actualDeliveryAt: null, updatedAt: newer },
+    { status: "failed", assignedPilotId: courier.id, updatedAt: later },
+    { status: "cancelled", assignedPilotId: courier.id, updatedAt: later },
+    { status: "delivered", assignedPilotId: crossChannel.id, actualDeliveryAt, updatedAt: later },
+  ] satisfies Pick<typeof b2bDeliveries.$inferInsert, "status" | "assignedPilotId" | "actualDeliveryAt" | "updatedAt">[];
+  const [deliveredSameSecond, legacyDelivered] = await db.insert(b2bDeliveries).values(
+    outcomes.map((scenario) => ({
+      storeId: store.id, externalOrderId: randomUUID(), trackingCode: randomUUID(),
+      pickupAddress: "Synthetic pickup", deliveryAddress: "Synthetic destination",
+      createdAt: early, ...scenario,
+    })),
+  ).$returningId();
+  const history = await courier.api.operations.myPilotMissionHistory.query();
+  expect(history.missions.map(({ id, status, date }) => ({ id, status, date }))).toEqual([
+    { id: deliveredSameSecond.id, status: "delivered", date: actualDeliveryAt.toISOString() },
+    { id: mission.id, status: "delivered", date: actualDeliveryAt.toISOString() },
+    { id: legacyDelivered.id, status: "delivered", date: newer.toISOString() },
+  ]);
 });
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {
