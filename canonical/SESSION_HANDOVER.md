@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Keep private parcel submission and its audit together (#362)
+
+In **Shop → P2P → Private parcel**, a successful submission saves the request, its private location fields and its creation audit together. If the audit write fails, the request does not appear in **My private parcels** and the existing Android submission error keeps the draft open. The isolated HTTP/MySQL test forces the audit write to fail, then checks successful resubmission and a single creation record without private locations or addresses in its details. Physical Android acceptance remains open.
+
 ## 2026-12-12 — Recheck the Marketplace vehicle during a live broadcast (#425)
 
 A Marketplace **Broadcast Position** connection reuses the recorded vehicle lookup on the existing 30-second heartbeat. Loss or change of the available vehicle type stops the broadcast and asks the courier to refresh the mission. Connected viewers receive the existing pilot-disconnected indication. New viewers wait for an active Marketplace broadcaster once the last one disconnects. The isolated socket regression covers missing, changed and unreadable vehicle evidence. Record physical Android acceptance separately.

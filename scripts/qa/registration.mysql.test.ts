@@ -395,7 +395,35 @@ it("keeps account profiles consistent in the directory and when switching sessio
     packageDescription: "Synthetic contents", zone: "Isolated parcel location QA", weightGrams: 100,
     pickupLocation: savedAddressBook[0].location ?? undefined,
   };
+  const readParcelCreationAudit = () => store.select().from(auditLogs).where(and(
+    eq(auditLogs.userId, customer.id),
+    eq(auditLogs.action, "p2p.private_parcel.created"),
+  ));
+  await store.execute(sql`
+    ALTER TABLE auditLogs ADD CONSTRAINT parcel_create_qa_audit_failure
+      CHECK (action <> 'p2p.private_parcel.created' OR userId <> ${sql.raw(String(customer.id))})
+  `);
+  try {
+    await expect(direct.p2p.createPrivateParcel.mutate(parcel)).rejects.toMatchObject({
+      data: { code: "INTERNAL_SERVER_ERROR" },
+      message: "Private parcel request could not be recorded",
+    });
+    expect(await direct.p2p.myPrivateParcels.query({ viewerId: customer.id })).toEqual([]);
+    expect(await readParcelCreationAudit()).toHaveLength(0);
+  } finally {
+    await store.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT parcel_create_qa_audit_failure`);
+  }
+
   const saved = await direct.p2p.createPrivateParcel.mutate(parcel);
+  const creationAudit = await readParcelCreationAudit();
+  expect(creationAudit).toHaveLength(1);
+  expect(creationAudit[0]).toMatchObject({
+    resourceType: "p2p_private_parcel",
+    resourceId: String(saved.requestId),
+    channel: "C1",
+    retentionClass: "operational",
+  });
+  expect(creationAudit[0].details).toEqual({ requestUid: saved.requestUid, zone: parcel.zone, weightGrams: parcel.weightGrams });
   expect(JSON.parse((await direct.privacy.subjectExport.query()).content).p2p.privateParcelRequests).toContainEqual(
     expect.objectContaining({ requestUid: saved.requestUid, pickupLocation: parcel.pickupLocation }),
   );

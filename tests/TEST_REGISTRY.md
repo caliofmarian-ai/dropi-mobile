@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Keep private parcel submission and its audit together (#362)
+
+- In the isolated HTTP/MySQL test, force the creation audit to fail. The same account sees an error and an empty parcel history. Retry after removing the isolated failure and verify the parcel, the saved GPS point and the single creation audit with its existing minimized details. Continue to verify the existing generic audit omission and cancellation behavior.
+
 ## M1 — Recheck the Marketplace vehicle during a live broadcast (#425)
 
 - Verify the current vehicle by order and signed-in pilot on the existing heartbeat. If the assignment disappears, its recorded vehicle type changes, or the lookup fails, close with the existing vehicle-assignment error. Verify that the recipient receives the disconnect event, the stopped socket writes no new sample, and a new viewer waits for the pilot. Verify that a persisted session is still checked first and subscriber heartbeats do not load the pilot vehicle.
