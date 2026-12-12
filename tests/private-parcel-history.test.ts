@@ -1,5 +1,6 @@
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { SQL } from "drizzle-orm";
+import { auditLogs } from "../drizzle/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
@@ -96,18 +97,24 @@ describe("Private parcel history", () => {
       .mockResolvedValueOnce([{ affectedRows: 1 }])
       .mockResolvedValueOnce([{ affectedRows: 0 }]);
     const readOwner = vi.fn((_condition: SQL) => ({ limit: async () => [{ status: "cancelled" }] }));
-    db.getDb.mockResolvedValue({
+    const values = vi.fn().mockResolvedValue(undefined);
+    const insert = vi.fn(() => ({ values }));
+    const tx = {
+      insert,
       select: () => ({ from: () => ({ where: readOwner }) }),
       update: () => ({ set: () => ({ where }) }),
-    });
+    };
+    db.getDb.mockResolvedValue({ transaction: (callback: (connection: typeof tx) => unknown) => callback(tx) });
 
     const input = { requestId: 21, viewerId: 11 };
     await expect(customer(11).cancelPrivateParcel(input)).resolves.toEqual({ success: true });
     expect(readOwner).not.toHaveBeenCalled();
     await expect(customer(11).cancelPrivateParcel(input)).resolves.toEqual({ success: true });
-    expect(db.createAuditLog).toHaveBeenCalledOnce();
-    expect(db.createAuditLog).toHaveBeenCalledWith(expect.objectContaining({
-      action: "p2p.private_parcel.cancelled", resourceId: "21",
+    expect(insert).toHaveBeenCalledOnce();
+    expect(insert).toHaveBeenCalledWith(auditLogs);
+    expect(values).toHaveBeenCalledOnce();
+    expect(values).toHaveBeenCalledWith(expect.objectContaining({
+      action: "p2p.private_parcel.cancelled", resourceId: "21", userId: 11, channel: "C1", retentionClass: "operational",
     }));
     expect(readOwner).toHaveBeenCalledOnce();
     expect(new MySqlDialect().sqlToQuery(readOwner.mock.calls[0][0])).toMatchObject({
@@ -116,13 +123,16 @@ describe("Private parcel history", () => {
   });
 
   it("keeps an absent or unrelated request unavailable to the cancelling account", async () => {
-    db.getDb.mockResolvedValue({
+    const insert = vi.fn();
+    const tx = {
+      insert,
       select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
       update: () => ({ set: () => ({ where: async () => [{ affectedRows: 0 }] }) }),
-    });
+    };
+    db.getDb.mockResolvedValue({ transaction: (callback: (connection: typeof tx) => unknown) => callback(tx) });
     await expect(customer(12).cancelPrivateParcel({ requestId: 21, viewerId: 12 }))
       .rejects.toMatchObject({ code: "NOT_FOUND" });
-    expect(db.createAuditLog).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
   });
 
   it("only updates and audits cancellation while the owner's request is still initiated", async () => {
@@ -130,15 +140,19 @@ describe("Private parcel history", () => {
     const where = vi.fn<(condition: SQL) => Promise<[{ affectedRows: number }]>>()
       .mockResolvedValueOnce([{ affectedRows: 0 }])
       .mockResolvedValueOnce([{ affectedRows: 1 }]);
-    db.getDb.mockResolvedValue({
+    const values = vi.fn().mockResolvedValue(undefined);
+    const insert = vi.fn(() => ({ values }));
+    const tx = {
+      insert,
       select: () => ({ from: () => ({ where: () => ({ limit: async () => [request] }) }) }),
       update: () => ({ set: () => ({ where }) }),
-    });
+    };
+    db.getDb.mockResolvedValue({ transaction: (callback: (connection: typeof tx) => unknown) => callback(tx) });
 
     await expect(customer(11).cancelPrivateParcel({ requestId: 21 })).rejects.toMatchObject({ code: "CONFLICT" });
-    expect(db.createAuditLog).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
     await expect(customer(11).cancelPrivateParcel({ requestId: 21, viewerId: 11 })).resolves.toEqual({ success: true });
-    expect(db.createAuditLog).toHaveBeenCalledTimes(1);
+    expect(insert).toHaveBeenCalledOnce();
 
     for (const [condition] of where.mock.calls) {
       expect(new MySqlDialect().sqlToQuery(condition)).toMatchObject({

@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { auditLogs, b2bDeliveries, orders, savedAccountAddresses, stores, users } from "../../drizzle/schema";
 import bcrypt from "bcryptjs";
 import { createTRPCClient, httpLink } from "@trpc/client";
@@ -396,6 +396,26 @@ it("keeps account profiles consistent in the directory and when switching sessio
   expectAccountProfile(returned.user, adminEmail);
   expect(returned.user).toMatchObject({ id: login.user.id, dropiRole: "system_administrator", channel: "ADMIN" });
   const cancel = { requestId: saved.requestId, viewerId: customer.id };
+  const readCancellationAudit = () => store.select({ id: auditLogs.id }).from(auditLogs).where(and(
+    eq(auditLogs.userId, customer.id),
+    eq(auditLogs.action, "p2p.private_parcel.cancelled"),
+    eq(auditLogs.resourceId, String(saved.requestId)),
+  ));
+  await store.execute(sql`
+    ALTER TABLE auditLogs ADD CONSTRAINT parcel_cancel_qa_audit_failure
+      CHECK (action <> 'p2p.private_parcel.cancelled' OR userId <> ${sql.raw(String(customer.id))})
+  `);
+  try {
+    await expect(direct.p2p.cancelPrivateParcel.mutate(cancel))
+      .rejects.toMatchObject({ data: { code: "INTERNAL_SERVER_ERROR" } });
+    expect(await direct.p2p.myPrivateParcels.query({ viewerId: customer.id })).toContainEqual(
+      expect.objectContaining({ requestUid: saved.requestUid, status: "initiated" }),
+    );
+    expect(await readCancellationAudit()).toHaveLength(0);
+  } finally {
+    await store.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT parcel_cancel_qa_audit_failure`);
+  }
+
   expect(await Promise.all([
     direct.p2p.cancelPrivateParcel.mutate(cancel),
     direct.p2p.cancelPrivateParcel.mutate(cancel),
@@ -404,11 +424,7 @@ it("keeps account profiles consistent in the directory and when switching sessio
   expect(await direct.p2p.myPrivateParcels.query({ viewerId: customer.id, includeLocations: true })).toContainEqual(
     expect.objectContaining({ requestUid: saved.requestUid, status: "cancelled", pickupLocation: parcel.pickupLocation }),
   );
-  expect(await store.select({ id: auditLogs.id }).from(auditLogs).where(and(
-    eq(auditLogs.userId, customer.id),
-    eq(auditLogs.action, "p2p.private_parcel.cancelled"),
-    eq(auditLogs.resourceId, String(saved.requestId)),
-  ))).toHaveLength(1);
+  expect(await readCancellationAudit()).toHaveLength(1);
   await direct.privacy.eraseAccount.mutate({ confirm: "ERASE_MY_DROPI_ACCOUNT", currentPassword: password });
   expect(await store.select().from(savedAccountAddresses).where(eq(savedAccountAddresses.ownerId, customer.id))).toEqual([]);
 });
