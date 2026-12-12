@@ -331,7 +331,7 @@ export const operationsRouter = router({
         .select()
         .from(orders)
         .where(and(...filters))
-        .orderBy(desc(orders.createdAt))
+        .orderBy(desc(orders.createdAt), desc(orders.id))
         .limit(100);
 
       if (orderRows.length === 0) return { orders: [] };
