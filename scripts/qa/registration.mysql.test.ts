@@ -14,7 +14,12 @@ import { createContext } from "../../server/_core/context";
 import { sendPlatformEmail } from "../../server/_core/mail";
 import { hashOneTimeCode } from "../../server/account-lifecycle";
 import { createUser, getDb, getUserById } from "../../server/db";
-import { authorizeTrackingSession, isTrackingSessionCurrent, isTrackingSubscriberCurrent } from "../../server/live-tracking-access";
+import {
+  authorizeTrackingSession,
+  isB2bTrackingAssignmentCurrent,
+  isTrackingSessionCurrent,
+  isTrackingSubscriberCurrent,
+} from "../../server/live-tracking-access";
 import { appRouter, type AppRouter } from "../../server/routers";
 
 // Capture outbound test mail. HTTP, sessions, the router and the migrated SQL database are real.
@@ -275,6 +280,7 @@ it("returns B2B and Marketplace stops only to the current delivery participants"
   const b2bCourierViewer = await subscribe(courier.token, "b2b", mission.id);
   const b2bOwnerViewer = await subscribe(owner.token, "b2b", mission.id);
   await expect(isTrackingSubscriberCurrent(b2bCourierViewer)).resolves.toBe(true);
+  await expect(isB2bTrackingAssignmentCurrent(mission.id, courier.id)).resolves.toBe(true);
 
   const [marketplaceOrder] = await db.insert(orders).values({
     orderUid: randomUUID(), customerId: admin.id, merchantId: owner.id, pilotId: courier.id,
@@ -304,9 +310,11 @@ it("returns B2B and Marketplace stops only to the current delivery participants"
   await expect(read(owner)).resolves.toEqual({ ...expected, destination: null });
   await expect(isTrackingSubscriberCurrent(b2bCourierViewer)).resolves.toBe(false);
   await expect(isTrackingSubscriberCurrent(b2bOwnerViewer)).resolves.toBe(true);
+  await expect(isB2bTrackingAssignmentCurrent(mission.id, courier.id)).resolves.toBe(false);
 
   await db.update(b2bDeliveries).set({ assignedPilotId: null, status: "cancelled" })
     .where(eq(b2bDeliveries.id, mission.id));
+  await expect(isB2bTrackingAssignmentCurrent(mission.id, courier.id)).resolves.toBe(false);
   const cancelled = await owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "cancelled" });
   expect(cancelled.deliveries).toEqual([expect.objectContaining({
     id: mission.id, status: "cancelled", actualPickupAt: null, actualDeliveryAt: null,
