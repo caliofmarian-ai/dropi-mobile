@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Save Community Offer withdrawal with its audit record (#364)
+
+- Force the withdrawal audit to fail in isolated MySQL and verify that the approved offer remains in seller history and buyer discovery. Remove the failure and confirm twice concurrently, then retry. Check the closed seller status, removal from buyer discovery and one withdrawal audit. Keep the existing missing, foreign, rejected and legacy owner history regressions.
+
 ## M1 — Save Community Offer submission with its audit record (#364)
 
 - Force the submission's audit write to fail in isolated MySQL. Check that the seller sees an error and that neither the listing nor its photos persist. Remove the failure and check concurrent submissions for the final active slot, including the saved media and a single audit with the policy version and acceptance time. The unit test also checks expiry while the audit is saving.

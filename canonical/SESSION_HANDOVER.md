@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Save Community Offer withdrawal with its audit record (#364)
+
+In **Shop → P2P → My community offers**, closing a pending or approved offer saves the status and its withdrawal audit together. If the audit write fails, the offer retains its existing status and the Android app refreshes the seller's history. A confirmed withdrawal removes the offer from discovery. Concurrent and repeated confirmations produce a single withdrawal audit. The isolated MySQL scenario checks both seller history and buyer discovery. Physical Android acceptance is tracked in #364.
+
 ## 2026-12-12 — Restore the Community Offer release after the OTA setup failure (#364)
 
 The development OTA job explicitly selects EAS CLI 28.3.0, the version used for the last successful publication. Selecting `latest` pulled EAS CLI 28.3.1, whose required `@expo/steps` 28.3.1 tarball returned HTTP 404. Railway skipped the associated GitHub deployment when the OTA job failed. After promotion, confirm the new main SHA on Railway and the separate Android development manifest.
