@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { User } from "../drizzle/schema";
+import type { Session, User } from "../drizzle/schema";
 import { readCourierTransport } from "../server/marketplace-courier-transport";
 import {
   authorizeTrackingSession,
@@ -42,11 +42,19 @@ function user(overrides: Record<string, unknown> = {}): User {
   } as User;
 }
 
+type TrackingSession = Pick<Session, "userId" | "expiresAt" | "isPhantom" | "phantomAdminId">;
+
 function dependencies(currentUser: User | undefined, resource: TrackingResource | null) {
   return {
     verifySession: vi.fn(async (token: string) =>
       token === "valid-token" ? { openId: currentUser?.openId || "missing", appId: "", name: "" } : null,
     ),
+    getPersistedSession: vi.fn(async (): Promise<TrackingSession | undefined> => currentUser ? {
+      userId: currentUser.id,
+      expiresAt: new Date(Date.now() + 60_000),
+      isPhantom: false,
+      phantomAdminId: null,
+    } : undefined),
     getUserByOpenId: vi.fn(async () => currentUser),
     loadResource: vi.fn(async (_target: TrackingTarget, _resourceId: number) => resource),
     loadMarketplacePilotVehicle: vi.fn(async (): Promise<"drone" | "van" | null> => null),
@@ -97,6 +105,28 @@ describe("live-tracking session authentication", () => {
     await expect(
       authorizeTrackingSession({ token: "valid-token", target: "order", resourceId: 5, mode: "subscriber" }, deps),
     ).rejects.toMatchObject({ code: "ACCOUNT_INACTIVE" });
+    expect(deps.loadResource).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { label: "revoked", persisted: undefined },
+    { label: "expired", persisted: { expiresAt: new Date(0) } },
+    { label: "a different account", persisted: { userId: 99 } },
+    { label: "a phantom mismatch", persisted: { isPhantom: true, phantomAdminId: 20 } },
+  ])("rejects a session with $label before loading tracking data", async ({ persisted }) => {
+    const deps = dependencies(user(), null);
+    deps.getPersistedSession.mockResolvedValueOnce(persisted === undefined ? undefined : {
+      userId: 10,
+      expiresAt: new Date(Date.now() + 60_000),
+      isPhantom: false,
+      phantomAdminId: null,
+      ...persisted,
+    });
+
+    await expect(authorizeTrackingSession({
+      token: "valid-token", target: "order", resourceId: 5, mode: "subscriber",
+    }, deps)).rejects.toMatchObject({ code: "AUTH_INVALID" });
+
     expect(deps.loadResource).not.toHaveBeenCalled();
   });
 });

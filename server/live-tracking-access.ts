@@ -1,9 +1,9 @@
 import { and, eq } from "drizzle-orm";
-import type { User } from "../drizzle/schema";
+import type { Session, User } from "../drizzle/schema";
 import { b2bDeliveries, orders, stores } from "../drizzle/schema";
 import * as db from "./db";
 import { isOperationalPilotVerified } from "./pilot-operational-verification";
-import { sdk } from "./_core/sdk";
+import { sdk, type SessionPayload } from "./_core/sdk";
 import { loadLatestCourierDeliveries, readCourierTransport } from "./marketplace-courier-transport";
 
 export type TrackingTarget = "order" | "b2b";
@@ -51,10 +51,9 @@ export class TrackingAccessError extends Error {
   }
 }
 
-type VerifiedSession = { openId: string; appId: string; name: string } | null;
-
 type AccessDependencies = {
-  verifySession: (token: string) => Promise<VerifiedSession>;
+  verifySession: (token: string) => Promise<SessionPayload | null>;
+  getPersistedSession: (token: string) => Promise<Pick<Session, "userId" | "expiresAt" | "isPhantom" | "phantomAdminId"> | undefined>;
   getUserByOpenId: (openId: string) => Promise<User | undefined>;
   loadResource: (target: TrackingTarget, resourceId: number) => Promise<TrackingResource | null>;
   loadMarketplacePilotVehicle: (orderId: number, pilotId: number) => Promise<TrackingAuthorization["marketplaceVehicleType"]>;
@@ -113,6 +112,7 @@ async function loadMarketplacePilotVehicle(orderId: number, pilotId: number) {
 
 const DEFAULT_DEPENDENCIES: AccessDependencies = {
   verifySession: sdk.verifySession.bind(sdk),
+  getPersistedSession: sdk.getPersistedSessionForToken.bind(sdk),
   getUserByOpenId: db.getUserByOpenId,
   loadResource: loadTrackingResource,
   loadMarketplacePilotVehicle,
@@ -184,6 +184,15 @@ export async function authorizeTrackingSession(
   }
   if (!user.isActive) {
     throw new TrackingAccessError("ACCOUNT_INACTIVE", "Inactive accounts cannot use live tracking.");
+  }
+
+  const persistedSession = await dependencies.getPersistedSession(token);
+  const phantomAdminId = session.phantomAdminId ?? null;
+  if (!persistedSession || persistedSession.userId !== user.id ||
+      !(persistedSession.expiresAt.getTime() > Date.now()) ||
+      persistedSession.isPhantom !== (phantomAdminId !== null) ||
+      persistedSession.phantomAdminId !== phantomAdminId) {
+    throw new TrackingAccessError("AUTH_INVALID", "Your live-tracking session has ended. Sign in again.");
   }
 
   const resource = await dependencies.loadResource(input.target, input.resourceId);

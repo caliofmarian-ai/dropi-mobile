@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+Live Tracking checks the persisted login session before admitting a new connection. After logout, reconnecting requires a fresh sign-in. Each sign-in produces a distinct token, including sign-ins within the same second. Authenticated physical Android acceptance remains open in #396.
+
 Live Tracking limits access to recorded Marketplace delivery stops to the customer, merchant or assigned courier in the corresponding role on the active order. Governed map coordinates and physical Android acceptance remain open in #426.
 
 An owner retry of the same private-parcel cancellation confirms the stored cancelled state. The conditional write and its cancellation audit commit together. If the audit write fails, the request stays initiated and the owner can retry. Private parcel history can refresh after an uncertain response. Authorized physical Android acceptance remains open.
