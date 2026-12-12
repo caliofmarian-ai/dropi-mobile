@@ -229,11 +229,11 @@ it("returns only recorded B2B stops to the current in-progress delivery particip
     storeId: store.id, externalOrderId: randomUUID(), trackingCode: randomUUID(),
     pickupAddress: " Synthetic B2B pickup ", deliveryAddress: "Synthetic B2B destination",
     pickupContactName: "Synthetic contact", deliveryNotes: "Synthetic notes",
-    status: "in_transit", assignedPilotId: courier.id,
+    deliveryMode: "terrestrial", status: "in_transit", assignedPilotId: courier.id,
   }).$returningId();
   const scope = (viewerId: number) => ({ deliveryId: mission.id, viewerId });
   const read = ({ api, id }: typeof owner) => api.operations.myB2bTrackingStops.query(scope(id));
-  const expected = { pickup: "Synthetic B2B pickup", destination: "Synthetic B2B destination" };
+  const expected = { pickup: "Synthetic B2B pickup", destination: "Synthetic B2B destination", recordedDeliveryMode: "terrestrial" };
 
   await expect(client().operations.myB2bTrackingStops.query(scope(owner.id)))
     .rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
@@ -259,7 +259,7 @@ it("returns only recorded B2B stops to the current in-progress delivery particip
     .where(eq(b2bDeliveries.id, mission.id));
   await expect(read(crossChannel)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(read(courier)).resolves.toBeNull();
-  await expect(read(owner)).resolves.toEqual({ pickup: expected.pickup, destination: null });
+  await expect(read(owner)).resolves.toEqual({ ...expected, destination: null });
   await db.update(b2bDeliveries).set({ assignedPilotId: null, status: "cancelled" })
     .where(eq(b2bDeliveries.id, mission.id));
   const cancelled = await owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "cancelled" });
@@ -311,13 +311,13 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(direct.operations.myMarketplaceTrackingStops.query({ ...trackingScope, viewerId: login.user.id }))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
-  expect(await readStops()).toEqual({ pickup: "Synthetic pickup", destination: "Synthetic destination" });
+  expect(await readStops()).toEqual({ pickup: "Synthetic pickup", destination: "Synthetic destination", recordedDeliveryMode: null });
   await store.update(orders).set({ customerId: login.user.id }).where(eq(orders.id, tracked.id));
   expect(await readStops()).toBeNull();
   await store.update(orders).set({ customerId: customer.id, status: "completed" }).where(eq(orders.id, tracked.id));
   expect(await readStops()).toBeNull();
   await store.update(orders).set({ status: "in_execution", deliveryAddress: "  " }).where(eq(orders.id, tracked.id));
-  expect(await readStops()).toEqual({ pickup: "Synthetic pickup", destination: null });
+  expect(await readStops()).toEqual({ pickup: "Synthetic pickup", destination: null, recordedDeliveryMode: null });
   const saveAddress = {
     ...targetScope, action: "save" as const, label: " Test address ", address: " Synthetic lane 7 ",
   };
