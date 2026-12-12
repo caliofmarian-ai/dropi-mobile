@@ -1,11 +1,22 @@
 name: Build signed DROPi Android App Bundle
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/build-android-play-bundle.yml
+      - scripts/qa/check-eas-android-release.mjs
   workflow_dispatch:
     inputs:
+      preflight_only:
+        description: Check Expo quota and the existing signer without starting a build
+        required: false
+        default: false
+        type: boolean
       recipient_certificate_b64:
-        description: Public RSA transfer certificate (base64 DER) for the encrypted download
-        required: true
+        description: Public RSA transfer certificate (base64 DER), required to build
+        required: false
         type: string
 
 permissions:
@@ -16,8 +27,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    name: Verify Expo Android quota and existing signer
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.preflight_only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+      EXPO_PUBLIC_API_BASE_URL: ${{ vars.EXPO_PUBLIC_API_BASE_URL }}
+      ANDROID_UPLOAD_CERT_SHA256: ${{ vars.ANDROID_UPLOAD_CERT_SHA256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+      - name: Read Expo release prerequisites
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: node scripts/qa/check-eas-android-release.mjs
+
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && !inputs.preflight_only
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -36,19 +68,13 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           RECIPIENT_CERTIFICATE: ${{ inputs.recipient_certificate_b64 }}
         run: |
+          if [[ -z "$RECIPIENT_CERTIFICATE" ]]; then
+            echo 'A public transfer certificate is required for a build.'
+            exit 1
+          fi
           printf '%s' "$RECIPIENT_CERTIFICATE" | base64 --decode | openssl x509 -inform DER -out "$RUNNER_TEMP/recipient.pem"
           openssl x509 -checkend 0 -noout -in "$RUNNER_TEMP/recipient.pem"
           printf 'transfer check' | openssl cms -encrypt -binary -aes-256-gcm -outform DER -out /dev/null "$RUNNER_TEMP/recipient.pem"
-          node <<'NODE'
-          const api = new URL(process.env.EXPO_PUBLIC_API_BASE_URL);
-          if (api.protocol !== 'https:' || /^(localhost|127\.|\[::1\])/.test(api.hostname) || api.password || api.username) {
-            throw Error('Expected the public HTTPS mobile API endpoint');
-          }
-          const profile = require('./eas.json').build.production;
-          if (profile.android?.buildType !== 'app-bundle' || (profile.credentialsSource ?? 'remote') !== 'remote') {
-            throw Error('The production profile must build an app bundle with Expo-managed credentials');
-          }
-          NODE
           node scripts/qa/check-eas-android-release.mjs
       - uses: pnpm/action-setup@v6
         with:

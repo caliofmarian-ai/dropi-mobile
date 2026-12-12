@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## Android delivery — Verify Play bundle prerequisites without a build (#275)
+
+- The workflow contract checks that a trusted `main` change or a manual preflight can only run the prerequisite job. The signed build requires a manual build request, a valid transfer recipient and a fresh quota check before the EAS submission. The live prerequisite job confirms the current Expo Free Android usage, project and existing signer independently of an AAB or physical-device result.
+
 ## M1 — Show B2B mission addresses only to the assigned courier (#426)
 
 - In the existing isolated HTTP/MySQL delivery scenario, check the courier's list and mission detail when assigned. Unassign the same delivery and check the empty list and unavailable detail. Restore the assignment and check that both reads again return the stored pickup and destination. Unit coverage also checks details for a delivery assigned to another courier.
