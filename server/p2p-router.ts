@@ -14,7 +14,7 @@ import {
   normalizeMarketplaceCategory,
   normalizeMarketplaceZone,
 } from "../shared/marketplace-policy";
-import { users } from "../drizzle/schema";
+import { auditLogs, users } from "../drizzle/schema";
 import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
 import { PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -481,19 +481,32 @@ export const p2pRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const ownerFilter = and(eq(p2pParcelRequests.id, input.requestId), eq(p2pParcelRequests.ownerId, actor.id));
-      const [result] = await db.update(p2pParcelRequests).set({ status: "cancelled" }).where(and(
-        ownerFilter,
-        eq(p2pParcelRequests.status, "initiated"),
-      ));
-      if (result.affectedRows !== 1) {
-        const [request] = await db.select({ status: p2pParcelRequests.status })
-          .from(p2pParcelRequests).where(ownerFilter).limit(1);
-        if (!request) throw new TRPCError({ code: "NOT_FOUND", message: "Private parcel request not found" });
-        if (request.status === "cancelled") return { success: true };
-        throw new TRPCError({ code: "CONFLICT", message: "This private parcel changed. Check the refreshed history." });
-      }
-      await audit({ user: ctx.user, session: ctx.session, action: "p2p.private_parcel.cancelled", resourceType: "p2p_private_parcel", resourceId: String(input.requestId), severity: "warning" });
-      return { success: true };
+      return db.transaction(async (tx) => {
+        const [result] = await tx.update(p2pParcelRequests).set({ status: "cancelled" }).where(and(
+          ownerFilter,
+          eq(p2pParcelRequests.status, "initiated"),
+        ));
+        if (result.affectedRows !== 1) {
+          const [request] = await tx.select({ status: p2pParcelRequests.status })
+            .from(p2pParcelRequests).where(ownerFilter).limit(1);
+          if (!request) throw new TRPCError({ code: "NOT_FOUND", message: "Private parcel request not found" });
+          if (request.status === "cancelled") return { success: true };
+          throw new TRPCError({ code: "CONFLICT", message: "This private parcel changed. Check the refreshed history." });
+        }
+
+        await tx.insert(auditLogs).values({
+          ...buildAuditAttribution("C1", ctx.session),
+          userId: actor.id,
+          userRole: actor.dropiRole || "customer",
+          action: "p2p.private_parcel.cancelled",
+          resourceType: "p2p_private_parcel",
+          resourceId: String(input.requestId),
+          severity: "warning",
+          retentionClass: "operational",
+          isAIAction: Boolean(ctx.user.isAIAgent),
+        });
+        return { success: true };
+      });
     }),
 
   pendingCommunityOffers: adminProcedure
