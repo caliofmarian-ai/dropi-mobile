@@ -78,8 +78,11 @@ describe("Marketplace tracking context", () => {
     expect(leftJoin.mock.calls[0][0]).toBe(deliveries);
     expect(dialect.sqlToQuery(leftJoin.mock.calls[0][1]).sql).toBe("`deliveries`.`orderId` = `orders`.`id`");
     const sql = dialect.sqlToQuery(where.mock.calls[0][0]);
-    expect(sql.params).toEqual([7, "in_execution", 11, 11, 11]);
-    expect(sql.sql).toMatch(/customerId.*merchantId.*pilotId/);
+    const participantField = { customer: "customerId", merchant: "merchantId", delivery_partner: "pilotId" }[role];
+    expect(sql.params).toEqual([7, "in_execution", 11]);
+    expect(sql.sql).toBe(
+      "(`orders`.`id` = ? and `orders`.`status` = ? and `orders`.`" + participantField + "` = ?)",
+    );
     expect(orderBy.mock.calls[0].map((column) => dialect.sqlToQuery(column).sql))
       .toEqual(["`deliveries`.`updatedAt` desc", "`deliveries`.`id` desc"]);
   });
