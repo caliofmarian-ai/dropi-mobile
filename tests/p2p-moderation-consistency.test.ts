@@ -2,6 +2,7 @@ import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { SQL } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { p2pListingMedia } from "../drizzle/p2p-schema";
+import { auditLogs } from "../drizzle/schema";
 import { MARKETPLACE_MAX_IMAGE_BYTES } from "../shared/marketplace-policy";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
@@ -52,6 +53,11 @@ function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSaf
 } = listing, photoCount = 1) {
   const where = vi.fn<(condition: SQL) => Promise<[{ affectedRows: number }]>>();
   const set = vi.fn(() => ({ where }));
+  const auditValues = vi.fn().mockResolvedValue(undefined);
+  const tx = {
+    update: () => ({ set }),
+    insert: vi.fn(() => ({ values: auditValues })),
+  };
   const photoFilter = vi.fn(async (_condition: SQL) => [{ count: photoCount }]);
   dbMock.getDb.mockResolvedValue({
     select: () => ({
@@ -59,9 +65,9 @@ function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSaf
         where: table === p2pListingMedia ? photoFilter : () => ({ limit: async () => [row] }),
       }),
     }),
-    update: () => ({ set }),
+    transaction: (callback: (connection: typeof tx) => unknown) => callback(tx),
   });
-  return Object.assign(where, { photoFilter });
+  return Object.assign(where, { photoFilter, auditValues, insert: tx.insert });
 }
 
 describe("Community Offer moderation consistency", () => {
@@ -87,7 +93,7 @@ describe("Community Offer moderation consistency", () => {
       message: "Complete seller declarations are required before approval.",
     });
     expect(where).not.toHaveBeenCalled();
-    expect(dbMock.createAuditLog).not.toHaveBeenCalled();
+    expect(where.insert).not.toHaveBeenCalled();
   });
 
   it("blocks approval of prepared food that has no stored use-by declaration", async () => {
@@ -102,7 +108,7 @@ describe("Community Offer moderation consistency", () => {
       message: "Prepared food listings require a use-by or consumption date before approval.",
     });
     expect(where).not.toHaveBeenCalled();
-    expect(dbMock.createAuditLog).not.toHaveBeenCalled();
+    expect(where.insert).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -116,7 +122,7 @@ describe("Community Offer moderation consistency", () => {
       message: expect.stringContaining("photos are missing from this offer"),
     });
     expect(where).not.toHaveBeenCalled();
-    expect(dbMock.createAuditLog).not.toHaveBeenCalled();
+    expect(where.insert).not.toHaveBeenCalled();
   });
 
   it("matches the public photo to the listing and seller before saving approval", async () => {
@@ -129,7 +135,8 @@ describe("Community Offer moderation consistency", () => {
     const query = new MySqlDialect().sqlToQuery(condition);
     expect(query.sql).toMatch(/listingId.*ownerId.*mediaUid.*byteLength/);
     expect(query.params).toEqual([11, 55, mediaUid, 0, MARKETPLACE_MAX_IMAGE_BYTES]);
-    expect(dbMock.createAuditLog).toHaveBeenCalledOnce();
+    expect(where.insert).toHaveBeenCalledOnce();
+    expect(where.insert).toHaveBeenCalledWith(auditLogs);
   });
 
   it("allows rejection when the offer lacks a governed photo", async () => {
@@ -156,8 +163,8 @@ describe("Community Offer moderation consistency", () => {
     expect(outcomes.find((result) => result.status === "rejected")).toMatchObject({
       reason: { code: "CONFLICT" },
     });
-    expect(dbMock.createAuditLog).toHaveBeenCalledTimes(1);
-    expect(dbMock.createAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+    expect(where.auditValues).toHaveBeenCalledTimes(1);
+    expect(where.auditValues).toHaveBeenCalledWith(expect.objectContaining({
       action: `p2p.community_offer.${accepted[0]?.value.status}`,
     }));
 

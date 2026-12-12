@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Keep Community Offer moderation and its audit together (#364)
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, the decision succeeds once the offer update and its audit are recorded. The isolated MySQL check forces the audit write to fail and verifies the offer stays pending for approval and rejection. Physical Android acceptance is tracked in #364.
+
 ## 2026-12-12 — Confirm private parcel cancellation after a retry (#362)
 
 In **Shop → P2P → My private parcels**, the owner can confirm cancellation again if a previous response was uncertain and the request still looks initiated on that device. A cancelled request returns success, and the existing Android screen updates the history to Cancelled. The HTTP/MySQL test checks simultaneous calls and a subsequent retry on an isolated request. Record physical Android acceptance separately.
