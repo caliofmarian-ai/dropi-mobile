@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Keep same-second Community Offers in order (#364)
+
+Marketplace and seller history use listing ID to break ties between offers with the same creation timestamp, newest first. The moderation queue applies the same ordering oldest first. Isolated MySQL covers buyer pagination, seller history and moderator priority. The change is server-side and uses the existing Android screens. Record physical acceptance separately in #364.
+
 ## 2026-12-12 — Recheck the login for active Live Tracking connections (#396)
 
 In **Live Tracking** and **Broadcast Position**, the server checks the persisted session on the existing heartbeat. If the session ends or the account becomes inactive, the stream closes and the app can sign in again. Isolated MySQL confirms the session test after logout. The WebSocket regression verifies closure and cleanup for viewers and broadcasters. Physical Android acceptance is tracked in #396.
