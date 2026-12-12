@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, not } from "drizzle-orm";
+import { and, desc, eq, inArray, not, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { b2bDeliveries, deliveries, orders, stores, users } from "../drizzle/schema";
@@ -628,11 +628,12 @@ export const operationsRouter = router({
     const user = ctx.user as any;
     if (user.dropiRole !== "delivery_partner") return { missions: [] };
 
+    // Installed Android clients label every row in this feed as Completed.
     const rows = await db
       .select()
       .from(b2bDeliveries)
-      .where(and(eq(b2bDeliveries.assignedPilotId, user.id), inArray(b2bDeliveries.status, ["delivered", "failed", "cancelled"])))
-      .orderBy(desc(b2bDeliveries.updatedAt))
+      .where(and(eq(b2bDeliveries.assignedPilotId, user.id), eq(b2bDeliveries.status, "delivered")))
+      .orderBy(desc(sql`coalesce(${b2bDeliveries.actualDeliveryAt}, ${b2bDeliveries.updatedAt})`), desc(b2bDeliveries.id))
       .limit(100);
 
     if (rows.length === 0) return { missions: [] };
@@ -649,7 +650,7 @@ export const operationsRouter = router({
         deliveryZone: row.deliveryAddress,
         distance: 0,
         time: row.actualDeliveryAt && row.actualPickupAt ? `${Math.max(1, Math.round((row.actualDeliveryAt.getTime() - row.actualPickupAt.getTime()) / 60000))} min` : "—",
-        date: row.updatedAt.toISOString(),
+        date: (row.actualDeliveryAt ?? row.updatedAt).toISOString(),
         status: row.status,
       })),
     };

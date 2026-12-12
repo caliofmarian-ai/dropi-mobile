@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Match B2B mission history to the recorded delivery outcome (#103)
+
+**History → Mission History** in the standalone Android app shows completed deliveries. The server supplies only the courier's delivered B2B missions to that screen. It uses the recorded completion time when available and retains the last recorded update time for older delivered missions that lack a completion time. It orders by the displayed date and uses the mission ID to break ties. Isolated MySQL verifies the delivered-only result and date order. Authenticated physical Android acceptance remains open.
+
 ## 2026-12-12 — Order assigned B2B missions by their latest update (#431)
 
 **Active Deliveries → B2B Logistics** shows a mission with a recent recorded update above older updates. The database breaks ties using the mission ID, so a refresh keeps the same order within the same second. The existing screen reads the server order and shows the recorded mission status. Isolated MySQL verifies the order and the result of a later status update. Physical Android acceptance is tracked in #431.

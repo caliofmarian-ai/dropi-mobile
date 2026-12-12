@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Match B2B mission history to the recorded delivery outcome (#103)
+
+- Read the completed history as the existing synthetic courier in isolated MySQL. Check that failed and cancelled rows and a delivery assigned to a different courier stay outside the completed list. Verify the recorded completion date after later updates, the date fallback for an older delivered row, and stable ordering within the same second.
+
 ## M1 — Order assigned B2B missions by their latest update (#431)
 
 - Use the existing synthetic courier in the isolated MySQL HTTP test. Compare an assigned mission created earlier but updated more recently with a newer record and a same-second update. Change one mission to **En Route to Pickup** and verify that it appears first on refresh with the recorded status. The existing assignment removal and terminal-status checks still apply.
