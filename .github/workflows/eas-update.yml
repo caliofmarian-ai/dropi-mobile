@@ -95,7 +95,7 @@ jobs:
       - name: Setup EAS
         uses: expo/expo-github-action@v9
         with:
-          eas-version: latest
+          eas-version: "28.3.0"
           token: ${{ secrets.EXPO_TOKEN }}
 
       - name: Verify EAS CLI
