@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Keep same-second private parcel requests in order (#362)
+
+- Compare the owner's location-aware and legacy history for two distinct requests with the same creation timestamp and a third older request inserted later. Check that creation time still has priority, that IDs break ties newest first, and that location disclosure still follows the existing session rule.
+
 ## M1 — Recheck viewer access during Live Tracking (#396)
 
 - Verify with isolated Marketplace and B2B deliveries that the viewer can watch while assigned and loses access after reassignment. The B2B owner retains access. Verify that both viewing sockets send the existing access error and remove the subscription on the next heartbeat after access changes. Session revocation remains checked first.

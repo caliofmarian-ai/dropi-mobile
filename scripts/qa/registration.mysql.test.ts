@@ -2,7 +2,8 @@ import { createServer } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { p2pParcelRequests } from "../../drizzle/p2p-schema";
 import { auditLogs, b2bDeliveries, orders, savedAccountAddresses, stores, users } from "../../drizzle/schema";
 import bcrypt from "bcryptjs";
 import { createTRPCClient, httpLink } from "@trpc/client";
@@ -149,6 +150,20 @@ it.each([true, false])("registers and verifies a customer when first delivery su
     expect(await reopened.p2p.myPrivateParcels.query(historyKey)).toContainEqual(expect.objectContaining({
       requestUid: legacy.requestUid, pickupLocation: null, deliveryLocation: null,
     }));
+
+    // Simulate two distinct requests in one database second and a later
+    // inserted historical row. The ID only breaks a timestamp tie.
+    const historical = await reopened.p2p.createPrivateParcel.mutate(parcel);
+    const sameSecond = new Date("2026-01-03T08:30:01Z");
+    const earlier = new Date(sameSecond.getTime() - 1000);
+    const store = (await getDb())!;
+    await store.update(p2pParcelRequests).set({ createdAt: sameSecond })
+      .where(inArray(p2pParcelRequests.id, [saved.requestId, legacy.requestId]));
+    await store.update(p2pParcelRequests).set({ createdAt: earlier })
+      .where(eq(p2pParcelRequests.id, historical.requestId));
+    const orderedIds = [legacy.requestId, saved.requestId, historical.requestId];
+    expect((await reopened.p2p.myPrivateParcels.query(historyKey)).map(({ id }) => id)).toEqual(orderedIds);
+    expect((await reopened.p2p.myPrivateParcels.query()).map(({ id }) => id)).toEqual(orderedIds);
   }
   expect(await getUserById(registration.user!.id)).toMatchObject({ emailVerifyToken: null, emailVerifyExpires: null });
 });
