@@ -209,7 +209,7 @@ it("keeps operational applicants signed out when verification email fails", asyn
   await expect(client().dropiAuth.login.mutate({ identifier: email, password })).rejects.toThrow();
 });
 
-it("returns only recorded B2B stops to the current in-progress delivery participants", async () => {
+it("returns B2B and Marketplace stops only to the current delivery participants", async () => {
   const password = `Qa1${randomBytes(18).toString("hex")}`;
   const passwordHash = await bcrypt.hash(password, 4);
   const zone = "Isolated B2B tracking QA";
@@ -254,6 +254,22 @@ it("returns only recorded B2B stops to the current in-progress delivery particip
   await expect(client(phantom.token).b2bDelivery.list.query({ viewerId: owner.id })).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(read(owner)).resolves.toEqual(expected);
   await expect(read(courier)).resolves.toEqual(expected);
+
+  const [marketplaceOrder] = await db.insert(orders).values({
+    orderUid: randomUUID(), customerId: admin.id, merchantId: owner.id, pilotId: courier.id,
+    status: "in_execution", pickupAddress: "Synthetic Marketplace pickup", deliveryAddress: "Synthetic Marketplace destination",
+  }).$returningId();
+  const readMarketplace = ({ api, id }: typeof owner) =>
+    api.operations.myMarketplaceTrackingStops.query({ orderId: marketplaceOrder.id, viewerId: id });
+  const expectedMarketplace = {
+    pickup: "Synthetic Marketplace pickup", destination: "Synthetic Marketplace destination", recordedDeliveryMode: null,
+  };
+  await expect(readMarketplace(owner)).resolves.toEqual(expectedMarketplace);
+  await expect(readMarketplace(courier)).resolves.toEqual(expectedMarketplace);
+  await expect(readMarketplace(outsider)).resolves.toBeNull();
+  await db.update(orders).set({ merchantId: courier.id, pilotId: owner.id }).where(eq(orders.id, marketplaceOrder.id));
+  await expect(readMarketplace(owner)).resolves.toBeNull();
+  await expect(readMarketplace(courier)).resolves.toBeNull();
 
   await db.update(b2bDeliveries).set({ assignedPilotId: crossChannel.id, deliveryAddress: " " })
     .where(eq(b2bDeliveries.id, mission.id));
@@ -312,9 +328,9 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(direct.operations.myMarketplaceTrackingStops.query({ ...trackingScope, viewerId: login.user.id }))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   expect(await readStops()).toEqual({ pickup: "Synthetic pickup", destination: "Synthetic destination", recordedDeliveryMode: null });
-  await store.update(orders).set({ customerId: login.user.id }).where(eq(orders.id, tracked.id));
+  await store.update(orders).set({ customerId: login.user.id, pilotId: customer.id }).where(eq(orders.id, tracked.id));
   expect(await readStops()).toBeNull();
-  await store.update(orders).set({ customerId: customer.id, status: "completed" }).where(eq(orders.id, tracked.id));
+  await store.update(orders).set({ customerId: customer.id, pilotId: null, status: "completed" }).where(eq(orders.id, tracked.id));
   expect(await readStops()).toBeNull();
   await store.update(orders).set({ status: "in_execution", deliveryAddress: "  " }).where(eq(orders.id, tracked.id));
   expect(await readStops()).toEqual({ pickup: "Synthetic pickup", destination: null, recordedDeliveryMode: null });

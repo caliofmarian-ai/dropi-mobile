@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Match Marketplace delivery stops to the current participant role (#426)
+
+In **Live Tracking → Delivery stops**, the active order must identify the signed-in customer as the buyer, merchant as the seller, or courier as the assigned pilot. The isolated HTTP test verifies access for the matching roles and an unavailable result if the same accounts appear under different roles. Governed map coordinates and physical Android acceptance remain open in #426.
+
 ## 2026-12-12 — Keep Community Offer moderation and its audit together (#364)
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, the decision succeeds once the offer update and its audit are recorded. The isolated MySQL check forces the audit write to fail and verifies the offer stays pending for approval and rejection. Physical Android acceptance is tracked in #364.

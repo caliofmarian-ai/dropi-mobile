@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+Live Tracking limits access to recorded Marketplace delivery stops to the customer, merchant or assigned courier in the corresponding role on the active order. Governed map coordinates and physical Android acceptance remain open in #426.
+
 An owner retry of the same private-parcel cancellation confirms the stored cancelled state. The conditional write and its cancellation audit commit together. If the audit write fails, the request stays initiated and the owner can retry. Private parcel history can refresh after an uncertain response. Authorized physical Android acceptance remains open.
 
 Community Offer approval checks that the buyer-visible photos exist in DROPi storage for the same offer and seller. A pending listing with missing or external-only photos can still be rejected. The existing moderator app displays the approval failure and leaves the decision pending. Approval and rejection commit together with their decision audit. If the audit write fails, the offer stays pending and the existing moderator screen asks for a refresh. Physical acceptance remains tracked in #364.

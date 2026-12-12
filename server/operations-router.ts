@@ -447,11 +447,21 @@ export const operationsRouter = router({
   })
     .input(z.object({ orderId: z.number().int().positive(), viewerId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      const viewerId = ctx.user?.id;
-      if (viewerId == null || !hasPersonalParcelSession(ctx)) {
+      const viewer = ctx.user;
+      if (!viewer || !hasPersonalParcelSession(ctx)) {
         throw new TRPCError({ code: "FORBIDDEN", message: "A personal account session is required" });
       }
-      assertOrderReadViewer(input.viewerId, viewerId);
+      assertOrderReadViewer(input.viewerId, viewer.id);
+      const participantColumn = {
+        customer: orders.customerId,
+        merchant: orders.merchantId,
+        delivery_partner: orders.pilotId,
+      };
+      const role = viewer.dropiRole;
+      if (role !== "customer" && role !== "merchant" && role !== "delivery_partner") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Marketplace tracking requires a current participant role" });
+      }
+
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Delivery stops unavailable" });
 
@@ -470,7 +480,7 @@ export const operationsRouter = router({
       }).from(orders).leftJoin(deliveries, eq(deliveries.orderId, orders.id)).where(and(
         eq(orders.id, input.orderId),
         eq(orders.status, "in_execution"),
-        or(eq(orders.customerId, viewerId), eq(orders.merchantId, viewerId), eq(orders.pilotId, viewerId)),
+        eq(participantColumn[role], viewer.id),
       )).orderBy(desc(deliveries.updatedAt), desc(deliveries.id)).limit(1);
 
       return stops ? {
