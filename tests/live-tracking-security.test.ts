@@ -42,7 +42,7 @@ function user(overrides: Record<string, unknown> = {}): User {
   } as User;
 }
 
-type TrackingSession = Pick<Session, "userId" | "expiresAt" | "isPhantom" | "phantomAdminId">;
+type TrackingSession = Pick<Session, "id" | "userId" | "expiresAt" | "isPhantom" | "phantomAdminId">;
 
 function dependencies(currentUser: User | undefined, resource: TrackingResource | null) {
   return {
@@ -50,6 +50,7 @@ function dependencies(currentUser: User | undefined, resource: TrackingResource 
       token === "valid-token" ? { openId: currentUser?.openId || "missing", appId: "", name: "" } : null,
     ),
     getPersistedSession: vi.fn(async (): Promise<TrackingSession | undefined> => currentUser ? {
+      id: 5,
       userId: currentUser.id,
       expiresAt: new Date(Date.now() + 60_000),
       isPhantom: false,
@@ -116,6 +117,7 @@ describe("live-tracking session authentication", () => {
   ])("rejects a session with $label before loading tracking data", async ({ persisted }) => {
     const deps = dependencies(user(), null);
     deps.getPersistedSession.mockResolvedValueOnce(persisted === undefined ? undefined : {
+      id: 5,
       userId: 10,
       expiresAt: new Date(Date.now() + 60_000),
       isPhantom: false,

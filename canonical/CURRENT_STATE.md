@@ -32,7 +32,7 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
-Live Tracking checks the persisted login session before admitting a new connection. After logout, reconnecting requires a fresh sign-in. Each sign-in produces a distinct token, including sign-ins within the same second. Authenticated physical Android acceptance remains open in #396.
+Live Tracking checks the persisted login session before admitting a new connection. After logout, reconnecting requires a fresh sign-in. Each sign-in produces a distinct token, including sign-ins within the same second. Open streams recheck the session on their existing 30-second heartbeat. Viewers and broadcasters disconnect when that session ends or the account is inactive. Authenticated physical Android acceptance remains open in #396.
 
 Live Tracking limits access to recorded Marketplace delivery stops to the customer, merchant or assigned courier in the corresponding role on the active order. Governed map coordinates and physical Android acceptance remain open in #426.
 

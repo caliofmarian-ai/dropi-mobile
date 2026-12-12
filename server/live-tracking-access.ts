@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import type { Session, User } from "../drizzle/schema";
-import { b2bDeliveries, orders, stores } from "../drizzle/schema";
+import { b2bDeliveries, orders, sessions, stores, users } from "../drizzle/schema";
 import * as db from "./db";
 import { isOperationalPilotVerified } from "./pilot-operational-verification";
 import { sdk, type SessionPayload } from "./_core/sdk";
@@ -24,7 +24,11 @@ export type TrackingResource =
       assignedPilotId: number | null;
     };
 
+type TrackingSessionRecord = Pick<Session, "id" | "userId" | "expiresAt" | "isPhantom" | "phantomAdminId">;
+type TrackingSessionIdentity = Pick<TrackingSessionRecord, "id" | "userId" | "phantomAdminId">;
+
 export type TrackingAuthorization = {
+  session: TrackingSessionIdentity;
   user: User;
   target: TrackingTarget;
   resourceId: number;
@@ -53,7 +57,7 @@ export class TrackingAccessError extends Error {
 
 type AccessDependencies = {
   verifySession: (token: string) => Promise<SessionPayload | null>;
-  getPersistedSession: (token: string) => Promise<Pick<Session, "userId" | "expiresAt" | "isPhantom" | "phantomAdminId"> | undefined>;
+  getPersistedSession: (token: string) => Promise<TrackingSessionRecord | undefined>;
   getUserByOpenId: (openId: string) => Promise<User | undefined>;
   loadResource: (target: TrackingTarget, resourceId: number) => Promise<TrackingResource | null>;
   loadMarketplacePilotVehicle: (orderId: number, pilotId: number) => Promise<TrackingAuthorization["marketplaceVehicleType"]>;
@@ -159,6 +163,31 @@ function assertPilotAccess(
   }
 }
 
+function matchesTrackingSession(
+  persisted: TrackingSessionRecord | undefined,
+  userId: number,
+  phantomAdminId: number | null,
+): persisted is TrackingSessionRecord {
+  return !!persisted && persisted.userId === userId && persisted.expiresAt.getTime() > Date.now() &&
+    persisted.isPhantom === (phantomAdminId !== null) && persisted.phantomAdminId === phantomAdminId;
+}
+
+export async function isTrackingSessionCurrent(session: TrackingSessionIdentity): Promise<boolean> {
+  const database = await db.getDb();
+  if (!database) throw new Error("Tracking session store unavailable");
+  const [persisted] = await database.select({
+    id: sessions.id,
+    userId: sessions.userId,
+    expiresAt: sessions.expiresAt,
+    isPhantom: sessions.isPhantom,
+    phantomAdminId: sessions.phantomAdminId,
+  }).from(sessions).innerJoin(users, eq(users.id, sessions.userId)).where(and(
+    eq(sessions.id, session.id),
+    eq(users.isActive, true),
+  )).limit(1);
+  return matchesTrackingSession(persisted, session.userId, session.phantomAdminId);
+}
+
 export async function authorizeTrackingSession(
   input: {
     token: string | null | undefined;
@@ -188,10 +217,7 @@ export async function authorizeTrackingSession(
 
   const persistedSession = await dependencies.getPersistedSession(token);
   const phantomAdminId = session.phantomAdminId ?? null;
-  if (!persistedSession || persistedSession.userId !== user.id ||
-      !(persistedSession.expiresAt.getTime() > Date.now()) ||
-      persistedSession.isPhantom !== (phantomAdminId !== null) ||
-      persistedSession.phantomAdminId !== phantomAdminId) {
+  if (!matchesTrackingSession(persistedSession, user.id, phantomAdminId)) {
     throw new TrackingAccessError("AUTH_INVALID", "Your live-tracking session has ended. Sign in again.");
   }
 
@@ -227,6 +253,7 @@ export async function authorizeTrackingSession(
         : resource.storeOwnerId;
 
   return {
+    session: { id: persistedSession.id, userId: user.id, phantomAdminId },
     user,
     target: input.target,
     resourceId: input.resourceId,

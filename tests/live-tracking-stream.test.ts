@@ -2,15 +2,17 @@ import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { getTrackingStats, initLiveTracking } from "../server/live-tracking";
-import { authorizeTrackingSession, type TrackingAuthorization } from "../server/live-tracking-access";
+import { authorizeTrackingSession, isTrackingSessionCurrent, type TrackingAuthorization } from "../server/live-tracking-access";
 import { recordTelemetrySample } from "../server/operational-trace-service";
 
 vi.mock("../server/live-tracking-access", () => ({
   authorizeTrackingSession: vi.fn(async (request: Parameters<typeof authorizeTrackingSession>[0]) => ({
     ...request,
+    session: { id: 7, userId: 9, phantomAdminId: null },
     pilotId: request.mode === "pilot" ? 9 : null,
     marketplaceVehicleType: request.target === "order" && request.mode === "pilot" ? "van" : null,
   })),
+  isTrackingSessionCurrent: vi.fn(),
 }));
 vi.mock("../server/operational-trace-service", () => ({
   recordTelemetrySample: vi.fn(),
@@ -23,6 +25,8 @@ class TrackingSocket extends EventEmitter {
   send(message: string) {
     this.messages.push(JSON.parse(message));
   }
+
+  ping = vi.fn();
 
   close() {
     if (this.readyState === WebSocket.CLOSED) return;
@@ -41,6 +45,8 @@ const sockets: TrackingSocket[] = [];
 afterEach(() => {
   for (const socket of sockets.splice(0)) socket.close();
   vi.mocked(recordTelemetrySample).mockReset();
+  vi.mocked(isTrackingSessionCurrent).mockReset();
+  vi.useRealTimers();
 });
 
 it("keeps a pending sample out of replay and live updates after its broadcaster disconnects", async () => {
@@ -98,6 +104,7 @@ it("does not register a broadcaster after its assignment lookup finishes on a cl
     const pending = socket.receive({ type: "authenticate", mode: "pilot", token: "pilot" });
     socket.close();
     finishAuthorization({
+      session: { id: 7, userId: 9, phantomAdminId: null },
       user: {} as TrackingAuthorization["user"], target: "order", resourceId: 7, mode: "pilot",
       pilotId: 9, notificationRecipientId: null, marketplaceVehicleType: "van",
     });
@@ -146,3 +153,31 @@ it.each([{}, { vehicleType: "auto" }, { vehicleType: "drone" }, { vehicleType: "
     }
   },
 );
+
+
+it.each(["pilot", "subscriber"] as const)("closes an active %s when its login ends", async (mode) => {
+  vi.useFakeTimers();
+  vi.mocked(isTrackingSessionCurrent).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  const server = initLiveTracking();
+  const socket = new TrackingSocket();
+  sockets.push(socket);
+  server.emit("connection", socket, { url: "/ws/tracking?target=order&deliveryId=7", headers: { host: "localhost" } });
+
+  try {
+    await socket.receive({ type: "authenticate", mode, token: mode });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(isTrackingSessionCurrent).toHaveBeenCalledWith({ id: 7, userId: 9, phantomAdminId: null });
+    expect(socket.ping).toHaveBeenCalledOnce();
+    expect(socket.readyState).toBe(WebSocket.OPEN);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(socket.messages.at(-1)).toMatchObject({ type: "error", code: "AUTH_INVALID" });
+    expect(socket.readyState).toBe(WebSocket.CLOSED);
+    expect(getTrackingStats()).toEqual({ activeDeliveries: 0, totalSubscribers: 0, activePilots: 0 });
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(isTrackingSessionCurrent).toHaveBeenCalledTimes(2);
+  } finally {
+    server.close();
+  }
+});
