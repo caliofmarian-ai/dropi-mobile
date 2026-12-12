@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Keep same-second private parcel requests in order (#362)
+
+In **Shop → P2P → My private parcels**, the most recently created request appears first even if two requests have the same timestamp. An older request retains its chronological position. Both the current location-aware history and the legacy read use the same order. The existing screen renders the server order when it opens or refreshes. Isolated HTTP/MySQL verifies this with separate synthetic requests. Physical Android acceptance is tracked in #362.
+
 ## 2026-12-12 — Recheck viewer access during Live Tracking (#396)
 
 A Marketplace or B2B **Live Tracking** viewing connection checks the viewer's current account and current delivery participants on the existing heartbeat. If the account loses permission to watch, the existing Android screen receives the access error and clears the live sample. The isolated MySQL scenario checks reassigned couriers and confirms the B2B store owner can still watch. Socket tests verify disconnect and subscription cleanup. Physical Android acceptance is tracked in #396.

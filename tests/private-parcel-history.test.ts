@@ -43,7 +43,8 @@ describe("Private parcel history", () => {
   });
 
   it("queries by the authenticated owner for both keyed and legacy reads", async () => {
-    const where = vi.fn((_condition: SQL) => ({ orderBy: async () => [] }));
+    const orderBy = vi.fn(async (_date: SQL, _id: SQL) => []);
+    const where = vi.fn((_condition: SQL) => ({ orderBy }));
     db.getDb.mockResolvedValue({ select: () => ({ from: () => ({ where }) }) });
 
     await expect(customer(11).myPrivateParcels({ viewerId: 11 })).resolves.toEqual([]);
@@ -55,6 +56,8 @@ describe("Private parcel history", () => {
         params: [id],
       })),
     );
+    expect(orderBy.mock.calls.map((columns) => columns.map((column) => new MySqlDialect().sqlToQuery(column).sql)))
+      .toEqual(Array.from({ length: 3 }, () => ["`p2pParcelRequests`.`createdAt` desc", "`p2pParcelRequests`.`id` desc"]));
   });
 
   it("rejects precise locations from a session whose account has just been erased", async () => {
