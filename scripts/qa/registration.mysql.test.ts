@@ -13,7 +13,7 @@ import { createContext } from "../../server/_core/context";
 import { sendPlatformEmail } from "../../server/_core/mail";
 import { hashOneTimeCode } from "../../server/account-lifecycle";
 import { createUser, getDb, getUserById } from "../../server/db";
-import { authorizeTrackingSession } from "../../server/live-tracking-access";
+import { authorizeTrackingSession, isTrackingSessionCurrent } from "../../server/live-tracking-access";
 import { appRouter, type AppRouter } from "../../server/routers";
 
 // Capture outbound test mail. HTTP, sessions, the router and the migrated SQL database are real.
@@ -336,8 +336,11 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await store.update(orders).set({ status: "in_execution", deliveryAddress: "  " }).where(eq(orders.id, tracked.id));
   expect(await readStops()).toEqual({ pickup: "Synthetic pickup", destination: null, recordedDeliveryMode: null });
   const subscription = { token: directLogin.token, target: "order", resourceId: tracked.id, mode: "subscriber" } as const;
-  await expect(authorizeTrackingSession(subscription)).resolves.toMatchObject({ mode: "subscriber" });
+  const tracking = await authorizeTrackingSession(subscription);
+  expect(tracking.mode).toBe("subscriber");
+  await expect(isTrackingSessionCurrent(tracking.session)).resolves.toBe(true);
   await direct.dropiAuth.logout.mutate();
+  await expect(isTrackingSessionCurrent(tracking.session)).resolves.toBe(false);
   await expect(authorizeTrackingSession(subscription)).rejects.toMatchObject({ code: "AUTH_INVALID" });
   const freshLogin = await client().dropiAuth.login.mutate({ identifier: email, password });
   expect(freshLogin.token).not.toBe(directLogin.token);

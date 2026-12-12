@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-12 — Recheck the login for active Live Tracking connections (#396)
+
+In **Live Tracking** and **Broadcast Position**, the server checks the persisted session on the existing heartbeat. If the session ends or the account becomes inactive, the stream closes and the app can sign in again. Isolated MySQL confirms the session test after logout. The WebSocket regression verifies closure and cleanup for viewers and broadcasters. Physical Android acceptance is tracked in #396.
+
 ## 2026-12-12 — Check the saved login session on Live Tracking connections (#396)
 
 In **Live Tracking**, a new connection checks the signed-in account and its persisted session before opening the stream. The isolated MySQL scenario checks authorization before logout, rejects reconnect after logout and accepts the fresh sign-in on the same account. Physical Android acceptance is tracked in #396.

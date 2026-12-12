@@ -12,6 +12,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { URL } from "url";
 import {
   authorizeTrackingSession,
+  isTrackingSessionCurrent,
   TrackingAccessError,
   type TrackingAuthorization,
   type TrackingMode,
@@ -55,6 +56,7 @@ type AuthenticateMessage = {
 const activeDeliveries = new Map<string, TrackedDelivery>();
 const pilotConnections = new Map<WebSocket, PilotConnection>();
 const AUTH_TIMEOUT_MS = 10_000;
+const HEARTBEAT_INTERVAL_MS = 30_000;
 
 function streamKey(target: TrackingTarget, deliveryId: number): string {
   return `${target}:${deliveryId}`;
@@ -264,6 +266,7 @@ export function initLiveTracking(): WebSocketServer {
     let authorization: TrackingAuthorization | null = null;
     let subscriberStreamKey: string | null = null;
     let authenticating = false;
+    let checkingSession = false;
 
     const authTimeout = setTimeout(() => {
       if (!authorization) {
@@ -271,15 +274,35 @@ export function initLiveTracking(): WebSocketServer {
       }
     }, AUTH_TIMEOUT_MS);
 
-    const pingInterval = setInterval(() => {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.ping();
-      } else {
+    const pingInterval = setInterval(async () => {
+      if (ws.readyState !== WebSocket.OPEN) {
         clearInterval(pingInterval);
+        return;
       }
-    }, 30_000);
+      if (!authorization) return;
+      if (checkingSession) {
+        closeWithPolicyError(ws, "SESSION_CHECK_UNAVAILABLE", "Live tracking could not check the session. Retry tracking.");
+        return;
+      }
+
+      checkingSession = true;
+      try {
+        const current = await isTrackingSessionCurrent(authorization.session);
+        if (ws.readyState !== WebSocket.OPEN) return;
+        if (!current) {
+          closeWithPolicyError(ws, "AUTH_INVALID", "Your live-tracking session has ended. Sign in again.");
+          return;
+        }
+        ws.ping();
+      } catch {
+        closeWithPolicyError(ws, "SESSION_CHECK_UNAVAILABLE", "Live tracking could not check the session. Retry tracking.");
+      } finally {
+        checkingSession = false;
+      }
+    }, HEARTBEAT_INTERVAL_MS);
 
     ws.on("message", async (raw) => {
+      if (ws.readyState !== WebSocket.OPEN) return;
       const msg = parseMessage(raw);
       if (!msg) {
         sendJson(ws, { type: "error", code: "INVALID_JSON", message: "Invalid message format." });
