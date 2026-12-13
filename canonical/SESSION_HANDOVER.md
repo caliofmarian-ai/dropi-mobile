@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Verify the Marketplace merchant-to-courier handoff (#103)
+
+The existing isolated HTTP/MySQL fixture checks one synthetic order from **Store → Order Queue** to the courier's **Mission Radar**. Preparation and a failed READY write leave it out of the available list and produce no courier notice. A successful READY retry produces one in-app **Delivery available** notice. Voluntary acceptance moves the same order from available to assigned and records the assignment. Record authenticated physical Android acceptance and actual push delivery separately.
+
 ## 2026-12-13 — Show stored Marketplace transitions in Verified History (#103)
 
 In **My Deliveries → Order details → Verified History**, Android labels order creation and shows the previous and new statuses saved in each audit event. Older or unrecognized transition details use **Order status changed**. The app preserves the server's event order and displays the recorded actor role and timestamp. Record authenticated physical Android acceptance separately.

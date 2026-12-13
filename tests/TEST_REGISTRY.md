@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Verify the Marketplace merchant-to-courier handoff (#103)
+
+- Run the existing isolated merchant and courier scenario in `scripts/qa/registration.mysql.test.ts`. Check availability and the courier's in-app notifications during preparation, failed READY and successful READY retry. Require one notice and confirm that voluntary acceptance removes the order from the available list, adds it to the assigned list and records custody. This verifies HTTP and persistence with disposable data. Keep push delivery and physical Android acceptance separate.
+
 ## M1 — Show stored Marketplace transitions in Verified History (#103)
 
 - Check the recorded preparation-to-READY, fallback-to-completed and validation-to-cancelled pairs and the placement label. Missing or unknown status values must display **Order status changed**. On a compatible Android build, open **My Deliveries → Order details → Verified History** for an authorized synthetic order, refresh and check the recorded events in server order. Record physical Android acceptance separately.
