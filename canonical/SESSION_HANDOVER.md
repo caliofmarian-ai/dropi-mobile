@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Group merchant completed order totals by currency (#362)
+
+**Merchant Dashboard → Completed order totals** shows one amount per recorded currency and a count of orders without a verifiable total. The account-scoped portfolio API excludes cancelled orders and other merchants. The existing scalar field is retained for older Android clients. The C1 operations dashboard still has its separate summary. Record physical Android acceptance separately.
+
 ## 2026-12-13 — Preserve the original currency of Marketplace orders (#362)
 
 Checkout records the catalogue currency per order line and checks that every product shares one currency before stock or order writes. **My Deliveries**, **Order details**, **Store → Order Queue** and **History** display the total in the currency saved at checkout. An older order without a recorded currency shows **Total unavailable** on a compatible build. The isolated test checks currency persistence after a catalogue edit, mixed-cart rejection and legacy order reads. Physical Android acceptance is separate.

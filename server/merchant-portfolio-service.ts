@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { orders, products, stores } from "../drizzle/schema";
+import { readMarketplaceOrderCurrency } from "../shared/marketplace-policy";
 import { getDb } from "./db";
 
 export type MerchantPortfolioProduct = {
@@ -11,6 +12,7 @@ export type MerchantPortfolioProduct = {
 export type MerchantPortfolioOrder = {
   status: string;
   totalAmount: unknown;
+  items?: unknown;
 };
 
 export function buildMerchantPortfolioSummary(input: {
@@ -48,6 +50,8 @@ export function buildMerchantPortfolioSummary(input: {
     fallback: 0,
   };
   let completedRevenue = 0;
+  let unavailableOrders = 0;
+  const completedMinorByCurrency = new Map<string, number>();
 
   for (const order of input.orders) {
     if (order.status === "initiated" || order.status === "validated") orderCounts.new++;
@@ -57,8 +61,17 @@ export function buildMerchantPortfolioSummary(input: {
     if (order.status === "in_execution") orderCounts.inExecution++;
     if (order.status === "completed") {
       orderCounts.completed++;
-      const amount = Number(order.totalAmount ?? 0);
+      const amount = typeof order.totalAmount === "number" ||
+        (typeof order.totalAmount === "string" && order.totalAmount.trim())
+        ? Number(order.totalAmount) : NaN;
       if (Number.isFinite(amount)) completedRevenue += amount;
+      const currency = readMarketplaceOrderCurrency(order.items);
+      if (currency && Number.isFinite(amount)) {
+        const minor = Math.round(amount * 100);
+        completedMinorByCurrency.set(currency, (completedMinorByCurrency.get(currency) ?? 0) + minor);
+      } else {
+        unavailableOrders++;
+      }
     }
     if (order.status === "cancelled") orderCounts.cancelled++;
     if (order.status === "fallback") orderCounts.fallback++;
@@ -73,6 +86,13 @@ export function buildMerchantPortfolioSummary(input: {
     products: productCounts,
     orders: orderCounts,
     completedRevenue: Math.round(completedRevenue * 100) / 100,
+    completedOrderTotals: {
+      byCurrency: Array.from(completedMinorByCurrency.keys()).sort().map((currency) => ({
+        totalCurrency: currency,
+        totalAmount: completedMinorByCurrency.get(currency)! / 100,
+      })),
+      unavailableOrders,
+    },
     listingQuality: {
       approvalRate,
       needsAttention: productCounts.rejected + productCounts.suspended + productCounts.outOfStock,
@@ -91,7 +111,7 @@ export async function getMerchantPortfolioSummary(ownerId: number) {
     db.select({ status: products.status, isActive: products.isActive, stock: products.stock })
       .from(products)
       .where(eq(products.storeId, store.id)),
-    db.select({ status: orders.status, totalAmount: orders.totalAmount })
+    db.select({ status: orders.status, totalAmount: orders.totalAmount, items: orders.items })
       .from(orders)
       .where(eq(orders.merchantId, ownerId)),
   ]);

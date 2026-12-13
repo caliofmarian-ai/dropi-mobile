@@ -9,6 +9,7 @@ import { Text, View, TouchableOpacity, ScrollView, RefreshControl, ActivityIndic
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useDropiAuth } from "@/lib/auth-context";
+import { formatMarketplaceOrderTotal } from "@/lib/marketplace-data";
 import { trpc } from "@/lib/trpc";
 
 function StatCard({ title, value, subtitle, color }: { title: string; value: string; subtitle?: string; color: string }) {
@@ -31,22 +32,27 @@ function BadgeChip({ label, color }: { label: string; color: string }) {
 
 export default function MerchantDashboardScreen() {
   const router = useRouter();
-  const { user } = useDropiAuth();
+  const { user, loading } = useDropiAuth();
   const [refreshing, setRefreshing] = useState(false);
 
   // Fetch store data
   const storeQuery = trpc.store.getMyStore.useQuery();
   const productsQuery = trpc.product.myProducts.useQuery({ limit: 5 });
-  const portfolioQuery = trpc.store.portfolioSummary.useQuery();
+  const viewerId = user?.id;
+  const canReadPortfolio = !loading && user?.dropiRole === "merchant" && viewerId != null;
+  const portfolioQuery = trpc.store.portfolioSummary.useQuery({ viewerId: viewerId ?? 0 }, { enabled: canReadPortfolio });
 
   const store = storeQuery.data;
   const products = productsQuery.data;
-  const portfolio = portfolioQuery.data;
+  const portfolio = canReadPortfolio ? portfolioQuery.data : undefined;
+  const completedTotals = portfolioQuery.isError || portfolioQuery.isPaused ? undefined : portfolio?.completedOrderTotals;
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    Promise.all([storeQuery.refetch(), productsQuery.refetch(), portfolioQuery.refetch()]).finally(() => setRefreshing(false));
-  }, []);
+    const reads: Promise<unknown>[] = [storeQuery.refetch(), productsQuery.refetch()];
+    if (canReadPortfolio) reads.push(portfolioQuery.refetch());
+    void Promise.allSettled(reads).then(() => setRefreshing(false));
+  }, [storeQuery, productsQuery, portfolioQuery, canReadPortfolio]);
 
   // No store yet — show setup prompt
   if (!storeQuery.isLoading && !store) {
@@ -149,8 +155,24 @@ export default function MerchantDashboardScreen() {
           <StatCard title="Needs Attention" value={String(needsAttention)} color="#EF4444" />
         </View>
         <View className="bg-surface border border-border rounded-xl p-4 mb-4">
-          <Text className="text-xs text-muted">Completed-order revenue</Text>
-          <Text className="text-xl font-bold text-foreground mt-1">RON {portfolio?.completedRevenue.toFixed(2) || "0.00"}</Text>
+          <Text className="text-xs text-muted">Completed order totals</Text>
+          {completedTotals ? (
+            <>
+              {completedTotals.byCurrency.map((total) => (
+                <Text key={total.totalCurrency} className="text-xl font-bold text-foreground mt-1">{formatMarketplaceOrderTotal(total)}</Text>
+              ))}
+              {completedTotals.byCurrency.length === 0 && (
+                <Text className="text-sm text-muted mt-1">No totals with a recorded currency</Text>
+              )}
+              {completedTotals.unavailableOrders > 0 && (
+                <Text className="text-sm text-muted mt-1">Orders without a verifiable total: {completedTotals.unavailableOrders}</Text>
+              )}
+            </>
+          ) : (
+            <Text className="text-sm text-muted mt-1">
+              {canReadPortfolio && portfolioQuery.isPending && !portfolioQuery.isPaused ? "Loading completed order totals…" : "Completed order totals unavailable"}
+            </Text>
+          )}
           <Text className="text-xs text-muted mt-1">Listing approval: {portfolio?.listingQuality.approvalRate == null ? "Not enough reviewed listings" : `${portfolio.listingQuality.approvalRate}%`}</Text>
         </View>
 
