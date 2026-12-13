@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Keep Marketplace Verified History in transition order (#173)
+
+- Use the existing isolated merchant on a single Marketplace order. Record validation and preparation, then fail and retry the READY audit. Put the three persisted transitions in the same second. Read the timeline twice and require READY, PREPARING and VALIDATED in that order. Check that the READY transition still produces one customer notice.
+
 ## M1 — Save Marketplace checkout with its audit record (#103)
 
 - Use the existing synthetic customer in isolated MySQL. Force the creation audit to fail and check the checkout error, unchanged final stock and order counter, empty customer order list and absence of a merchant notice. Remove the failure and repeat the same checkout. Check one order, one stock decrement, the matching creation history and one merchant notice.

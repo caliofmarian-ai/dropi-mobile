@@ -340,15 +340,21 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
 
   const readyOrderUid = randomUUID();
   const [{ id: readyOrderId }] = await db.insert(orders).values({
-    ...newOrder, orderUid: readyOrderUid, status: "preparing", zone,
+    ...newOrder, orderUid: readyOrderUid, status: "initiated", zone,
   }).$returningId();
-  const markReady = () => owner.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "ready" });
+  const merchantTransition = (newStatus: "validated" | "preparing" | "ready") =>
+    owner.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus });
+  const markReady = () => merchantTransition("ready");
   const readReadyOrder = () => owner.api.operations.myOrderById.query({ viewerId: owner.id, id: readyOrderId });
   const readReadyTimeline = () => owner.api.operations.myOrderTimeline.query({ viewerId: owner.id, orderId: readyOrderId });
   const readReadyNotices = () => db.select().from(inAppNotifications).where(and(
     eq(inAppNotifications.userId, admin.id),
     eq(inAppNotifications.body, `${readyOrderUid}: preparing → ready.`),
   ));
+  await expect(merchantTransition("validated")).resolves.toMatchObject({ previousStatus: "initiated", status: "validated" });
+  await expect(merchantTransition("preparing")).resolves.toMatchObject({ previousStatus: "validated", status: "preparing" });
+  const historyBeforeReady = await readReadyTimeline();
+  expect(historyBeforeReady.events).toHaveLength(2);
   await db.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT marketplace_ready_qa_audit_failure
       CHECK (action <> 'order.status_transition' OR resourceId <> '${sql.raw(String(readyOrderId))}')
@@ -359,7 +365,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
       message: "The order status could not be recorded. Try again.",
     });
     await expect(readReadyOrder()).resolves.toMatchObject({ status: "preparing" });
-    await expect(readReadyTimeline()).resolves.toEqual({ events: [] });
+    await expect(readReadyTimeline()).resolves.toEqual(historyBeforeReady);
     await expect(readReadyNotices()).resolves.toEqual([]);
   } finally {
     await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT marketplace_ready_qa_audit_failure`);
@@ -372,11 +378,22 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     expect.objectContaining({ reason: expect.objectContaining({ message: "Transition ready → ready is not allowed." }) }),
   ]);
   await expect(readReadyOrder()).resolves.toMatchObject({ status: "ready" });
-  await expect(readReadyTimeline()).resolves.toEqual({ events: [expect.objectContaining({
+  // Force the transition records into the same second independently of runner speed.
+  await db.update(auditLogs).set({ createdAt: new Date("2026-01-03T11:00:00Z") }).where(and(
+    eq(auditLogs.resourceType, "order"), eq(auditLogs.resourceId, String(readyOrderId)),
+  ));
+  const transitions = [
+    { previousStatus: "preparing", newStatus: "ready" },
+    { previousStatus: "validated", newStatus: "preparing" },
+    { previousStatus: "initiated", newStatus: "validated" },
+  ];
+  const timeline = { events: transitions.map((transition) => expect.objectContaining({
     action: "order.status_transition",
     actorRole: "merchant",
-    details: expect.objectContaining({ orderUid: readyOrderUid, previousStatus: "preparing", newStatus: "ready" }),
-  })] });
+    details: expect.objectContaining({ orderUid: readyOrderUid, ...transition }),
+  })) };
+  await expect(readReadyTimeline()).resolves.toEqual(timeline);
+  await expect(readReadyTimeline()).resolves.toEqual(timeline);
   expect(await readReadyNotices()).toHaveLength(1);
 
   await db.update(b2bDeliveries).set({ assignedPilotId: crossChannel.id, deliveryAddress: " " })
