@@ -803,11 +803,16 @@ export const productRouter = router({
   // Admin: Moderate product (approve/reject)
   moderate: adminProcedure
     .input(z.object({
+      viewerId: z.number().int().positive().optional(),
       productId: z.number(),
       action: z.enum(["approve", "reject"]),
+      expectedStatus: z.literal("pending_review").optional(),
       note: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
+      if (input.viewerId !== undefined && input.viewerId !== ctx.user?.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "The moderation decision belongs to the current session." });
+      }
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
 
@@ -815,6 +820,9 @@ export const productRouter = router({
       return db.transaction(async (tx) => {
         const [product] = await tx.select().from(products).where(eq(products.id, input.productId)).for("update");
         if (!product) throw new Error("Product not found");
+        if (input.expectedStatus && product.status !== input.expectedStatus) {
+          throw new TRPCError({ code: "CONFLICT", message: "This product is no longer pending review." });
+        }
 
         if (input.action === "approve") {
           const [store] = await tx.select().from(stores).where(eq(stores.id, product.storeId)).limit(1);
@@ -874,20 +882,32 @@ export const productRouter = router({
       });
     }),
 
-  // Admin: List products pending review
+  // Keep the pending-review default for existing clients and dashboard counts.
   pendingReview: adminProcedure
     .input(z.object({
-      limit: z.number().min(1).max(100).default(50),
-      offset: z.number().min(0).default(0),
+      viewerId: z.number().int().positive().optional(),
+      status: z.enum(["pending_review", "approved", "rejected"]).default("pending_review"),
+      limit: z.number().int().min(1).max(100).default(50),
+      offset: z.number().int().min(0).default(0),
     }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      if (input.viewerId !== undefined && input.viewerId !== ctx.user?.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "The moderation queue belongs to the current session." });
+      }
       const db = await getDb();
-      if (!db) return { products: [], total: 0 };
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Product moderation queue unavailable." });
 
-      const results = await db.select().from(products).where(eq(products.status, "pending_review")).orderBy(products.createdAt).limit(input.limit).offset(input.offset);
-      const [countResult] = await db.select({ count: sql<number>`count(*)` }).from(products).where(eq(products.status, "pending_review"));
-
-      return { products: results, total: countResult?.count || 0 };
+      const status = eq(products.status, input.status);
+      const reviewed = input.status !== "pending_review";
+      return db.transaction(async (tx) => {
+        const results = await tx.select().from(products).where(status)
+          .orderBy(
+            reviewed ? desc(products.moderatedAt) : products.createdAt,
+            reviewed ? desc(products.id) : products.id,
+          ).limit(input.limit).offset(input.offset);
+        const [countResult] = await tx.select({ count: sql<number>`count(*)` }).from(products).where(status);
+        return { products: results, total: Number(countResult?.count ?? 0) };
+      });
     }),
 });
 
