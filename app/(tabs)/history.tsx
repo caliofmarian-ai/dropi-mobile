@@ -1,4 +1,5 @@
-import { Text, View, FlatList } from "react-native";
+import { Text, View, FlatList, TouchableOpacity } from "react-native";
+import { Link } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { useDropiAuth } from "@/lib/auth-context";
@@ -86,6 +87,17 @@ export default function HistoryScreen() {
               <Text className="text-xs text-muted">{new Date(item.createdAt).toLocaleDateString()}</Text>
               <Text className="text-sm font-medium text-foreground">₱{item.totalAmount}</Text>
             </View>
+            {role === "customer" && (
+              <Link href={{ pathname: "/order/[id]", params: { id: String(item.id) } }} asChild>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={`View order ${item.orderUid}`}
+                  className="mt-2 min-h-11 justify-center self-start rounded-lg bg-primary/10 px-3"
+                >
+                  <Text className="text-sm font-medium text-primary">View order</Text>
+                </TouchableOpacity>
+              </Link>
+            )}
           </View>
         )}
         ListEmptyComponent={showOrderFeedback ? (

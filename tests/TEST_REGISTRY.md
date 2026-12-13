@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Reopen Marketplace orders from customer History (#103)
+
+- Check the Android navigation contract with completed and cancelled customer rows. **View order** must use the selected order ID and open the existing authenticated details. On the exact installed APK, reopen a completed synthetic order, verify the recorded proof, confirm receipt and reopen the same order to verify its saved confirmation. Separately record the result on an authorized physical Android phone.
+
 ## M1 — Confirm Marketplace receipt once per saved proof (#103)
 
 - Use the existing disposable identities in `scripts/qa/registration.mysql.test.ts` to place one order, take it through READY, accept it and complete it with synthetic delivery proof. Submit two customer receipt confirmations concurrently. Require one new confirmation and one already-confirmed response. Check the courier proof and single customer attestation in the order trace and the completed order in customer history.
