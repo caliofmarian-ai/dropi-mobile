@@ -412,6 +412,9 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   });
   const originalDraft = await readAtomicDraft();
   expect(originalDraft?.deliveryBadges).toHaveLength(3);
+  await expect(owner.api.product.update.mutate({ productId, weight: 1800 }))
+    .rejects.toThrow("Product not found or does not belong to your store");
+  await expect(readAtomicDraft()).resolves.toEqual(originalDraft);
 
   await db.execute(sql`
     ALTER TABLE deliveryBadges ADD CONSTRAINT qa_block_catalogue_badge_update
