@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Marketplace Mission Radar order on refresh (#103)
+
+- Using the existing isolated courier, compare two READY orders with the same creation timestamp and an older order inserted later. The same-second rows keep their order on refresh and remain ahead of the older one. Compare two assigned orders with matching update timestamps, then record a later update and verify that assignment moves to the top. Record physical Android acceptance separately.
+
 ## M1 — Marketplace READY response after a notification lookup failure (#103)
 
 - With the existing isolated merchant, customer and courier identities, simulate an unavailable courier lookup during the READY transition. Verify that HTTP returns READY with zero couriers notified, the saved state and single audit agree, and the courier can find the order in Mission Radar. Verify the failure does not create a courier notice. The ordinary READY and checkout-to-receipt scenarios still run. Record push and physical Android acceptance separately.

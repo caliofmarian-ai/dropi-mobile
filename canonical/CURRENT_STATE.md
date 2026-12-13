@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Mission Radar**, Marketplace READY orders use recorded creation time and assigned orders use recorded update time. The order ID breaks ties in both feeds before their row limit, keeping the display consistent on refresh. Authenticated physical Android acceptance remains open in #103.
+
 In Marketplace **Store → Order Queue**, confirming READY returns the saved status even if the courier notification lookup fails after commit. Eligible couriers can still find the order in **Mission Radar**. Delivery of a push and authenticated physical Android acceptance remain open in #103.
 
 Live Tracking checks the persisted login session before admitting a new connection. After logout, reconnecting requires a fresh sign-in. Each sign-in produces a distinct token, including sign-ins within the same second. Open streams recheck the session on their existing 30-second heartbeat. Viewers and broadcasters disconnect when that session ends or the account is inactive. Authenticated physical Android acceptance remains open in #396.
