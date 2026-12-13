@@ -363,6 +363,8 @@ export const productRouter = router({
   update: protectedProcedure
     .input(z.object({
       productId: z.number(),
+      viewerId: z.number().int().positive().optional(),
+      expectedStatus: z.literal("draft").optional(),
       name: z.string().min(2).max(300).optional(),
       description: z.string().optional(),
       price: z.number().positive().optional(),
@@ -370,7 +372,7 @@ export const productRouter = router({
       category: z.string().optional(),
       subcategory: z.string().optional(),
       weight: productWeightSchema.optional(),
-      dimensions: productDimensionsSchema.optional(),
+      dimensions: productDimensionsSchema.nullable().optional(),
       stock: z.number().int().min(0).optional(),
       isFragile: z.boolean().optional(),
       requiresSpecialPackaging: z.boolean().optional(),
@@ -382,6 +384,9 @@ export const productRouter = router({
 
       const user = ctx.user;
       if (!user) throw new TRPCError({ code: "UNAUTHORIZED" });
+      if (input.viewerId !== undefined && user.id !== input.viewerId) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "This product edit belongs to another account." });
+      }
 
       return db.transaction(async (tx) => {
         const [store] = await tx.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
@@ -392,6 +397,9 @@ export const productRouter = router({
           .where(and(eq(products.id, input.productId), eq(products.storeId, store.id)))
           .for("update");
         if (!product) throw new Error("Product not found or does not belong to your store");
+        if (input.expectedStatus && product.status !== input.expectedStatus) {
+          throw new TRPCError({ code: "CONFLICT", message: "The product is no longer a draft." });
+        }
 
         const updateData: Partial<typeof products.$inferInsert> = {};
         if (input.name) updateData.name = input.name;
@@ -406,22 +414,32 @@ export const productRouter = router({
         if (input.cancellationPolicy !== undefined) updateData.cancellationPolicy = input.cancellationPolicy;
 
         const weight = input.weight?.toFixed(2);
+        const dimensions = input.dimensions === undefined ? product.dimensions : input.dimensions;
         const deliveryModes = weight !== undefined || input.dimensions !== undefined
-          ? calculateDeliveryModes(Number(weight ?? product.weight), input.dimensions ?? product.dimensions)
+          ? calculateDeliveryModes(Number(weight ?? product.weight), dimensions)
           : undefined;
         if (deliveryModes) {
           if (weight !== undefined) updateData.weight = weight;
-          if (input.dimensions) updateData.dimensions = input.dimensions;
+          if (input.dimensions !== undefined) updateData.dimensions = input.dimensions;
           updateData.deliveryModes = deliveryModes;
         }
 
         // If product was approved and key fields changed, reset to pending_review
-        if (product.status === "approved" && (input.name || input.description || input.price || input.category || input.weight || input.dimensions)) {
+        if (product.status === "approved" && (input.name || input.description || input.price || input.category || deliveryModes)) {
           updateData.status = "pending_review";
           updateData.isActive = false;
         }
 
-        await tx.update(products).set(updateData).where(eq(products.id, product.id));
+        const activeStore = tx.select({ id: stores.id }).from(stores).where(and(
+          eq(stores.id, store.id), eq(stores.ownerId, user.id), eq(stores.status, "active"),
+        ));
+        const [write] = await tx.update(products).set(updateData).where(and(
+          eq(products.id, product.id),
+          input.expectedStatus ? exists(activeStore) : undefined,
+        ));
+        if (input.expectedStatus && write.affectedRows !== 1) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Your store must be active to edit the draft." });
+        }
         if (deliveryModes) {
           const calculatedAt = new Date();
           for (const mode of ["drone", "terrestrial", "multimodal"] as const) {
@@ -445,92 +463,101 @@ export const productRouter = router({
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
 
-      const user = ctx.user as any;
+      const user = ctx.user;
+      if (!user) throw new TRPCError({ code: "UNAUTHORIZED" });
       if (input.viewerId !== undefined && user.id !== input.viewerId) {
         throw new TRPCError({ code: "FORBIDDEN", message: "This product submission belongs to another account." });
       }
-      const [store] = await db.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
-      if (!store) throw new Error("Store not found");
+      const { result, productName, storeName } = await db.transaction(async (tx) => {
+        const [store] = await tx.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
+        if (!store) throw new Error("Store not found");
 
-      const [product] = await db.select().from(products).where(and(eq(products.id, input.productId), eq(products.storeId, store.id))).limit(1);
-      if (!product) throw new Error("Product not found");
-      if (store.status !== "active") {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Your store must be active to submit products." });
-      }
-      if (product.status !== "draft" && product.status !== "rejected") {
-        throw new TRPCError({ code: "CONFLICT", message: "Only draft or rejected products can be submitted for review." });
-      }
+        // Read the same locked row used by parcel edits so moderation sees the committed draft.
+        const [product] = await tx.select().from(products)
+          .where(and(eq(products.id, input.productId), eq(products.storeId, store.id)))
+          .for("update");
+        if (!product) throw new Error("Product not found");
+        if (store.status !== "active") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Your store must be active to submit products." });
+        }
+        if (product.status !== "draft" && product.status !== "rejected") {
+          throw new TRPCError({ code: "CONFLICT", message: "Only draft or rejected products can be submitted for review." });
+        }
 
-      if (input.expectedStatus && product.status !== input.expectedStatus) {
-        throw new TRPCError({ code: "CONFLICT", message: "The product is no longer a draft." });
-      }
+        if (input.expectedStatus && product.status !== input.expectedStatus) {
+          throw new TRPCError({ code: "CONFLICT", message: "The product is no longer a draft." });
+        }
 
-      // === AUTO-MODERATION ENGINE ===
-      // Count previous rejections for this store
-      const [rejCount] = await db.select({ count: sql<number>`count(*)` })
-        .from(products)
-        .where(and(eq(products.storeId, store.id), eq(products.status, "rejected")));
+        // === AUTO-MODERATION ENGINE ===
+        // Count previous rejections for this store
+        const [rejCount] = await tx.select({ count: sql<number>`count(*)` })
+          .from(products)
+          .where(and(eq(products.storeId, store.id), eq(products.status, "rejected")));
 
-      const productData: ProductForModeration = {
-        name: product.name,
-        description: product.description,
-        price: parseFloat(product.price as any),
-        currency: product.currency,
-        category: product.category,
-        weight: parseFloat(product.weight as any),
-        dimensions: product.dimensions as any,
-        images: product.images as string[] | null,
-        isFragile: product.isFragile,
-        requiresSpecialPackaging: product.requiresSpecialPackaging,
-        stock: product.stock,
-      };
+        const productData: ProductForModeration = {
+          name: product.name,
+          description: product.description,
+          price: parseFloat(product.price as any),
+          currency: product.currency,
+          category: product.category,
+          weight: parseFloat(product.weight as any),
+          dimensions: product.dimensions as any,
+          images: product.images as string[] | null,
+          isFragile: product.isFragile,
+          requiresSpecialPackaging: product.requiresSpecialPackaging,
+          stock: product.stock,
+        };
 
-      const storeContext: StoreContext = {
-        trustScore: store.trustScore,
-        totalOrders: store.totalOrders,
-        previousRejections: rejCount?.count || 0,
-      };
+        const storeContext: StoreContext = {
+          trustScore: store.trustScore,
+          totalOrders: store.totalOrders,
+          previousRejections: rejCount?.count || 0,
+        };
 
-      const moderationResult = moderateProduct(productData, storeContext);
-      const moderationNote = formatViolationsForNote(moderationResult);
+        const moderationResult = moderateProduct(productData, storeContext);
+        const moderationNote = formatViolationsForNote(moderationResult);
 
-      const actions = { review: "pending_review", approve: "approved", reject: "rejected" } as const;
-      const action = actions[moderationResult.autoAction];
-      const autoModerated = action !== "pending_review";
-      const activeStore = db.select({ id: stores.id }).from(stores).where(and(
-        eq(stores.id, store.id), eq(stores.ownerId, user.id), eq(stores.status, "active"),
-      ));
-      const [write] = await db.update(products).set({
-        status: action,
-        isActive: action === "approved",
-        moderationNote: moderationResult.violations.length > 0 || autoModerated ? moderationNote : null,
-        ...(autoModerated ? { moderatedBy: null, moderatedAt: new Date() } : {}),
-      }).where(and(
-        eq(products.id, product.id),
-        eq(products.storeId, store.id),
-        eq(products.status, product.status),
-        exists(activeStore),
-      ));
-      if (write.affectedRows !== 1) {
-        throw new TRPCError({ code: "CONFLICT", message: "The product or store status changed. Refresh before submitting again." });
-      }
+        const actions = { review: "pending_review", approve: "approved", reject: "rejected" } as const;
+        const action = actions[moderationResult.autoAction];
+        const autoModerated = action !== "pending_review";
+        const activeStore = tx.select({ id: stores.id }).from(stores).where(and(
+          eq(stores.id, store.id), eq(stores.ownerId, user.id), eq(stores.status, "active"),
+        ));
+        const [write] = await tx.update(products).set({
+          status: action,
+          isActive: action === "approved",
+          moderationNote: moderationResult.violations.length > 0 || autoModerated ? moderationNote : null,
+          ...(autoModerated ? { moderatedBy: null, moderatedAt: new Date() } : {}),
+        }).where(and(
+          eq(products.id, product.id),
+          eq(products.storeId, store.id),
+          eq(products.status, product.status),
+          exists(activeStore),
+        ));
+        if (write.affectedRows !== 1) {
+          throw new TRPCError({ code: "CONFLICT", message: "The product or store status changed. Refresh before submitting again." });
+        }
 
-      if (action === "pending_review") {
+        const result = {
+          success: action !== "rejected",
+          autoModerated,
+          action,
+          reason: moderationResult.reason,
+          violations: action === "approved" ? [] : moderationResult.violations,
+        };
+        return { result, productName: product.name, storeName: store.name };
+      });
+
+      if (result.action === "pending_review") {
         try {
           await notifyOwner({
             title: "Product Pending Review",
-            content: `"${product.name}" from store "${store.name}" needs review. ${moderationResult.violations.length} warning(s) detected.`,
+            content: `"${productName}" from store "${storeName}" needs review. ${result.violations.length} warning(s) detected.`,
           });
         } catch { /* Notification failure does not undo the saved moderation status. */ }
       }
 
-      return {
-        success: action !== "rejected",
-        autoModerated,
-        action,
-        reason: moderationResult.reason,
-        violations: action === "approved" ? [] : moderationResult.violations,
-      };
+      return result;
     }),
 
   // Delete product (soft — set to draft and inactive)

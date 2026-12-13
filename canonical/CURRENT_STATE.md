@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Merchant → Products**, an active store owner can open a draft and edit its parcel measurements. Saving refreshes the product and catalogue delivery checks. Clearing the three sides removes the saved dimensions. The edit and submission use the same product lock, so moderation uses the recorded measurements. Physical Android acceptance is tracked in #71.
+
 In **Merchant → Products**, the server saves a new draft and its delivery badges together. A failed badge write rolls back the draft or edit. Concurrent parcel edits use the latest saved measurements. The Android screen, moderation rules and delivery assignment gates use the existing paths. Physical account acceptance remains open in #71 and #362.
 
 In **Merchant → Products**, a failed or paused catalogue read displays a retry. The list and count are scoped to the signed-in account. Empty filters have their own message, and pull-to-refresh reads the selected filter. Recent products on **Merchant Dashboard** use each product’s saved currency. Physical Android acceptance remains open in #71 and #362.

@@ -35,7 +35,7 @@ import {
   MARKETPLACE_CATEGORY_POLICIES,
   MARKETPLACE_DRONE_PARCEL_LIMITS,
   getMarketplaceDroneParcelFit,
-  isStorableMarketplaceWeight,
+  parseMarketplaceParcelInputs,
 } from "@/shared/marketplace-policy";
 
 const PARCEL_FIT_LABELS = {
@@ -43,11 +43,6 @@ const PARCEL_FIT_LABELS = {
   within_limits: "Within the drone parcel limits",
   outside_limits: "Outside the drone parcel limits",
 };
-
-function parseMeasurement(text: string): number {
-  const value = text.trim();
-  return /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(value) ? Number(value.replace(",", ".")) : NaN;
-}
 
 export default function ProductNewScreen() {
   const router = useRouter();
@@ -73,11 +68,9 @@ export default function ProductNewScreen() {
   const [requiresSpecialPackaging, setRequiresSpecialPackaging] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const weightGrams = parseMeasurement(weight);
-  const dimensionsEntered = [dimL, dimW, dimH].some((value) => value.trim() !== "");
-  const sides = { l: parseMeasurement(dimL), w: parseMeasurement(dimW), h: parseMeasurement(dimH) };
-  const dimensions = Object.values(sides).every((side) => Number.isFinite(side) && side > 0) ? sides : undefined;
-  const storedWeight = isStorableMarketplaceWeight(weightGrams) ? Number(weightGrams.toFixed(2)) : NaN;
+  const { weight: weightGrams, storedWeight, dimensions, invalidDimensions } = parseMarketplaceParcelInputs({
+    weight, l: dimL, w: dimW, h: dimH,
+  });
   const parcelFit = getMarketplaceDroneParcelFit(storedWeight, dimensions);
   const { weightGrams: maxDroneWeight, sideCm: maxDroneSide } = MARKETPLACE_DRONE_PARCEL_LIMITS;
 
@@ -104,7 +97,7 @@ export default function ProductNewScreen() {
       Alert.alert("Invalid weight", "Enter a positive weight below 1,000,000 grams.");
       return;
     }
-    if (dimensionsEntered && !dimensions) {
+    if (invalidDimensions) {
       Alert.alert("Incomplete dimensions", "Enter a positive length, width and height in centimetres, or leave all three fields blank.");
       return;
     }
@@ -120,7 +113,7 @@ export default function ProductNewScreen() {
         category,
         subcategory: subcategory.trim() || undefined,
         weight: weightGrams,
-        dimensions,
+        dimensions: dimensions ?? undefined,
         stock: stock ? parseInt(stock) : undefined,
         isFragile,
         requiresSpecialPackaging,
@@ -296,11 +289,12 @@ export default function ProductNewScreen() {
             <Text className="text-xs text-muted mb-1">Weight (grams) *</Text>
             <TextInput
               className="bg-surface border border-border rounded-xl px-4 py-3 text-foreground"
+              accessibilityLabel="Weight (grams)"
               value={weight}
               onChangeText={setWeight}
               placeholder="0"
               placeholderTextColor="#9BA1A6"
-              keyboardType="number-pad"
+              keyboardType="decimal-pad"
             />
           </View>
           <View className="flex-1">
