@@ -434,12 +434,12 @@ export const productRouter = router({
       }
       const [store] = await db.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
       if (!store) throw new Error("Store not found");
-      if (store.status !== "active") {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Your store must be active to submit products." });
-      }
 
       const [product] = await db.select().from(products).where(and(eq(products.id, input.productId), eq(products.storeId, store.id))).limit(1);
       if (!product) throw new Error("Product not found");
+      if (store.status !== "active") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Your store must be active to submit products." });
+      }
       if (product.status !== "draft" && product.status !== "rejected") {
         throw new TRPCError({ code: "CONFLICT", message: "Only draft or rejected products can be submitted for review." });
       }
