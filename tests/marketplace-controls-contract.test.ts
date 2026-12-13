@@ -68,6 +68,15 @@ test("product zone derives from store and merchant form cannot override it", () 
   assert.match(productNew, /Product listings inherit the store zone and cannot override it/);
 });
 
+test("the current merchant form requires a currency and submits the parsed amount", () => {
+  assert.match(productNew, /useState<FiatCurrency \| null>\(null\)/);
+  assert.match(productNew, /if \(!currency\).*Price currency required/);
+  assert.match(productNew, /const amount = parseFixedPrice\(price\)/);
+  assert.match(productNew, /mutateAsync\(\{[\s\S]*?price: amount,\s*currency,/);
+  assert.match(productNew, /Change currency[\s\S]*?setCurrency\(value\); setPrice\(""\)/);
+  assert.match(merchantProduct, /\{product\.currency\} \{product\.price\}/);
+});
+
 
 test("moving a store to another zone forces approved listings back through review", () => {
   assert.match(marketplaceRouter, /updateData\.zone && !sameMarketplaceZone\(updateData\.zone, store\.zone\)/);

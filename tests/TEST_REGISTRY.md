@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — New merchant product price currency (#362)
+
+- Check an authorized synthetic merchant and store in isolated MySQL. Create a draft in each supported currency and read back the exact amount, currency and draft state. Reject a crypto code, an amount requiring rounding and an amount outside the database range. Verify the earlier RON-labelled request and that another merchant cannot read these drafts. On compatible Android, check the selection and currency-change confirmation in **Merchant → Products → New Product**, then check the saved price in product details. Record the physical device separately.
+
 ## M1 — Mission Radar read and retry states (#103)
 
 - Check the READY API with an unavailable database, a successful empty result, and a failure before enriching a successful retry. On compatible Android as an authorized test delivery partner, verify that each Mission Radar feed shows checking, unavailable with **Try again**, and a confirmed empty or populated result. The ready count appears only after a successful read. Verify that retrying one feed leaves the other feed usable. Record physical device evidence separately.

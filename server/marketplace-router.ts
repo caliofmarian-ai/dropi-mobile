@@ -23,6 +23,7 @@ import { MARKETPLACE_CATEGORY_POLICIES, normalizeMarketplaceCategory, normalizeM
 import { assertVerifiedMarketplaceReview } from "./marketplace-review-policy";
 import { updateStoreTrustScore } from "./trust-engine";
 import { getMerchantPortfolioSummary } from "./merchant-portfolio-service";
+import { FIAT_CURRENCIES, isStorableFixedPrice } from "../shared/fiat-currency";
 
 const MARKETPLACE_CATEGORY_LABELS = MARKETPLACE_CATEGORY_POLICIES.map((policy) => policy.label);
 
@@ -280,8 +281,9 @@ export const productRouter = router({
     .input(z.object({
       name: z.string().min(2).max(300),
       description: z.string().optional(),
-      price: z.number().positive(),
-      currency: z.string().length(3).default("RON"),
+      price: z.number().refine(isStorableFixedPrice, "Enter a positive price with up to eight whole digits and two decimals."),
+      // Earlier standalone builds show Price (RON) and omit the currency field.
+      currency: z.string().trim().toUpperCase().pipe(z.enum(FIAT_CURRENCIES.map(({ code }) => code))).default("RON"),
       images: z.array(z.string()).optional(),
       category: z.string().min(1).max(100),
       subcategory: z.string().optional(),

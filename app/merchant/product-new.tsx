@@ -7,8 +7,8 @@
  * API contract (product.create):
  * - name: string (2-300)
  * - description?: string
- * - price: number (positive)
- * - currency?: string (3 chars, default "RON")
+ * - price: positive amount with up to two decimals
+ * - currency: selected fiat currency
  * - images?: string[]
  * - category: string (1-100)
  * - subcategory?: string
@@ -27,8 +27,10 @@ import { useState } from "react";
 import { Text, View, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert, Switch } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
+import { FiatCurrencyChoices } from "@/components/display-currency-picker";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
+import { parseFixedPrice, type FiatCurrency } from "@/shared/fiat-currency";
 import { MARKETPLACE_CATEGORY_POLICIES } from "@/shared/marketplace-policy";
 
 // Drone eligibility thresholds (from canonical docs)
@@ -40,11 +42,13 @@ export default function ProductNewScreen() {
   const createMutation = trpc.product.create.useMutation();
   const submitMutation = trpc.product.submitForReview.useMutation();
   const storeQuery = trpc.store.getMyStore.useQuery();
+  const utils = trpc.useUtils();
 
   // Form state
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
+  const [currency, setCurrency] = useState<FiatCurrency | null>(null);
   const [weight, setWeight] = useState(""); // grams
   const [dimL, setDimL] = useState("");
   const [dimW, setDimW] = useState("");
@@ -66,19 +70,35 @@ export default function ProductNewScreen() {
   const isDroneEligible = weightNum > 0 && weightNum <= DRONE_MAX_WEIGHT_G &&
     hasDims && lNum <= DRONE_MAX_DIM_CM && wNum <= DRONE_MAX_DIM_CM && hNum <= DRONE_MAX_DIM_CM;
 
+  const selectCurrency = (value: FiatCurrency | null) => {
+    if (!value || value === currency) return;
+    if (!currency || !price.trim()) {
+      setCurrency(value);
+      return;
+    }
+    Alert.alert("Change price currency?", `The amount will be cleared so you can enter the price in ${value}.`, [
+      { text: "Keep price", style: "cancel" },
+      { text: "Change currency", onPress: () => { setCurrency(value); setPrice(""); } },
+    ]);
+  };
+
   const handleSubmit = async (submitForReview: boolean) => {
     // Validation
     if (!name.trim()) { Alert.alert("Error", "Product name is required"); return; }
-    if (!price.trim() || isNaN(parseFloat(price)) || parseFloat(price) <= 0) { Alert.alert("Error", "Valid price is required"); return; }
+    if (!currency) { Alert.alert("Price currency required", "Choose PHP, EUR, USD or RON."); return; }
+    const amount = parseFixedPrice(price);
+    if (amount === undefined) { Alert.alert("Invalid price", "Enter a positive price with up to eight whole digits and two decimals."); return; }
     if (!category) { Alert.alert("Error", "Please select a category"); return; }
     if (!weight.trim() || isNaN(parseFloat(weight)) || parseFloat(weight) <= 0) { Alert.alert("Error", "Weight (grams) is required"); return; }
 
     setSaving(true);
+    let createdProductId: number | undefined;
     try {
       const result = await createMutation.mutateAsync({
         name: name.trim(),
         description: description.trim() || undefined,
-        price: parseFloat(price),
+        price: amount,
+        currency,
         category,
         subcategory: subcategory.trim() || undefined,
         weight: parseFloat(weight),
@@ -87,6 +107,7 @@ export default function ProductNewScreen() {
         isFragile,
         requiresSpecialPackaging,
       });
+      createdProductId = result.productId;
 
       // If user wants to submit for review immediately
       if (submitForReview && result.productId) {
@@ -124,15 +145,24 @@ export default function ProductNewScreen() {
         );
       }
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to create product");
+      if (createdProductId) {
+        Alert.alert(
+          "Product saved",
+          "Open the saved product to check its review status.",
+          [{ text: "View product", onPress: () => router.replace(`/merchant/product/${createdProductId}`) }],
+        );
+      } else {
+        Alert.alert("Error", err.message || "Failed to create product");
+      }
     } finally {
+      if (createdProductId) void utils.product.myProducts.invalidate();
       setSaving(false);
     }
   };
 
   return (
     <ScreenContainer edges={["top", "left", "right", "bottom"]} className="px-4 pt-4">
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
         {/* Header */}
         <View className="flex-row items-center mb-6">
           <TouchableOpacity onPress={() => safeGoBack(router)} style={{ marginRight: 12 }}>
@@ -202,11 +232,17 @@ export default function ProductNewScreen() {
         />
 
         {/* Price, Stock, Zone */}
+        <View className="mb-4">
+          <Text className="text-sm font-semibold text-foreground">Price currency *</Text>
+          <FiatCurrencyChoices label="Price currency" value={currency} onChange={selectCurrency} disabled={saving} />
+        </View>
         <View className="flex-row gap-3 mb-4">
           <View className="flex-1">
-            <Text className="text-sm font-semibold text-foreground mb-2">Price (RON) *</Text>
+            <Text className="text-sm font-semibold text-foreground mb-2">{currency ? `Price (${currency}) *` : "Price *"}</Text>
             <TextInput
               className="bg-surface border border-border rounded-xl px-4 py-3 text-foreground"
+              accessibilityLabel={currency ? `Price in ${currency}` : "Price"}
+              editable={!saving}
               value={price}
               onChangeText={setPrice}
               placeholder="0.00"
