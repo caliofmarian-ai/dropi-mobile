@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Save Marketplace transitions with their audit record (#102)
+
+In **Store → Order Queue**, marking an order READY reads its current state while holding the order row lock. The state and its audit record commit together. When the audit write fails, the screen shows the existing transition error and the order stays in preparation. Two concurrent submissions produce a single READY transition and a single customer notification in the isolated MySQL scenario. The existing authorization and READY sequence still apply. Authenticated physical Android acceptance remains open.
+
 ## 2026-12-13 — Scope Marketplace order reads to the current screen (#103)
 
 **Store → Order Queue** requests orders awaiting the merchant or ready for pickup. **Istoric** requests completed and cancelled Marketplace orders for the signed-in customer or merchant. The server applies these filters before the 100-order limit, so orders in other states cannot fill a screen's result. The previous request shape remains compatible with existing APKs. The isolated MySQL tests cover both screens and the merchant account check. Physical Android acceptance remains open.

@@ -277,43 +277,43 @@ export async function transitionMarketplaceOrder(input: {
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");
 
-  const rows = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
-  const order = rows[0];
-  if (!order) throw new Error("Order not found.");
+  const { order, previousStatus, pilotId, completionProofId } = await db.transaction(async (tx) => {
+    // Authorize against the current row while other submissions wait for this transition.
+    const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).limit(1).for("update");
+    if (!order) throw new Error("Order not found.");
 
-  const previousStatus = order.status as OrderStatus;
-  const ownerQaFixture = readOwnerQaMissionMetadata(order.items);
-  if (
-    ownerQaFixture &&
-    input.actor.dropiRole === "delivery_partner" &&
-    ownerQaFixture.targetPilotId !== input.actor.id
-  ) {
-    throw new Error("Owner QA mission is reserved for its governed TEST HUMAN Delivery Partner.");
-  }
-  const authorization = assertOrderTransitionAuthorized(
-    {
-      customerId: order.customerId,
-      merchantId: order.merchantId,
-      pilotId: order.pilotId ?? null,
-      status: previousStatus,
-    },
-    input.actor,
-    input.newStatus,
-  );
+    const previousStatus = order.status as OrderStatus;
+    const ownerQaFixture = readOwnerQaMissionMetadata(order.items);
+    if (
+      ownerQaFixture &&
+      input.actor.dropiRole === "delivery_partner" &&
+      ownerQaFixture.targetPilotId !== input.actor.id
+    ) {
+      throw new Error("Owner QA mission is reserved for its governed TEST HUMAN Delivery Partner.");
+    }
+    const authorization = assertOrderTransitionAuthorized(
+      {
+        customerId: order.customerId,
+        merchantId: order.merchantId,
+        pilotId: order.pilotId ?? null,
+        status: previousStatus,
+      },
+      input.actor,
+      input.newStatus,
+    );
 
-  if (input.newStatus === "completed" && !input.completionProof) {
-    throw new Error("Proof of delivery is required before an order can be completed.");
-  }
+    if (input.newStatus === "completed" && !input.completionProof) {
+      throw new Error("Proof of delivery is required before an order can be completed.");
+    }
 
-  const pilotId = authorization.assignPilotId ?? order.pilotId ?? null;
-  const update: Partial<typeof orders.$inferInsert> = { status: input.newStatus };
-  if (authorization.assignPilotId) update.pilotId = authorization.assignPilotId;
-  if (input.newStatus === "cancelled" || input.newStatus === "fallback") {
-    update.cancellationReason = input.reason?.trim() || null;
-  }
+    const pilotId = authorization.assignPilotId ?? order.pilotId ?? null;
+    const update: Partial<typeof orders.$inferInsert> = { status: input.newStatus };
+    if (authorization.assignPilotId) update.pilotId = authorization.assignPilotId;
+    if (input.newStatus === "cancelled" || input.newStatus === "fallback") {
+      update.cancellationReason = input.reason?.trim() || null;
+    }
 
-  let completionProofId: number | null = null;
-  await db.transaction(async (tx) => {
+    let completionProofId: number | null = null;
     await tx.update(orders).set(update).where(eq(orders.id, order.id));
 
     if (input.newStatus === "accepted") {
@@ -382,28 +382,35 @@ export async function transitionMarketplaceOrder(input: {
         },
       });
     }
-  });
 
-  const attribution = buildAuditAttribution("C1", input.auditSession);
-  await createAuditLog({
-    userId: input.actor.id,
-    userRole: authorization.actorKind,
-    action: "order.status_transition",
-    resourceType: "order",
-    resourceId: String(order.id),
-    details: {
-      orderUid: order.orderUid,
-      previousStatus,
-      newStatus: input.newStatus,
-      reason: input.reason || null,
-      pilotId,
-      completionProofId,
-    },
-    severity: transitionSeverity(input.newStatus),
-    channel: attribution.channel,
-    isPhantomMode: attribution.isPhantomMode,
-    phantomAdminId: attribution.phantomAdminId,
-    isAIAction: false,
+    try {
+      await tx.insert(auditLogs).values({
+        ...buildAuditAttribution("C1", input.auditSession),
+        userId: input.actor.id,
+        userRole: authorization.actorKind,
+        action: "order.status_transition",
+        resourceType: "order",
+        resourceId: String(order.id),
+        details: {
+          orderUid: order.orderUid,
+          previousStatus,
+          newStatus: input.newStatus,
+          reason: input.reason || null,
+          pilotId,
+          completionProofId,
+        },
+        severity: transitionSeverity(input.newStatus),
+        retentionClass: "operational",
+        isAIAction: false,
+      });
+    } catch (cause) {
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "The order status could not be recorded. Try again.",
+        cause,
+      });
+    }
+    return { order, previousStatus, pilotId, completionProofId };
   });
 
   await notifyOrderTransition({

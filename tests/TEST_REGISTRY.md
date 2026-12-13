@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Save Marketplace transitions with their audit record (#102)
+
+- With the existing isolated merchant, force the READY audit to fail. Check the HTTP response, the retained preparation state, the empty order history and the absence of a READY notice. Remove the failure and send two concurrent READY submissions. Confirm one success, one stale transition rejection, one history entry and one customer notice.
+
 ## M1 — Scope Marketplace order reads to the current screen (#103)
 
 - With the existing isolated MySQL accounts, place 100 newer orders outside the merchant queue and confirm that the older READY order still appears. Check merchant ownership, the legacy read, and the customer restriction on the merchant queue. Put 100 newer active orders ahead of the customer's finished orders and confirm that history still returns the completed and cancelled orders in the recorded sequence. Check that the Android screens select their matching reads.
