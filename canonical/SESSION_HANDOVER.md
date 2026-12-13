@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Record Marketplace product moderation decisions (#71)
+
+Manual product approval and rejection now commit with a decision audit. The isolated HTTP regression covers a denied merchant, rollback when the audit write fails, successful retry and the retained approval and rejection records. The existing Android moderation screen uses this server operation. Verify with authorized moderator and merchant roles on physical Android.
+
 ## 2026-12-13 — Correct and resubmit a rejected merchant listing (#71)
 
 Open **Merchant → Products → Rejected** and read the moderation note. Use **Correct listing** for the name, description, price in the recorded currency, category or parcel measurements. The photo can also be added, replaced or removed. Choose **Resubmit for Review** to run the existing checks. A corrected listing returns to the manual queue. A failed automated retry preserves the prior rejection and shows the remaining reason. Verify on a physical Android device with the authorized merchant and moderator roles.
