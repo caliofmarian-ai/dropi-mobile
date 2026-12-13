@@ -341,6 +341,27 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(merchantHistory.orders).toHaveLength(50);
   expect(merchantHistory.orders.every(({ status }) => status === "completed")).toBe(true);
 
+  const [currencyStore] = await db.insert(stores).values({
+    ownerId: outsider.id, name: "Synthetic currency store", type: "internal",
+    status: "active", zone, category: "Other",
+  }).$returningId();
+  const catalogueItem = { name: "Synthetic currency item", price: 250.75, category: "Other", weight: 300 };
+  for (const currency of ["PHP", "EUR", "USD", "RON"]) {
+    const saved = await outsider.api.product.create.mutate({ ...catalogueItem, currency });
+    await expect(outsider.api.product.getOwnedById.query({ id: saved.productId }))
+      .resolves.toMatchObject({ currency, price: "250.75", status: "draft", isActive: false });
+    await expect(owner.api.product.getOwnedById.query({ id: saved.productId })).resolves.toBeNull();
+  }
+  const legacy = await outsider.api.product.create.mutate(catalogueItem);
+  await expect(outsider.api.product.getOwnedById.query({ id: legacy.productId }))
+    .resolves.toMatchObject({ currency: "RON", price: "250.75" });
+  for (const invalid of [{ currency: "BTC" }, { currency: "PHP", price: 250.755 }, { currency: "PHP", price: 100_000_000 }]) {
+    await expect(outsider.api.product.create.mutate({ ...catalogueItem, ...invalid }))
+      .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
+  }
+  const currencyProducts = await db.select({ id: products.id }).from(products).where(eq(products.storeId, currencyStore.id));
+  expect(currencyProducts).toHaveLength(5);
+
   // The earlier outside-merchant checks are complete. Reuse that disposable
   // identity as the buyer, without provisioning another QA account.
   await db.update(users).set({ dropiRole: "customer" }).where(eq(users.id, outsider.id));

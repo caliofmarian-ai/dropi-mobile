@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Choose the currency of a new merchant product (#362)
+
+**Merchant → Products → New Product** asks for PHP, EUR, USD or RON before saving or submitting a product. The price field accepts a decimal comma or point and confirms before clearing an entered amount when the seller changes currencies. Product details display the saved amount and currency. Earlier standalone APKs display **Price (RON)** and retain their create request. Product moderation uses the existing workflow. Reference conversion and physical Android acceptance are separate.
+
 ## 2026-12-13 — Distinguish unavailable Marketplace feeds in Mission Radar (#103)
 
 **Mission Radar → Marketplace — READY** shows the available count after its read completes. **My Marketplace Deliveries** reports its own result. Either feed can be retried if it is unavailable. Cards and actions pause while their feed refreshes. The server distinguishes a failed READY read from a successful empty result. Record physical Android acceptance separately.

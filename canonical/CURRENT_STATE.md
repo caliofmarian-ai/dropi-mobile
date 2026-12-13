@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Merchant → Products → New Product**, compatible clients require a price currency. PHP, EUR, USD and RON are saved with the exact two-decimal amount. Older standalone builds that label their price RON still use the compatible create request. Currency conversion and physical Android acceptance remain open in #362.
+
 In **Mission Radar**, the available and assigned Marketplace feeds report loading, unavailable and empty states independently. Each unavailable feed offers a retry. The READY API reports a database outage as unavailable. Authenticated physical Android acceptance is tracked in #103.
 
 In **Analytics → Completed order totals**, the C1 analyst sees completed Marketplace amounts grouped by recorded currency. Orders with missing or inconsistent currency evidence are counted separately. The existing permission check applies. Physical Android acceptance is tracked in #362.
