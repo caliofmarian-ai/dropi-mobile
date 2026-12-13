@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Edit parcel measurements from merchant draft details (#71)
+
+- In isolated MySQL over HTTP, verify scoped draft edits, explicit removal of dimensions, refreshed delivery badges, rejection for suspended stores and stale draft status, and a concurrent edit and moderation submission. On compatible Android, open a merchant draft and verify decimal input, partial side validation, cancel, save and the refreshed catalogue checks. Record signed-in physical Android separately.
+
 ## M1 — Merchant product and delivery badge transaction (#71, #362)
 
 - In isolated MySQL over HTTP, fail the last badge insert and verify the submitted draft is absent from the merchant catalogue. Retry after removing the fault and verify one draft with three badges. Fail the last badge update and verify the product and badges match their original values. Apply weight and size edits concurrently and verify the resulting measurements and all three delivery badges.

@@ -4,13 +4,14 @@
  * Shows the saved product and its moderation status, with draft submission and deletion.
  */
 import { useRef, useState } from "react";
-import { Text, View, TouchableOpacity, ScrollView, ActivityIndicator, Alert } from "react-native";
+import { Text, View, TouchableOpacity, ScrollView, ActivityIndicator, Alert, TextInput } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
 import { useDropiAuth } from "@/lib/auth-context";
-import { getMarketplaceDroneParcelFit } from "@/shared/marketplace-policy";
+import { TRPCClientError } from "@trpc/client";
+import { getMarketplaceDroneParcelFit, parseMarketplaceParcelInputs } from "@/shared/marketplace-policy";
 
 const STATUS_COLORS: Record<string, string> = {
   approved: "#10B981",
@@ -34,6 +35,19 @@ const DELIVERY_ICONS: Record<string, { icon: string; color: string; label: strin
   multimodal: { icon: "🔄", color: "#10B981", label: "Ground and drone" },
 };
 
+const PARCEL_FIELDS = [
+  ["weight", "Weight (grams)"],
+  ["l", "Length (cm)"],
+  ["w", "Width (cm)"],
+  ["h", "Height (cm)"],
+] as const;
+
+type ParcelEdit = {
+  viewerId: number;
+  productId: number;
+  fields: Record<(typeof PARCEL_FIELDS)[number][0], string>;
+};
+
 export default function MerchantProductDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -43,6 +57,8 @@ export default function MerchantProductDetailScreen() {
   const [deleting, setDeleting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submissionInFlight = useRef(false);
+  const savingMeasurements = useRef(false);
+  const [parcelEdit, setParcelEdit] = useState<ParcelEdit | null>(null);
 
   const utils = trpc.useUtils();
   const productQuery = trpc.product.getOwnedById.useQuery(
@@ -51,6 +67,7 @@ export default function MerchantProductDetailScreen() {
   );
   const submitMutation = trpc.product.submitForReview.useMutation();
   const removeMutation = trpc.product.remove.useMutation();
+  const updateMutation = trpc.product.update.useMutation();
 
   const product = viewerId === undefined ? undefined : productQuery.data;
 
@@ -88,8 +105,11 @@ export default function MerchantProductDetailScreen() {
     );
   }
 
+  const editing = product.status === "draft" && parcelEdit?.viewerId === viewerId && parcelEdit?.productId === product.id ? parcelEdit : null;
+  const busy = submitting || deleting || productQuery.isFetching || updateMutation.isPending;
+
   const handleSubmitForReview = async () => {
-    if (product.status !== "draft" || productQuery.isFetching || deleting || submissionInFlight.current) return;
+    if (product.status !== "draft" || busy || editing || savingMeasurements.current || submissionInFlight.current) return;
     submissionInFlight.current = true;
     setSubmitting(true);
 
@@ -115,6 +135,7 @@ export default function MerchantProductDetailScreen() {
   };
 
   const handleDelete = () => {
+    if (busy || editing || savingMeasurements.current || submissionInFlight.current) return;
     Alert.alert(
       "Delete Product",
       `Are you sure you want to delete "${product.name}"? This will deactivate the product.`,
@@ -146,13 +167,46 @@ export default function MerchantProductDetailScreen() {
   // Dimensions from product (stored as { l, w, h })
   const dims = product.dimensions as { l: number; w: number; h: number } | null;
 
+  const saveParcelMeasurements = async () => {
+    if (!editing || busy || savingMeasurements.current || submissionInFlight.current) return;
+    const { weight, storedWeight, dimensions, invalidDimensions } = parseMarketplaceParcelInputs(editing.fields);
+    if (!Number.isFinite(storedWeight)) {
+      Alert.alert("Invalid weight", "Enter a positive weight below 1,000,000 grams.");
+      return;
+    }
+    if (invalidDimensions) {
+      Alert.alert("Incomplete dimensions", "Enter all three positive dimensions or leave all three blank.");
+      return;
+    }
+
+    savingMeasurements.current = true;
+    try {
+      await updateMutation.mutateAsync({
+        productId: editing.productId, viewerId: editing.viewerId, expectedStatus: "draft", weight, dimensions,
+      });
+      await productQuery.refetch();
+      void utils.product.myProducts.invalidate();
+      setParcelEdit((current) => current === editing ? null : current);
+    } catch (error) {
+      if (error instanceof TRPCClientError && error.data?.code === "CONFLICT") {
+        await productQuery.refetch();
+        setParcelEdit((current) => current === editing ? null : current);
+        Alert.alert("Draft changed", "The product is no longer a draft.");
+      } else {
+        Alert.alert("Could not confirm the save", "Your measurements are still in the form. You can try again.");
+      }
+    } finally {
+      savingMeasurements.current = false;
+    }
+  };
+
   // Delivery badges from the joined relation
   const badges = product.deliveryBadges || [];
   const parcelFit = getMarketplaceDroneParcelFit(Number(product.weight), product.dimensions);
 
   return (
     <ScreenContainer edges={["top", "left", "right", "bottom"]} className="px-4 pt-4">
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
         {/* Header */}
         <View className="flex-row items-center mb-6">
           <TouchableOpacity onPress={() => safeGoBack(router)} style={{ marginRight: 12 }}>
@@ -209,6 +263,44 @@ export default function MerchantProductDetailScreen() {
             <InfoRow label="Special Packaging" value={product.requiresSpecialPackaging ? "Required" : "Not needed"} />
           </View>
         </View>
+
+        {product.status === "draft" && viewerId !== undefined && (editing ? (
+          <View className="bg-surface border border-border rounded-2xl p-4 mb-4 gap-3">
+            <Text className="font-semibold text-foreground">Edit parcel measurements</Text>
+            <Text className="text-sm text-muted">Weight is required. Leave all three sides blank to remove the dimensions.</Text>
+            {PARCEL_FIELDS.map(([key, label]) => (
+              <View key={key}>
+                <Text className="text-sm text-muted mb-1">{label}</Text>
+                <TextInput
+                  className="border border-border rounded-xl px-4 py-3 text-foreground"
+                  accessibilityLabel={label}
+                  keyboardType="decimal-pad"
+                  editable={!busy}
+                  value={editing.fields[key]}
+                  onChangeText={(value) => setParcelEdit((current) => current && {
+                    ...current, fields: { ...current.fields, [key]: value },
+                  })}
+                />
+              </View>
+            ))}
+            <TouchableOpacity accessibilityRole="button" className="bg-primary rounded-xl py-3 items-center"
+              disabled={busy} onPress={() => void saveParcelMeasurements()}>
+              <Text className="font-semibold text-background">{busy ? "Saving…" : "Save measurements"}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" className="py-2 items-center"
+              disabled={busy} onPress={() => setParcelEdit(null)}>
+              <Text className="font-semibold text-primary">Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <TouchableOpacity accessibilityRole="button" className="border border-border rounded-xl py-3 items-center mb-4"
+            disabled={busy} onPress={() => setParcelEdit({
+              viewerId, productId: product.id,
+              fields: { weight: product.weight, l: String(dims?.l ?? ""), w: String(dims?.w ?? ""), h: String(dims?.h ?? "") },
+            })}>
+            <Text className="font-semibold text-primary">Edit parcel measurements</Text>
+          </TouchableOpacity>
+        ))}
 
         {/* Delivery Badges */}
         <View className="bg-surface border border-border rounded-2xl p-4 mb-4">
@@ -275,7 +367,7 @@ export default function MerchantProductDetailScreen() {
               className="bg-primary rounded-2xl py-4 items-center"
               activeOpacity={0.8}
               onPress={() => void handleSubmitForReview()}
-              disabled={submitting || deleting || productQuery.isFetching}
+              disabled={busy || Boolean(editing)}
             >
               <Text className="text-background font-semibold text-base">
                 {submitting ? "Checking review status…" : "Submit for Review"}
@@ -287,7 +379,7 @@ export default function MerchantProductDetailScreen() {
             className="bg-error/10 border border-error/30 rounded-2xl py-4 items-center"
             activeOpacity={0.7}
             onPress={handleDelete}
-            disabled={deleting || submitting || productQuery.isFetching}
+            disabled={busy || Boolean(editing)}
           >
             {deleting ? (
               <ActivityIndicator color="#EF4444" />

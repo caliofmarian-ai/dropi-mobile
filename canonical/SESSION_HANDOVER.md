@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Edit merchant draft parcel measurements (#71)
+
+In **Merchant → Products**, open a draft and choose **Edit parcel measurements**. Enter weight and all three sides, or leave all sides blank to clear them. Tap **Save measurements** to reload the recorded details and catalogue checks. An inactive store or a draft that has already gone to review cannot save through this action. The existing per-order delivery gate still applies. Verify the signed-in flow on physical Android separately.
+
 ## 2026-12-13 — Save merchant products and delivery badges together (#71, #362)
 
 In **Merchant → Products**, a server-side write failure can no longer leave a draft without its badges or an edit with partially updated delivery eligibility. Isolated HTTP QA covers rollback, retry and concurrent changes to the parcel. The existing Android **Save as Draft** action uses the creation procedure. The update procedure has HTTP coverage. Physical merchant acceptance remains open.

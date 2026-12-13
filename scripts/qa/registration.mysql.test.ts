@@ -500,6 +500,41 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(outsider.api.product.getOwnedById.query({ id: rejectedDraft.productId, viewerId: outsider.id }))
     .resolves.toMatchObject({ currency: "EUR", status: "rejected", isActive: false });
 
+  const parcelEdit = { productId, viewerId: outsider.id, expectedStatus: "draft" as const };
+  await expect(owner.api.product.update.mutate({ ...parcelEdit, weight: 1500 }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(outsider.api.product.update.mutate({ ...parcelEdit, dimensions: { ...exactFit, h: 0 } }))
+    .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
+  await db.update(stores).set({ status: "suspended" }).where(eq(stores.id, currencyStore.id));
+  await expect(outsider.api.product.update.mutate({ ...parcelEdit, weight: 1500 }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await db.update(stores).set({ status: "active" }).where(eq(stores.id, currencyStore.id));
+
+  await expect(outsider.api.product.update.mutate({ ...parcelEdit, weight: 1500.25, dimensions: null }))
+    .resolves.toEqual({ success: true });
+  await expect(readAtomicDraft()).resolves.toMatchObject({
+    weight: "1500.25", dimensions: null, deliveryModes: ["terrestrial"], status: "draft",
+    deliveryBadges: expect.arrayContaining([expect.objectContaining({ mode: "drone", isEligible: false })]),
+  });
+  const [editAttempt, submission] = await Promise.allSettled([
+    outsider.api.product.update.mutate({ ...parcelEdit, weight: 50001, dimensions: exactFit }),
+    outsider.api.product.submitForReview.mutate(parcelEdit),
+  ]);
+  if (submission.status !== "fulfilled") throw submission.reason;
+  expect(submission.value.action).toBe("pending_review");
+  const warnings = submission.value.violations.map(({ rule }) => rule);
+  if (editAttempt.status === "fulfilled") {
+    expect(warnings).toContain("WEIGHT_EXCEEDS_LIMIT");
+    await expect(readAtomicDraft()).resolves.toMatchObject({ weight: "50001.00", dimensions: exactFit });
+  } else {
+    expect(editAttempt.reason).toMatchObject({ data: { code: "CONFLICT" } });
+    expect(warnings).not.toContain("WEIGHT_EXCEEDS_LIMIT");
+    await expect(readAtomicDraft()).resolves.toMatchObject({ weight: "1500.25", dimensions: null });
+  }
+  await expect(outsider.api.product.update.mutate({ ...parcelEdit, weight: 1600 }))
+    .rejects.toMatchObject({ data: { code: "CONFLICT" } });
+  await expect(client().product.getById.query({ id: productId, zone })).resolves.toBeNull();
+
   // The earlier outside-merchant checks are complete. Reuse that disposable
   // identity as the buyer, without provisioning another QA account.
   await db.update(users).set({ dropiRole: "customer" }).where(eq(users.id, outsider.id));

@@ -9,6 +9,7 @@ import {
   isStorableMarketplaceWeight,
   normalizeMarketplaceCategory,
   normalizeMarketplaceZone,
+  parseMarketplaceParcelInputs,
   readMarketplaceOrderCurrency,
   sameMarketplaceZone,
 } from "../shared/marketplace-policy";
@@ -26,6 +27,21 @@ test("the drone catalogue check requires a complete package and includes the siz
   assert.equal(isStorableMarketplaceWeight(0.01), true);
   assert.equal(isStorableMarketplaceWeight(999999.99), true);
   assert.equal(isStorableMarketplaceWeight(1_000_000), false);
+});
+
+test("parcel forms accept decimal comma and distinguish cleared from incomplete dimensions", () => {
+  const box = { weight: "2000,005", l: "30", w: "29,5", h: "30.0" };
+  const full = parseMarketplaceParcelInputs(box);
+  assert.deepEqual(full.dimensions, { l: 30, w: 29.5, h: 30 });
+  assert.equal(full.invalidDimensions, false);
+  assert.equal(full.storedWeight, Number((2000.005).toFixed(2)));
+  const cleared = parseMarketplaceParcelInputs({ ...box, l: "", w: " ", h: "" });
+  assert.equal(cleared.dimensions, null);
+  assert.equal(cleared.invalidDimensions, false);
+  for (const h of ["", "0", "-1", "1e2"]) {
+    assert.equal(parseMarketplaceParcelInputs({ ...box, h }).invalidDimensions, true);
+  }
+  assert.ok(Number.isNaN(parseMarketplaceParcelInputs({ ...box, weight: ".001" }).storedWeight));
 });
 
 test("order totals use a recorded currency only when every saved line agrees", () => {

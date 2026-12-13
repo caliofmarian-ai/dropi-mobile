@@ -21,6 +21,20 @@ export function isStorableMarketplaceWeight(weightGrams: number): boolean {
   return storedWeight > 0 && storedWeight <= 999999.99;
 }
 
+export function parseMarketplaceParcelInputs(fields: { weight: string; l: string; w: string; h: string }) {
+  const parseMeasurement = (text: string) => {
+    const value = text.trim();
+    return /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(value) ? Number(value.replace(",", ".")) : NaN;
+  };
+  const weight = parseMeasurement(fields.weight);
+  const storedWeight = isStorableMarketplaceWeight(weight) ? Number(weight.toFixed(2)) : NaN;
+  const hasDimensions = [fields.l, fields.w, fields.h].some((value) => value.trim() !== "");
+  const sides = { l: parseMeasurement(fields.l), w: parseMeasurement(fields.w), h: parseMeasurement(fields.h) };
+  const dimensions = Object.values(sides).every((side) => Number.isFinite(side) && side > 0) ? sides : null;
+
+  return { weight, storedWeight, dimensions, invalidDimensions: hasDimensions && dimensions === null };
+}
+
 export function getMarketplaceDroneParcelFit(weightGrams: number, dimensions: unknown) {
   if (!Number.isFinite(weightGrams) || weightGrams <= 0 || !dimensions || typeof dimensions !== "object") {
     return "unavailable";
