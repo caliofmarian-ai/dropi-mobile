@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Marketplace READY response after a notification lookup failure (#103)
+
+- With the existing isolated merchant, customer and courier identities, simulate an unavailable courier lookup during the READY transition. Verify that HTTP returns READY with zero couriers notified, the saved state and single audit agree, and the courier can find the order in Mission Radar. Verify the failure does not create a courier notice. The ordinary READY and checkout-to-receipt scenarios still run. Record push and physical Android acceptance separately.
+
 ## M1 — Reopen Marketplace orders from customer History (#103)
 
 - Check the Android navigation contract with completed and cancelled customer rows. **View order** must use the selected order ID and open the existing authenticated details. On the exact installed APK, reopen a completed synthetic order, verify the recorded proof, confirm receipt and reopen the same order to verify its saved confirmation. Separately record the result on an authorized physical Android phone.

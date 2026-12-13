@@ -1,7 +1,7 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-12-12
+> Updated: 2026-12-13
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
@@ -31,6 +31,8 @@ For a new working session:
 Repository code/contracts remain the implementation source of truth. Canon remains the strategic/governance authority. Conflicts are documented and reconciled rather than silently ignored.
 
 ## 3. Canonical main checkpoint
+
+In Marketplace **Store → Order Queue**, confirming READY returns the saved status even if the courier notification lookup fails after commit. Eligible couriers can still find the order in **Mission Radar**. Delivery of a push and authenticated physical Android acceptance remain open in #103.
 
 Live Tracking checks the persisted login session before admitting a new connection. After logout, reconnecting requires a fresh sign-in. Each sign-in produces a distinct token, including sign-ins within the same second. Open streams recheck the session on their existing 30-second heartbeat. Viewers and broadcasters disconnect when that session ends or the account is inactive. Authenticated physical Android acceptance remains open in #396.
 
