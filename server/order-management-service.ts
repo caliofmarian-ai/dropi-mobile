@@ -75,14 +75,23 @@ export async function createMarketplaceOrder(input: {
     throw new Error("Selected Marketplace store is outside the requested zone.");
   }
 
-  const normalizedItems = input.items.filter(
-    (line) => Number.isSafeInteger(line.productId) && line.productId > 0 && Number.isSafeInteger(line.quantity) && line.quantity > 0,
-  );
-  if (normalizedItems.length === 0 || normalizedItems.length !== input.items.length) {
+  if (input.items.length === 0) {
     throw new Error("Order items are invalid.");
   }
 
-  const productIds = [...new Set(normalizedItems.map((line) => line.productId))];
+  const quantityByProduct = new Map<number, number>();
+  for (const { productId, quantity } of input.items) {
+    if (!Number.isSafeInteger(productId) || productId <= 0 || !Number.isSafeInteger(quantity) || quantity <= 0) {
+      throw new Error("Order items are invalid.");
+    }
+    const total = (quantityByProduct.get(productId) ?? 0) + quantity;
+    if (!Number.isSafeInteger(total)) {
+      throw new Error("Order items are invalid.");
+    }
+    quantityByProduct.set(productId, total);
+  }
+  const normalizedItems = Array.from(quantityByProduct, ([productId, quantity]) => ({ productId, quantity }));
+  const productIds = [...quantityByProduct.keys()];
   const productRows = await db
     .select()
     .from(products)
@@ -135,9 +144,11 @@ export async function createMarketplaceOrder(input: {
   });
 
   const orderUid = randomUUID();
+  // Acquire product locks in the same order across overlapping carts.
+  const stockUpdates = [...normalizedItems].sort((a, b) => a.productId - b.productId);
   const orderId = await db.transaction(async (tx) => {
     // The conditional update prevents concurrent checkouts from selling the same final stock.
-    for (const line of normalizedItems) {
+    for (const line of stockUpdates) {
       const product = productsById.get(line.productId)!;
       if (product.stock != null) {
         const updateResult = await tx

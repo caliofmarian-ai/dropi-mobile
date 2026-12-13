@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Count each product once per Marketplace order (#103)
+
+**Cart → Place order** combines repeated product lines, preserving their total quantity and the first appearance of each product in the saved order. Inventory updates acquire product locks in product ID order across carts. The isolated HTTP/MySQL test checks total price, quantity, the order count, rollback after an audit failure and two concurrent carts with reversed product order. Record physical Android acceptance separately.
+
 ## 2026-12-13 — Keep Marketplace Mission Radar order stable on refresh (#103)
 
 **Marketplace — READY** lists the newest recorded creations first. **My Marketplace Deliveries** lists the most recently updated assignments first. Both use the larger order ID first when timestamps match. The existing Android client reads the server order. Isolated HTTP/MySQL verifies same-second rows, refresh and a more recent assignment update. Record physical Android acceptance separately.

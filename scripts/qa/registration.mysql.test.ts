@@ -658,11 +658,11 @@ it("keeps account profiles consistent in the directory and when switching sessio
   }).$returningId();
   const [{ id: checkoutProductId }] = await store.insert(products).values({
     storeId: checkoutStoreId, name: "Synthetic final item", price: "17.50", weight: "300.00",
-    category: "Other", zone: checkoutZone, status: "approved", isActive: true, stock: 1, orderCount: 4,
+    category: "Other", zone: checkoutZone, status: "approved", isActive: true, stock: 2, orderCount: 4,
   }).$returningId();
   const checkout = () => direct.operations.placeOrder.mutate({
     storeId: checkoutStoreId, zone: checkoutZone, deliveryAddress: "Synthetic checkout destination",
-    items: [{ productId: checkoutProductId, quantity: 1 }],
+    items: [{ productId: checkoutProductId, quantity: 1 }, { productId: checkoutProductId, quantity: 1 }],
   });
   const readCheckoutStock = () => store.select({ stock: products.stock, orderCount: products.orderCount })
     .from(products).where(eq(products.id, checkoutProductId));
@@ -678,7 +678,7 @@ it("keeps account profiles consistent in the directory and when switching sessio
       data: { code: "INTERNAL_SERVER_ERROR" },
       message: "The order could not be recorded. Try again.",
     });
-    await expect(readCheckoutStock()).resolves.toEqual([{ stock: 1, orderCount: 4 }]);
+    await expect(readCheckoutStock()).resolves.toEqual([{ stock: 2, orderCount: 4 }]);
     await expect(customerOrders(true)).resolves.toEqual([]);
     await expect(readCheckoutNotices()).resolves.toEqual([]);
   } finally {
@@ -687,6 +687,12 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const placed = await checkout();
   expect(placed.status).toBe("initiated");
   await expect(readCheckoutStock()).resolves.toEqual([{ stock: 0, orderCount: 5 }]);
+  const [storedCheckout] = await store.select({ items: orders.items, totalAmount: orders.totalAmount })
+    .from(orders).where(eq(orders.id, placed.orderId));
+  expect(storedCheckout).toMatchObject({
+    items: [expect.objectContaining({ productId: checkoutProductId, quantity: 2 })],
+    totalAmount: "35.00",
+  });
   await expect(customerOrders(true)).resolves.toEqual([placed.orderId]);
   await expect(direct.operations.myOrderTimeline.query({ viewerId: customer.id, orderId: placed.orderId }))
     .resolves.toEqual({ events: [expect.objectContaining({
@@ -698,6 +704,25 @@ it("keeps account profiles consistent in the directory and when switching sessio
     body: `${placed.orderUid} is waiting for validation.`,
   })]);
   await store.delete(orders).where(eq(orders.id, placed.orderId));
+
+  const [{ id: otherProductId }] = await store.insert(products).values({
+    storeId: checkoutStoreId, name: "Synthetic second item", price: "10.00", weight: "300.00",
+    category: "Other", zone: checkoutZone, status: "approved", isActive: true, stock: 2, orderCount: 0,
+  }).$returningId();
+  await store.update(products).set({ stock: 2 }).where(eq(products.id, checkoutProductId));
+  const placeCart = (productIds: number[]) => direct.operations.placeOrder.mutate({
+    storeId: checkoutStoreId, zone: checkoutZone, deliveryAddress: "Synthetic checkout destination",
+    items: productIds.map((productId) => ({ productId, quantity: 1 })),
+  });
+  const overlappingCarts = await Promise.all([
+    placeCart([checkoutProductId, otherProductId]),
+    placeCart([otherProductId, checkoutProductId]),
+  ]);
+  expect(new Set(overlappingCarts.map(({ orderId }) => orderId)).size).toBe(2);
+  await expect(readCheckoutStock()).resolves.toEqual([{ stock: 0, orderCount: 7 }]);
+  await expect(store.select({ stock: products.stock, orderCount: products.orderCount })
+    .from(products).where(eq(products.id, otherProductId))).resolves.toEqual([{ stock: 0, orderCount: 2 }]);
+  await store.delete(orders).where(inArray(orders.id, overlappingCarts.map(({ orderId }) => orderId)));
 
   const [tracked] = await store.insert(orders).values({
     orderUid: randomUUID(), customerId: customer.id, merchantId: login.user.id,
