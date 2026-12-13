@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Merchant → Products**, a failed or paused catalogue read displays a retry. The list and count are scoped to the signed-in account. Empty filters have their own message, and pull-to-refresh reads the selected filter. Recent products on **Merchant Dashboard** use each product’s saved currency. Physical Android acceptance remains open in #71 and #362.
+
 In **Merchant → Products**, entering or reopening a product shows the catalogue check for drone parcel size and weight. Missing measurements are explicit. The saved package inputs and the merchant preview use the same limits, and the server rejects invalid measured sides. Delivery availability is checked separately for each order. Physical Android acceptance is tracked with #71.
 
 In **Merchant → Products**, a saved draft can be opened and submitted through the existing moderation route. Details reload the recorded status and keep the original price and currency. Only the owner of an active store can submit. Concurrent requests for a draft produce one moderation decision. Physical Android acceptance is tracked in #176 and #362.

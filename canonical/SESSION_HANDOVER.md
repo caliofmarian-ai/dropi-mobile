@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Reload the signed-in merchant catalogue (#71, #362)
+
+Open **Merchant → Products** and choose a status. Pull-to-refresh and foreground return recheck that filter. Successful empty results and failed reads have different messages, and a failed read offers **Retry**. The account-scoped result supplies the visible product count. **Merchant Dashboard → Recent Products** displays the same currency as the saved product. Verify on physical Android separately.
+
 ## 2026-12-13 — Report drone parcel size and weight in the merchant catalogue (#71)
 
 In **Merchant → Products → New Product**, enter the weight and all three sides. The screen reports whether they fit the existing catalogue limits. Leaving all three dimensions blank still allows a weight-only draft. A partial set cannot be saved. Reopen the product to see the stored check. The package check is informational and delivery availability is assessed for the individual order. Verify on physical Android separately.

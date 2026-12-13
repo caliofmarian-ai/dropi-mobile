@@ -420,6 +420,23 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     .resolves.toMatchObject({ currency: "PHP", price: "250.75", status: "pending_review", isActive: false });
   await expect(client().product.getById.query({ id: reviewDraft.productId, zone })).resolves.toBeNull();
 
+  const reviewFilter = { status: "pending_review" as const, limit: 5 };
+  await expect(outsider.api.product.myProducts.query({ ...reviewFilter, viewerId: outsider.id }))
+    .resolves.toMatchObject({
+      total: 1,
+      products: [expect.objectContaining({ id: reviewDraft.productId, currency: "PHP", price: "250.75" })],
+    });
+  await expect(outsider.api.product.myProducts.query({ status: "approved", viewerId: outsider.id }))
+    .resolves.toMatchObject({ products: [], total: 0 });
+  await expect(owner.api.product.myProducts.query({ ...reviewFilter, viewerId: outsider.id }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(owner.api.product.myProducts.query({ ...reviewFilter, viewerId: owner.id }))
+    .resolves.toMatchObject({ products: [], total: 0 });
+  await expect(outsider.api.product.myProducts.query(reviewFilter))
+    .resolves.toMatchObject({ total: 1 });
+  await expect(client().product.myProducts.query(reviewFilter))
+    .rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
+
   const rejectedDraft = await outsider.api.product.create.mutate({
     ...catalogueItem, name: "Synthetic rejected listing", currency: "EUR",
   });

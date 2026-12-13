@@ -547,16 +547,21 @@ export const productRouter = router({
   // Get products for my store
   myProducts: protectedProcedure
     .input(z.object({
+      viewerId: z.number().int().positive().optional(),
       status: z.enum(["draft", "pending_review", "approved", "rejected", "suspended"]).optional(),
       search: z.string().optional(),
       limit: z.number().min(1).max(100).default(20),
       offset: z.number().min(0).default(0),
     }))
     .query(async ({ ctx, input }) => {
+      const user = ctx.user;
+      if (!user) throw new TRPCError({ code: "UNAUTHORIZED" });
+      if (input.viewerId !== undefined && user.id !== input.viewerId) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "This product list belongs to another account." });
+      }
       const db = await getDb();
-      if (!db) return { products: [], total: 0 };
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable." });
 
-      const user = ctx.user as any;
       const [store] = await db.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
       if (!store) return { products: [], total: 0 };
 

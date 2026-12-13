@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Merchant catalogue reads and original currency (#71, #362)
+
+- In isolated MySQL over HTTP, verify the existing merchant sees a pending PHP product under the pending filter and an empty approved filter. Reject a mismatched account scope and anonymous access. Verify that another signed-in merchant receives their own result and that the older request format still works. On compatible Android, switch filters, refresh, interrupt and resume the connection, and compare Recent Products with the saved product currency. Record physical Android acceptance separately.
+
 ## M1 — Merchant catalogue parcel measurements (#71)
 
 - In isolated MySQL over HTTP, save a 2 kg parcel with three 30 cm sides. Verify the saved measurements and drone catalogue badge. Increase the saved weight by 0.01 g and verify that the drone badge becomes false. Reject zero or negative sides and weights outside the stored range. On compatible Android, enter the measurements, save a draft and reopen it in **Merchant → Products**. Confirm that empty measurements and each package-check outcome are distinguishable. Verify physical Android separately.

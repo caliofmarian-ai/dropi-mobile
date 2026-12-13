@@ -43,7 +43,8 @@ test("merchant dashboard uses portfolio summary for counts, not first five produ
   assert.doesNotMatch(merchantDashboard, /products\?\.products\.filter\(\(p: any\) => p\.status === "approved"\)/);
 });
 
-test("recent product query remains presentation-only", () => {
-  assert.match(merchantDashboard, /trpc\.product\.myProducts\.useQuery\(\{ limit: 5 \}\)/);
+test("recent products use the current account and each product’s stored currency", () => {
+  assert.match(merchantDashboard, /trpc\.product\.myProducts\.useQuery\(\{ viewerId, limit: 5 \}, \{ enabled: canReadCatalogue \}\)/);
+  assert.match(merchantDashboard, /\{product.currency\} \{product.price\}/);
   assert.match(merchantDashboard, /Recent Products/);
 });
