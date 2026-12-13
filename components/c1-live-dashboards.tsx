@@ -1,5 +1,6 @@
 import { ScrollView, Text, View } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
+import { MarketplaceCompletedOrderTotals } from "@/components/marketplace-completed-order-totals";
 import { trpc } from "@/lib/trpc";
 
 export type C1LiveDashboardRole =
@@ -43,9 +44,9 @@ function QueryUnavailable({ title }: { title: string }) {
 }
 
 function AnalystDashboard() {
-  const query = trpc.dashboard.c1OperationsSummary.useQuery(undefined, { refetchInterval: 30_000 });
+  const query = trpc.dashboard.c1OperationsSummary.useQuery({ includeCompletedTotals: true }, { refetchInterval: 30_000 });
   const data = query.data;
-  if (!data || data.availability !== "available") return <QueryUnavailable title="Analytics" />;
+  if (!data || data.availability !== "available" || query.isError || query.isPaused) return <QueryUnavailable title="Analytics" />;
 
   return (
     <ScreenContainer className="px-4 pt-4">
@@ -57,12 +58,12 @@ function AnalystDashboard() {
           <Metric label="Completed" value={String(data.completedOrders)} />
         </View>
         <View className="flex-row gap-3 mb-3">
-          <Metric label="Completed Revenue" value={`₱${data.completedRevenue.toFixed(2)}`} />
           <Metric label="Avg Delivery" value={data.averageDeliveryMinutes == null ? "—" : `${data.averageDeliveryMinutes.toFixed(1)} min`} />
         </View>
         <View className="flex-row gap-3 mb-3">
           <Metric label="Completion Rate" value={data.completionRate == null ? "—" : `${data.completionRate.toFixed(1)}%`} />
         </View>
+        <MarketplaceCompletedOrderTotals totals={data.completedOrderTotals} />
       </ScrollView>
     </ScreenContainer>
   );

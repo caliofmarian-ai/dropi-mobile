@@ -57,4 +57,14 @@ describe("IMPL-010 C1 dashboard live-data contract", () => {
     expect(ui).toContain("does not yet contain a governed fraud-case persistence contract");
     expect(ui).toContain("No fallback or demo values are shown");
   });
+
+  it("uses the recorded-currency totals display for analyst orders", () => {
+    const ui = source("components/c1-live-dashboards.tsx");
+    const totals = source("components/marketplace-completed-order-totals.tsx");
+    expect(ui).toContain("includeCompletedTotals: true");
+    expect(ui).toContain("<MarketplaceCompletedOrderTotals totals={data.completedOrderTotals} />");
+    expect(ui).not.toContain("data.completedRevenue");
+    expect(totals).toContain("Orders without a verifiable total");
+    expect(totals).toContain("formatMarketplaceOrderTotal(total)");
+  });
 });

@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — C1 analyst completed order totals by recorded currency (#362)
+
+- Use the existing isolated roles and orders. Check separate EUR and RON totals across merchants, exclusion of cancelled orders, and the count of orders without a valid single recorded currency or saved amount. Verify the old operations-summary request still succeeds. On compatible Android, open **Analytics → Completed order totals** as the authorized analyst and record physical acceptance separately.
+
 ## M1 — Merchant completed order totals by recorded currency (#362)
 
 - With the existing isolated merchant, compare two currencies in completed Marketplace orders, an older order with no recorded currency, a cancelled order and a different merchant's order. Verify the portfolio reports two separate totals and counts the historical exclusion. The legacy request remains compatible. On compatible Android, open **Merchant Dashboard → Completed order totals** and record physical acceptance separately.
