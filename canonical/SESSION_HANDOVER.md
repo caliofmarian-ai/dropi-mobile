@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Confirm Marketplace receipt once per saved proof (#103)
+
+In **My Deliveries → Order details → Confirm receipt**, concurrent submissions for the same proof resolve as one confirmation and one already-confirmed result. The order lock keeps the authorization, existing confirmation check and write in the same transaction. The isolated HTTP/MySQL fixture follows one synthetic order from checkout through merchant preparation and READY, courier acceptance and proof-backed completion, then customer receipt. Physical Android acceptance and actual push delivery remain separate.
+
 ## 2026-12-13 — Verify the Marketplace merchant-to-courier handoff (#103)
 
 The existing isolated HTTP/MySQL fixture checks one synthetic order from **Store → Order Queue** to the courier's **Mission Radar**. Preparation and a failed READY write leave it out of the available list and produce no courier notice. A successful READY retry produces one in-app **Delivery available** notice. Voluntary acceptance moves the same order from available to assigned and records the assignment. Record authenticated physical Android acceptance and actual push delivery separately.

@@ -15,7 +15,7 @@ import {
 import { B2B_IN_PROGRESS_STATUSES, isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
 import { RECEPTION_METHODS } from "../shared/operational-trace-policy";
 import { loadLatestCourierDeliveries, readCourierTransport, readMarketplaceOrderTransport, readMarketplaceTransportAssignment } from "./marketplace-courier-transport";
-import { attestDeliveryProof, getOperationalTrace } from "./operational-trace-service";
+import { attestDeliveryProofWithDb, getOperationalTrace } from "./operational-trace-service";
 import { hasPersonalParcelSession } from "./p2p-policy";
 
 const ORDER_STATUS_VALUES = [
@@ -276,31 +276,34 @@ export const operationsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
-      const orderRows = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
-      const order = orderRows[0];
-      if (!order || order.customerId !== ctx.user!.id || order.status !== "completed") {
-        throw new Error("Only the completed order customer can confirm receipt.");
-      }
-      const proofRows = await db.select().from(deliveryProofs).where(and(
-        eq(deliveryProofs.id, input.proofId),
-        eq(deliveryProofs.channel, "C1"),
-        eq(deliveryProofs.targetType, "order"),
-        eq(deliveryProofs.targetId, order.id),
-      )).limit(1);
-      if (!proofRows[0]) throw new Error("Delivery proof not found for this order.");
-      const existing = await db.select().from(deliveryProofAttestations).where(and(
-        eq(deliveryProofAttestations.proofId, input.proofId),
-        eq(deliveryProofAttestations.signerUserId, ctx.user!.id),
-        eq(deliveryProofAttestations.attestationKind, "recipient_confirmed"),
-      )).limit(1);
-      if (existing[0]) return { confirmed: true, alreadyConfirmed: true };
-      await attestDeliveryProof({
-        proofId: input.proofId,
-        signerUserId: ctx.user!.id,
-        signerRole: ctx.user!.dropiRole || "customer",
-        kind: "recipient_confirmed",
+      const user = ctx.user!;
+      return db.transaction(async (tx) => {
+        // Keep the duplicate check and write serialized for this order.
+        const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).limit(1).for("update");
+        if (!order || order.customerId !== user.id || order.status !== "completed") {
+          throw new Error("Only the completed order customer can confirm receipt.");
+        }
+        const [proof] = await tx.select({ id: deliveryProofs.id }).from(deliveryProofs).where(and(
+          eq(deliveryProofs.id, input.proofId),
+          eq(deliveryProofs.channel, "C1"),
+          eq(deliveryProofs.targetType, "order"),
+          eq(deliveryProofs.targetId, order.id),
+        )).limit(1);
+        if (!proof) throw new Error("Delivery proof not found for this order.");
+        const [existing] = await tx.select({ id: deliveryProofAttestations.id }).from(deliveryProofAttestations).where(and(
+          eq(deliveryProofAttestations.proofId, proof.id),
+          eq(deliveryProofAttestations.signerUserId, user.id),
+          eq(deliveryProofAttestations.attestationKind, "recipient_confirmed"),
+        )).limit(1);
+        if (existing) return { confirmed: true, alreadyConfirmed: true };
+        await attestDeliveryProofWithDb(tx, {
+          proofId: proof.id,
+          signerUserId: user.id,
+          signerRole: user.dropiRole || "customer",
+          kind: "recipient_confirmed",
+        });
+        return { confirmed: true, alreadyConfirmed: false };
       });
-      return { confirmed: true, alreadyConfirmed: false };
     }),
 
   myOrders: protectedProcedure
