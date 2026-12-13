@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { p2pParcelRequests } from "../../drizzle/p2p-schema";
-import { auditLogs, b2bDeliveries, inAppNotifications, orders, savedAccountAddresses, stores, users } from "../../drizzle/schema";
+import { auditLogs, b2bDeliveries, inAppNotifications, orders, products, savedAccountAddresses, stores, users } from "../../drizzle/schema";
 import bcrypt from "bcryptjs";
 import { createTRPCClient, httpLink } from "@trpc/client";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -498,6 +498,54 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(direct.operations.myOrders.query({ viewerId: customer.id, view: "merchant_queue" }))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await store.delete(orders).where(inArray(orders.id, [...orderIds, ...recentActive].map(({ id }) => id)));
+
+  const checkoutZone = "Isolated checkout QA";
+  const [{ id: checkoutStoreId }] = await store.insert(stores).values({
+    ownerId: login.user.id, name: "Synthetic checkout store", type: "internal",
+    status: "active", zone: checkoutZone, category: "Other",
+  }).$returningId();
+  const [{ id: checkoutProductId }] = await store.insert(products).values({
+    storeId: checkoutStoreId, name: "Synthetic final item", price: "17.50", weight: "300.00",
+    category: "Other", zone: checkoutZone, status: "approved", isActive: true, stock: 1, orderCount: 4,
+  }).$returningId();
+  const checkout = () => direct.operations.placeOrder.mutate({
+    storeId: checkoutStoreId, zone: checkoutZone, deliveryAddress: "Synthetic checkout destination",
+    items: [{ productId: checkoutProductId, quantity: 1 }],
+  });
+  const readCheckoutStock = () => store.select({ stock: products.stock, orderCount: products.orderCount })
+    .from(products).where(eq(products.id, checkoutProductId));
+  const readCheckoutNotices = () => store.select().from(inAppNotifications).where(and(
+    eq(inAppNotifications.userId, login.user.id), eq(inAppNotifications.title, "New Marketplace order"),
+  ));
+  await store.execute(sql`
+    ALTER TABLE auditLogs ADD CONSTRAINT marketplace_checkout_qa_audit_failure
+      CHECK (action <> 'order.created' OR userId <> ${sql.raw(String(customer.id))})
+  `);
+  try {
+    await expect(checkout()).rejects.toMatchObject({
+      data: { code: "INTERNAL_SERVER_ERROR" },
+      message: "The order could not be recorded. Try again.",
+    });
+    await expect(readCheckoutStock()).resolves.toEqual([{ stock: 1, orderCount: 4 }]);
+    await expect(customerOrders(true)).resolves.toEqual([]);
+    await expect(readCheckoutNotices()).resolves.toEqual([]);
+  } finally {
+    await store.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT marketplace_checkout_qa_audit_failure`);
+  }
+  const placed = await checkout();
+  expect(placed.status).toBe("initiated");
+  await expect(readCheckoutStock()).resolves.toEqual([{ stock: 0, orderCount: 5 }]);
+  await expect(customerOrders(true)).resolves.toEqual([placed.orderId]);
+  await expect(direct.operations.myOrderTimeline.query({ viewerId: customer.id, orderId: placed.orderId }))
+    .resolves.toEqual({ events: [expect.objectContaining({
+      action: "order.created",
+      actorRole: "customer",
+      details: { orderUid: placed.orderUid, storeId: checkoutStoreId, status: "initiated", itemCount: 1 },
+    })] });
+  await expect(readCheckoutNotices()).resolves.toEqual([expect.objectContaining({
+    body: `${placed.orderUid} is waiting for validation.`,
+  })]);
+  await store.delete(orders).where(eq(orders.id, placed.orderId));
 
   const [tracked] = await store.insert(orders).values({
     orderUid: randomUUID(), customerId: customer.id, merchantId: login.user.id,
