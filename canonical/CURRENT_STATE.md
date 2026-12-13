@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Merchant → Products**, a saved draft can be opened and submitted through the existing moderation route. Details reload the recorded status and keep the original price and currency. Only the owner of an active store can submit. Concurrent requests for a draft produce one moderation decision. Physical Android acceptance is tracked in #176 and #362.
+
 In **Merchant → Products → New Product**, compatible clients require a price currency. PHP, EUR, USD and RON are saved with the exact two-decimal amount. Older standalone builds that label their price RON still use the compatible create request. Currency conversion and physical Android acceptance remain open in #362.
 
 In **Mission Radar**, the available and assigned Marketplace feeds report loading, unavailable and empty states independently. Each unavailable feed offers a retry. The READY API reports a database outage as unavailable. Authenticated physical Android acceptance is tracked in #103.

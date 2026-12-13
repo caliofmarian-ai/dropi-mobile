@@ -1,15 +1,15 @@
 /**
  * Merchant Product Detail Screen
  * 
- * Shows full product info with status, delivery badges, reviews summary,
- * and actions (edit, submit for review, delete).
+ * Shows the saved product and its moderation status, with draft submission and deletion.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Text, View, TouchableOpacity, ScrollView, ActivityIndicator, Alert } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
+import { useDropiAuth } from "@/lib/auth-context";
 
 const STATUS_COLORS: Record<string, string> = {
   approved: "#10B981",
@@ -36,17 +36,41 @@ const DELIVERY_ICONS: Record<string, { icon: string; color: string; label: strin
 export default function MerchantProductDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useDropiAuth();
+  const productId = Number(id);
+  const viewerId = user?.id;
   const [deleting, setDeleting] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const submissionInFlight = useRef(false);
 
-  const productQuery = trpc.product.getOwnedById.useQuery({ id: parseInt(id || "0") });
+  const utils = trpc.useUtils();
+  const productQuery = trpc.product.getOwnedById.useQuery(
+    { id: productId, viewerId },
+    { enabled: viewerId !== undefined && Number.isSafeInteger(productId) && productId > 0 },
+  );
+  const submitMutation = trpc.product.submitForReview.useMutation();
   const removeMutation = trpc.product.remove.useMutation();
 
-  const product = productQuery.data;
+  const product = viewerId === undefined ? undefined : productQuery.data;
 
   if (productQuery.isLoading) {
     return (
       <ScreenContainer className="items-center justify-center">
         <ActivityIndicator size="large" />
+      </ScreenContainer>
+    );
+  }
+
+  if (productQuery.isError) {
+    return (
+      <ScreenContainer className="items-center justify-center px-6">
+        <Text className="text-lg font-semibold text-foreground">Product status unavailable</Text>
+        <TouchableOpacity className="mt-4" onPress={() => void productQuery.refetch()}>
+          <Text className="text-primary font-medium">Retry</Text>
+        </TouchableOpacity>
+        <TouchableOpacity className="mt-4" onPress={() => safeGoBack(router)}>
+          <Text className="text-primary font-medium">Go Back</Text>
+        </TouchableOpacity>
       </ScreenContainer>
     );
   }
@@ -62,6 +86,32 @@ export default function MerchantProductDetailScreen() {
       </ScreenContainer>
     );
   }
+
+  const handleSubmitForReview = async () => {
+    if (product.status !== "draft" || productQuery.isFetching || deleting || submissionInFlight.current) return;
+    submissionInFlight.current = true;
+    setSubmitting(true);
+
+    let acknowledged = false;
+    try {
+      await submitMutation.mutateAsync({ productId: product.id, viewerId, expectedStatus: "draft" });
+      acknowledged = true;
+    } catch {
+      // The response can fail after moderation has saved its decision.
+    }
+
+    try {
+      const current = await productQuery.refetch();
+      void utils.product.myProducts.invalidate();
+      void utils.store.portfolioSummary.invalidate();
+      if (!current.isError && current.data?.status === "draft" && !acknowledged) {
+        Alert.alert("Submission unconfirmed", "The product is still a draft. You can try again.");
+      }
+    } finally {
+      submissionInFlight.current = false;
+      setSubmitting(false);
+    }
+  };
 
   const handleDelete = () => {
     Alert.alert(
@@ -213,16 +263,15 @@ export default function MerchantProductDetailScreen() {
 
         {/* Actions */}
         <View className="gap-3">
-          {(product.status === "draft" || product.status === "rejected") && (
+          {product.status === "draft" && (
             <TouchableOpacity
               className="bg-primary rounded-2xl py-4 items-center"
               activeOpacity={0.8}
-              onPress={() => {
-                Alert.alert("Coming Soon", "Edit functionality will be available in the next update.");
-              }}
+              onPress={() => void handleSubmitForReview()}
+              disabled={submitting || deleting || productQuery.isFetching}
             >
               <Text className="text-background font-semibold text-base">
-                {product.status === "rejected" ? "Edit & Resubmit" : "Submit for Review"}
+                {submitting ? "Checking review status…" : "Submit for Review"}
               </Text>
             </TouchableOpacity>
           )}
@@ -231,7 +280,7 @@ export default function MerchantProductDetailScreen() {
             className="bg-error/10 border border-error/30 rounded-2xl py-4 items-center"
             activeOpacity={0.7}
             onPress={handleDelete}
-            disabled={deleting}
+            disabled={deleting || submitting || productQuery.isFetching}
           >
             {deleting ? (
               <ActivityIndicator color="#EF4444" />

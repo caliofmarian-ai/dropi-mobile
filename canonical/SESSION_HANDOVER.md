@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Submit a saved merchant draft for review (#176)
+
+From **Merchant → Products → New Product**, save a draft and choose **View product**. Tap **Submit for Review** in the detail screen. The same product displays its recorded moderation status with the saved price and currency. If the submission response fails, the screen reloads the status before offering another attempt. The isolated test checks store and owner scope, two concurrent requests and absence from public discovery while pending. Verify on physical Android separately.
+
 ## 2026-12-13 — Choose the currency of a new merchant product (#362)
 
 **Merchant → Products → New Product** asks for PHP, EUR, USD or RON before saving or submitting a product. The price field accepts a decimal comma or point and confirms before clearing an entered amount when the seller changes currencies. Product details display the saved amount and currency. Earlier standalone APKs display **Price (RON)** and retain their create request. Product moderation uses the existing workflow. Reference conversion and physical Android acceptance are separate.

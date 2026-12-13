@@ -16,6 +16,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createContext, type TrpcContext } from "../../server/_core/context";
 import { sdk } from "../../server/_core/sdk";
 import { sendPlatformEmail } from "../../server/_core/mail";
+import { notifyOwner } from "../../server/_core/notification";
 import { hashOneTimeCode } from "../../server/account-lifecycle";
 import { createUser, getDb, getUserById } from "../../server/db";
 import {
@@ -30,6 +31,7 @@ import { appRouter, type AppRouter } from "../../server/routers";
 vi.mock("../../server/_core/mail", async (original) => ({
   ...(await original<typeof import("../../server/_core/mail")>()), sendPlatformEmail: vi.fn(),
 }));
+vi.mock("../../server/_core/notification", () => ({ notifyOwner: vi.fn().mockResolvedValue(true) }));
 const mail = vi.mocked(sendPlatformEmail);
 const app = express();
 app.use(express.json());
@@ -361,6 +363,48 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   }
   const currencyProducts = await db.select({ id: products.id }).from(products).where(eq(products.storeId, currencyStore.id));
   expect(currencyProducts).toHaveLength(5);
+
+  const reviewDraft = await outsider.api.product.create.mutate({ ...catalogueItem, currency: "PHP" });
+  await expect(client().product.getById.query({ id: reviewDraft.productId, zone })).resolves.toBeNull();
+  const reviewInput = { productId: reviewDraft.productId, viewerId: outsider.id, expectedStatus: "draft" as const };
+  const draftDetails = { id: reviewDraft.productId, viewerId: outsider.id };
+  await expect(owner.api.product.getOwnedById.query(draftDetails))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(owner.api.product.submitForReview.mutate(reviewInput))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(owner.api.product.submitForReview.mutate({ productId: reviewDraft.productId }))
+    .rejects.toThrow("Product not found");
+  await db.update(stores).set({ status: "suspended" }).where(eq(stores.id, currencyStore.id));
+  await expect(outsider.api.product.submitForReview.mutate(reviewInput))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(outsider.api.product.getOwnedById.query(draftDetails))
+    .resolves.toMatchObject({ currency: "PHP", price: "250.75", status: "draft", isActive: false });
+
+  await db.update(stores).set({ status: "active" }).where(eq(stores.id, currencyStore.id));
+  vi.mocked(notifyOwner).mockClear();
+  const reviewAttempts = await Promise.allSettled([
+    outsider.api.product.submitForReview.mutate(reviewInput),
+    outsider.api.product.submitForReview.mutate(reviewInput),
+  ]);
+  expect(reviewAttempts).toContainEqual({
+    status: "fulfilled", value: expect.objectContaining({ success: true, action: "pending_review" }),
+  });
+  expect(reviewAttempts).toContainEqual({
+    status: "rejected", reason: expect.objectContaining({ data: expect.objectContaining({ code: "CONFLICT" }) }),
+  });
+  expect(notifyOwner).toHaveBeenCalledTimes(1);
+  await expect(outsider.api.product.getOwnedById.query(draftDetails))
+    .resolves.toMatchObject({ currency: "PHP", price: "250.75", status: "pending_review", isActive: false });
+  await expect(client().product.getById.query({ id: reviewDraft.productId, zone })).resolves.toBeNull();
+
+  const rejectedDraft = await outsider.api.product.create.mutate({
+    ...catalogueItem, name: "Synthetic rejected listing", currency: "EUR",
+  });
+  await db.update(products).set({ status: "rejected" }).where(eq(products.id, rejectedDraft.productId));
+  await expect(outsider.api.product.submitForReview.mutate({ ...reviewInput, productId: rejectedDraft.productId }))
+    .rejects.toMatchObject({ data: { code: "CONFLICT" } });
+  await expect(outsider.api.product.getOwnedById.query({ id: rejectedDraft.productId, viewerId: outsider.id }))
+    .resolves.toMatchObject({ currency: "EUR", status: "rejected", isActive: false });
 
   // The earlier outside-merchant checks are complete. Reuse that disposable
   // identity as the buyer, without provisioning another QA account.

@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Submit a saved merchant draft for review (#176, #362)
+
+- In isolated MySQL over HTTP, save a PHP draft in the existing synthetic store. Reject submission for a different account and a suspended store. Resume with the active store and submit twice concurrently. Expect one pending decision, one conflict, one mocked notice and an unchanged amount and currency. Confirm the draft and the pending product are absent from public discovery.
+- In Android, go to **Merchant → Products → New Product → Save Draft → View product**, then tap **Submit for Review**. Confirm that the same product shows the saved status. With an interrupted response, verify that the screen checks status before showing the draft action again. Record device and version separately.
+
 ## M1 — New merchant product price currency (#362)
 
 - Check an authorized synthetic merchant and store in isolated MySQL. Create a draft in each supported currency and read back the exact amount, currency and draft state. Reject a crypto code, an amount requiring rounding and an amount outside the database range. Verify the earlier RON-labelled request and that another merchant cannot read these drafts. On compatible Android, check the selection and currency-change confirmation in **Merchant → Products → New Product**, then check the saved price in product details. Record the physical device separately.
