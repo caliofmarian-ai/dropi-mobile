@@ -357,7 +357,10 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(historyBeforeReady.events).toHaveLength(2);
   await db.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT marketplace_ready_qa_audit_failure
-      CHECK (action <> 'order.status_transition' OR resourceId <> '${sql.raw(String(readyOrderId))}')
+      CHECK (
+        action <> 'order.status_transition' OR resourceId <> '${sql.raw(String(readyOrderId))}'
+        OR JSON_UNQUOTE(JSON_EXTRACT(details, '$.newStatus')) <> 'ready'
+      )
   `);
   try {
     await expect(markReady()).rejects.toMatchObject({
