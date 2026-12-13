@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Group C1 Analytics completed order totals by currency (#362)
+
+**Analytics → Completed order totals** uses the same display as Merchant Dashboard for recorded currency totals and unverified order counts. The analyst report aggregates eligible snapshots inside the database under the existing C1 role restrictions. Earlier Android clients retain their prior API field. The isolated test covers multiple merchants and currencies, cancelled orders and historical or malformed currency evidence.
+
 ## 2026-12-13 — Group merchant completed order totals by currency (#362)
 
 **Merchant Dashboard → Completed order totals** shows one amount per recorded currency and a count of orders without a verifiable total. The account-scoped portfolio API excludes cancelled orders and other merchants. The existing scalar field is retained for older Android clients. The C1 operations dashboard still has its separate summary. Record physical Android acceptance separately.

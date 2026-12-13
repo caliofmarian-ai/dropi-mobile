@@ -619,6 +619,29 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   };
   await expect(readPortfolio()).resolves.toMatchObject({ completedOrderTotals: totals });
   await expect(owner.api.store.portfolioSummary.query()).resolves.toMatchObject({ completedOrderTotals: totals });
+
+  // The earlier C2 checks are complete. Reuse this disposable identity for the C1 analyst read.
+  await db.update(users).set({ dropiRole: "analyst", channel: "C1" }).where(eq(users.id, crossChannel.id));
+  const analystEmail = (await getUserById(crossChannel.id))!.email;
+  const analystSession = await client().dropiAuth.login.mutate({ identifier: analystEmail!, password });
+  const analyst = client(analystSession.token);
+  const staffSummary = () => analyst.dashboard.c1OperationsSummary.query({ includeCompletedTotals: true });
+  const staffTotals = {
+    byCurrency: [{ totalCurrency: "EUR", totalAmount: 29 }, { totalCurrency: "RON", totalAmount: 20 }],
+    unavailableOrders: unknownBefore + 1,
+  };
+  await expect(staffSummary()).resolves.toMatchObject({ completedOrderTotals: staffTotals });
+  await expect(analyst.dashboard.c1OperationsSummary.query()).resolves.toMatchObject({ completedOrderTotals: null });
+  // Reject malformed snapshot currency evidence without discarding the lifecycle counts.
+  await db.insert(orders).values([
+    { ...portfolioOrder, orderUid: randomUUID(), totalAmount: "9.00", items: [{ currency: "EUR" }, { currency: "RON" }] },
+    { ...portfolioOrder, orderUid: randomUUID(), totalAmount: "8.00", items: [{ currency: "eur" }] },
+    { ...portfolioOrder, orderUid: randomUUID(), totalAmount: null, items: [{ currency: "RON" }] },
+    { ...portfolioOrder, orderUid: randomUUID(), totalAmount: "7.00", items: [{ currency: "EUR" }, { quantity: 1 }] },
+  ]);
+  await expect(staffSummary()).resolves.toMatchObject({
+    completedOrderTotals: { ...staffTotals, unavailableOrders: staffTotals.unavailableOrders + 4 },
+  });
 });
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {

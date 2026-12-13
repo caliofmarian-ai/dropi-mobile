@@ -8,8 +8,8 @@ import { useState, useCallback } from "react";
 import { Text, View, TouchableOpacity, ScrollView, RefreshControl, ActivityIndicator, Pressable } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
+import { MarketplaceCompletedOrderTotals } from "@/components/marketplace-completed-order-totals";
 import { useDropiAuth } from "@/lib/auth-context";
-import { formatMarketplaceOrderTotal } from "@/lib/marketplace-data";
 import { trpc } from "@/lib/trpc";
 
 function StatCard({ title, value, subtitle, color }: { title: string; value: string; subtitle?: string; color: string }) {
@@ -154,25 +154,11 @@ export default function MerchantDashboardScreen() {
           <StatCard title="Ready" value={String(portfolio?.orders.ready || 0)} color="#10B981" />
           <StatCard title="Needs Attention" value={String(needsAttention)} color="#EF4444" />
         </View>
+        <MarketplaceCompletedOrderTotals
+          totals={completedTotals}
+          loading={canReadPortfolio && portfolioQuery.isPending && !portfolioQuery.isPaused}
+        />
         <View className="bg-surface border border-border rounded-xl p-4 mb-4">
-          <Text className="text-xs text-muted">Completed order totals</Text>
-          {completedTotals ? (
-            <>
-              {completedTotals.byCurrency.map((total) => (
-                <Text key={total.totalCurrency} className="text-xl font-bold text-foreground mt-1">{formatMarketplaceOrderTotal(total)}</Text>
-              ))}
-              {completedTotals.byCurrency.length === 0 && (
-                <Text className="text-sm text-muted mt-1">No totals with a recorded currency</Text>
-              )}
-              {completedTotals.unavailableOrders > 0 && (
-                <Text className="text-sm text-muted mt-1">Orders without a verifiable total: {completedTotals.unavailableOrders}</Text>
-              )}
-            </>
-          ) : (
-            <Text className="text-sm text-muted mt-1">
-              {canReadPortfolio && portfolioQuery.isPending && !portfolioQuery.isPaused ? "Loading completed order totals…" : "Completed order totals unavailable"}
-            </Text>
-          )}
           <Text className="text-xs text-muted mt-1">Listing approval: {portfolio?.listingQuality.approvalRate == null ? "Not enough reviewed listings" : `${portfolio.listingQuality.approvalRate}%`}</Text>
         </View>
 

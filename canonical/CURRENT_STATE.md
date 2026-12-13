@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Analytics → Completed order totals**, the C1 analyst sees completed Marketplace amounts grouped by recorded currency. Orders with missing or inconsistent currency evidence are counted separately. The existing permission check applies. Physical Android acceptance is tracked in #362.
+
 In **Merchant Dashboard → Completed order totals**, completed Marketplace amounts are grouped by their stored currency. Orders with no verifiable amount or currency are counted separately. The C1 operations dashboard has a separate summary. Physical Android acceptance is tracked in #362.
 
 Marketplace checkout saves the catalogue currency on each new order line and rejects a cart whose products do not share a recorded currency. Compatible Android order details, active orders, the merchant queue and History use the saved currency and show an unavailable total for historical orders without currency evidence. #362 conversion and physical acceptance remain open.
