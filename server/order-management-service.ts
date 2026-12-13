@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import {
   auditLogs,
   orders,
@@ -63,18 +63,6 @@ export async function createMarketplaceOrder(input: {
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");
 
-  const storeRows = await db
-    .select()
-    .from(stores)
-    .where(and(eq(stores.id, input.storeId), eq(stores.status, "active"), eq(stores.type, "internal")))
-    .limit(1);
-  const store = storeRows[0];
-  if (!store) throw new Error("Active Marketplace store not found.");
-  const requestedZone = normalizeMarketplaceZone(input.zone);
-  if (!sameMarketplaceZone(requestedZone, store.zone)) {
-    throw new Error("Selected Marketplace store is outside the requested zone.");
-  }
-
   if (input.items.length === 0) {
     throw new Error("Order items are invalid.");
   }
@@ -92,61 +80,76 @@ export async function createMarketplaceOrder(input: {
   }
   const normalizedItems = Array.from(quantityByProduct, ([productId, quantity]) => ({ productId, quantity }));
   const productIds = [...quantityByProduct.keys()];
-  const productRows = await db
-    .select()
-    .from(products)
-    .where(
-      and(
-        eq(products.storeId, store.id),
-        eq(products.status, "approved"),
-        eq(products.isActive, true),
-        inArray(products.id, productIds),
-      ),
-    );
-
-  if (productRows.length !== productIds.length) {
-    throw new Error("One or more products are unavailable for this store.");
-  }
-
-  const productsById = new Map(productRows.map((product) => [product.id, product]));
-  let totalAmount = 0;
-  let totalWeightGrams = 0;
-  const snapshotItems = normalizedItems.map((line) => {
-    const product = productsById.get(line.productId)!;
-    const visibility = evaluateMarketplaceListingVisibility({
-      status: product.status,
-      isActive: product.isActive,
-      stock: product.stock,
-      category: product.category,
-      productZone: product.zone,
-      storeZone: store.zone,
-      requestedZone,
-    });
-    if (!visibility.purchasable) {
-      throw new Error(`${product.name} is not purchasable in the requested Marketplace zone (${visibility.reasons.join(", ")}).`);
-    }
-    if (product.stock != null && product.stock < line.quantity) {
-      throw new Error(`${product.name} does not have enough stock.`);
-    }
-
-    const unitPrice = toNumber(product.price);
-    const unitWeight = toNumber(product.weight);
-    totalAmount += unitPrice * line.quantity;
-    totalWeightGrams += unitWeight * line.quantity;
-
-    return {
-      productId: product.id,
-      name: product.name,
-      quantity: line.quantity,
-      unitPrice,
-      weight: unitWeight / 1000,
-    };
-  });
-
   const orderUid = randomUUID();
   // Acquire product locks in the same order across overlapping carts.
   const stockUpdates = [...normalizedItems].sort((a, b) => a.productId - b.productId);
-  const orderId = await db.transaction(async (tx) => {
+  const { orderId, merchantId } = await db.transaction(async (tx) => {
+    const storeRows = await tx
+      .select()
+      .from(stores)
+      .where(and(eq(stores.id, input.storeId), eq(stores.status, "active"), eq(stores.type, "internal")))
+      .limit(1)
+      .for("share");
+    const store = storeRows[0];
+    if (!store) throw new Error("Active Marketplace store not found.");
+    const requestedZone = normalizeMarketplaceZone(input.zone);
+    if (!sameMarketplaceZone(requestedZone, store.zone)) {
+      throw new Error("Selected Marketplace store is outside the requested zone.");
+    }
+
+    const productRows = await tx
+      .select()
+      .from(products)
+      .where(
+        and(
+          eq(products.storeId, store.id),
+          eq(products.status, "approved"),
+          eq(products.isActive, true),
+          inArray(products.id, productIds),
+        ),
+      )
+      .orderBy(asc(products.id))
+      .for("update");
+
+    if (productRows.length !== productIds.length) {
+      throw new Error("One or more products are unavailable for this store.");
+    }
+
+    const productsById = new Map(productRows.map((product) => [product.id, product]));
+    let totalAmount = 0;
+    let totalWeightGrams = 0;
+    const snapshotItems = normalizedItems.map((line) => {
+      const product = productsById.get(line.productId)!;
+      const visibility = evaluateMarketplaceListingVisibility({
+        status: product.status,
+        isActive: product.isActive,
+        stock: product.stock,
+        category: product.category,
+        productZone: product.zone,
+        storeZone: store.zone,
+        requestedZone,
+      });
+      if (!visibility.purchasable) {
+        throw new Error(`${product.name} is not purchasable in the requested Marketplace zone (${visibility.reasons.join(", ")}).`);
+      }
+      if (product.stock != null && product.stock < line.quantity) {
+        throw new Error(`${product.name} does not have enough stock.`);
+      }
+
+      const unitPrice = toNumber(product.price);
+      const unitWeight = toNumber(product.weight);
+      totalAmount += unitPrice * line.quantity;
+      totalWeightGrams += unitWeight * line.quantity;
+
+      return {
+        productId: product.id,
+        name: product.name,
+        quantity: line.quantity,
+        unitPrice,
+        weight: unitWeight / 1000,
+      };
+    });
+
     // The conditional update prevents concurrent checkouts from selling the same final stock.
     for (const line of stockUpdates) {
       const product = productsById.get(line.productId)!;
@@ -211,11 +214,11 @@ export async function createMarketplaceOrder(input: {
         cause,
       });
     }
-    return createdOrderId;
+    return { orderId: createdOrderId, merchantId: store.ownerId };
   });
 
   await sendPreferenceAwarePush({
-    userId: store.ownerId,
+    userId: merchantId,
     preference: "pushOrders",
     message: {
       title: "New Marketplace order",
@@ -226,7 +229,7 @@ export async function createMarketplaceOrder(input: {
     },
   });
   await createInAppNotification({
-    userId: store.ownerId,
+    userId: merchantId,
     title: "New Marketplace order",
     body: `${orderUid} is waiting for validation.`,
     category: "orders",

@@ -724,6 +724,37 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .from(products).where(eq(products.id, otherProductId))).resolves.toEqual([{ stock: 0, orderCount: 2 }]);
   await store.delete(orders).where(inArray(orders.id, overlappingCarts.map(({ orderId }) => orderId)));
 
+  await store.update(products).set({ stock: 1 }).where(eq(products.id, checkoutProductId));
+  let pendingCheckout: Promise<(typeof overlappingCarts)[number] | Error> | undefined;
+  await store.transaction(async (catalogueEdit) => {
+    await catalogueEdit.update(products).set({ price: "21.25", stock: 2 }).where(eq(products.id, checkoutProductId));
+    pendingCheckout = placeCart([checkoutProductId]).catch((error: Error) => error);
+    // Wait until checkout reaches the product row before releasing the edit.
+    // Both connections belong to the same disposable MySQL user.
+    await vi.waitFor(async () => {
+      const [waiting] = await catalogueEdit.execute(sql`
+        SELECT ID FROM INFORMATION_SCHEMA.PROCESSLIST
+        WHERE ID <> CONNECTION_ID()
+          AND DB = DATABASE()
+          AND LOWER(INFO) LIKE '%products%'
+          AND (LOWER(INFO) LIKE '%for update' OR LOWER(INFO) LIKE 'update%')
+      `);
+      expect(waiting).not.toEqual([]);
+    }, { timeout: 3000, interval: 25 });
+  });
+  const updatedPriceOrder = await pendingCheckout;
+  if (!updatedPriceOrder || updatedPriceOrder instanceof Error) {
+    throw new Error("Checkout did not complete after the catalogue edit", { cause: updatedPriceOrder });
+  }
+  const [updatedPriceSnapshot] = await store.select({ items: orders.items, totalAmount: orders.totalAmount })
+    .from(orders).where(eq(orders.id, updatedPriceOrder.orderId));
+  expect(updatedPriceSnapshot).toMatchObject({
+    items: [expect.objectContaining({ productId: checkoutProductId, unitPrice: 21.25 })],
+    totalAmount: "21.25",
+  });
+  await expect(readCheckoutStock()).resolves.toEqual([{ stock: 1, orderCount: 8 }]);
+  await store.delete(orders).where(eq(orders.id, updatedPriceOrder.orderId));
+
   const [tracked] = await store.insert(orders).values({
     orderUid: randomUUID(), customerId: customer.id, merchantId: login.user.id,
     status: "in_execution", pickupAddress: " Synthetic pickup ", deliveryAddress: "Synthetic destination",
