@@ -318,6 +318,26 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await db.update(orders).set({ merchantId: owner.id }).where(eq(orders.id, marketplaceOrder.id));
   await expect(isTrackingSubscriberCurrent(marketplaceViewer)).resolves.toBe(false);
 
+  const newOrder = { customerId: admin.id, merchantId: owner.id };
+  const [olderReady] = await db.insert(orders).values({
+    ...newOrder, orderUid: randomUUID(), status: "ready", createdAt: new Date("2026-01-03T09:00:00Z"),
+  }).$returningId();
+  await db.insert(orders).values([
+    ...Array.from({ length: 100 }, (_, index) => ({
+      ...newOrder, orderUid: randomUUID(), status: index % 2 === 0 ? "completed" as const : "in_execution" as const,
+      createdAt: new Date("2026-01-03T10:00:00Z"),
+    })),
+    { ...newOrder, merchantId: outsider.id, orderUid: randomUUID(), status: "ready", createdAt: new Date("2026-01-03T10:00:00Z") },
+  ]);
+  const merchantQueue = await owner.api.operations.myOrders.query({ viewerId: owner.id, view: "merchant_queue" });
+  expect(merchantQueue.orders.map(({ id }) => id)).toEqual([olderReady.id]);
+  const legacyMerchant = await owner.api.operations.myOrders.query({ viewerId: owner.id, includeCompleted: true });
+  expect(legacyMerchant.orders).toHaveLength(100);
+  expect(legacyMerchant.orders.some(({ id }) => id === olderReady.id)).toBe(false);
+  const merchantHistory = await owner.api.operations.myOrders.query({ viewerId: owner.id, view: "history" });
+  expect(merchantHistory.orders).toHaveLength(50);
+  expect(merchantHistory.orders.every(({ status }) => status === "completed")).toBe(true);
+
   await db.update(b2bDeliveries).set({ assignedPilotId: crossChannel.id, deliveryAddress: " " })
     .where(eq(b2bDeliveries.id, mission.id));
   await expect(read(crossChannel)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
@@ -428,7 +448,15 @@ it("keeps account profiles consistent in the directory and when switching sessio
   };
   await expect(customerOrders(true)).resolves.toEqual([cancelled.id, ready.id, completed.id, preparing.id, older.id]);
   await expect(customerOrders(false)).resolves.toEqual([ready.id, preparing.id, older.id]);
-  await store.delete(orders).where(inArray(orders.id, orderIds.map(({ id }) => id)));
+  const recentActive = await store.insert(orders).values(Array.from({ length: 100 }, () => ({
+    orderUid: randomUUID(), customerId: customer.id, merchantId: login.user.id, status: "ready" as const,
+    createdAt: new Date("2026-01-03T11:00:00Z"),
+  }))).$returningId();
+  const customerHistory = await direct.operations.myOrders.query({ viewerId: customer.id, view: "history" });
+  expect(customerHistory.orders.map(({ id }) => id)).toEqual([cancelled.id, completed.id]);
+  await expect(direct.operations.myOrders.query({ viewerId: customer.id, view: "merchant_queue" }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await store.delete(orders).where(inArray(orders.id, [...orderIds, ...recentActive].map(({ id }) => id)));
 
   const [tracked] = await store.insert(orders).values({
     orderUid: randomUUID(), customerId: customer.id, merchantId: login.user.id,

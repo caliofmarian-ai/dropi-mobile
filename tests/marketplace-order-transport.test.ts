@@ -201,10 +201,10 @@ describe("Marketplace order transport authority", () => {
     expect(home).toContain("<C1TransactionalDashboard role={user.dropiRole} viewerId={user.id} />");
     expect(dashboards).toContain("<CustomerDashboard viewerId={viewerId} />");
     expect(dashboards).toContain("<MerchantDashboard viewerId={viewerId} />");
-    expect(dashboards.match(/myOrders\.useQuery\(\{ includeCompleted: (?:true|false), viewerId \}\)/g))
-      .toHaveLength(2);
+    expect(dashboards).toContain("myOrders.useQuery({ includeCompleted: false, viewerId })");
+    expect(dashboards).toContain('myOrders.useQuery({ view: "merchant_queue", viewerId })');
     expect(history).toContain("const canReadOrders = viewerId != null");
-    expect(history).toMatch(/myOrders\.useQuery\(\s*\{ includeCompleted: true, viewerId \},\s*\{ enabled: canReadOrders \}/);
+    expect(history).toMatch(/myOrders\.useQuery\(\s*\{ view: "history", viewerId \},\s*\{ enabled: canReadOrders \}/);
   });
 
   it("only returns empty or missing orders when the database read succeeded", async () => {

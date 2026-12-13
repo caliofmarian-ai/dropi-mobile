@@ -21,7 +21,7 @@ export default function HistoryScreen() {
   const viewerId = user?.id;
   const canReadOrders = viewerId != null && (role === "customer" || role === "merchant");
   const ordersQuery = trpc.operations.myOrders.useQuery(
-    { includeCompleted: true, viewerId },
+    { view: "history", viewerId },
     { enabled: canReadOrders },
   );
   const missionsHistoryQuery = trpc.operations.myPilotMissionHistory.useQuery(undefined, {

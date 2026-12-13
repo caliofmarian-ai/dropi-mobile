@@ -304,11 +304,17 @@ export const operationsRouter = router({
     }),
 
   myOrders: protectedProcedure
-    .input(orderReadViewer.extend({ includeCompleted: z.boolean().optional() }).optional())
+    .input(orderReadViewer.extend({
+      includeCompleted: z.boolean().optional(),
+      view: z.enum(["history", "merchant_queue"]).optional(),
+    }).optional())
     .query(async ({ ctx, input }) => {
       const user = ctx.user!;
       assertOrderReadViewer(input?.viewerId, user.id);
-      const includeCompleted = input?.includeCompleted ?? true;
+      const view = input?.view;
+      if (view === "merchant_queue" && user.dropiRole !== "merchant") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Order queue requires a merchant account" });
+      }
 
       let roleFilter;
       if (user.dropiRole === "customer") {
@@ -322,8 +328,12 @@ export const operationsRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Orders unavailable" });
 
-      const filters: any[] = [roleFilter];
-      if (!includeCompleted) {
+      const filters = [roleFilter];
+      if (view === "merchant_queue") {
+        filters.push(inArray(orders.status, ["initiated", "validated", "preparing", "ready"]));
+      } else if (view === "history") {
+        filters.push(inArray(orders.status, ["completed", "cancelled"]));
+      } else if (input?.includeCompleted === false) {
         filters.push(not(inArray(orders.status, ["completed", "cancelled"])));
       }
 

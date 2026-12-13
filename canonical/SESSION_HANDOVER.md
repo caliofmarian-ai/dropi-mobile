@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Scope Marketplace order reads to the current screen (#103)
+
+**Store → Order Queue** requests orders awaiting the merchant or ready for pickup. **Istoric** requests completed and cancelled Marketplace orders for the signed-in customer or merchant. The server applies these filters before the 100-order limit, so orders in other states cannot fill a screen's result. The previous request shape remains compatible with existing APKs. The isolated MySQL tests cover both screens and the merchant account check. Physical Android acceptance remains open.
+
 ## 2026-12-12 — Keep same-second Marketplace orders in a stable sequence (#103)
 
 **My Deliveries**, **Order Queue** and **Istoric** read the same participant-scoped order list. When orders have the same recorded creation time, the bigger order ID appears first. Older orders keep their position even if imported later. The order filters keep their existing meaning. Isolated HTTP/MySQL verifies the order with and without completed and cancelled entries. Authenticated physical Android acceptance remains open.
