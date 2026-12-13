@@ -174,10 +174,12 @@ function DeliveryPartnerDashboard() {
       await Promise.all([marketplaceAvailableQuery.refetch(), marketplaceAssignedQuery.refetch()]);
     },
   });
-  const marketplaceAvailable = canReadMissions && marketplaceAvailableQuery.isSuccess && !marketplaceAvailableQuery.isPaused
-    ? marketplaceAvailableQuery.data.orders : [];
-  const marketplaceAssigned = canReadMissions && marketplaceAssignedQuery.isSuccess && !marketplaceAssignedQuery.isPaused
-    ? marketplaceAssignedQuery.data.orders : [];
+  const readyOrders = canReadMissions && marketplaceAvailableQuery.isSuccess &&
+    !marketplaceAvailableQuery.isPaused && !marketplaceAvailableQuery.isFetching
+    ? marketplaceAvailableQuery.data.orders : null;
+  const assignedOrders = canReadMissions && marketplaceAssignedQuery.isSuccess &&
+    !marketplaceAssignedQuery.isPaused && !marketplaceAssignedQuery.isFetching
+    ? marketplaceAssignedQuery.data.orders : null;
   const onRefresh = useCallback(async () => {
     if (!canReadMissions) return;
     await Promise.all([marketplaceAvailableQuery.refetch(), marketplaceAssignedQuery.refetch()]);
@@ -207,19 +209,32 @@ function DeliveryPartnerDashboard() {
           <Text style={{ color: "#0066FF", fontSize: 12, fontWeight: "600" }}>🏆 Leaderboard</Text>
         </TouchableOpacity>
       </View>
-      <Text className="text-sm text-muted mb-4">{marketplaceAvailable.length} Marketplace missions available</Text>
+      {readyOrders && (
+        <Text className="text-sm text-muted mb-4">{readyOrders.length} Marketplace missions available</Text>
+      )}
 
       <FlatList
-        data={marketplaceAvailable}
+        data={readyOrders ?? []}
         keyExtractor={(item) => `market-ready-${item.id}`}
         refreshControl={<RefreshControl refreshing={marketplaceAvailableQuery.isFetching || marketplaceAssignedQuery.isFetching} onRefresh={onRefresh} />}
         contentContainerStyle={{ paddingBottom: 100 }}
         ListHeaderComponent={
           <>
-            {marketplaceAssigned.length > 0 && (
+            {canReadMissions && (
               <View className="mb-4">
                 <Text className="text-base font-semibold text-foreground mb-2">My Marketplace Deliveries</Text>
-                {marketplaceAssigned.slice(0, 5).map((item) => (
+                {assignedOrders === null && (
+                  <MarketplaceOrderReadFeedback
+                    loading={!marketplaceAssignedQuery.isPaused && marketplaceAssignedQuery.isFetching}
+                    loadingMessage="Checking assigned Marketplace deliveries…"
+                    unavailableMessage="Assigned Marketplace deliveries unavailable"
+                    onRetry={() => void marketplaceAssignedQuery.refetch()}
+                  />
+                )}
+                {assignedOrders?.length === 0 && (
+                  <Text className="text-sm text-muted">No assigned Marketplace deliveries</Text>
+                )}
+                {assignedOrders?.slice(0, 5).map((item) => (
                   <View key={`market-assigned-${item.id}`} className="bg-surface border border-border rounded-xl p-3 mb-2">
                     <View className="flex-row justify-between items-start">
                       <View className="flex-1">
@@ -312,7 +327,20 @@ function DeliveryPartnerDashboard() {
             </TouchableOpacity>
           </View>
         )}
-        ListEmptyComponent={<View className="items-center py-12"><Text className="text-muted text-base">No Marketplace missions available</Text><Text className="text-muted text-xs mt-2 text-center">For owner QA, reconcile #380 fixtures from the real Super Admin Phantom Console.</Text></View>}
+        ListEmptyComponent={canReadMissions ? (
+          readyOrders === null ? (
+            <MarketplaceOrderReadFeedback
+              loading={!marketplaceAvailableQuery.isPaused && marketplaceAvailableQuery.isFetching}
+              loadingMessage="Checking available Marketplace missions…"
+              unavailableMessage="Available Marketplace missions unavailable"
+              onRetry={() => void marketplaceAvailableQuery.refetch()}
+            />
+          ) : (
+            <View className="items-center py-12">
+              <Text className="text-muted text-base">No Marketplace missions available</Text>
+            </View>
+          )
+        ) : null}
       />
     </ScreenContainer>
   );

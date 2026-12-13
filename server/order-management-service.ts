@@ -499,7 +499,7 @@ export async function listReadyMarketplaceOrders(actor: MarketplaceOrderActor) {
   if (actor.dropiRole !== "delivery_partner" || !actor.isVerified || !actor.isActive) return [];
 
   const db = await getDb();
-  if (!db) return [];
+  if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace missions unavailable" });
   const filters = [eq(orders.status, "ready")];
   if (actor.zone) filters.push(eq(orders.zone, actor.zone));
 

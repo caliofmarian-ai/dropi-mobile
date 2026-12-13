@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Mission Radar read and retry states (#103)
+
+- Check the READY API with an unavailable database, a successful empty result, and a failure before enriching a successful retry. On compatible Android as an authorized test delivery partner, verify that each Mission Radar feed shows checking, unavailable with **Try again**, and a confirmed empty or populated result. The ready count appears only after a successful read. Verify that retrying one feed leaves the other feed usable. Record physical device evidence separately.
+
 ## M1 — C1 analyst completed order totals by recorded currency (#362)
 
 - Use the existing isolated roles and orders. Check separate EUR and RON totals across merchants, exclusion of cancelled orders, and the count of orders without a valid single recorded currency or saved amount. Verify the old operations-summary request still succeeds. On compatible Android, open **Analytics → Completed order totals** as the authorized analyst and record physical acceptance separately.

@@ -14,9 +14,9 @@ vi.mock("../server/db", async (importOriginal) => ({
 }));
 vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockResolvedValue(undefined) }));
 
-function caller(id = 11, dropiRole: "customer" | "merchant" = "customer") {
+function caller(id = 11, dropiRole: "customer" | "merchant" | "delivery_partner" = "customer") {
   return operationsRouter.createCaller({
-    user: { id, role: "user", dropiRole, channel: "C1", isActive: true } as TrpcContext["user"],
+    user: { id, role: "user", dropiRole, channel: "C1", isActive: true, isVerified: true } as TrpcContext["user"],
     req: {} as TrpcContext["req"],
     res: {} as TrpcContext["res"],
   });
@@ -227,6 +227,33 @@ describe("Marketplace order transport authority", () => {
       await expect(api.myOrders()).resolves.toEqual({ orders: [] });
       await expect(api.myOrderById({ id: 7 })).resolves.toBeNull();
     }
+  });
+
+  it("only returns an empty READY list after a successful read and reports an interrupted read", async () => {
+    const api = caller(21, "delivery_partner");
+    const viewer = { viewerId: 21 };
+    getDb.mockResolvedValue(null);
+    await expect(api.availableMarketplaceOrders(viewer)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+
+    useOrder(null);
+    await expect(api.availableMarketplaceOrders(viewer)).resolves.toEqual({ orders: [] });
+
+    useOrder("ready");
+    const readyDb = await getDb();
+    getDb.mockResolvedValueOnce(readyDb).mockResolvedValueOnce(null);
+    await expect(api.availableMarketplaceOrders(viewer)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    await expect(api.availableMarketplaceOrders(viewer)).resolves.toMatchObject({
+      orders: [{ id: 7, merchantName: "Test merchant" }],
+    });
+  });
+
+  it("keeps Mission Radar counts, empty states and retries tied to each feed", () => {
+    const radar = readFileSync("components/c1-transactional-dashboards.tsx", "utf8").split("function DeliveryPartnerDashboard")[1];
+    expect(radar).toMatch(/readyOrders = canReadMissions && marketplaceAvailableQuery\.isSuccess &&\s*!marketplaceAvailableQuery\.isPaused && !marketplaceAvailableQuery\.isFetching/);
+    expect(radar).toMatch(/assignedOrders = canReadMissions && marketplaceAssignedQuery\.isSuccess &&\s*!marketplaceAssignedQuery\.isPaused && !marketplaceAssignedQuery\.isFetching/);
+    expect(radar).toMatch(/\{readyOrders && \([\s\S]*?readyOrders.length/);
+    expect(radar).toMatch(/readyOrders === null \? \([\s\S]*?Available Marketplace missions unavailable[\s\S]*?marketplaceAvailableQuery\.refetch\(\)[\s\S]*?No Marketplace missions available/);
+    expect(radar).toMatch(/assignedOrders === null && \([\s\S]*?Assigned Marketplace deliveries unavailable[\s\S]*?marketplaceAssignedQuery\.refetch\(\)[\s\S]*?assignedOrders\?\.length === 0/);
   });
 
   it("reports evidence reads as unavailable when the database is down", async () => {
