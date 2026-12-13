@@ -1,7 +1,7 @@
 /**
  * Merchant Product Detail Screen
  * 
- * Shows the saved product and its moderation status, with draft submission and deletion.
+ * Shows listing details and allows the owner to prepare or correct a product before review.
  */
 import { useRef, useState } from "react";
 import { Text, View, TouchableOpacity, ScrollView, ActivityIndicator, Alert, TextInput } from "react-native";
@@ -14,7 +14,11 @@ import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
 import { useDropiAuth } from "@/lib/auth-context";
 import { TRPCClientError } from "@trpc/client";
-import { getMarketplaceDroneParcelFit, MARKETPLACE_MAX_IMAGE_BYTES, parseMarketplaceParcelInputs } from "@/shared/marketplace-policy";
+import { parseFixedPrice } from "@/shared/fiat-currency";
+import {
+  getMarketplaceDroneParcelFit, isMarketplaceReviewableProductStatus, MARKETPLACE_CATEGORY_POLICIES,
+  MARKETPLACE_MAX_IMAGE_BYTES, parseMarketplaceParcelInputs, type MarketplaceReviewableProductStatus,
+} from "@/shared/marketplace-policy";
 
 const STATUS_COLORS: Record<string, string> = {
   approved: "#10B981",
@@ -48,6 +52,8 @@ const PARCEL_FIELDS = [
 type ParcelEdit = {
   viewerId: number;
   productId: number;
+  status: MarketplaceReviewableProductStatus;
+  listing?: { name: string; description: string; price: string; category: string };
   fields: Record<(typeof PARCEL_FIELDS)[number][0], string>;
 };
 
@@ -111,30 +117,41 @@ export default function MerchantProductDetailScreen() {
     );
   }
 
-  const editing = product.status === "draft" && parcelEdit?.viewerId === viewerId && parcelEdit?.productId === product.id ? parcelEdit : null;
+  const editableStatus = isMarketplaceReviewableProductStatus(product.status) ? product.status : null;
+  const editing = parcelEdit && parcelEdit.status === editableStatus && parcelEdit.viewerId === viewerId &&
+    parcelEdit.productId === product.id ? parcelEdit : null;
+  const listingEdit = editing?.listing;
+  const rejected = editableStatus === "rejected";
   const busy = submitting || deleting || productQuery.isFetching || updateMutation.isPending || savingPhoto;
   const photoSource = managedProductPhotoSource(product.images, getApiBaseUrl(), token);
-  const canEditPhoto = Boolean(viewerId && token && product.status === "draft");
+  const canEditPhoto = Boolean(viewerId && token && editableStatus);
 
   const handleSubmitForReview = async () => {
-    if (product.status !== "draft" || busy || editing || photoInFlight.current || savingMeasurements.current || submissionInFlight.current) return;
+    if (!viewerId || !token || !editableStatus || busy || editing || photoInFlight.current ||
+      savingMeasurements.current || submissionInFlight.current) return;
     submissionInFlight.current = true;
     setSubmitting(true);
 
-    let acknowledged = false;
     try {
-      await submitMutation.mutateAsync({ productId: product.id, viewerId, expectedStatus: "draft" });
-      acknowledged = true;
-    } catch {
-      // The response can fail after moderation has saved its decision.
-    }
+      let rejectionReason: string | undefined;
+      let errorMessage: string | undefined;
+      try {
+        const result = await submitMutation.mutateAsync({ productId: product.id, viewerId, expectedStatus: editableStatus });
+        if (result.action === "rejected") rejectionReason = result.reason;
+      } catch (error) {
+        // Reload in case the submission committed before the response was lost.
+        errorMessage = error instanceof TRPCClientError ? error.message : "Refresh the product before trying again.";
+      }
 
-    try {
+      if (!isCurrentSession(token)) return;
       const current = await productQuery.refetch();
       void utils.product.myProducts.invalidate();
       void utils.store.portfolioSummary.invalidate();
-      if (!current.isError && current.data?.status === "draft" && !acknowledged) {
-        Alert.alert("Submission unconfirmed", "The product is still a draft. You can try again.");
+      if (!isCurrentSession(token) || current.isError) return;
+      if (current.data?.status === "rejected" && rejectionReason) {
+        Alert.alert("Review checks did not pass", rejectionReason);
+      } else if (current.data?.status === editableStatus && errorMessage) {
+        Alert.alert("Submission unconfirmed", errorMessage);
       }
     } finally {
       submissionInFlight.current = false;
@@ -176,7 +193,7 @@ export default function MerchantProductDetailScreen() {
   const dims = product.dimensions as { l: number; w: number; h: number } | null;
 
   const saveProductPhoto = async (remove: boolean) => {
-    if (!viewerId || !token || !canEditPhoto || busy || editing || photoInFlight.current ||
+    if (!viewerId || !token || !editableStatus || !canEditPhoto || busy || editing || photoInFlight.current ||
       savingMeasurements.current || submissionInFlight.current) return;
     photoInFlight.current = true;
     setSavingPhoto(true);
@@ -198,7 +215,7 @@ export default function MerchantProductDetailScreen() {
         fileBase64 = asset.base64;
       }
 
-      await draftPhotoMutation.mutateAsync({ productId: product.id, viewerId, fileBase64 });
+      await draftPhotoMutation.mutateAsync({ productId: product.id, viewerId, expectedStatus: editableStatus, fileBase64 });
       if (!isCurrentSession(token)) return;
       await productQuery.refetch();
       void utils.product.myProducts.invalidate();
@@ -224,10 +241,18 @@ export default function MerchantProductDetailScreen() {
       return;
     }
 
+    const listing = editing.listing;
+    const price = listing ? parseFixedPrice(listing.price) : undefined;
+    if (listing && (listing.name.trim().length < 2 || !listing.category || price === undefined)) {
+      Alert.alert("Check listing details", "Enter a product name, select a category and provide a valid price.");
+      return;
+    }
+
     savingMeasurements.current = true;
     try {
       await updateMutation.mutateAsync({
-        productId: editing.productId, viewerId: editing.viewerId, expectedStatus: "draft", weight, dimensions,
+        productId: editing.productId, viewerId: editing.viewerId, expectedStatus: editing.status, weight, dimensions,
+        ...(listing && { name: listing.name.trim(), description: listing.description.trim(), category: listing.category, price }),
       });
       await productQuery.refetch();
       void utils.product.myProducts.invalidate();
@@ -236,7 +261,7 @@ export default function MerchantProductDetailScreen() {
       if (error instanceof TRPCClientError && error.data?.code === "CONFLICT") {
         await productQuery.refetch();
         setParcelEdit((current) => current === editing ? null : current);
-        Alert.alert("Draft changed", "The product is no longer a draft.");
+        Alert.alert("Product changed", "Check the latest status before editing again.");
       } else {
         Alert.alert("Could not confirm the save", "Your measurements are still in the form. You can try again.");
       }
@@ -244,6 +269,10 @@ export default function MerchantProductDetailScreen() {
       savingMeasurements.current = false;
     }
   };
+
+  function changeListingField(field: keyof NonNullable<ParcelEdit["listing"]>, value: string) {
+    setParcelEdit((current) => current?.listing ? { ...current, listing: { ...current.listing, [field]: value } } : current);
+  }
 
   // Delivery badges from the joined relation
   const badges = product.deliveryBadges || [];
@@ -309,9 +338,34 @@ export default function MerchantProductDetailScreen() {
           </View>
         </View>
 
-        {product.status === "draft" && viewerId !== undefined && (editing ? (
+        {editableStatus && viewerId !== undefined && (editing ? (
           <View className="bg-surface border border-border rounded-2xl p-4 mb-4 gap-3">
-            <Text className="font-semibold text-foreground">Edit parcel measurements</Text>
+            <Text className="font-semibold text-foreground">{listingEdit ? "Correct listing" : "Edit parcel measurements"}</Text>
+            {listingEdit && (
+              <View className="gap-3">
+                <TextInput className="border border-border rounded-xl px-4 py-3 text-foreground"
+                  accessibilityLabel="Product name" placeholder="Product name" maxLength={300}
+                  editable={!busy} value={listingEdit.name} onChangeText={(value) => changeListingField("name", value)} />
+                <TextInput className="border border-border rounded-xl px-4 py-3 text-foreground"
+                  accessibilityLabel="Description" placeholder="Description" multiline
+                  editable={!busy} value={listingEdit.description} onChangeText={(value) => changeListingField("description", value)} />
+                <Text className="text-sm text-muted">Price ({product.currency})</Text>
+                <TextInput className="border border-border rounded-xl px-4 py-3 text-foreground"
+                  accessibilityLabel={`Price (${product.currency})`} keyboardType="decimal-pad"
+                  editable={!busy} value={listingEdit.price} onChangeText={(value) => changeListingField("price", value)} />
+                <Text className="text-sm text-muted">Category</Text>
+                <View className="flex-row flex-wrap gap-2">
+                  {MARKETPLACE_CATEGORY_POLICIES.map(({ label }) => (
+                    <TouchableOpacity key={label} accessibilityRole="button"
+                      accessibilityState={{ selected: listingEdit.category === label }}
+                      className={`px-3 py-2 rounded-full border ${listingEdit.category === label ? "border-primary" : "border-border"}`}
+                      disabled={busy} onPress={() => changeListingField("category", label)}>
+                      <Text className="text-foreground text-xs">{label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            )}
             <Text className="text-sm text-muted">Weight is required. Leave all three sides blank to remove the dimensions.</Text>
             {PARCEL_FIELDS.map(([key, label]) => (
               <View key={key}>
@@ -330,7 +384,7 @@ export default function MerchantProductDetailScreen() {
             ))}
             <TouchableOpacity accessibilityRole="button" className="bg-primary rounded-xl py-3 items-center"
               disabled={busy} onPress={() => void saveParcelMeasurements()}>
-              <Text className="font-semibold text-background">{busy ? "Saving…" : "Save measurements"}</Text>
+              <Text className="font-semibold text-background">{busy ? "Saving…" : listingEdit ? "Save corrections" : "Save measurements"}</Text>
             </TouchableOpacity>
             <TouchableOpacity accessibilityRole="button" className="py-2 items-center"
               disabled={busy} onPress={() => setParcelEdit(null)}>
@@ -342,11 +396,14 @@ export default function MerchantProductDetailScreen() {
             disabled={busy} onPress={() => {
               if (photoInFlight.current) return;
               setParcelEdit({
-              viewerId, productId: product.id,
-              fields: { weight: product.weight, l: String(dims?.l ?? ""), w: String(dims?.w ?? ""), h: String(dims?.h ?? "") },
+                viewerId, productId: product.id, status: editableStatus,
+                listing: rejected ? {
+                  name: product.name, description: product.description ?? "", price: product.price, category: product.category,
+                } : undefined,
+                fields: { weight: product.weight, l: String(dims?.l ?? ""), w: String(dims?.w ?? ""), h: String(dims?.h ?? "") },
               });
             }}>
-            <Text className="font-semibold text-primary">Edit parcel measurements</Text>
+            <Text className="font-semibold text-primary">{rejected ? "Correct listing" : "Edit parcel measurements"}</Text>
           </TouchableOpacity>
         ))}
 
@@ -437,7 +494,7 @@ export default function MerchantProductDetailScreen() {
 
         {/* Actions */}
         <View className="gap-3">
-          {product.status === "draft" && (
+          {editableStatus && (
             <TouchableOpacity
               className="bg-primary rounded-2xl py-4 items-center"
               activeOpacity={0.8}
@@ -445,7 +502,7 @@ export default function MerchantProductDetailScreen() {
               disabled={busy || Boolean(editing)}
             >
               <Text className="text-background font-semibold text-base">
-                {submitting ? "Checking review status…" : "Submit for Review"}
+                {submitting ? "Checking review status…" : rejected ? "Resubmit for Review" : "Submit for Review"}
               </Text>
             </TouchableOpacity>
           )}
