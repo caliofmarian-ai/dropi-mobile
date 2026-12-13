@@ -599,7 +599,44 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(outsider.api.product.saveDraftPhoto.mutate({ ...photoInput, fileBase64: null }))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
 
-  await admin.api.product.moderate.mutate({ productId: photoDraft.productId, action: "approve" });
+  const photoDecision = { productId: photoDraft.productId, action: "approve" } as const;
+  const readPhotoDecisionAudits = () => db.select().from(auditLogs).where(and(
+    eq(auditLogs.action, "marketplace.product.moderation_decision"),
+    eq(auditLogs.resourceType, "product"),
+    eq(auditLogs.resourceId, String(photoDraft.productId)),
+  )).orderBy(auditLogs.id);
+  await expect(outsider.api.product.moderate.mutate(photoDecision))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(readPhotoDecisionAudits()).resolves.toEqual([]);
+
+  const readPhotoProduct = async () => {
+    const [product] = await db.select().from(products).where(eq(products.id, photoDraft.productId));
+    return product;
+  };
+  const pendingProduct = await readPhotoProduct();
+  expect(pendingProduct.status).toBe("pending_review");
+  await db.execute(sql`
+    ALTER TABLE auditLogs ADD CONSTRAINT marketplace_moderation_qa_audit_failure
+      CHECK (action <> 'marketplace.product.moderation_decision')
+  `);
+  try {
+    await expect(admin.api.product.moderate.mutate(photoDecision)).rejects.toMatchObject({
+      data: { code: "INTERNAL_SERVER_ERROR" },
+      message: "The decision could not be recorded. Refresh the queue before trying again.",
+    });
+    await expect(readPhotoProduct()).resolves.toEqual(pendingProduct);
+    await expect(readPhotoDecisionAudits()).resolves.toEqual([]);
+  } finally {
+    await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT marketplace_moderation_qa_audit_failure`);
+  }
+
+  await expect(admin.api.product.moderate.mutate(photoDecision)).resolves.toEqual({ success: true });
+  const approvalAudit = {
+    userId: admin.id, userRole: "system_administrator", channel: "ADMIN",
+    details: { previousStatus: "pending_review", newStatus: "approved" },
+    severity: "info",
+  };
+  await expect(readPhotoDecisionAudits()).resolves.toEqual([expect.objectContaining(approvalAudit)]);
   await expect(client().product.getById.query({ id: photoDraft.productId, zone }))
     .resolves.toMatchObject({ images: [attachedPhoto], status: "approved" });
   const publicPhoto = await fetchPhoto(attachedPhoto);
@@ -610,6 +647,14 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect((await fetchPhoto(attachedPhoto)).status).toBe(401);
   await db.update(stores).set({ status: "active" }).where(eq(stores.id, currencyStore.id));
   await admin.api.product.moderate.mutate({ productId: photoDraft.productId, action: "reject" });
+  await expect(readPhotoDecisionAudits()).resolves.toEqual([
+    expect.objectContaining(approvalAudit),
+    expect.objectContaining({
+      userId: admin.id, userRole: "system_administrator", channel: "ADMIN",
+      details: { previousStatus: "approved", newStatus: "rejected" },
+      severity: "warning",
+    }),
+  ]);
   expect((await fetchPhoto(attachedPhoto)).status).toBe(401);
 
   const correctionDraft = await outsider.api.product.create.mutate({

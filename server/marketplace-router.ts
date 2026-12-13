@@ -16,13 +16,14 @@ import { dropiAccountMedia } from "../drizzle/account-media-schema";
 import { isMarketplaceProductPhotoPath, marketplaceProductPhotoKey, marketplaceProductPhotoPath } from "../shared/marketplace-product-photo";
 import { renderMarketplacePhoto } from "./marketplace-photo";
 import { prepareDropiMediaRow } from "./storage";
-import { stores, products, productReviews, sellerBadges, deliveryBadges, storeAnalytics, orders } from "../drizzle/schema";
+import { auditLogs, stores, products, productReviews, sellerBadges, deliveryBadges, storeAnalytics, orders } from "../drizzle/schema";
 import { eq, and, desc, sql, like, or, gt, gte, lte, isNull, inArray, exists } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import crypto from "crypto";
 import { moderateProduct, formatViolationsForNote, type ProductForModeration, type StoreContext } from "./moderation-engine";
 import { notifyOwner } from "./_core/notification";
+import { buildAuditAttribution } from "./audit-policy";
 import {
   MARKETPLACE_CATEGORY_POLICIES,
   MARKETPLACE_DRONE_PARCEL_LIMITS,
@@ -810,7 +811,7 @@ export const productRouter = router({
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
 
-      const user = ctx.user as any;
+      const moderator = ctx.user!;
       return db.transaction(async (tx) => {
         const [product] = await tx.select().from(products).where(eq(products.id, input.productId)).for("update");
         if (!product) throw new Error("Product not found");
@@ -845,9 +846,29 @@ export const productRouter = router({
           status: newStatus,
           isActive: input.action === "approve",
           moderationNote: input.note || null,
-          moderatedBy: user.id,
+          moderatedBy: moderator.id,
           moderatedAt: new Date(),
         }).where(eq(products.id, input.productId));
+
+        try {
+          await tx.insert(auditLogs).values({
+            ...buildAuditAttribution("ADMIN", ctx.session),
+            userId: moderator.id,
+            userRole: moderator.dropiRole ?? moderator.role,
+            action: "marketplace.product.moderation_decision",
+            resourceType: "product",
+            resourceId: String(product.id),
+            details: { previousStatus: product.status, newStatus },
+            severity: input.action === "reject" ? "warning" : "info",
+            isAIAction: moderator.isAIAgent,
+          });
+        } catch (cause) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "The decision could not be recorded. Refresh the queue before trying again.",
+            cause,
+          });
+        }
 
         return { success: true };
       });
