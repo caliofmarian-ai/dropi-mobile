@@ -34,6 +34,15 @@ export function marketplaceVehicleAssignmentLabel(assignment: {
   return `${isOwnerQaFixture ? "Test vehicle" : "Assigned vehicle"}: ${label}`;
 }
 
+export function formatMarketplaceOrderTotal(order: { totalAmount: number; totalCurrency?: string | null }): string {
+  const { totalAmount, totalCurrency } = order;
+  if (!totalCurrency || !Number.isFinite(totalAmount)) return "Total unavailable";
+  return `${totalCurrency} ${totalAmount.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
 // ===== PRODUCT CATEGORIES =====
 export interface ProductCategory {
   id: string;

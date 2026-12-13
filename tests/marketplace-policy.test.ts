@@ -1,13 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { formatMarketplaceOrderTotal } from "../lib/marketplace-data";
 import {
   MARKETPLACE_CATEGORY_POLICIES,
   evaluateMarketplaceListingVisibility,
   getMarketplaceCategoryPolicy,
   normalizeMarketplaceCategory,
   normalizeMarketplaceZone,
+  readMarketplaceOrderCurrency,
   sameMarketplaceZone,
 } from "../shared/marketplace-policy";
+
+test("order totals use a recorded currency only when every saved line agrees", () => {
+  assert.equal(readMarketplaceOrderCurrency([{ currency: "EUR" }, { currency: "EUR" }]), "EUR");
+  assert.equal(readMarketplaceOrderCurrency([{ currency: "EUR" }, { currency: "PHP" }]), null);
+  assert.equal(readMarketplaceOrderCurrency([{ currency: "EUR" }, { quantity: 1 }]), null);
+  assert.equal(readMarketplaceOrderCurrency([{ currency: "12X" }]), null);
+  assert.equal(readMarketplaceOrderCurrency([]), null);
+  assert.match(formatMarketplaceOrderTotal({ totalAmount: 12.5, totalCurrency: "EUR" }), /^EUR /);
+  assert.equal(formatMarketplaceOrderTotal({ totalAmount: 12.5 }), "Total unavailable");
+});
 
 test("controlled Marketplace exposes one non-empty category policy set", () => {
   assert.ok(MARKETPLACE_CATEGORY_POLICIES.length > 0);

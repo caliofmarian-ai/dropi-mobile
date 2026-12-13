@@ -15,6 +15,19 @@ export const MARKETPLACE_CATEGORY_POLICIES = [
 export type MarketplaceCategoryPolicy = (typeof MARKETPLACE_CATEGORY_POLICIES)[number];
 export type MarketplaceCategory = MarketplaceCategoryPolicy["label"];
 
+export function readMarketplaceOrderCurrency(items: unknown): string | null {
+  if (!Array.isArray(items) || items.length === 0) return null;
+  let currency: string | null = null;
+  for (const item of items) {
+    const code = item?.currency;
+    if (typeof code !== "string" || !/^[A-Z]{3}$/.test(code) || (currency && currency !== code)) {
+      return null;
+    }
+    currency = code;
+  }
+  return currency;
+}
+
 const categoryByNormalizedKey = new Map<string, MarketplaceCategoryPolicy>();
 for (const policy of MARKETPLACE_CATEGORY_POLICIES) {
   categoryByNormalizedKey.set(policy.id.toLowerCase(), policy);

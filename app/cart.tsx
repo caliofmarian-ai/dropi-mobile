@@ -24,7 +24,7 @@ export default function CartScreen() {
   const utils = trpc.useUtils();
 
   const first = cart.items[0];
-  const oneCurrency = cart.items.every((item) => item.currency === first?.currency);
+  const oneCurrency = cart.items.every((item) => item.currency.toUpperCase() === first?.currency.toUpperCase());
   const displaySubtotal = useMemo(
     () => cart.items.reduce((sum, item) => sum + item.unitPriceDisplay * item.quantity, 0),
     [cart.items],
@@ -147,7 +147,7 @@ export default function CartScreen() {
                 <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 10 }}>
                   <Text style={{ fontSize: 13, color: colors.muted }}>Displayed product subtotal</Text>
                   <Text style={{ fontSize: 13, color: colors.foreground }}>
-                    {oneCurrency && first ? `${first.currency} ${displaySubtotal.toFixed(2)}` : "Revalidated by server"}
+                    {oneCurrency && first ? `${first.currency} ${displaySubtotal.toFixed(2)}` : "Use one currency per order"}
                   </Text>
                 </View>
                 <Text style={{ fontSize: 11, color: colors.muted, marginTop: 10 }}>No delivery fee or delivery time is invented in the cart. The canonical order service calculates authoritative product totals from current database values.</Text>
@@ -161,8 +161,8 @@ export default function CartScreen() {
         <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.background, borderTopWidth: 0.5, borderTopColor: colors.border, paddingHorizontal: 20, paddingVertical: 16, paddingBottom: 34 }}>
           <TouchableOpacity
             onPress={() => void handleCheckout()}
-            disabled={isCheckingOut || deliveryAddress.trim().length < 3}
-            style={{ backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 16, alignItems: "center", opacity: isCheckingOut || deliveryAddress.trim().length < 3 ? 0.5 : 1 }}
+            disabled={isCheckingOut || !oneCurrency || deliveryAddress.trim().length < 3}
+            style={{ backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 16, alignItems: "center", opacity: isCheckingOut || !oneCurrency || deliveryAddress.trim().length < 3 ? 0.5 : 1 }}
           >
             {isCheckingOut ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 16 }}>Place order</Text>}
           </TouchableOpacity>

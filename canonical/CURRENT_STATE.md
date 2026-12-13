@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+Marketplace checkout saves the catalogue currency on each new order line and rejects a cart whose products do not share a recorded currency. Compatible Android order details, active orders, the merchant queue and History use the saved currency and show an unavailable total for historical orders without currency evidence. #362 conversion and physical acceptance remain open.
+
 In Marketplace **Cart → Place order**, a client that submits the displayed product prices and currencies receives a conflict if the catalogue has changed. A compatible Cart refreshes the prices and waits for a new tap. The existing standalone APK still uses the compatible request without price confirmation. Physical Android acceptance is tracked in #103.
 
 In Marketplace **Cart → Place order**, checkout reads the active store and product catalogue inside the same transaction that saves the order, inventory and audit. If a concurrent catalogue edit commits first, checkout uses the updated catalogue values and rechecks product availability. Authenticated physical Android acceptance remains open in #103.

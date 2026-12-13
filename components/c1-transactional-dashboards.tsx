@@ -5,7 +5,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { OnboardingNudgeBanner } from "@/components/onboarding-nudge-banner";
 import { useDropiAuth } from "@/lib/auth-context";
-import { DELIVERY_MODE_INFO, marketplaceVehicleAssignmentLabel } from "@/lib/marketplace-data";
+import { DELIVERY_MODE_INFO, formatMarketplaceOrderTotal, marketplaceVehicleAssignmentLabel } from "@/lib/marketplace-data";
 import type { DeliveryMode } from "@/lib/marketplace-data";
 import { trpc } from "@/lib/trpc";
 import { ORDER_STATUS_COLORS, ORDER_STATUS_LABELS } from "@/shared/types";
@@ -65,7 +65,7 @@ function CustomerDashboard({ viewerId }: { viewerId: number }) {
             </View>
             <View className="flex-row justify-between items-center mt-2">
               <Text className="text-sm text-muted" numberOfLines={1} style={{ flex: 1 }}>{item.items.map((i) => `${i.quantity}x ${i.name}`).join(", ")}</Text>
-              <Text className="text-sm font-medium text-foreground ml-2">₱{item.totalAmount}</Text>
+              <Text className="text-sm font-medium text-foreground ml-2">{formatMarketplaceOrderTotal(item)}</Text>
             </View>
             <View className="flex-row items-center mt-2">
               <DeliveryModeBadge mode={item.transportAssignment?.deliveryMode ?? null} />
@@ -150,7 +150,7 @@ function MerchantDashboard({ viewerId }: { viewerId: number }) {
                     <Text className="text-sm font-medium text-foreground">{order.orderUid}</Text>
                     <Text className="text-xs text-muted mt-1">{order.items.map((i) => `${i.quantity}x ${i.name}`).join(", ")}</Text>
                   </View>
-                  <Text className="text-sm font-medium text-foreground">₱{order.totalAmount}</Text>
+                  <Text className="text-sm font-medium text-foreground">{formatMarketplaceOrderTotal(order)}</Text>
                 </View>
               </TouchableOpacity>
             ))}
