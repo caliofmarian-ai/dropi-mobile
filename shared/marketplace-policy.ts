@@ -12,6 +12,29 @@ export const MARKETPLACE_CATEGORY_POLICIES = [
   { id: "other", label: "Other", minPrice: 1, maxPrice: 50000 },
 ] as const;
 
+// Catalogue package screen only. The order and its operational assignment are evaluated separately.
+export const MARKETPLACE_DRONE_PARCEL_LIMITS = { weightGrams: 2000, sideCm: 30 } as const;
+
+export function isStorableMarketplaceWeight(weightGrams: number): boolean {
+  if (!Number.isFinite(weightGrams)) return false;
+  const storedWeight = Number(weightGrams.toFixed(2));
+  return storedWeight > 0 && storedWeight <= 999999.99;
+}
+
+export function getMarketplaceDroneParcelFit(weightGrams: number, dimensions: unknown) {
+  if (!Number.isFinite(weightGrams) || weightGrams <= 0 || !dimensions || typeof dimensions !== "object") {
+    return "unavailable";
+  }
+  const { l, w, h } = dimensions as Record<string, unknown>;
+  if (typeof l !== "number" || typeof w !== "number" || typeof h !== "number") return "unavailable";
+  const sides = [l, w, h];
+  if (sides.some((side) => !Number.isFinite(side) || side <= 0)) return "unavailable";
+  return weightGrams <= MARKETPLACE_DRONE_PARCEL_LIMITS.weightGrams
+    && sides.every((side) => side <= MARKETPLACE_DRONE_PARCEL_LIMITS.sideCm)
+    ? "within_limits"
+    : "outside_limits";
+}
+
 export type MarketplaceCategoryPolicy = (typeof MARKETPLACE_CATEGORY_POLICIES)[number];
 export type MarketplaceCategory = MarketplaceCategoryPolicy["label"];
 

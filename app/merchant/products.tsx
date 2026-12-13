@@ -10,6 +10,7 @@ import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
+import { getMarketplaceDroneParcelFit } from "@/shared/marketplace-policy";
 
 const STATUS_COLORS: Record<string, string> = {
   approved: "#10B981",
@@ -104,9 +105,9 @@ export default function MerchantProductsScreen() {
           contentContainerStyle={{ paddingBottom: 100 }}
           renderItem={({ item }) => {
             const statusColor = STATUS_COLORS[item.status] || "#6B7280";
-            // deliveryModes is stored as a JSON array of strings
-            const modes = (item.deliveryModes as string[] | null) || [];
-            const hasDrone = modes.includes("drone");
+            const modes = Array.isArray(item.deliveryModes) ? item.deliveryModes : [];
+            const fitsDroneParcelLimits = modes.includes("drone")
+              && getMarketplaceDroneParcelFit(Number(item.weight), item.dimensions) === "within_limits";
 
             return (
               <TouchableOpacity
@@ -138,10 +139,10 @@ export default function MerchantProductsScreen() {
                       <Text className="text-xs text-muted ml-1">Ground</Text>
                     </View>
                   )}
-                  {hasDrone && (
+                  {fitsDroneParcelLimits && (
                     <View className="flex-row items-center bg-purple-500/10 px-2 py-0.5 rounded">
                       <Text style={{ fontSize: 10 }}>🚁</Text>
-                      <Text className="text-xs text-muted ml-1">Drone</Text>
+                      <Text className="text-xs text-muted ml-1">Drone parcel fit</Text>
                     </View>
                   )}
                   {item.stock !== null && (

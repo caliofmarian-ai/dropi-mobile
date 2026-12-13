@@ -19,7 +19,7 @@ import { TRPCError } from "@trpc/server";
 import crypto from "crypto";
 import { moderateProduct, formatViolationsForNote, type ProductForModeration, type StoreContext } from "./moderation-engine";
 import { notifyOwner } from "./_core/notification";
-import { MARKETPLACE_CATEGORY_POLICIES, normalizeMarketplaceCategory, normalizeMarketplaceZone, sameMarketplaceZone } from "../shared/marketplace-policy";
+import { MARKETPLACE_CATEGORY_POLICIES, MARKETPLACE_DRONE_PARCEL_LIMITS, getMarketplaceDroneParcelFit, isStorableMarketplaceWeight, normalizeMarketplaceCategory, normalizeMarketplaceZone, sameMarketplaceZone } from "../shared/marketplace-policy";
 import { assertVerifiedMarketplaceReview } from "./marketplace-review-policy";
 import { updateStoreTrustScore } from "./trust-engine";
 import { getMerchantPortfolioSummary } from "./merchant-portfolio-service";
@@ -27,20 +27,19 @@ import { FIAT_CURRENCIES, isStorableFixedPrice } from "../shared/fiat-currency";
 
 const MARKETPLACE_CATEGORY_LABELS = MARKETPLACE_CATEGORY_POLICIES.map((policy) => policy.label);
 
-// ===== DELIVERY MODE CALCULATION =====
-// Based on Blueprint: drone ≤2kg & ≤30×30×30cm, terrestrial always, multimodal if both eligible
-function calculateDeliveryModes(weightGrams: number, dimensions?: { l: number; w: number; h: number }): string[] {
-  const modes: string[] = ["terrestrial"]; // Always eligible
-  
-  const maxDim = dimensions ? Math.max(dimensions.l, dimensions.w, dimensions.h) : 999;
-  const allDimsOk = dimensions ? (dimensions.l <= 30 && dimensions.w <= 30 && dimensions.h <= 30) : false;
-  
-  if (weightGrams <= 2000 && allDimsOk) {
-    modes.push("drone");
-    modes.push("multimodal");
-  }
-  
-  return modes;
+const productWeightSchema = z.number()
+  .refine(isStorableMarketplaceWeight, "Enter a positive weight below 1,000,000 grams.");
+
+const productDimensionsSchema = z.object({
+  l: z.number().positive(),
+  w: z.number().positive(),
+  h: z.number().positive(),
+});
+
+function calculateDeliveryModes(storedWeightGrams: number, dimensions: unknown) {
+  return getMarketplaceDroneParcelFit(storedWeightGrams, dimensions) === "within_limits"
+    ? ["terrestrial", "drone", "multimodal"]
+    : ["terrestrial"];
 }
 
 // ===== STORE ROUTER =====
@@ -287,8 +286,8 @@ export const productRouter = router({
       images: z.array(z.string()).optional(),
       category: z.string().min(1).max(100),
       subcategory: z.string().optional(),
-      weight: z.number().positive(), // grams
-      dimensions: z.object({ l: z.number(), w: z.number(), h: z.number() }).optional(),
+      weight: productWeightSchema,
+      dimensions: productDimensionsSchema.optional(),
       stock: z.number().int().min(0).optional(),
       zone: z.string().min(1).max(100).optional(),
       isFragile: z.boolean().default(false),
@@ -312,7 +311,8 @@ export const productRouter = router({
       }
 
       // Calculate delivery modes
-      const deliveryModes = calculateDeliveryModes(input.weight, input.dimensions);
+      const storedWeight = input.weight.toFixed(2);
+      const deliveryModes = calculateDeliveryModes(Number(storedWeight), input.dimensions);
 
       const [result] = await db.insert(products).values({
         storeId: store.id,
@@ -323,7 +323,7 @@ export const productRouter = router({
         images: input.images || [],
         category: normalizedCategory,
         subcategory: input.subcategory || null,
-        weight: input.weight.toFixed(2),
+        weight: storedWeight,
         dimensions: input.dimensions || null,
         deliveryModes,
         stock: input.stock ?? null,
@@ -335,6 +335,8 @@ export const productRouter = router({
         isActive: false,
       });
 
+      const { weightGrams, sideCm } = MARKETPLACE_DRONE_PARCEL_LIMITS;
+
       // Auto-create delivery badges
       const productId = (result as any).insertId;
       for (const mode of ["drone", "terrestrial", "multimodal"] as const) {
@@ -342,7 +344,7 @@ export const productRouter = router({
           productId,
           mode,
           isEligible: deliveryModes.includes(mode),
-          conditions: mode === "drone" ? "Weight ≤2kg, dimensions ≤30×30×30cm" : null,
+          conditions: mode === "drone" ? `Weight ≤${weightGrams / 1000} kg, each side ≤${sideCm} cm` : null,
         });
       }
 
@@ -359,8 +361,8 @@ export const productRouter = router({
       images: z.array(z.string()).optional(),
       category: z.string().optional(),
       subcategory: z.string().optional(),
-      weight: z.number().positive().optional(),
-      dimensions: z.object({ l: z.number(), w: z.number(), h: z.number() }).optional(),
+      weight: productWeightSchema.optional(),
+      dimensions: productDimensionsSchema.optional(),
       stock: z.number().int().min(0).optional(),
       isFragile: z.boolean().optional(),
       requiresSpecialPackaging: z.boolean().optional(),
@@ -392,10 +394,10 @@ export const productRouter = router({
 
       // Recalculate delivery modes if weight/dimensions changed
       if (input.weight || input.dimensions) {
-        const newWeight = input.weight || parseFloat(product.weight as any);
-        const newDims = input.dimensions || (product.dimensions as any);
-        const deliveryModes = calculateDeliveryModes(newWeight, newDims);
-        updateData.weight = newWeight.toFixed(2);
+        const storedWeight = input.weight?.toFixed(2) ?? product.weight;
+        const dimensions = input.dimensions ?? product.dimensions;
+        const deliveryModes = calculateDeliveryModes(Number(storedWeight), dimensions);
+        updateData.weight = storedWeight;
         if (input.dimensions) updateData.dimensions = input.dimensions;
         updateData.deliveryModes = deliveryModes;
 

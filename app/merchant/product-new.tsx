@@ -31,11 +31,23 @@ import { FiatCurrencyChoices } from "@/components/display-currency-picker";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
 import { parseFixedPrice, type FiatCurrency } from "@/shared/fiat-currency";
-import { MARKETPLACE_CATEGORY_POLICIES } from "@/shared/marketplace-policy";
+import {
+  MARKETPLACE_CATEGORY_POLICIES,
+  MARKETPLACE_DRONE_PARCEL_LIMITS,
+  getMarketplaceDroneParcelFit,
+  isStorableMarketplaceWeight,
+} from "@/shared/marketplace-policy";
 
-// Drone eligibility thresholds (from canonical docs)
-const DRONE_MAX_WEIGHT_G = 2000; // grams
-const DRONE_MAX_DIM_CM = 30; // cm per side
+const PARCEL_FIT_LABELS = {
+  unavailable: "Enter weight and all three dimensions",
+  within_limits: "Within the drone parcel limits",
+  outside_limits: "Outside the drone parcel limits",
+};
+
+function parseMeasurement(text: string): number {
+  const value = text.trim();
+  return /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(value) ? Number(value.replace(",", ".")) : NaN;
+}
 
 export default function ProductNewScreen() {
   const router = useRouter();
@@ -61,14 +73,13 @@ export default function ProductNewScreen() {
   const [requiresSpecialPackaging, setRequiresSpecialPackaging] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Auto-calculate drone eligibility preview (informational only)
-  const weightNum = parseFloat(weight) || 0;
-  const lNum = parseFloat(dimL) || 0;
-  const wNum = parseFloat(dimW) || 0;
-  const hNum = parseFloat(dimH) || 0;
-  const hasDims = lNum > 0 && wNum > 0 && hNum > 0;
-  const isDroneEligible = weightNum > 0 && weightNum <= DRONE_MAX_WEIGHT_G &&
-    hasDims && lNum <= DRONE_MAX_DIM_CM && wNum <= DRONE_MAX_DIM_CM && hNum <= DRONE_MAX_DIM_CM;
+  const weightGrams = parseMeasurement(weight);
+  const dimensionsEntered = [dimL, dimW, dimH].some((value) => value.trim() !== "");
+  const sides = { l: parseMeasurement(dimL), w: parseMeasurement(dimW), h: parseMeasurement(dimH) };
+  const dimensions = Object.values(sides).every((side) => Number.isFinite(side) && side > 0) ? sides : undefined;
+  const storedWeight = isStorableMarketplaceWeight(weightGrams) ? Number(weightGrams.toFixed(2)) : NaN;
+  const parcelFit = getMarketplaceDroneParcelFit(storedWeight, dimensions);
+  const { weightGrams: maxDroneWeight, sideCm: maxDroneSide } = MARKETPLACE_DRONE_PARCEL_LIMITS;
 
   const selectCurrency = (value: FiatCurrency | null) => {
     if (!value || value === currency) return;
@@ -89,7 +100,14 @@ export default function ProductNewScreen() {
     const amount = parseFixedPrice(price);
     if (amount === undefined) { Alert.alert("Invalid price", "Enter a positive price with up to eight whole digits and two decimals."); return; }
     if (!category) { Alert.alert("Error", "Please select a category"); return; }
-    if (!weight.trim() || isNaN(parseFloat(weight)) || parseFloat(weight) <= 0) { Alert.alert("Error", "Weight (grams) is required"); return; }
+    if (!Number.isFinite(storedWeight)) {
+      Alert.alert("Invalid weight", "Enter a positive weight below 1,000,000 grams.");
+      return;
+    }
+    if (dimensionsEntered && !dimensions) {
+      Alert.alert("Incomplete dimensions", "Enter a positive length, width and height in centimetres, or leave all three fields blank.");
+      return;
+    }
 
     setSaving(true);
     let createdProductId: number | undefined;
@@ -101,8 +119,8 @@ export default function ProductNewScreen() {
         currency,
         category,
         subcategory: subcategory.trim() || undefined,
-        weight: parseFloat(weight),
-        dimensions: hasDims ? { l: lNum, w: wNum, h: hNum } : undefined,
+        weight: weightGrams,
+        dimensions,
         stock: stock ? parseInt(stock) : undefined,
         isFragile,
         requiresSpecialPackaging,
@@ -271,7 +289,7 @@ export default function ProductNewScreen() {
 
         {/* Weight & Dimensions */}
         <Text className="text-lg font-semibold text-foreground mb-3 mt-2">Physical Properties</Text>
-        <Text className="text-xs text-muted mb-3">Required for delivery mode calculation and drone eligibility.</Text>
+        <Text className="text-xs text-muted mb-3">Weight is required. Add all three dimensions to check the parcel limits.</Text>
 
         <View className="flex-row gap-3 mb-3">
           <View className="flex-1">
@@ -338,18 +356,13 @@ export default function ProductNewScreen() {
           <Switch value={requiresSpecialPackaging} onValueChange={setRequiresSpecialPackaging} />
         </View>
 
-        {/* Drone Eligibility Info (preview) */}
-        <View className={`rounded-xl p-4 mb-6 ${isDroneEligible ? "bg-success/10 border border-success/30" : "bg-surface border border-border"}`}>
-          <View className="flex-row items-center mb-1">
-            <Text style={{ fontSize: 16, marginRight: 8 }}>{isDroneEligible ? "✅" : "ℹ️"}</Text>
-            <Text className={`text-sm font-semibold ${isDroneEligible ? "text-success" : "text-foreground"}`}>
-              {isDroneEligible ? "Drone Eligible" : "Drone Eligibility"}
-            </Text>
-          </View>
-          <Text className="text-xs text-muted leading-relaxed">
-            {isDroneEligible
-              ? "This product meets all requirements for drone delivery: weight ≤ 2000g, all dimensions ≤ 30cm."
-              : `Requirements: weight ≤ ${DRONE_MAX_WEIGHT_G}g, each dimension ≤ ${DRONE_MAX_DIM_CM}cm. Delivery modes are calculated automatically by the server.`}
+        <View className="bg-surface border border-border rounded-xl p-4 mb-6">
+          <Text className="text-sm font-semibold text-foreground mb-1">Drone parcel size and weight</Text>
+          <Text className="text-sm text-foreground" accessibilityLiveRegion="polite">
+            {PARCEL_FIT_LABELS[parcelFit]}
+          </Text>
+          <Text className="text-xs text-muted mt-1">
+            Up to {maxDroneWeight / 1000} kg and {maxDroneSide} cm per side. DROPi checks delivery availability for each order.
           </Text>
         </View>
 

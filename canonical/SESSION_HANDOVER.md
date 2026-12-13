@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Report drone parcel size and weight in the merchant catalogue (#71)
+
+In **Merchant → Products → New Product**, enter the weight and all three sides. The screen reports whether they fit the existing catalogue limits. Leaving all three dimensions blank still allows a weight-only draft. A partial set cannot be saved. Reopen the product to see the stored check. The package check is informational and delivery availability is assessed for the individual order. Verify on physical Android separately.
+
 ## 2026-12-13 — Submit a saved merchant draft for review (#176)
 
 From **Merchant → Products → New Product**, save a draft and choose **View product**. Tap **Submit for Review** in the detail screen. The same product displays its recorded moderation status with the saved price and currency. If the submission response fails, the screen reloads the status before offering another attempt. The isolated test checks store and owner scope, two concurrent requests and absence from public discovery while pending. Verify on physical Android separately.

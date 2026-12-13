@@ -5,11 +5,28 @@ import {
   MARKETPLACE_CATEGORY_POLICIES,
   evaluateMarketplaceListingVisibility,
   getMarketplaceCategoryPolicy,
+  getMarketplaceDroneParcelFit,
+  isStorableMarketplaceWeight,
   normalizeMarketplaceCategory,
   normalizeMarketplaceZone,
   readMarketplaceOrderCurrency,
   sameMarketplaceZone,
 } from "../shared/marketplace-policy";
+
+test("the drone catalogue check requires a complete package and includes the size and weight boundaries", () => {
+  const box = { l: 30, w: 30, h: 30 };
+  assert.equal(getMarketplaceDroneParcelFit(2000, box), "within_limits");
+  assert.equal(getMarketplaceDroneParcelFit(2000.01, box), "outside_limits");
+  assert.equal(getMarketplaceDroneParcelFit(2000, { ...box, l: 30.01 }), "outside_limits");
+  for (const dimensions of [null, { l: 10, w: 10 }, { ...box, h: 0 }, { ...box, h: -1 }, { ...box, h: "30" }]) {
+    assert.equal(getMarketplaceDroneParcelFit(2000, dimensions), "unavailable");
+  }
+  assert.equal(getMarketplaceDroneParcelFit(NaN, box), "unavailable");
+  assert.equal(isStorableMarketplaceWeight(0.001), false);
+  assert.equal(isStorableMarketplaceWeight(0.01), true);
+  assert.equal(isStorableMarketplaceWeight(999999.99), true);
+  assert.equal(isStorableMarketplaceWeight(1_000_000), false);
+});
 
 test("order totals use a recorded currency only when every saved line agrees", () => {
   assert.equal(readMarketplaceOrderCurrency([{ currency: "EUR" }, { currency: "EUR" }]), "EUR");

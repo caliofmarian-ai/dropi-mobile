@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Merchant → Products**, entering or reopening a product shows the catalogue check for drone parcel size and weight. Missing measurements are explicit. The saved package inputs and the merchant preview use the same limits, and the server rejects invalid measured sides. Delivery availability is checked separately for each order. Physical Android acceptance is tracked with #71.
+
 In **Merchant → Products**, a saved draft can be opened and submitted through the existing moderation route. Details reload the recorded status and keep the original price and currency. Only the owner of an active store can submit. Concurrent requests for a draft produce one moderation decision. Physical Android acceptance is tracked in #176 and #362.
 
 In **Merchant → Products → New Product**, compatible clients require a price currency. PHP, EUR, USD and RON are saved with the exact two-decimal amount. Older standalone builds that label their price RON still use the compatible create request. Currency conversion and physical Android acceptance remain open in #362.
