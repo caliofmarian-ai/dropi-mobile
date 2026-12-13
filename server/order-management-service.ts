@@ -444,7 +444,15 @@ export async function transitionMarketplaceOrder(input: {
     });
   }
 
-  const readyPilotNotifications = input.newStatus === "ready" ? await notifyReadyPilots({ ...order, status: "ready" }) : 0;
+  let readyPilotNotifications = 0;
+  if (input.newStatus === "ready") {
+    try {
+      readyPilotNotifications = await notifyReadyPilots({ ...order, status: "ready" });
+    } catch {
+      // The order and its audit are already committed.
+      console.warn(`[ORDERS] Could not notify couriers for READY order ${order.id}.`);
+    }
+  }
 
   return { previousStatus, status: input.newStatus, pilotId, readyPilotNotifications, proofId: completionProofId };
 }

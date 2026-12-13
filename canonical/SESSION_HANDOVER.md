@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Return the saved Marketplace READY status after a notification lookup failure (#103)
+
+The merchant receives a successful READY response once the order and transition audit are saved. If the subsequent courier lookup fails, the response reports zero couriers notified and the server logs the failed lookup. The saved READY order remains discoverable in **Mission Radar** under the existing rules. The isolated HTTP/MySQL test checks this case and the ordinary READY notification path. Physical Android and actual push delivery acceptance remain separate.
+
 ## 2026-12-13 — Reopen Marketplace orders from customer History (#103)
 
 In **History**, the customer's completed and cancelled Marketplace cards show **View order**. This opens the existing account-scoped detail screen for the selected order. A completed order with pending receipt confirmation can now be reopened from History to reach **Proof of delivery → Confirm receipt**. The assigned courier and merchant continue using their existing screens. Verify authenticated use on the delivered Android build separately.

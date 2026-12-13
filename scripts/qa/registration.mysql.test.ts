@@ -483,6 +483,33 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(buyer.api.operations.myOrders.query({ viewerId: buyer.id, view: "history" }))
     .resolves.toMatchObject({ orders: [expect.objectContaining({ id: readyOrderId, status: "completed" })] });
 
+  const secondOrderUid = randomUUID();
+  const [{ id: secondOrderId }] = await db.insert(orders).values({
+    orderUid: secondOrderUid, customerId: buyer.id, merchantId: owner.id, status: "preparing", zone,
+  }).$returningId();
+  // Simulate an unavailable recipient lookup in the disposable schema.
+  await db.execute(sql`RENAME TABLE pilotProfiles TO qa_unavailable_pilot_profiles`);
+  try {
+    await expect(owner.api.operations.transitionOrder.mutate({ orderId: secondOrderId, newStatus: "ready" }))
+      .resolves.toMatchObject({ previousStatus: "preparing", status: "ready", readyPilotNotifications: 0 });
+  } finally {
+    await db.execute(sql`RENAME TABLE qa_unavailable_pilot_profiles TO pilotProfiles`);
+  }
+  await expect(owner.api.operations.myOrderById.query({ viewerId: owner.id, id: secondOrderId }))
+    .resolves.toMatchObject({ status: "ready" });
+  await expect(owner.api.operations.myOrderTimeline.query({ viewerId: owner.id, orderId: secondOrderId }))
+    .resolves.toMatchObject({ events: [expect.objectContaining({
+      action: "order.status_transition",
+      details: expect.objectContaining({ previousStatus: "preparing", newStatus: "ready" }),
+    })] });
+  const readyAfterLookupFailure = await courier.api.operations.availableMarketplaceOrders.query({ viewerId: courier.id });
+  expect(readyAfterLookupFailure.orders).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: secondOrderId, status: "ready" }),
+  ]));
+  const noticesAfterLookupFailure = await courier.api.notifications.getNotifications.query();
+  expect(noticesAfterLookupFailure.notifications.some(({ body }) =>
+    body === `Order ${secondOrderUid} is READY and available for voluntary acceptance.`)).toBe(false);
+
   await db.update(b2bDeliveries).set({ assignedPilotId: crossChannel.id, deliveryAddress: " " })
     .where(eq(b2bDeliveries.id, mission.id));
   await expect(read(crossChannel)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
