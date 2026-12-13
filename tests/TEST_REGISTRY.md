@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Show stored Marketplace transitions in Verified History (#103)
+
+- Check the recorded preparation-to-READY, fallback-to-completed and validation-to-cancelled pairs and the placement label. Missing or unknown status values must display **Order status changed**. On a compatible Android build, open **My Deliveries → Order details → Verified History** for an authorized synthetic order, refresh and check the recorded events in server order. Record physical Android acceptance separately.
+
 ## M1 — Keep Marketplace Verified History in transition order (#173)
 
 - Use the existing isolated merchant on a single Marketplace order. Record validation and preparation, then fail and retry the READY audit. Put the three persisted transitions in the same second. Read the timeline twice and require READY, PREPARING and VALIDATED in that order. Check that the READY transition still produces one customer notice.

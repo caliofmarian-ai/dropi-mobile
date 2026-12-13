@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { getMarketplaceOrderHistoryLabel } from "../lib/marketplace-order-history";
 
 function source(relativePath: string): string {
   return fs.readFileSync(path.join(process.cwd(), relativePath), "utf8");
@@ -67,6 +68,26 @@ describe("canonical Marketplace order integration", () => {
     expect(text).toContain("trpc.operations.transitionOrder.useMutation");
     expect(text).toContain('newStatus: "cancelled"');
     expect(text).toContain("Verified History");
+    expect(text).toContain("getMarketplaceOrderHistoryLabel(event.action, event.details)");
+  });
+
+  it("labels the exact stored transitions even when a delivery followed a fallback", () => {
+    const transition = (previousStatus: string, newStatus: string) =>
+      getMarketplaceOrderHistoryLabel("order.status_transition", { previousStatus, newStatus });
+    expect(transition("preparing", "ready")).toBe("Preparing → Ready for Pickup");
+    expect(transition("fallback", "completed")).toBe("Fallback → Completed");
+    expect(transition("validated", "cancelled")).toBe("Validated → Cancelled");
+    expect(getMarketplaceOrderHistoryLabel("order.created", null)).toBe("Order placed");
+  });
+
+  it.each([null, "legacy", { newStatus: "ready" }, { previousStatus: "preparing", newStatus: "unknown" }, {
+    previousStatus: "constructor", newStatus: "ready",
+  }])("uses a generic label for incomplete or unknown transition details %j", (details) => {
+    expect(getMarketplaceOrderHistoryLabel("order.status_transition", details)).toBe("Order status changed");
+  });
+
+  it("retains the existing label format for other audit events", () => {
+    expect(getMarketplaceOrderHistoryLabel("order.example_event", { newStatus: "ready" })).toBe("order example_event");
   });
 
   it("keeps pilot acceptance voluntary and routes completion through proof-backed canonical transition", () => {
