@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Merchant → Products → Rejected**, an active store owner can correct the listing and its primary photo before resubmitting the same product. The price keeps its recorded currency. The prior rejection remains visible until a successful resubmission moves the product into the moderation queue. Buyer visibility still requires approval. Physical Android acceptance is tracked in #71.
+
 In **Merchant → Products**, an active store owner can add, replace or remove a primary photo from a draft. The photo is stored in the existing DROPi media store and normalized without device metadata. The moderation queue previews the saved photo. Buyers can view it when the product is available in the requested Marketplace zone. Physical Android acceptance is tracked in #71.
 
 In **Merchant → Products**, an active store owner can open a draft and edit its parcel measurements. Saving refreshes the product and catalogue delivery checks. Clearing the three sides removes the saved dimensions. The edit and submission use the same product lock, so moderation uses the recorded measurements. Physical Android acceptance is tracked in #71.

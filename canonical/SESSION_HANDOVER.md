@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Correct and resubmit a rejected merchant listing (#71)
+
+Open **Merchant → Products → Rejected** and read the moderation note. Use **Correct listing** for the name, description, price in the recorded currency, category or parcel measurements. The photo can also be added, replaced or removed. Choose **Resubmit for Review** to run the existing checks. A corrected listing returns to the manual queue. A failed automated retry preserves the prior rejection and shows the remaining reason. Verify on a physical Android device with the authorized merchant and moderator roles.
+
 ## 2026-12-13 — Attach a photo to a merchant draft (#71)
 
 In **Merchant → Products**, open a draft and choose **Add product photo**. Choose a readable image up to 2 MB. Reopen the draft to verify the saved primary photo. Before submission it can be replaced or removed. The moderator can preview the photo in the existing queue. Buyer views load it only while the approved listing is available in the requested zone. Test the signed-in flow on physical Android separately.

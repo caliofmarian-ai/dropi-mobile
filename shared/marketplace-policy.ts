@@ -98,6 +98,13 @@ export function sameMarketplaceZone(left: string, right: string): boolean {
   return marketplaceZoneKey(left) === marketplaceZoneKey(right);
 }
 
+export const MARKETPLACE_REVIEWABLE_PRODUCT_STATUSES = ["draft", "rejected"] as const;
+export type MarketplaceReviewableProductStatus = (typeof MARKETPLACE_REVIEWABLE_PRODUCT_STATUSES)[number];
+
+export function isMarketplaceReviewableProductStatus(status: string): status is MarketplaceReviewableProductStatus {
+  return status === "draft" || status === "rejected";
+}
+
 export type ListingVisibilityInput = {
   status: string;
   isActive: boolean;

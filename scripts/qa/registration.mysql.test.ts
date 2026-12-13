@@ -612,6 +612,67 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await admin.api.product.moderate.mutate({ productId: photoDraft.productId, action: "reject" });
   expect((await fetchPhoto(attachedPhoto)).status).toBe(401);
 
+  const correctionDraft = await outsider.api.product.create.mutate({
+    ...catalogueItem, name: "Synthetic category correction", currency: "PHP",
+  });
+  const correction = { productId: correctionDraft.productId, viewerId: outsider.id, expectedStatus: "rejected" as const };
+  const details = { id: correctionDraft.productId, viewerId: outsider.id };
+  const readCorrection = () => outsider.api.product.getOwnedById.query(details);
+  await db.update(products).set({ category: "Legacy unclassified" }).where(eq(products.id, correction.productId));
+  await admin.api.product.moderate.mutate({ productId: correction.productId, action: "reject", note: "Choose an eligible category." });
+  const failedCorrection = await outsider.api.product.submitForReview.mutate(correction);
+  expect(failedCorrection).toMatchObject({
+    success: false, action: "rejected",
+    violations: expect.arrayContaining([expect.objectContaining({ rule: "CATEGORY_NOT_ELIGIBLE" })]),
+  });
+  await expect(readCorrection()).resolves.toMatchObject({
+    moderationNote: "Choose an eligible category.", status: "rejected", isActive: false,
+  });
+  await expect(owner.api.product.update.mutate({ ...correction, name: "Another account" }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(outsider.api.product.update.mutate({ ...correction, price: 250.755 }))
+    .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
+  await expect(outsider.api.product.update.mutate({
+    ...correction, name: "Synthetic corrected listing", description: "Synthetic corrections to the saved listing.",
+    category: "Other", price: 269.50, weight: 1500, dimensions: exactFit,
+  })).resolves.toEqual({ success: true });
+  const correctionPhoto = (await outsider.api.product.saveDraftPhoto.mutate({ ...correction, fileBase64 })).photoUrl!;
+  expect((await fetchPhoto(correctionPhoto)).status).toBe(401);
+  await expect(readCorrection()).resolves.toMatchObject({
+    name: "Synthetic corrected listing", category: "Other", currency: "PHP", price: "269.50",
+    status: "rejected", moderationNote: "Choose an eligible category.", isActive: false,
+    weight: "1500.00", dimensions: exactFit, images: [correctionPhoto],
+  });
+  await db.update(stores).set({ status: "suspended" }).where(eq(stores.id, currencyStore.id));
+  await expect(outsider.api.product.update.mutate({ ...correction, weight: 1700 }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(outsider.api.product.submitForReview.mutate(correction))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await db.update(stores).set({ status: "active", trustScore: 100 }).where(eq(stores.id, currencyStore.id));
+
+  vi.mocked(notifyOwner).mockClear();
+  const resubmissions = await Promise.allSettled([
+    outsider.api.product.submitForReview.mutate(correction),
+    outsider.api.product.submitForReview.mutate(correction),
+  ]);
+  expect(resubmissions).toContainEqual({
+    status: "fulfilled", value: expect.objectContaining({ success: true, action: "pending_review", autoModerated: false }),
+  });
+  expect(resubmissions).toContainEqual({
+    status: "rejected", reason: expect.objectContaining({ data: expect.objectContaining({ code: "CONFLICT" }) }),
+  });
+  expect(notifyOwner).toHaveBeenCalledTimes(1);
+  await expect(outsider.api.product.update.mutate({ ...correction, weight: 1600 }))
+    .rejects.toMatchObject({ data: { code: "CONFLICT" } });
+  await expect(outsider.api.product.saveDraftPhoto.mutate({ ...correction, fileBase64: null }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(readCorrection()).resolves.toMatchObject({ status: "pending_review", images: [correctionPhoto], isActive: false });
+  await expect(client().product.getById.query({ id: correction.productId, zone })).resolves.toBeNull();
+  expect((await fetchPhoto(correctionPhoto)).status).toBe(401);
+  await admin.api.product.moderate.mutate({ productId: correction.productId, action: "approve" });
+  await expect(client().product.getById.query({ id: correction.productId, zone }))
+    .resolves.toMatchObject({ status: "approved", images: [correctionPhoto] });
+
   // The earlier outside-merchant checks are complete. Reuse that disposable
   // identity as the buyer, without provisioning another QA account.
   await db.update(users).set({ dropiRole: "customer" }).where(eq(users.id, outsider.id));
