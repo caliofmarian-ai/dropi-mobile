@@ -140,8 +140,8 @@ export default function ProductNewScreen() {
       } else {
         Alert.alert(
           "Saved",
-          "Product saved as draft. You can edit and submit it for review later.",
-          [{ text: "OK", onPress: () => safeGoBack(router) }]
+          "Product saved as draft. Open it to submit it for review.",
+          [{ text: "View product", onPress: () => router.replace(`/merchant/product/${result.productId}`) }]
         );
       }
     } catch (err: any) {
