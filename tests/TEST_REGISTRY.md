@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Merchant draft photo and moderation preview (#71)
+
+- In isolated MySQL over HTTP, verify merchant ownership and active store checks, unreadable image rejection, normalized WebP orientation and metadata removal, replacement and removal, private previews for the owner and moderator, and public visibility only in the approved active listing’s zone. Verify that cached photos cannot bypass the current listing state. On compatible Android, use **Merchant → Products → Draft → Add product photo**, reload the draft and follow the existing moderation flow with the authorized roles. Record physical Android separately.
+
 ## M1 — Edit parcel measurements from merchant draft details (#71)
 
 - In isolated MySQL over HTTP, verify scoped draft edits, explicit removal of dimensions, refreshed delivery badges, rejection for suspended stores and stale draft status, and a concurrent edit and moderation submission. On compatible Android, open a merchant draft and verify decimal input, partial side validation, cancel, save and the refreshed catalogue checks. Record signed-in physical Android separately.

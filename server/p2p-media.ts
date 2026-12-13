@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from "express";
 import { eq } from "drizzle-orm";
-import sharp from "sharp";
+import { renderMarketplacePhoto as renderCommunityOfferPhoto } from "./marketplace-photo";
 import { p2pCommunityListings, p2pListingMedia } from "../drizzle/p2p-schema";
 import { MARKETPLACE_MAX_IMAGE_BYTES } from "../shared/marketplace-policy";
 import { sdk } from "./_core/sdk";
@@ -21,18 +21,7 @@ async function authenticateOptional(req: Request) {
 
 export const COMMUNITY_OFFER_PHOTO_CONTENT_TYPE = "image/webp";
 
-export async function renderCommunityOfferPhoto(buffer: Buffer): Promise<Buffer> {
-  const image = sharp(buffer, { limitInputPixels: 40_000_000, autoOrient: true });
-  const { format } = await image.metadata();
-  if (format !== "jpeg" && format !== "png" && format !== "webp") {
-    throw new Error("Unsupported Community Offer photo format");
-  }
-  // Re-encode the oriented pixels with Sharp's metadata-free output defaults.
-  return image.resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true })
-    .webp({ quality: 90 })
-    .timeout({ seconds: 5 })
-    .toBuffer();
-}
+export { renderMarketplacePhoto as renderCommunityOfferPhoto } from "./marketplace-photo";
 
 export function registerP2pMediaRoutes(app: Express): void {
   app.get("/api/p2p-media/:mediaUid", async (req: Request, res: Response) => {

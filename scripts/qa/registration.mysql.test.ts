@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import express from "express";
+import sharp from "sharp";
 import { and, eq, inArray, max, sql } from "drizzle-orm";
 import { p2pParcelRequests } from "../../drizzle/p2p-schema";
 import {
@@ -26,6 +27,7 @@ import {
   isTrackingSubscriberCurrent,
 } from "../../server/live-tracking-access";
 import { appRouter, type AppRouter } from "../../server/routers";
+import { registerDropiMediaRoutes } from "../../server/dropi-media";
 
 // Capture outbound test mail. HTTP, sessions, the router and the migrated SQL database are real.
 vi.mock("../../server/_core/mail", async (original) => ({
@@ -35,6 +37,7 @@ vi.mock("../../server/_core/notification", () => ({ notifyOwner: vi.fn().mockRes
 const mail = vi.mocked(sendPlatformEmail);
 const app = express();
 app.use(express.json());
+registerDropiMediaRoutes(app);
 app.use("/api/trpc", createExpressMiddleware({ router: appRouter, createContext }));
 const server = createServer(app);
 
@@ -534,6 +537,80 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(outsider.api.product.update.mutate({ ...parcelEdit, weight: 1600 }))
     .rejects.toMatchObject({ data: { code: "CONFLICT" } });
   await expect(client().product.getById.query({ id: productId, zone })).resolves.toBeNull();
+
+  const photoDraft = await outsider.api.product.create.mutate({
+    ...catalogueItem, name: "Synthetic photo evidence", description: "Synthetic catalogue photo for moderation.",
+  });
+  const photoInput = { productId: photoDraft.productId, viewerId: outsider.id };
+  const makePhoto = (background: string) => sharp({ create: { width: 4, height: 6, channels: 3, background } })
+    .withMetadata({ orientation: 6 }).jpeg().toBuffer();
+  const fileBase64 = (await makePhoto("#992211")).toString("base64");
+  const fetchPhoto = (path: string, token?: string, requestedZone = zone) => {
+    const { port } = server.address() as AddressInfo;
+    return fetch(`http://127.0.0.1:${port}${path}?zone=${encodeURIComponent(requestedZone)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  };
+
+  await expect(owner.api.product.saveDraftPhoto.mutate({ ...photoInput, fileBase64 }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(owner.api.product.saveDraftPhoto.mutate({ ...photoInput, viewerId: owner.id, fileBase64 }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(outsider.api.product.saveDraftPhoto.mutate({ ...photoInput, fileBase64: "bm90IGFuIGltYWdl" }))
+    .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
+  await db.update(stores).set({ status: "suspended" }).where(eq(stores.id, currencyStore.id));
+  await expect(outsider.api.product.saveDraftPhoto.mutate({ ...photoInput, fileBase64 }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await db.update(stores).set({ status: "active" }).where(eq(stores.id, currencyStore.id));
+
+  const firstPhoto = (await outsider.api.product.saveDraftPhoto.mutate({ ...photoInput, fileBase64 })).photoUrl!;
+  expect(firstPhoto.startsWith("/api/dropi-media/product/")).toBe(true);
+  expect((await fetchPhoto(firstPhoto)).status).toBe(401);
+  expect((await fetchPhoto(firstPhoto, owner.token)).status).toBe(403);
+  expect((await fetchPhoto(firstPhoto.replace("/product/", "/private/"), outsider.token)).status).toBe(404);
+  const ownPhoto = await fetchPhoto(firstPhoto, outsider.token);
+  expect(ownPhoto.status).toBe(200);
+  expect(ownPhoto.headers.get("cache-control")).toBe("private, no-store");
+  expect(ownPhoto.headers.get("content-type")).toMatch(/^image\/webp/);
+  const normalized = await sharp(Buffer.from(await ownPhoto.arrayBuffer())).metadata();
+  expect(normalized).toMatchObject({ format: "webp", width: 6, height: 4 });
+  expect(normalized.exif).toBeUndefined();
+
+  const storedPhoto = (await outsider.api.product.saveDraftPhoto.mutate({
+    ...photoInput, fileBase64: (await makePhoto("#112299")).toString("base64"),
+  })).photoUrl!;
+  expect((await fetchPhoto(firstPhoto, outsider.token)).status).toBe(404);
+  await expect(outsider.api.product.getOwnedById.query({ id: photoDraft.productId, viewerId: outsider.id }))
+    .resolves.toMatchObject({ images: [storedPhoto], status: "draft" });
+  await expect(outsider.api.product.saveDraftPhoto.mutate({ ...photoInput, fileBase64: null }))
+    .resolves.toEqual({ photoUrl: null });
+  expect((await fetchPhoto(storedPhoto, outsider.token)).status).toBe(404);
+  const attachedPhoto = (await outsider.api.product.saveDraftPhoto.mutate({ ...photoInput, fileBase64 })).photoUrl!;
+  await expect(outsider.api.product.create.mutate({ ...catalogueItem, images: [attachedPhoto] }))
+    .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
+
+  const submittedPhotoDraft = await outsider.api.product.submitForReview.mutate({ ...photoInput, expectedStatus: "draft" });
+  expect(submittedPhotoDraft.action).toBe("pending_review");
+  expect(submittedPhotoDraft.violations.some(({ rule }) => rule === "NO_IMAGES")).toBe(false);
+  await expect(admin.api.product.pendingReview.query({}))
+    .resolves.toMatchObject({ products: expect.arrayContaining([expect.objectContaining({ id: photoDraft.productId, images: [attachedPhoto] })]) });
+  expect((await fetchPhoto(attachedPhoto, admin.token)).status).toBe(200);
+  expect((await fetchPhoto(attachedPhoto)).status).toBe(401);
+  await expect(outsider.api.product.saveDraftPhoto.mutate({ ...photoInput, fileBase64: null }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+
+  await admin.api.product.moderate.mutate({ productId: photoDraft.productId, action: "approve" });
+  await expect(client().product.getById.query({ id: photoDraft.productId, zone }))
+    .resolves.toMatchObject({ images: [attachedPhoto], status: "approved" });
+  const publicPhoto = await fetchPhoto(attachedPhoto);
+  expect(publicPhoto.status).toBe(200);
+  expect(publicPhoto.headers.get("cache-control")).toBe("private, no-store");
+  expect((await fetchPhoto(attachedPhoto, undefined, "Outside authorized catalogue zone")).status).toBe(401);
+  await db.update(stores).set({ status: "suspended" }).where(eq(stores.id, currencyStore.id));
+  expect((await fetchPhoto(attachedPhoto)).status).toBe(401);
+  await db.update(stores).set({ status: "active" }).where(eq(stores.id, currencyStore.id));
+  await admin.api.product.moderate.mutate({ productId: photoDraft.productId, action: "reject" });
+  expect((await fetchPhoto(attachedPhoto)).status).toBe(401);
 
   // The earlier outside-merchant checks are complete. Reuse that disposable
   // identity as the buyer, without provisioning another QA account.

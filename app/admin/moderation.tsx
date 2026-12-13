@@ -10,11 +10,13 @@ import {
   RefreshControl,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { MarketplaceProductPhoto } from "@/components/marketplace-product-photo";
+import { managedProductPhotoSource } from "@/lib/marketplace-product-photo-source";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
 import { safeGoBack } from "@/lib/safe-back";
-import { getRequiredApiBaseUrl } from "@/constants/oauth";
+import { getApiBaseUrl, getRequiredApiBaseUrl } from "@/constants/oauth";
 
 export default function AdminModerationPanel() {
   const colors = useColors();
@@ -44,7 +46,9 @@ export default function AdminModerationPanel() {
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    return res.json();
+    const result = await res.json();
+    if (!res.ok || result?.error) throw new Error(result?.error?.json?.message || "Moderation request failed.");
+    return result;
   }, [token]);
 
   const fetchProducts = useCallback(async () => {
@@ -204,7 +208,9 @@ export default function AdminModerationPanel() {
           </View>
         ) : (
           <View className="px-6 gap-4">
-            {products.map((product) => (
+            {products.map((product) => {
+              const photoSource = managedProductPhotoSource(product.images, getApiBaseUrl(), token);
+              return (
               <View key={product.id} className="bg-surface rounded-2xl border border-border overflow-hidden">
                 {/* Product Header */}
                 <View className="p-4 border-b border-border">
@@ -268,6 +274,7 @@ export default function AdminModerationPanel() {
                     </View>
                   )}
 
+                  {photoSource && <MarketplaceProductPhoto key={photoSource.uri} source={photoSource} label="Primary product photo for review" />}
                   {/* Images count */}
                   <Text className="text-xs text-muted mt-1">
                     📷 {product.images?.length || 0} image(s) • Stock: {product.stock ?? "∞"}
@@ -342,7 +349,8 @@ export default function AdminModerationPanel() {
                   </View>
                 )}
               </View>
-            ))}
+              );
+            })}
           </View>
         )}
       </ScrollView>

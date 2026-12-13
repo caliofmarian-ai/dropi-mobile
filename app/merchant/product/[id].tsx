@@ -6,12 +6,15 @@
 import { useRef, useState } from "react";
 import { Text, View, TouchableOpacity, ScrollView, ActivityIndicator, Alert, TextInput } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
+import { MarketplaceProductPhoto } from "@/components/marketplace-product-photo";
+import { getApiBaseUrl } from "@/constants/oauth";
+import { managedProductPhotoSource } from "@/lib/marketplace-product-photo-source";
 import { ScreenContainer } from "@/components/screen-container";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
 import { useDropiAuth } from "@/lib/auth-context";
 import { TRPCClientError } from "@trpc/client";
-import { getMarketplaceDroneParcelFit, parseMarketplaceParcelInputs } from "@/shared/marketplace-policy";
+import { getMarketplaceDroneParcelFit, MARKETPLACE_MAX_IMAGE_BYTES, parseMarketplaceParcelInputs } from "@/shared/marketplace-policy";
 
 const STATUS_COLORS: Record<string, string> = {
   approved: "#10B981",
@@ -51,7 +54,7 @@ type ParcelEdit = {
 export default function MerchantProductDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { user } = useDropiAuth();
+  const { user, token, isCurrentSession } = useDropiAuth();
   const productId = Number(id);
   const viewerId = user?.id;
   const [deleting, setDeleting] = useState(false);
@@ -59,6 +62,8 @@ export default function MerchantProductDetailScreen() {
   const submissionInFlight = useRef(false);
   const savingMeasurements = useRef(false);
   const [parcelEdit, setParcelEdit] = useState<ParcelEdit | null>(null);
+  const photoInFlight = useRef(false);
+  const [savingPhoto, setSavingPhoto] = useState(false);
 
   const utils = trpc.useUtils();
   const productQuery = trpc.product.getOwnedById.useQuery(
@@ -68,6 +73,7 @@ export default function MerchantProductDetailScreen() {
   const submitMutation = trpc.product.submitForReview.useMutation();
   const removeMutation = trpc.product.remove.useMutation();
   const updateMutation = trpc.product.update.useMutation();
+  const draftPhotoMutation = trpc.product.saveDraftPhoto.useMutation();
 
   const product = viewerId === undefined ? undefined : productQuery.data;
 
@@ -106,10 +112,12 @@ export default function MerchantProductDetailScreen() {
   }
 
   const editing = product.status === "draft" && parcelEdit?.viewerId === viewerId && parcelEdit?.productId === product.id ? parcelEdit : null;
-  const busy = submitting || deleting || productQuery.isFetching || updateMutation.isPending;
+  const busy = submitting || deleting || productQuery.isFetching || updateMutation.isPending || savingPhoto;
+  const photoSource = managedProductPhotoSource(product.images, getApiBaseUrl(), token);
+  const canEditPhoto = Boolean(viewerId && token && product.status === "draft");
 
   const handleSubmitForReview = async () => {
-    if (product.status !== "draft" || busy || editing || savingMeasurements.current || submissionInFlight.current) return;
+    if (product.status !== "draft" || busy || editing || photoInFlight.current || savingMeasurements.current || submissionInFlight.current) return;
     submissionInFlight.current = true;
     setSubmitting(true);
 
@@ -135,7 +143,7 @@ export default function MerchantProductDetailScreen() {
   };
 
   const handleDelete = () => {
-    if (busy || editing || savingMeasurements.current || submissionInFlight.current) return;
+    if (busy || editing || photoInFlight.current || savingMeasurements.current || submissionInFlight.current) return;
     Alert.alert(
       "Delete Product",
       `Are you sure you want to delete "${product.name}"? This will deactivate the product.`,
@@ -167,8 +175,45 @@ export default function MerchantProductDetailScreen() {
   // Dimensions from product (stored as { l, w, h })
   const dims = product.dimensions as { l: number; w: number; h: number } | null;
 
+  const saveProductPhoto = async (remove: boolean) => {
+    if (!viewerId || !token || !canEditPhoto || busy || editing || photoInFlight.current ||
+      savingMeasurements.current || submissionInFlight.current) return;
+    photoInFlight.current = true;
+    setSavingPhoto(true);
+    try {
+      let fileBase64: string | null = null;
+      if (!remove) {
+        const ImagePicker = require("expo-image-picker") as typeof import("expo-image-picker");
+        const selected = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], base64: true, quality: 0.7 });
+        if (selected.canceled || !isCurrentSession(token)) return;
+        const asset = selected.assets[0];
+        if (!asset?.base64) {
+          Alert.alert("Photo unavailable", "Choose another photo from the library.");
+          return;
+        }
+        if (asset.base64.length > 4 * Math.ceil(MARKETPLACE_MAX_IMAGE_BYTES / 3)) {
+          Alert.alert("Photo is too large", "Choose a photo up to 2 MB.");
+          return;
+        }
+        fileBase64 = asset.base64;
+      }
+
+      await draftPhotoMutation.mutateAsync({ productId: product.id, viewerId, fileBase64 });
+      if (!isCurrentSession(token)) return;
+      await productQuery.refetch();
+      void utils.product.myProducts.invalidate();
+    } catch (error) {
+      if (!isCurrentSession(token)) return;
+      Alert.alert("Could not confirm the photo change", error instanceof TRPCClientError ? error.message : "Try again.");
+      await productQuery.refetch();
+    } finally {
+      photoInFlight.current = false;
+      setSavingPhoto(false);
+    }
+  };
+
   const saveParcelMeasurements = async () => {
-    if (!editing || busy || savingMeasurements.current || submissionInFlight.current) return;
+    if (!editing || busy || photoInFlight.current || savingMeasurements.current || submissionInFlight.current) return;
     const { weight, storedWeight, dimensions, invalidDimensions } = parseMarketplaceParcelInputs(editing.fields);
     if (!Number.isFinite(storedWeight)) {
       Alert.alert("Invalid weight", "Enter a positive weight below 1,000,000 grams.");
@@ -294,13 +339,43 @@ export default function MerchantProductDetailScreen() {
           </View>
         ) : (
           <TouchableOpacity accessibilityRole="button" className="border border-border rounded-xl py-3 items-center mb-4"
-            disabled={busy} onPress={() => setParcelEdit({
+            disabled={busy} onPress={() => {
+              if (photoInFlight.current) return;
+              setParcelEdit({
               viewerId, productId: product.id,
               fields: { weight: product.weight, l: String(dims?.l ?? ""), w: String(dims?.w ?? ""), h: String(dims?.h ?? "") },
-            })}>
+              });
+            }}>
             <Text className="font-semibold text-primary">Edit parcel measurements</Text>
           </TouchableOpacity>
         ))}
+
+        {(canEditPhoto || photoSource) && (
+          <View className="bg-surface border border-border rounded-2xl p-4 mb-4 gap-3">
+            <Text className="font-semibold text-foreground">Product photo</Text>
+            {photoSource ? (
+              <MarketplaceProductPhoto key={photoSource.uri} source={photoSource} label="Primary product photo" />
+            ) : (
+              <Text className="text-sm text-muted">Add a real photo for moderation.</Text>
+            )}
+            {canEditPhoto && (
+              <View className="gap-2">
+                <TouchableOpacity accessibilityRole="button" className="border border-border rounded-xl py-3 items-center"
+                  disabled={busy || Boolean(editing)} onPress={() => void saveProductPhoto(false)}>
+                  <Text className="font-semibold text-primary">
+                    {savingPhoto ? "Saving photo…" : photoSource ? "Replace photo" : "Add product photo"}
+                  </Text>
+                </TouchableOpacity>
+                {photoSource && (
+                  <TouchableOpacity accessibilityRole="button" className="py-2 items-center"
+                    disabled={busy || Boolean(editing)} onPress={() => void saveProductPhoto(true)}>
+                    <Text className="font-semibold text-error">Remove photo</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+          </View>
+        )}
 
         {/* Delivery Badges */}
         <View className="bg-surface border border-border rounded-2xl p-4 mb-4">

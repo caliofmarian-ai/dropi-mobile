@@ -1,5 +1,8 @@
-import { ActivityIndicator, FlatList, Image, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { Image } from "expo-image";
+import { getApiBaseUrl } from "@/constants/oauth";
+import { publicProductPhotoSource } from "@/lib/marketplace-product-photo-source";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
@@ -49,10 +52,6 @@ function DeliveryModeChip({ mode }: { mode: string }) {
       <Text style={{ fontSize: 10, color, marginLeft: 4, fontWeight: "600" }}>{label}</Text>
     </View>
   );
-}
-
-function firstProductImage(images: unknown): string | null {
-  return Array.isArray(images) && typeof images[0] === "string" ? images[0] : null;
 }
 
 export default function StoreScreen() {
@@ -145,7 +144,7 @@ export default function StoreScreen() {
             {store.coverImageUrl ? (
               <Image
                 source={{ uri: store.coverImageUrl }}
-                resizeMode="cover"
+                contentFit="cover"
                 style={{ height: 130, marginHorizontal: 20, marginTop: 12, borderRadius: 20, backgroundColor: colors.surface }}
               />
             ) : null}
@@ -172,7 +171,7 @@ export default function StoreScreen() {
                   }}
                 >
                   {store.logoUrl ? (
-                    <Image source={{ uri: store.logoUrl }} resizeMode="cover" style={{ width: "100%", height: "100%" }} />
+                    <Image source={{ uri: store.logoUrl }} contentFit="cover" style={{ width: "100%", height: "100%" }} />
                   ) : (
                     <Text style={{ fontSize: 30 }}>🏪</Text>
                   )}
@@ -237,7 +236,7 @@ export default function StoreScreen() {
           </View>
         }
         renderItem={({ item }) => {
-          const imageUrl = firstProductImage(item.images);
+          const imageSource = publicProductPhotoSource(item.images, getApiBaseUrl(), zone);
           const modes = productModes(item);
           return (
             <TouchableOpacity
@@ -265,8 +264,8 @@ export default function StoreScreen() {
                     overflow: "hidden",
                   }}
                 >
-                  {imageUrl ? (
-                    <Image source={{ uri: imageUrl }} resizeMode="cover" style={{ width: "100%", height: "100%" }} />
+                  {imageSource ? (
+                    <Image source={imageSource} contentFit="cover" cachePolicy="none" style={{ width: "100%", height: "100%" }} />
                   ) : (
                     <Text style={{ fontSize: 24 }}>📦</Text>
                   )}
