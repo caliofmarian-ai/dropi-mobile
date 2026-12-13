@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Save Marketplace checkout with its audit record (#103)
+
+- Use the existing synthetic customer in isolated MySQL. Force the creation audit to fail and check the checkout error, unchanged final stock and order counter, empty customer order list and absence of a merchant notice. Remove the failure and repeat the same checkout. Check one order, one stock decrement, the matching creation history and one merchant notice.
+
 ## M1 — Save Marketplace transitions with their audit record (#102)
 
 - With the existing isolated merchant, force the READY audit to fail. Check the HTTP response, the retained preparation state, the empty order history and the absence of a READY notice. Remove the failure and send two concurrent READY submissions. Confirm one success, one stale transition rejection, one history entry and one customer notice.

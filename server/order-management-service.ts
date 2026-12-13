@@ -11,7 +11,7 @@ import {
 } from "../drizzle/schema";
 import { createInAppNotification } from "./create-notification";
 import { buildAuditAttribution, type AuditSessionLike } from "./audit-policy";
-import { createAuditLog, getDb } from "./db";
+import { getDb } from "./db";
 import {
   assertOrderTransitionAuthorized,
   type OrderActor,
@@ -135,63 +135,69 @@ export async function createMarketplaceOrder(input: {
   });
 
   const orderUid = randomUUID();
-const orderId = await db.transaction(async (tx) => {
-  // Stock consumption and order creation are one atomic unit. The conditional
-  // update prevents two concurrent checkouts from selling the same final stock.
-  for (const line of normalizedItems) {
-    const product = productsById.get(line.productId)!;
-    if (product.stock != null) {
-      const updateResult = await tx
-        .update(products)
-        .set({
-          stock: sql`${products.stock} - ${line.quantity}`,
-          orderCount: sql`${products.orderCount} + 1`,
-        })
-        .where(and(eq(products.id, product.id), gte(products.stock, line.quantity)));
-      const affectedRows = Number((updateResult as any)?.[0]?.affectedRows ?? (updateResult as any)?.affectedRows ?? 0);
-      if (affectedRows !== 1) {
-        throw new Error(`${product.name} no longer has enough stock.`);
+  const orderId = await db.transaction(async (tx) => {
+    // The conditional update prevents concurrent checkouts from selling the same final stock.
+    for (const line of normalizedItems) {
+      const product = productsById.get(line.productId)!;
+      if (product.stock != null) {
+        const updateResult = await tx
+          .update(products)
+          .set({
+            stock: sql`${products.stock} - ${line.quantity}`,
+            orderCount: sql`${products.orderCount} + 1`,
+          })
+          .where(and(eq(products.id, product.id), gte(products.stock, line.quantity)));
+        const affectedRows = Number((updateResult as any)?.[0]?.affectedRows ?? (updateResult as any)?.affectedRows ?? 0);
+        if (affectedRows !== 1) {
+          throw new Error(`${product.name} no longer has enough stock.`);
+        }
+      } else {
+        await tx.update(products)
+          .set({ orderCount: sql`${products.orderCount} + 1` })
+          .where(eq(products.id, product.id));
       }
-    } else {
-      await tx.update(products)
-        .set({ orderCount: sql`${products.orderCount} + 1` })
-        .where(eq(products.id, product.id));
     }
-  }
 
-  const inserted = await tx
-    .insert(orders)
-    .values({
-      orderUid,
-      customerId: input.actor.id,
-      merchantId: store.ownerId,
-      status: "initiated",
-      items: snapshotItems,
-      totalAmount: totalAmount.toFixed(2),
-      deliveryAddress: input.deliveryAddress.trim(),
-      pickupAddress: store.physicalAddress || store.name,
-      zone: requestedZone,
-      packageWeight: (totalWeightGrams / 1000).toFixed(2),
-    })
-    .$returningId();
+    const inserted = await tx
+      .insert(orders)
+      .values({
+        orderUid,
+        customerId: input.actor.id,
+        merchantId: store.ownerId,
+        status: "initiated",
+        items: snapshotItems,
+        totalAmount: totalAmount.toFixed(2),
+        deliveryAddress: input.deliveryAddress.trim(),
+        pickupAddress: store.physicalAddress || store.name,
+        zone: requestedZone,
+        packageWeight: (totalWeightGrams / 1000).toFixed(2),
+      })
+      .$returningId();
 
-  const createdOrderId = inserted[0]?.id;
-  if (!createdOrderId) throw new Error("Order could not be created.");
-  return createdOrderId;
-});
-  const attribution = buildAuditAttribution("C1", input.auditSession);
-  await createAuditLog({
-    userId: input.actor.id,
-    userRole: input.actor.dropiRole || "customer",
-    action: "order.created",
-    resourceType: "order",
-    resourceId: String(orderId),
-    details: { orderUid, storeId: store.id, status: "initiated", itemCount: snapshotItems.length },
-    severity: "info",
-    channel: attribution.channel,
-    isPhantomMode: attribution.isPhantomMode,
-    phantomAdminId: attribution.phantomAdminId,
-    isAIAction: false,
+    const createdOrderId = inserted[0]?.id;
+    if (!createdOrderId) throw new Error("Order could not be created.");
+
+    try {
+      await tx.insert(auditLogs).values({
+        ...buildAuditAttribution("C1", input.auditSession),
+        userId: input.actor.id,
+        userRole: input.actor.dropiRole || "customer",
+        action: "order.created",
+        resourceType: "order",
+        resourceId: String(createdOrderId),
+        details: { orderUid, storeId: store.id, status: "initiated", itemCount: snapshotItems.length },
+        severity: "info",
+        retentionClass: "operational",
+        isAIAction: false,
+      });
+    } catch (cause) {
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "The order could not be recorded. Try again.",
+        cause,
+      });
+    }
+    return createdOrderId;
   });
 
   await sendPreferenceAwarePush({

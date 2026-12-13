@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Save Marketplace checkout with its audit record (#103)
+
+In **Cart → Place order**, the order, inventory update and creation audit commit together. If the audit write fails, the existing Android checkout error keeps the cart open and the transaction leaves the stock available. The merchant notice follows a committed checkout. Isolated HTTP/MySQL verifies a failed submission and a successful retry on the existing customer fixture. Authenticated physical Android acceptance remains open.
+
 ## 2026-12-13 — Save Marketplace transitions with their audit record (#102)
 
 In **Store → Order Queue**, marking an order READY reads its current state while holding the order row lock. The state and its audit record commit together. When the audit write fails, the screen shows the existing transition error and the order stays in preparation. Two concurrent submissions produce a single READY transition and a single customer notification in the isolated MySQL scenario. The existing authorization and READY sequence still apply. Authenticated physical Android acceptance remains open.
