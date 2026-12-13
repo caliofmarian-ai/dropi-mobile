@@ -37,22 +37,24 @@ export default function MerchantDashboardScreen() {
 
   // Fetch store data
   const storeQuery = trpc.store.getMyStore.useQuery();
-  const productsQuery = trpc.product.myProducts.useQuery({ limit: 5 });
   const viewerId = user?.id;
-  const canReadPortfolio = !loading && user?.dropiRole === "merchant" && viewerId != null;
+  const canReadCatalogue = !loading && viewerId != null;
+  const productsQuery = trpc.product.myProducts.useQuery({ viewerId, limit: 5 }, { enabled: canReadCatalogue });
+  const canReadPortfolio = canReadCatalogue && user?.dropiRole === "merchant";
   const portfolioQuery = trpc.store.portfolioSummary.useQuery({ viewerId: viewerId ?? 0 }, { enabled: canReadPortfolio });
 
   const store = storeQuery.data;
-  const products = productsQuery.data;
+  const products = canReadCatalogue && productsQuery.isSuccess && !productsQuery.isPaused ? productsQuery.data : undefined;
   const portfolio = canReadPortfolio ? portfolioQuery.data : undefined;
   const completedTotals = portfolioQuery.isError || portfolioQuery.isPaused ? undefined : portfolio?.completedOrderTotals;
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    const reads: Promise<unknown>[] = [storeQuery.refetch(), productsQuery.refetch()];
+    const reads: Promise<unknown>[] = [storeQuery.refetch()];
+    if (canReadCatalogue) reads.push(productsQuery.refetch());
     if (canReadPortfolio) reads.push(portfolioQuery.refetch());
     void Promise.allSettled(reads).then(() => setRefreshing(false));
-  }, [storeQuery, productsQuery, portfolioQuery, canReadPortfolio]);
+  }, [storeQuery, productsQuery, portfolioQuery, canReadCatalogue, canReadPortfolio]);
 
   // No store yet — show setup prompt
   if (!storeQuery.isLoading && !store) {
@@ -185,7 +187,7 @@ export default function MerchantDashboardScreen() {
             <Text style={{ fontSize: 20, marginRight: 12 }}>📦</Text>
             <View className="flex-1">
               <Text className="text-foreground font-semibold">Manage Products</Text>
-              <Text className="text-muted text-xs">{products?.total || 0} products in catalog</Text>
+              <Text className="text-muted text-xs">{products ? `${products.total} products in catalog` : "Open product catalogue"}</Text>
             </View>
           </TouchableOpacity>
 
@@ -249,7 +251,7 @@ export default function MerchantDashboardScreen() {
                 <Text className="text-primary text-sm font-medium">See All</Text>
               </TouchableOpacity>
             </View>
-            {products.products.slice(0, 3).map((product: any) => (
+            {products.products.slice(0, 3).map((product) => (
               <TouchableOpacity
                 key={product.id}
                 className="bg-surface border border-border rounded-xl p-3 mb-2 flex-row items-center"
@@ -258,7 +260,7 @@ export default function MerchantDashboardScreen() {
               >
                 <View className="flex-1">
                   <Text className="text-sm font-medium text-foreground" numberOfLines={1}>{product.name}</Text>
-                  <Text className="text-xs text-muted mt-0.5">{product.category} • RON {product.price}</Text>
+                  <Text className="text-xs text-muted mt-0.5">{product.category} • {product.currency} {product.price}</Text>
                 </View>
                 <BadgeChip
                   label={product.status === "approved" ? "Live" : product.status === "pending_review" ? "In Review" : product.status}
