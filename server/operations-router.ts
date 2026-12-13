@@ -166,7 +166,7 @@ export const operationsRouter = router({
       if (rows.length === 0) return { orders: [] };
 
       const db = await getDb();
-      if (!db) return { orders: [] };
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace missions unavailable" });
       const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
       const merchants = await db.select().from(users).where(inArray(users.id, merchantIds));
       const merchantNames = new Map(merchants.map((merchant) => [merchant.id, merchant.name || merchant.email || `Merchant #${merchant.id}`]));

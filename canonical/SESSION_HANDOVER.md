@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Distinguish unavailable Marketplace feeds in Mission Radar (#103)
+
+**Mission Radar → Marketplace — READY** shows the available count after its read completes. **My Marketplace Deliveries** reports its own result. Either feed can be retried if it is unavailable. Cards and actions pause while their feed refreshes. The server distinguishes a failed READY read from a successful empty result. Record physical Android acceptance separately.
+
 ## 2026-12-13 — Group C1 Analytics completed order totals by currency (#362)
 
 **Analytics → Completed order totals** uses the same display as Merchant Dashboard for recorded currency totals and unverified order counts. The analyst report aggregates eligible snapshots inside the database under the existing C1 role restrictions. Earlier Android clients retain their prior API field. The isolated test covers multiple merchants and currencies, cancelled orders and historical or malformed currency evidence.
