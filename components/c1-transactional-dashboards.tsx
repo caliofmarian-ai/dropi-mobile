@@ -103,7 +103,7 @@ function CustomerDashboard({ viewerId }: { viewerId: number }) {
 
 function MerchantDashboard({ viewerId }: { viewerId: number }) {
   const router = useRouter();
-  const ordersQuery = trpc.operations.myOrders.useQuery({ includeCompleted: true, viewerId });
+  const ordersQuery = trpc.operations.myOrders.useQuery({ view: "merchant_queue", viewerId });
   const unavailable = ordersQuery.isError || ordersQuery.isPaused;
   const showOrders = !unavailable && !ordersQuery.isPending;
   const allOrders = ordersQuery.data?.orders ?? [];

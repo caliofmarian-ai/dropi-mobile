@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Scope Marketplace order reads to the current screen (#103)
+
+- With the existing isolated MySQL accounts, place 100 newer orders outside the merchant queue and confirm that the older READY order still appears. Check merchant ownership, the legacy read, and the customer restriction on the merchant queue. Put 100 newer active orders ahead of the customer's finished orders and confirm that history still returns the completed and cancelled orders in the recorded sequence. Check that the Android screens select their matching reads.
+
 ## M1 — Keep same-second Marketplace orders in a stable sequence (#103)
 
 - Use the existing synthetic customer in isolated MySQL. Read active deliveries and the list that includes finished orders. Verify newest ID first for the same creation second, chronological priority for an older row inserted later, and that completed and cancelled orders appear only in the inclusive result.
