@@ -4,7 +4,10 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { p2pParcelRequests } from "../../drizzle/p2p-schema";
-import { auditLogs, b2bDeliveries, inAppNotifications, orders, products, savedAccountAddresses, stores, users } from "../../drizzle/schema";
+import {
+  auditLogs, b2bDeliveries, inAppNotifications, orders, pilotProfiles, products,
+  savedAccountAddresses, stores, users, verifications,
+} from "../../drizzle/schema";
 import bcrypt from "bcryptjs";
 import { createTRPCClient, httpLink } from "@trpc/client";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -351,8 +354,26 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     eq(inAppNotifications.userId, admin.id),
     eq(inAppNotifications.body, `${readyOrderUid}: preparing → ready.`),
   ));
+  // Seed reviewed synthetic evidence only in the disposable database. HTTP
+  // requests still resolve the courier's eligibility through the normal gate.
+  await db.insert(verifications).values({
+    userId: courier.id, documentType: "driving_license", status: "approved",
+    reviewedBy: admin.id, reviewedAt: new Date(), expiryDate: new Date(Date.now() + 86_400_000),
+  });
+  await db.insert(pilotProfiles).values({ userId: courier.id, isAvailable: true });
+  const readyCard = async () => {
+    const result = await courier.api.operations.availableMarketplaceOrders.query({ viewerId: courier.id });
+    return result.orders.find(({ id }) => id === readyOrderId);
+  };
+  const courierReadyNotices = async () => {
+    const result = await courier.api.notifications.getNotifications.query();
+    return result.notifications.filter(({ body }) =>
+      body === `Order ${readyOrderUid} is READY and available for voluntary acceptance.`);
+  };
   await expect(merchantTransition("validated")).resolves.toMatchObject({ previousStatus: "initiated", status: "validated" });
   await expect(merchantTransition("preparing")).resolves.toMatchObject({ previousStatus: "validated", status: "preparing" });
+  await expect(readyCard()).resolves.toBeUndefined();
+  await expect(courierReadyNotices()).resolves.toEqual([]);
   const historyBeforeReady = await readReadyTimeline();
   expect(historyBeforeReady.events).toHaveLength(2);
   await db.execute(sql`
@@ -370,12 +391,16 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     await expect(readReadyOrder()).resolves.toMatchObject({ status: "preparing" });
     await expect(readReadyTimeline()).resolves.toEqual(historyBeforeReady);
     await expect(readReadyNotices()).resolves.toEqual([]);
+    await expect(readyCard()).resolves.toBeUndefined();
+    await expect(courierReadyNotices()).resolves.toEqual([]);
   } finally {
     await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT marketplace_ready_qa_audit_failure`);
   }
   const readyAttempts = await Promise.allSettled([markReady(), markReady()]);
   expect(readyAttempts.filter(({ status }) => status === "fulfilled")).toEqual([
-    expect.objectContaining({ value: expect.objectContaining({ previousStatus: "preparing", status: "ready" }) }),
+    expect.objectContaining({ value: expect.objectContaining({
+      previousStatus: "preparing", status: "ready", readyPilotNotifications: 1,
+    }) }),
   ]);
   expect(readyAttempts.filter(({ status }) => status === "rejected")).toEqual([
     expect.objectContaining({ reason: expect.objectContaining({ message: "Transition ready → ready is not allowed." }) }),
@@ -398,6 +423,22 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(readReadyTimeline()).resolves.toEqual(timeline);
   await expect(readReadyTimeline()).resolves.toEqual(timeline);
   expect(await readReadyNotices()).toHaveLength(1);
+  await expect(readyCard()).resolves.toMatchObject({ id: readyOrderId, orderUid: readyOrderUid, status: "ready" });
+  await expect(courierReadyNotices()).resolves.toEqual([expect.objectContaining({
+    title: "Delivery available", category: "missions",
+    metadata: expect.objectContaining({ type: "order_ready", orderId: readyOrderId }),
+  })]);
+  await expect(courier.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "accepted" }))
+    .resolves.toMatchObject({ previousStatus: "ready", status: "accepted", pilotId: courier.id });
+  await expect(readyCard()).resolves.toBeUndefined();
+  const assignedOrders = await courier.api.operations.myMarketplacePilotOrders.query({ viewerId: courier.id });
+  expect(assignedOrders.orders).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: readyOrderId, status: "accepted" }),
+  ]));
+  const assignmentTrace = await courier.api.operations.myOrderTrace.query({ viewerId: courier.id, orderId: readyOrderId });
+  expect(assignmentTrace.events).toEqual([expect.objectContaining({
+    eventType: "assignment", custodyToUserId: courier.id,
+  })]);
 
   await db.update(b2bDeliveries).set({ assignedPilotId: crossChannel.id, deliveryAddress: " " })
     .where(eq(b2bDeliveries.id, mission.id));
