@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { MarketplaceProductPhoto } from "@/components/marketplace-product-photo";
+import { getApiBaseUrl } from "@/constants/oauth";
+import { publicProductPhotoSource } from "@/lib/marketplace-product-photo-source";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
@@ -28,10 +31,7 @@ export default function ProductDetailScreen() {
   );
   const store = storeQuery.data;
 
-  const imageUrl = useMemo(() => {
-    const images = product?.images;
-    return Array.isArray(images) && typeof images[0] === "string" ? images[0] : null;
-  }, [product?.images]);
+  const imageSource = publicProductPhotoSource(product?.images, getApiBaseUrl(), zone);
   const eligibleModes = useMemo(
     () => (product?.deliveryBadges || []).filter((badge) => badge.isEligible).map((badge) => badge.mode),
     [product?.deliveryBadges],
@@ -94,8 +94,8 @@ export default function ProductDetailScreen() {
         </TouchableOpacity>
 
         <View style={{ alignItems: "center", justifyContent: "center", height: 180, backgroundColor: colors.surface, marginHorizontal: 20, marginTop: 12, borderRadius: 20, overflow: "hidden" }}>
-          {imageUrl ? (
-            <Image source={{ uri: imageUrl }} resizeMode="cover" style={{ width: "100%", height: "100%" }} />
+          {imageSource ? (
+            <View style={{ width: "100%" }}><MarketplaceProductPhoto key={imageSource.uri} source={imageSource} label="Product photo" height={180} /></View>
           ) : (
             <Text style={{ fontSize: 64 }}>📦</Text>
           )}

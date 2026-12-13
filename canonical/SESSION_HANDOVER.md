@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Attach a photo to a merchant draft (#71)
+
+In **Merchant → Products**, open a draft and choose **Add product photo**. Choose a readable image up to 2 MB. Reopen the draft to verify the saved primary photo. Before submission it can be replaced or removed. The moderator can preview the photo in the existing queue. Buyer views load it only while the approved listing is available in the requested zone. Test the signed-in flow on physical Android separately.
+
 ## 2026-12-13 — Edit merchant draft parcel measurements (#71)
 
 In **Merchant → Products**, open a draft and choose **Edit parcel measurements**. Enter weight and all three sides, or leave all sides blank to clear them. Tap **Save measurements** to reload the recorded details and catalogue checks. An inactive store or a draft that has already gone to review cannot save through this action. The existing per-order delivery gate still applies. Verify the signed-in flow on physical Android separately.

@@ -12,6 +12,10 @@
 
 import { router, protectedProcedure, adminProcedure, publicProcedure } from "./_core/trpc";
 import { getDb } from "./db";
+import { dropiAccountMedia } from "../drizzle/account-media-schema";
+import { isMarketplaceProductPhotoPath, marketplaceProductPhotoKey, marketplaceProductPhotoPath } from "../shared/marketplace-product-photo";
+import { renderMarketplacePhoto } from "./marketplace-photo";
+import { prepareDropiMediaRow } from "./storage";
 import { stores, products, productReviews, sellerBadges, deliveryBadges, storeAnalytics, orders } from "../drizzle/schema";
 import { eq, and, desc, sql, like, or, gt, gte, lte, isNull, inArray, exists } from "drizzle-orm";
 import { z } from "zod";
@@ -22,6 +26,7 @@ import { notifyOwner } from "./_core/notification";
 import {
   MARKETPLACE_CATEGORY_POLICIES,
   MARKETPLACE_DRONE_PARCEL_LIMITS,
+  MARKETPLACE_MAX_IMAGE_BYTES,
   getMarketplaceDroneParcelFit,
   isStorableMarketplaceWeight,
   normalizeMarketplaceCategory,
@@ -43,6 +48,11 @@ const productDimensionsSchema = z.object({
   w: z.number().positive(),
   h: z.number().positive(),
 });
+
+const legacyProductImages = z.array(z.string().refine(
+  (url) => !url.toLowerCase().includes("/api/dropi-media/product/"),
+  "Managed product photos must be attached to a draft using its photo action.",
+));
 
 function calculateDeliveryModes(storedWeightGrams: number, dimensions: unknown) {
   return getMarketplaceDroneParcelFit(storedWeightGrams, dimensions) === "within_limits"
@@ -291,7 +301,7 @@ export const productRouter = router({
       price: z.number().refine(isStorableFixedPrice, "Enter a positive price with up to eight whole digits and two decimals."),
       // Earlier standalone builds show Price (RON) and omit the currency field.
       currency: z.string().trim().toUpperCase().pipe(z.enum(FIAT_CURRENCIES.map(({ code }) => code))).default("RON"),
-      images: z.array(z.string()).optional(),
+      images: legacyProductImages.optional(),
       category: z.string().min(1).max(100),
       subcategory: z.string().optional(),
       weight: productWeightSchema,
@@ -368,7 +378,7 @@ export const productRouter = router({
       name: z.string().min(2).max(300).optional(),
       description: z.string().optional(),
       price: z.number().positive().optional(),
-      images: z.array(z.string()).optional(),
+      images: legacyProductImages.optional(),
       category: z.string().optional(),
       subcategory: z.string().optional(),
       weight: productWeightSchema.optional(),
@@ -405,7 +415,10 @@ export const productRouter = router({
         if (input.name) updateData.name = input.name;
         if (input.description !== undefined) updateData.description = input.description;
         if (input.price) updateData.price = input.price.toFixed(2);
-        if (input.images) updateData.images = input.images;
+        if (input.images) {
+          const managed = Array.isArray(product.images) ? product.images.filter(isMarketplaceProductPhotoPath) : [];
+          updateData.images = [...managed, ...input.images];
+        }
         if (input.category) updateData.category = normalizeMarketplaceCategory(input.category);
         if (input.subcategory !== undefined) updateData.subcategory = input.subcategory;
         if (input.stock !== undefined) updateData.stock = input.stock;
@@ -449,6 +462,75 @@ export const productRouter = router({
           }
         }
         return { success: true };
+      });
+    }),
+
+  saveDraftPhoto: protectedProcedure
+    .input(z.object({
+      productId: z.number().int().positive(),
+      viewerId: z.number().int().positive(),
+      fileBase64: z.string().min(1).max(4 * Math.ceil(MARKETPLACE_MAX_IMAGE_BYTES / 3)).nullable(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const user = ctx.user;
+      if (!user || user.id !== input.viewerId) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "This product photo belongs to another account." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable." });
+
+      const [draft] = await db.select({ storeId: products.storeId }).from(products)
+        .innerJoin(stores, eq(stores.id, products.storeId))
+        .where(and(eq(products.id, input.productId), eq(stores.ownerId, user.id), eq(stores.status, "active"), eq(products.status, "draft")));
+      if (!draft) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "An active store owner can add a photo to their own draft." });
+      }
+
+      const key = marketplaceProductPhotoKey(input.productId);
+      let photo: ReturnType<typeof prepareDropiMediaRow> | undefined;
+      if (input.fileBase64 !== null) {
+        const inputBytes = Buffer.from(input.fileBase64, "base64");
+        if (!inputBytes.length || inputBytes.length > MARKETPLACE_MAX_IMAGE_BYTES) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a photo up to 2 MB." });
+        }
+        let rendered: Buffer;
+        try {
+          rendered = await renderMarketplacePhoto(inputBytes);
+        } catch {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a readable JPEG, PNG or WebP photo." });
+        }
+        if (rendered.length > MARKETPLACE_MAX_IMAGE_BYTES) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a smaller photo." });
+        }
+        photo = prepareDropiMediaRow(key, user.id, "private_asset", rendered, "image/webp");
+      }
+
+      return db.transaction(async (tx) => {
+        const [product] = await tx.select({ status: products.status, images: products.images }).from(products)
+          .where(and(eq(products.id, input.productId), eq(products.storeId, draft.storeId))).for("update");
+        if (!product || product.status !== "draft") {
+          throw new TRPCError({ code: "CONFLICT", message: "The product is no longer an editable draft." });
+        }
+
+        const legacyImages = Array.isArray(product.images)
+          ? product.images.filter((url) => !isMarketplaceProductPhotoPath(url))
+          : [];
+        const images = photo ? [marketplaceProductPhotoPath(photo.mediaUid, photo.sha256), ...legacyImages] : legacyImages;
+        const activeStore = tx.select({ id: stores.id }).from(stores).where(and(
+          eq(stores.id, draft.storeId), eq(stores.ownerId, user.id), eq(stores.status, "active"),
+        ));
+        const [write] = await tx.update(products).set({ images }).where(and(
+          eq(products.id, input.productId), exists(activeStore),
+        ));
+        if (write.affectedRows !== 1) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Your store must be active to edit the draft." });
+        }
+        await tx.delete(dropiAccountMedia).where(and(
+          eq(dropiAccountMedia.ownerId, user.id), eq(dropiAccountMedia.purpose, "private_asset"),
+          eq(dropiAccountMedia.sourceKey, key),
+        ));
+        if (photo) await tx.insert(dropiAccountMedia).values(photo);
+        return { photoUrl: photo ? marketplaceProductPhotoPath(photo.mediaUid, photo.sha256) : null };
       });
     }),
 

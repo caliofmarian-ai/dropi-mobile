@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { managedProductPhotoSource, publicProductPhotoSource } from "../lib/marketplace-product-photo-source";
 
 const marketplaceRouter = readFileSync("server/marketplace-router.ts", "utf8");
 const trustEngine = readFileSync("server/trust-engine.ts", "utf8");
@@ -47,4 +48,19 @@ test("recent products use the current account and each product’s stored curren
   assert.match(merchantDashboard, /trpc\.product\.myProducts\.useQuery\(\{ viewerId, limit: 5 \}, \{ enabled: canReadCatalogue \}\)/);
   assert.match(merchantDashboard, /\{product.currency\} \{product.price\}/);
   assert.match(merchantDashboard, /Recent Products/);
+});
+
+test("product photo authorization is attached only to a managed image on the DROPi API", () => {
+  const api = "https://dropi.example.test";
+  const path = `/api/dropi-media/product/01234567-89ab-cdef-0123-456789abcdef/${"a".repeat(64)}`;
+  assert.equal(managedProductPhotoSource([`https://outside.example.test${path}`], api, "private"), null);
+  assert.deepEqual(managedProductPhotoSource([path], api, "private"), {
+    uri: api + path, headers: { Authorization: "Bearer private" },
+  });
+  assert.deepEqual(publicProductPhotoSource([path], api, "Store zone, A"), {
+    uri: api + path + "?zone=Store%20zone%2C%20A",
+  });
+  assert.deepEqual(publicProductPhotoSource(["https://outside.example.test/product.jpg"], api, "Store zone"), {
+    uri: "https://outside.example.test/product.jpg",
+  });
 });
