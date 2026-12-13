@@ -424,10 +424,9 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(readReadyTimeline()).resolves.toEqual(timeline);
   expect(await readReadyNotices()).toHaveLength(1);
   await expect(readyCard()).resolves.toMatchObject({ id: readyOrderId, orderUid: readyOrderUid, status: "ready" });
-  await expect(courierReadyNotices()).resolves.toEqual([expect.objectContaining({
-    title: "Delivery available", category: "missions",
-    metadata: expect.objectContaining({ type: "order_ready", orderId: readyOrderId }),
-  })]);
+  const notices = await courierReadyNotices();
+  expect(notices).toEqual([expect.objectContaining({ title: "Delivery available", category: "missions" })]);
+  expect(JSON.parse(notices[0].data ?? "null")).toMatchObject({ type: "order_ready", orderId: readyOrderId });
   await expect(courier.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "accepted" }))
     .resolves.toMatchObject({ previousStatus: "ready", status: "accepted", pilotId: courier.id });
   await expect(readyCard()).resolves.toBeUndefined();
