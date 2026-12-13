@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Marketplace stock and order counts for overlapping carts (#103)
+
+- Use the existing isolated customer. Place an order with two lines for the same product and verify one saved line, combined quantity and total price, exact stock consumption and one increment to the product's order count. Keep the existing rollback check. Submit two concurrent carts containing the same products in reverse order and verify that both orders save and both products' stock and counts reconcile. Record physical Android acceptance separately.
+
 ## M1 — Marketplace Mission Radar order on refresh (#103)
 
 - Using the existing isolated courier, compare two READY orders with the same creation timestamp and an older order inserted later. The same-second rows keep their order on refresh and remain ahead of the older one. Compare two assigned orders with matching update timestamps, then record a later update and verify that assignment moves to the top. Record physical Android acceptance separately.
