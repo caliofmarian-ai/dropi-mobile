@@ -207,6 +207,14 @@ describe("Marketplace order transport authority", () => {
     expect(history).toMatch(/myOrders\.useQuery\(\s*\{ view: "history", viewerId \},\s*\{ enabled: canReadOrders \}/);
   });
 
+  it("opens the selected customer order from completed and cancelled Android history rows", () => {
+    const history = readFileSync("app/(tabs)/history.tsx", "utf8");
+    expect(history).toContain('.filter((o) => o.status === "completed" || o.status === "cancelled")');
+    expect(history).toMatch(/\{role === "customer" && \(\s*<Link href=\{\{ pathname: "\/order\/\[id\]", params: \{ id: String\(item\.id\) \} \}\} asChild>/);
+    expect(history).toContain('accessibilityRole="button"');
+    expect(history).toContain(">View order</Text>");
+  });
+
   it("only returns empty or missing orders when the database read succeeded", async () => {
     getDb.mockResolvedValue(null);
     for (const api of [caller(), caller(12, "merchant")]) {

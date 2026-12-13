@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Reopen Marketplace orders from customer History (#103)
+
+In **History**, the customer's completed and cancelled Marketplace cards show **View order**. This opens the existing account-scoped detail screen for the selected order. A completed order with pending receipt confirmation can now be reopened from History to reach **Proof of delivery → Confirm receipt**. The assigned courier and merchant continue using their existing screens. Verify authenticated use on the delivered Android build separately.
+
 ## 2026-12-13 — Confirm Marketplace receipt once per saved proof (#103)
 
 In **My Deliveries → Order details → Confirm receipt**, concurrent submissions for the same proof resolve as one confirmation and one already-confirmed result. The order lock keeps the authorization, existing confirmation check and write in the same transaction. The isolated HTTP/MySQL fixture follows one synthetic order from checkout through merchant preparation and READY, courier acceptance and proof-backed completion, then customer receipt. Physical Android acceptance and actual push delivery remain separate.
