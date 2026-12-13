@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Marketplace checkout while a catalogue edit commits (#103)
+
+- With the existing isolated customer, hold a product price and stock update in a separate MySQL transaction. Start checkout over HTTP, verify it is waiting on the product row, then commit the edit. The saved line and order total use the committed price and the stock reflects the one completed checkout. Repeat the existing concurrent cart and audit rollback checks. Record physical Android acceptance separately.
+
 ## M1 — Marketplace stock and order counts for overlapping carts (#103)
 
 - Use the existing isolated customer. Place an order with two lines for the same product and verify one saved line, combined quantity and total price, exact stock consumption and one increment to the product's order count. Keep the existing rollback check. Submit two concurrent carts containing the same products in reverse order and verify that both orders save and both products' stock and counts reconcile. Record physical Android acceptance separately.

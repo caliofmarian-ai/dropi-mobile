@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Save Marketplace checkout against the current catalogue (#103)
+
+**Cart → Place order** checks the active store and selected products in the same transaction as the order and stock writes. In the isolated HTTP/MySQL test, a catalogue edit holds the product row until checkout is waiting. Checkout then saves the committed price and deducts the updated stock. The previous rollback and concurrent-cart checks still run. Record physical Android acceptance separately.
+
 ## 2026-12-13 — Count each product once per Marketplace order (#103)
 
 **Cart → Place order** combines repeated product lines, preserving their total quantity and the first appearance of each product in the saved order. Inventory updates acquire product locks in product ID order across carts. The isolated HTTP/MySQL test checks total price, quantity, the order count, rollback after an audit failure and two concurrent carts with reversed product order. Record physical Android acceptance separately.

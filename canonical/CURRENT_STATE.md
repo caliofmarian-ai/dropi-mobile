@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In Marketplace **Cart → Place order**, checkout reads the active store and product catalogue inside the same transaction that saves the order, inventory and audit. If a concurrent catalogue edit commits first, checkout uses the updated catalogue values and rechecks product availability. Authenticated physical Android acceptance remains open in #103.
+
 In Marketplace **Cart → Place order**, repeated lines for a product are saved as one line with the combined quantity. The stock and the product’s order count update once per product, with stock writes taking product locks in a consistent order across carts. Authenticated physical Android acceptance remains open in #103.
 
 In **Mission Radar**, Marketplace READY orders use recorded creation time and assigned orders use recorded update time. The order ID breaks ties in both feeds before their row limit, keeping the display consistent on refresh. Authenticated physical Android acceptance remains open in #103.
