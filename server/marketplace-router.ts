@@ -15,6 +15,7 @@ import { getDb } from "./db";
 import { stores, products, productReviews, sellerBadges, deliveryBadges, storeAnalytics, orders } from "../drizzle/schema";
 import { eq, and, desc, sql, like, or, gt, gte, lte, isNull, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import crypto from "crypto";
 import { moderateProduct, formatViolationsForNote, type ProductForModeration, type StoreContext } from "./moderation-engine";
 import { notifyOwner } from "./_core/notification";
@@ -44,10 +45,13 @@ function calculateDeliveryModes(weightGrams: number, dimensions?: { l: number; w
 // ===== STORE ROUTER =====
 export const storeRouter = router({
   // Real merchant portfolio summary across the complete catalog and order lifecycle.
-  portfolioSummary: protectedProcedure.query(async ({ ctx }) => {
+  portfolioSummary: protectedProcedure.input(z.object({ viewerId: z.number().int().positive() }).optional()).query(async ({ ctx, input }) => {
     const user = ctx.user as any;
     if (user.dropiRole !== "merchant" || !user.isActive) {
       throw new Error("Merchant account required");
+    }
+    if (input && input.viewerId !== user.id) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Portfolio does not match the current account" });
     }
     return getMerchantPortfolioSummary(user.id);
   }),

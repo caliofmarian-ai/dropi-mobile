@@ -601,6 +601,24 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     { id: mission.id, status: "delivered", date: actualDeliveryAt.toISOString() },
     { id: legacyDelivered.id, status: "delivered", date: newer.toISOString() },
   ]);
+  const readPortfolio = () => owner.api.store.portfolioSummary.query({ viewerId: owner.id });
+  const baselinePortfolio = await readPortfolio();
+  expect(baselinePortfolio?.completedOrderTotals.byCurrency).toEqual([{ totalCurrency: "RON", totalAmount: 17.5 }]);
+  const unknownBefore = baselinePortfolio!.completedOrderTotals.unavailableOrders;
+  const portfolioOrder = { customerId: buyer.id, merchantId: owner.id, status: "completed" as const, zone };
+  await db.insert(orders).values([
+    { ...portfolioOrder, orderUid: randomUUID(), totalAmount: "2.50", items: [{ currency: "RON" }] },
+    { ...portfolioOrder, orderUid: randomUUID(), totalAmount: "12.00", items: [{ currency: "EUR" }] },
+    { ...portfolioOrder, orderUid: randomUUID(), totalAmount: "900.00" },
+    { ...portfolioOrder, orderUid: randomUUID(), merchantId: admin.id, totalAmount: "17.00", items: [{ currency: "EUR" }] },
+    { ...portfolioOrder, orderUid: randomUUID(), status: "cancelled", totalAmount: "20.00", items: [{ currency: "EUR" }] },
+  ]);
+  const totals = {
+    byCurrency: [{ totalCurrency: "EUR", totalAmount: 12 }, { totalCurrency: "RON", totalAmount: 20 }],
+    unavailableOrders: unknownBefore + 1,
+  };
+  await expect(readPortfolio()).resolves.toMatchObject({ completedOrderTotals: totals });
+  await expect(owner.api.store.portfolioSummary.query()).resolves.toMatchObject({ completedOrderTotals: totals });
 });
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {
