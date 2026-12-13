@@ -8,7 +8,7 @@
 
 ## 2026-12-13 — Save merchant products and delivery badges together (#71, #362)
 
-In **Merchant → Products**, a server-side write failure can no longer leave a draft without its badges or an edit with partially updated delivery eligibility. Isolated HTTP QA covers rollback, retry and concurrent changes to the parcel. The existing Android client uses the same server procedures. Physical merchant acceptance remains separate.
+In **Merchant → Products**, a server-side write failure can no longer leave a draft without its badges or an edit with partially updated delivery eligibility. Isolated HTTP QA covers rollback, retry and concurrent changes to the parcel. The existing Android **Save as Draft** action uses the creation procedure. The update procedure has HTTP coverage. Physical merchant acceptance remains open.
 
 ## 2026-12-13 — Reload the signed-in merchant catalogue (#71, #362)
 
