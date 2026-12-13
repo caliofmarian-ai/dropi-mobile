@@ -341,17 +341,33 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(merchantHistory.orders).toHaveLength(50);
   expect(merchantHistory.orders.every(({ status }) => status === "completed")).toBe(true);
 
-  const readyOrderUid = randomUUID();
-  const [{ id: readyOrderId }] = await db.insert(orders).values({
-    ...newOrder, orderUid: readyOrderUid, status: "initiated", zone,
+  // The earlier outside-merchant checks are complete. Reuse that disposable
+  // identity as the buyer, without provisioning another QA account.
+  await db.update(users).set({ dropiRole: "customer" }).where(eq(users.id, outsider.id));
+  const buyer = outsider;
+  const [{ id: checkoutStoreId }] = await db.insert(stores).values({
+    ownerId: owner.id, name: "Synthetic lifecycle store", type: "internal",
+    status: "active", zone, category: "Other",
   }).$returningId();
+  const [{ id: checkoutProductId }] = await db.insert(products).values({
+    storeId: checkoutStoreId, name: "Synthetic lifecycle item", price: "17.50", weight: "300.00",
+    category: "Other", zone, status: "approved", isActive: true, stock: 1,
+  }).$returningId();
+  const checkout = await buyer.api.operations.placeOrder.mutate({
+    storeId: checkoutStoreId, zone, deliveryAddress: "Synthetic lifecycle destination",
+    items: [{ productId: checkoutProductId, quantity: 1 }],
+  });
+  const { orderId: readyOrderId, orderUid: readyOrderUid } = checkout;
+  expect(checkout.status).toBe("initiated");
+  await expect(owner.api.operations.myOrders.query({ viewerId: owner.id, view: "merchant_queue" }))
+    .resolves.toMatchObject({ orders: expect.arrayContaining([expect.objectContaining({ id: readyOrderId, status: "initiated" })]) });
   const merchantTransition = (newStatus: "validated" | "preparing" | "ready") =>
     owner.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus });
   const markReady = () => merchantTransition("ready");
   const readReadyOrder = () => owner.api.operations.myOrderById.query({ viewerId: owner.id, id: readyOrderId });
   const readReadyTimeline = () => owner.api.operations.myOrderTimeline.query({ viewerId: owner.id, orderId: readyOrderId });
   const readReadyNotices = () => db.select().from(inAppNotifications).where(and(
-    eq(inAppNotifications.userId, admin.id),
+    eq(inAppNotifications.userId, buyer.id),
     eq(inAppNotifications.body, `${readyOrderUid}: preparing → ready.`),
   ));
   // Seed reviewed synthetic evidence only in the disposable database. HTTP
@@ -375,7 +391,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(readyCard()).resolves.toBeUndefined();
   await expect(courierReadyNotices()).resolves.toEqual([]);
   const historyBeforeReady = await readReadyTimeline();
-  expect(historyBeforeReady.events).toHaveLength(2);
+  expect(historyBeforeReady.events).toHaveLength(3);
   await db.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT marketplace_ready_qa_audit_failure
       CHECK (
@@ -415,11 +431,14 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     { previousStatus: "validated", newStatus: "preparing" },
     { previousStatus: "initiated", newStatus: "validated" },
   ];
-  const timeline = { events: transitions.map((transition) => expect.objectContaining({
-    action: "order.status_transition",
-    actorRole: "merchant",
-    details: expect.objectContaining({ orderUid: readyOrderUid, ...transition }),
-  })) };
+  const timeline = { events: [
+    ...transitions.map((transition) => expect.objectContaining({
+      action: "order.status_transition",
+      actorRole: "merchant",
+      details: expect.objectContaining({ orderUid: readyOrderUid, ...transition }),
+    })),
+    expect.objectContaining({ action: "order.created", actorRole: "customer" }),
+  ] };
   await expect(readReadyTimeline()).resolves.toEqual(timeline);
   await expect(readReadyTimeline()).resolves.toEqual(timeline);
   expect(await readReadyNotices()).toHaveLength(1);
@@ -438,6 +457,31 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(assignmentTrace.events).toEqual([expect.objectContaining({
     eventType: "assignment", custodyToUserId: courier.id,
   })]);
+  await expect(courier.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "in_execution" }))
+    .resolves.toMatchObject({ previousStatus: "accepted", status: "in_execution" });
+  const complete = await courier.api.operations.transitionOrder.mutate({
+    orderId: readyOrderId,
+    newStatus: "completed",
+    completionProof: { receptionMethod: "personal_handover", notes: "Synthetic delivery evidence" },
+  });
+  expect(complete).toMatchObject({ previousStatus: "in_execution", status: "completed", proofId: expect.any(Number) });
+  const proofId = complete.proofId!;
+  const confirm = () => buyer.api.operations.confirmOrderReceipt.mutate({ orderId: readyOrderId, proofId });
+  expect(await Promise.all([confirm(), confirm()])).toEqual(expect.arrayContaining([
+    { confirmed: true, alreadyConfirmed: false },
+    { confirmed: true, alreadyConfirmed: true },
+  ]));
+  const buyerTrace = await buyer.api.operations.myOrderTrace.query({ viewerId: buyer.id, orderId: readyOrderId });
+  expect(buyerTrace.proofs).toEqual([expect.objectContaining({
+    id: proofId, recipientUserId: buyer.id, receptionMethod: "personal_handover",
+    attestations: expect.arrayContaining([
+      expect.objectContaining({ attestationKind: "recorded_by", signerUserId: courier.id }),
+      expect.objectContaining({ attestationKind: "recipient_confirmed", signerUserId: buyer.id, signerRole: "customer" }),
+    ]),
+  })]);
+  expect(buyerTrace.proofs[0].attestations).toHaveLength(2);
+  await expect(buyer.api.operations.myOrders.query({ viewerId: buyer.id, view: "history" }))
+    .resolves.toMatchObject({ orders: [expect.objectContaining({ id: readyOrderId, status: "completed" })] });
 
   await db.update(b2bDeliveries).set({ assignedPilotId: crossChannel.id, deliveryAddress: " " })
     .where(eq(b2bDeliveries.id, mission.id));

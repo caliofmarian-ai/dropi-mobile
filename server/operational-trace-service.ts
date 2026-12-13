@@ -184,14 +184,12 @@ export async function createDeliveryProofWithDb(db: any, input: {
   return { proofId, proofUid, evidenceHash, completedAt };
 }
 
-export async function attestDeliveryProof(input: {
+export async function attestDeliveryProofWithDb(db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "insert">, input: {
   proofId: number;
   signerUserId: number | null;
   signerRole: string;
   kind: Extract<AttestationKind, "recipient_confirmed" | "system_verified">;
 }) {
-  const db = await getDb();
-  if (!db) throw new Error("Database unavailable");
   const attestedAt = new Date();
   const evidenceHash = hashOperationalEvidence({
     proofId: input.proofId,

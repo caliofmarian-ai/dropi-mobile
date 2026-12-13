@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Confirm Marketplace receipt once per saved proof (#103)
+
+- Use the existing disposable identities in `scripts/qa/registration.mysql.test.ts` to place one order, take it through READY, accept it and complete it with synthetic delivery proof. Submit two customer receipt confirmations concurrently. Require one new confirmation and one already-confirmed response. Check the courier proof and single customer attestation in the order trace and the completed order in customer history.
+
 ## M1 — Verify the Marketplace merchant-to-courier handoff (#103)
 
 - Run the existing isolated merchant and courier scenario in `scripts/qa/registration.mysql.test.ts`. Check availability and the courier's in-app notifications during preparation, failed READY and successful READY retry. Require one notice and confirm that voluntary acceptance removes the order from the available list, adds it to the assigned list and records custody. This verifies HTTP and persistence with disposable data. Keep push delivery and physical Android acceptance separate.
