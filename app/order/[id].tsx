@@ -5,7 +5,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { useColors } from "@/hooks/use-colors";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
-import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
+import { DELIVERY_MODE_INFO, formatMarketplaceOrderTotal } from "@/lib/marketplace-data";
 import { getMarketplaceOrderHistoryLabel } from "@/lib/marketplace-order-history";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/shared/types";
 import type { OrderStatus } from "@/shared/types";
@@ -322,7 +322,7 @@ export default function OrderDetailScreen() {
             </View>
             <View className="flex-row justify-between mt-1">
               <Text className="text-sm font-medium text-foreground">Total</Text>
-              <Text className="text-sm font-bold text-primary">₱{order.totalAmount}</Text>
+              <Text className="text-sm font-bold text-primary">{formatMarketplaceOrderTotal(order)}</Text>
             </View>
           </View>
         </View>

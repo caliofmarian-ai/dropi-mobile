@@ -19,7 +19,7 @@ import {
 } from "./order-state-machine";
 import { notifyOrderTransition } from "./order-transition-notifications";
 import { sendPreferenceAwarePush } from "./preference-aware-push";
-import { evaluateMarketplaceListingVisibility, normalizeMarketplaceZone, sameMarketplaceZone } from "../shared/marketplace-policy";
+import { evaluateMarketplaceListingVisibility, normalizeMarketplaceZone, readMarketplaceOrderCurrency, sameMarketplaceZone } from "../shared/marketplace-policy";
 import { canActorSeeOwnerQaMission, readOwnerQaMissionMetadata } from "../shared/owner-qa-mission-fixtures";
 import type { CompletionProofInput } from "../shared/operational-trace-policy";
 import { appendOperationalEventWithDb, createDeliveryProofWithDb } from "./operational-trace-service";
@@ -147,6 +147,7 @@ export async function createMarketplaceOrder(input: {
         name: product.name,
         quantity: line.quantity,
         unitPrice,
+        currency: product.currency.toUpperCase(),
         weight: unitWeight / 1000,
       };
     });
@@ -159,6 +160,10 @@ export async function createMarketplaceOrder(input: {
           acceptedPrice.currency !== product.currency.toUpperCase()) {
         throw new TRPCError({ code: "CONFLICT", message: "Marketplace prices have changed. Review your cart." });
       }
+    }
+
+    if (!readMarketplaceOrderCurrency(snapshotItems)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Marketplace orders require all products to use one recorded currency." });
     }
 
     // The conditional update prevents concurrent checkouts from selling the same final stock.

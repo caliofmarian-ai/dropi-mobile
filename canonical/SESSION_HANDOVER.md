@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Preserve the original currency of Marketplace orders (#362)
+
+Checkout records the catalogue currency per order line and checks that every product shares one currency before stock or order writes. **My Deliveries**, **Order details**, **Store → Order Queue** and **History** display the total in the currency saved at checkout. An older order without a recorded currency shows **Total unavailable** on a compatible build. The isolated test checks currency persistence after a catalogue edit, mixed-cart rejection and legacy order reads. Physical Android acceptance is separate.
+
 ## 2026-12-13 — Review changed Marketplace prices before placing an order (#103)
 
 **Cart → Place order** sends the displayed prices and currencies with the order request. If the catalogue differs, checkout returns a conflict before order and inventory writes. Cart refreshes the same public products and asks the customer to review the updated prices before tapping **Place order** again. The old standalone client can still submit its existing request. The Android change needs a matching installed build or development update, and physical acceptance remains separate.

@@ -17,6 +17,7 @@ import { RECEPTION_METHODS } from "../shared/operational-trace-policy";
 import { loadLatestCourierDeliveries, readCourierTransport, readMarketplaceOrderTransport, readMarketplaceTransportAssignment } from "./marketplace-courier-transport";
 import { attestDeliveryProofWithDb, getOperationalTrace } from "./operational-trace-service";
 import { hasPersonalParcelSession } from "./p2p-policy";
+import { readMarketplaceOrderCurrency } from "../shared/marketplace-policy";
 
 const ORDER_STATUS_VALUES = [
   "initiated",
@@ -393,6 +394,7 @@ export const operationsRouter = router({
             status: row.status,
             items: parseOrderItems(row.items),
             totalAmount: toNumber(row.totalAmount, 0),
+            totalCurrency: row.totalAmount === null ? null : readMarketplaceOrderCurrency(row.items),
             deliveryAddress: row.deliveryAddress || "",
             pickupAddress: row.pickupAddress || "",
             zone: row.zone || "",
@@ -449,6 +451,7 @@ export const operationsRouter = router({
         status: orderRow.status,
         items: parseOrderItems(orderRow.items),
         totalAmount: toNumber(orderRow.totalAmount, 0),
+        totalCurrency: orderRow.totalAmount === null ? null : readMarketplaceOrderCurrency(orderRow.items),
         deliveryAddress: orderRow.deliveryAddress || "",
         pickupAddress: orderRow.pickupAddress || "",
         zone: orderRow.zone || "",

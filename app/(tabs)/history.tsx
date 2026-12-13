@@ -3,6 +3,7 @@ import { Link } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { useDropiAuth } from "@/lib/auth-context";
+import { formatMarketplaceOrderTotal } from "@/lib/marketplace-data";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/shared/types";
 import type { OrderStatus } from "@/shared/types";
 import { trpc } from "@/lib/trpc";
@@ -85,7 +86,7 @@ export default function HistoryScreen() {
             </View>
             <View className="flex-row justify-between items-center mt-1">
               <Text className="text-xs text-muted">{new Date(item.createdAt).toLocaleDateString()}</Text>
-              <Text className="text-sm font-medium text-foreground">₱{item.totalAmount}</Text>
+              <Text className="text-sm font-medium text-foreground">{formatMarketplaceOrderTotal(item)}</Text>
             </View>
             {role === "customer" && (
               <Link href={{ pathname: "/order/[id]", params: { id: String(item.id) } }} asChild>

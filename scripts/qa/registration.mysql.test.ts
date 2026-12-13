@@ -765,15 +765,33 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(readCheckoutStock()).resolves.toEqual([{ stock: 1, orderCount: 8 }]);
   await expect(customerOrders(true)).resolves.toEqual([]);
   await expect(readCheckoutNotices()).resolves.toEqual(noticesBeforeReview);
+  await store.update(products).set({ currency: "EUR", stock: 1 }).where(eq(products.id, otherProductId));
+  await expect(placeCart([checkoutProductId, otherProductId])).rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
+  await expect(readCheckoutStock()).resolves.toEqual([{ stock: 1, orderCount: 8 }]);
+  await expect(store.select({ stock: products.stock, orderCount: products.orderCount })
+    .from(products).where(eq(products.id, otherProductId))).resolves.toEqual([{ stock: 1, orderCount: 2 }]);
+  await expect(customerOrders(true)).resolves.toEqual([]);
+  await expect(readCheckoutNotices()).resolves.toEqual(noticesBeforeReview);
   const reviewedOrder = await placeReviewedCart(2125, "RON");
   await expect(customerOrders(true)).resolves.toEqual([reviewedOrder.orderId]);
   await expect(readCheckoutStock()).resolves.toEqual([{ stock: 0, orderCount: 9 }]);
+  const [currencySnapshot] = await store.select({ items: orders.items }).from(orders).where(eq(orders.id, reviewedOrder.orderId));
+  expect(currencySnapshot.items).toEqual([expect.objectContaining({ unitPrice: 21.25, currency: "RON" })]);
+  await store.update(products).set({ currency: "EUR" }).where(eq(products.id, checkoutProductId));
+  await expect(direct.operations.myOrderById.query({ viewerId: customer.id, id: reviewedOrder.orderId }))
+    .resolves.toMatchObject({ totalAmount: 21.25, totalCurrency: "RON" });
+  await expect(direct.operations.myOrders.query({ viewerId: customer.id, includeCompleted: true }))
+    .resolves.toMatchObject({ orders: [expect.objectContaining({
+      id: reviewedOrder.orderId, totalAmount: 21.25, totalCurrency: "RON",
+    })] });
   await store.delete(orders).where(eq(orders.id, reviewedOrder.orderId));
 
   const [tracked] = await store.insert(orders).values({
     orderUid: randomUUID(), customerId: customer.id, merchantId: login.user.id,
-    status: "in_execution", pickupAddress: " Synthetic pickup ", deliveryAddress: "Synthetic destination",
+    status: "in_execution", pickupAddress: " Synthetic pickup ", deliveryAddress: "Synthetic destination", totalAmount: "5.00",
   }).$returningId();
+  await expect(direct.operations.myOrderById.query({ viewerId: customer.id, id: tracked.id }))
+    .resolves.toMatchObject({ totalAmount: 5, totalCurrency: null });
   const trackingScope = { orderId: tracked.id, viewerId: customer.id };
   const readStops = () => direct.operations.myMarketplaceTrackingStops.query(trackingScope);
   await expect(client().operations.myMarketplaceTrackingStops.query(trackingScope))

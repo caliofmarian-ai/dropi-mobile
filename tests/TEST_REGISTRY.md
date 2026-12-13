@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Marketplace recorded order currency (#362, #103)
+
+- With existing isolated roles, verify a mixed-currency cart creates no order and changes no stock or notices. Save a single-currency order, update the catalogue currency and check that detail and list APIs still return the saved original currency. A historical order without currency returns an unknown currency. On compatible Android, compare the total on **My Deliveries**, **Order details**, **Store → Order Queue** and **History**, and record physical acceptance separately.
+
 ## M1 — Marketplace price review in Cart (#103)
 
 - With the existing isolated customer, send a stale price, then a different currency. Both requests return a conflict and leave orders, stock and merchant notices unchanged. Submit the current displayed price and currency and verify a single order. On a compatible Android build, verify **Prices updated** in **Cart** and a separate tap on **Place order**. Report the installed build and physical device separately.
