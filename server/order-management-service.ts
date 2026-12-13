@@ -27,6 +27,7 @@ import { appendOperationalEventWithDb, createDeliveryProofWithDb } from "./opera
 export type MarketplaceOrderLineInput = {
   productId: number;
   quantity: number;
+  acceptedPrice?: { minor: number; currency: string };
 };
 
 export type MarketplaceOrderActor = OrderActor & {
@@ -149,6 +150,16 @@ export async function createMarketplaceOrder(input: {
         weight: unitWeight / 1000,
       };
     });
+
+    // Installed clients that supply a price must review any change before checkout can write.
+    for (const { productId, acceptedPrice } of input.items) {
+      if (!acceptedPrice) continue;
+      const product = productsById.get(productId)!;
+      if (acceptedPrice.minor !== Math.round(toNumber(product.price) * 100) ||
+          acceptedPrice.currency !== product.currency.toUpperCase()) {
+        throw new TRPCError({ code: "CONFLICT", message: "Marketplace prices have changed. Review your cart." });
+      }
+    }
 
     // The conditional update prevents concurrent checkouts from selling the same final stock.
     for (const line of stockUpdates) {

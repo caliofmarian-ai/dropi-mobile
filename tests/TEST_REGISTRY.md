@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Marketplace price review in Cart (#103)
+
+- With the existing isolated customer, send a stale price, then a different currency. Both requests return a conflict and leave orders, stock and merchant notices unchanged. Submit the current displayed price and currency and verify a single order. On a compatible Android build, verify **Prices updated** in **Cart** and a separate tap on **Place order**. Report the installed build and physical device separately.
+
 ## M1 — Marketplace checkout while a catalogue edit commits (#103)
 
 - With the existing isolated customer, hold a product price and stock update in a separate MySQL transaction. Start checkout over HTTP, verify it is waiting on the product row, then commit the edit. The saved line and order total use the committed price and the stock reflects the one completed checkout. Repeat the existing concurrent cart and audit rollback checks. Record physical Android acceptance separately.

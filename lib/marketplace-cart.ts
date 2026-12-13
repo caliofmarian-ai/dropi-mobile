@@ -97,6 +97,16 @@ export async function removeMarketplaceCartItem(productId: number) {
   await persist();
 }
 
+export async function refreshMarketplaceCartPrices(
+  currentItems: MarketplaceCartItem[],
+  refreshedItems: MarketplaceCartItem[],
+) {
+  if (state.items !== currentItems) throw new Error("The cart changed. Try again with the current items.");
+  state = { hydrated: true, items: refreshedItems };
+  emit();
+  await persist();
+}
+
 export async function clearMarketplaceCart() {
   state = { hydrated: true, items: [] };
   emit();

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Review changed Marketplace prices before placing an order (#103)
+
+**Cart → Place order** sends the displayed prices and currencies with the order request. If the catalogue differs, checkout returns a conflict before order and inventory writes. Cart refreshes the same public products and asks the customer to review the updated prices before tapping **Place order** again. The old standalone client can still submit its existing request. The Android change needs a matching installed build or development update, and physical acceptance remains separate.
+
 ## 2026-12-13 — Save Marketplace checkout against the current catalogue (#103)
 
 **Cart → Place order** checks the active store and selected products in the same transaction as the order and stock writes. In the isolated HTTP/MySQL test, a catalogue edit holds the product row until checkout is waiting. Checkout then saves the committed price and deducts the updated stock. The previous rollback and concurrent-cart checks still run. Record physical Android acceptance separately.
