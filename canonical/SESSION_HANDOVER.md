@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Keep Marketplace Verified History in transition order (#173)
+
+In **My Deliveries → Order details → Verified History**, the latest recorded event appears first. When a merchant records multiple transitions in the same second, their audit IDs preserve the recorded sequence on refresh. The isolated HTTP/MySQL test checks merchant validation, preparation, a failed READY write and successful READY retry on the same order. Authenticated physical Android acceptance remains open.
+
 ## 2026-12-13 — Save Marketplace checkout with its audit record (#103)
 
 In **Cart → Place order**, the order, inventory update and creation audit commit together. If the audit write fails, the existing Android checkout error keeps the cart open and the transaction leaves the stock available. The merchant notice follows a committed checkout. Isolated HTTP/MySQL verifies a failed submission and a successful retry on the existing customer fixture. Authenticated physical Android acceptance remains open.

@@ -454,7 +454,7 @@ export async function getMarketplaceOrderTimeline(orderId: number, db: NonNullab
     .select()
     .from(auditLogs)
     .where(and(eq(auditLogs.channel, "C1"), eq(auditLogs.resourceType, "order"), eq(auditLogs.resourceId, String(orderId))))
-    .orderBy(desc(auditLogs.createdAt));
+    .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id));
 }
 
 export async function listReadyMarketplaceOrders(actor: MarketplaceOrderActor) {
