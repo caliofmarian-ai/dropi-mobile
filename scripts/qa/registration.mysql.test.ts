@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, max, sql } from "drizzle-orm";
 import { p2pParcelRequests } from "../../drizzle/p2p-schema";
 import {
   auditLogs, b2bDeliveries, inAppNotifications, orders, pilotProfiles, products,
@@ -386,6 +386,60 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     await expect(outsider.api.product.create.mutate({ ...catalogueItem, ...invalid }))
       .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
   }
+
+  const atomicDraft = {
+    ...catalogueItem, name: "Synthetic catalogue rollback", weight: 2500, dimensions: { ...exactFit, h: 31 },
+  };
+  const draftFilter = { status: "draft" as const, search: atomicDraft.name, viewerId: outsider.id };
+  const [{ lastProductId }] = await db.select({ lastProductId: max(products.id) }).from(products);
+  expect(lastProductId).toBeGreaterThan(0);
+  await db.execute(sql`
+    ALTER TABLE deliveryBadges ADD CONSTRAINT qa_block_catalogue_badge_insert
+    CHECK (mode <> 'multimodal' OR productId <= ${lastProductId})
+  `);
+  try {
+    await expect(outsider.api.product.create.mutate(atomicDraft))
+      .rejects.toMatchObject({ data: { code: "INTERNAL_SERVER_ERROR" } });
+    await expect(outsider.api.product.myProducts.query(draftFilter)).resolves.toEqual({ products: [], total: 0 });
+  } finally {
+    await db.execute(sql`ALTER TABLE deliveryBadges DROP CHECK qa_block_catalogue_badge_insert`);
+  }
+
+  const { productId } = await outsider.api.product.create.mutate(atomicDraft);
+  const readAtomicDraft = () => outsider.api.product.getOwnedById.query({ id: productId, viewerId: outsider.id });
+  await expect(outsider.api.product.myProducts.query(draftFilter)).resolves.toMatchObject({
+    total: 1, products: [expect.objectContaining({ id: productId })],
+  });
+  const originalDraft = await readAtomicDraft();
+  expect(originalDraft?.deliveryBadges).toHaveLength(3);
+  await expect(owner.api.product.update.mutate({ productId, weight: 1800 }))
+    .rejects.toThrow("Product not found or does not belong to your store");
+  await expect(readAtomicDraft()).resolves.toEqual(originalDraft);
+
+  await db.execute(sql`
+    ALTER TABLE deliveryBadges ADD CONSTRAINT qa_block_catalogue_badge_update
+    CHECK (mode <> 'multimodal' OR productId <> ${productId} OR isEligible = FALSE)
+  `);
+  try {
+    await expect(outsider.api.product.update.mutate({ productId, weight: 2000, dimensions: exactFit }))
+      .rejects.toMatchObject({ data: { code: "INTERNAL_SERVER_ERROR" } });
+    await expect(readAtomicDraft()).resolves.toEqual(originalDraft);
+  } finally {
+    await db.execute(sql`ALTER TABLE deliveryBadges DROP CHECK qa_block_catalogue_badge_update`);
+  }
+
+  await expect(Promise.all([
+    outsider.api.product.update.mutate({ productId, weight: 2000 }),
+    outsider.api.product.update.mutate({ productId, dimensions: exactFit }),
+  ])).resolves.toEqual([{ success: true }, { success: true }]);
+  await expect(readAtomicDraft()).resolves.toMatchObject({
+    weight: "2000.00", dimensions: exactFit, deliveryModes: ["terrestrial", "drone", "multimodal"],
+    deliveryBadges: expect.arrayContaining([
+      expect.objectContaining({ mode: "drone", isEligible: true }),
+      expect.objectContaining({ mode: "terrestrial", isEligible: true }),
+      expect.objectContaining({ mode: "multimodal", isEligible: true }),
+    ]),
+  });
 
   const reviewDraft = await outsider.api.product.create.mutate({ ...catalogueItem, currency: "PHP" });
   await expect(client().product.getById.query({ id: reviewDraft.productId, zone })).resolves.toBeNull();

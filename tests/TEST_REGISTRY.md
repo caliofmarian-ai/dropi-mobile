@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Merchant product and delivery badge transaction (#71, #362)
+
+- In isolated MySQL over HTTP, fail the last badge insert and verify the submitted draft is absent from the merchant catalogue. Retry after removing the fault and verify one draft with three badges. Fail the last badge update and verify the product and badges match their original values. Apply weight and size edits concurrently and verify the resulting measurements and all three delivery badges.
+
 ## M1 — Merchant catalogue reads and original currency (#71, #362)
 
 - In isolated MySQL over HTTP, verify the existing merchant sees a pending PHP product under the pending filter and an empty approved filter. Reject a mismatched account scope and anonymous access. Verify that another signed-in merchant receives their own result and that the older request format still works. On compatible Android, switch filters, refresh, interrupt and resume the connection, and compare Recent Products with the saved product currency. Record physical Android acceptance separately.

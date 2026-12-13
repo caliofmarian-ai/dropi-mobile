@@ -306,57 +306,57 @@ export const productRouter = router({
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
 
-      const user = ctx.user as any;
-      // Get merchant's store
-      const [store] = await db.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
-      if (!store) throw new Error("You must create a store first");
-      if (store.status !== "active") throw new Error("Your store must be active to add products");
+      const user = ctx.user;
+      if (!user) throw new TRPCError({ code: "UNAUTHORIZED" });
 
-      const normalizedCategory = normalizeMarketplaceCategory(input.category);
-      const storeZone = normalizeMarketplaceZone(store.zone);
-      if (input.zone && !sameMarketplaceZone(input.zone, storeZone)) {
-        throw new Error("Product zone must match the merchant store operating zone.");
-      }
+      return db.transaction(async (tx) => {
+        const [store] = await tx.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
+        if (!store) throw new Error("You must create a store first");
+        if (store.status !== "active") throw new Error("Your store must be active to add products");
 
-      // Calculate delivery modes
-      const storedWeight = input.weight.toFixed(2);
-      const deliveryModes = calculateDeliveryModes(Number(storedWeight), input.dimensions);
+        const normalizedCategory = normalizeMarketplaceCategory(input.category);
+        const storeZone = normalizeMarketplaceZone(store.zone);
+        if (input.zone && !sameMarketplaceZone(input.zone, storeZone)) {
+          throw new Error("Product zone must match the merchant store operating zone.");
+        }
 
-      const [result] = await db.insert(products).values({
-        storeId: store.id,
-        name: input.name,
-        description: input.description || null,
-        price: input.price.toFixed(2),
-        currency: input.currency,
-        images: input.images || [],
-        category: normalizedCategory,
-        subcategory: input.subcategory || null,
-        weight: storedWeight,
-        dimensions: input.dimensions || null,
-        deliveryModes,
-        stock: input.stock ?? null,
-        zone: storeZone,
-        isFragile: input.isFragile,
-        requiresSpecialPackaging: input.requiresSpecialPackaging,
-        cancellationPolicy: input.cancellationPolicy || null,
-        status: "draft",
-        isActive: false,
-      });
+        // Calculate delivery modes
+        const storedWeight = input.weight.toFixed(2);
+        const deliveryModes = calculateDeliveryModes(Number(storedWeight), input.dimensions);
 
-      const { weightGrams, sideCm } = MARKETPLACE_DRONE_PARCEL_LIMITS;
+        const [{ id: productId }] = await tx.insert(products).values({
+          storeId: store.id,
+          name: input.name,
+          description: input.description || null,
+          price: input.price.toFixed(2),
+          currency: input.currency,
+          images: input.images || [],
+          category: normalizedCategory,
+          subcategory: input.subcategory || null,
+          weight: storedWeight,
+          dimensions: input.dimensions || null,
+          deliveryModes,
+          stock: input.stock ?? null,
+          zone: storeZone,
+          isFragile: input.isFragile,
+          requiresSpecialPackaging: input.requiresSpecialPackaging,
+          cancellationPolicy: input.cancellationPolicy || null,
+          status: "draft",
+          isActive: false,
+        }).$returningId();
 
-      // Auto-create delivery badges
-      const productId = (result as any).insertId;
-      for (const mode of ["drone", "terrestrial", "multimodal"] as const) {
-        await db.insert(deliveryBadges).values({
+        const { weightGrams, sideCm } = MARKETPLACE_DRONE_PARCEL_LIMITS;
+
+        const badgeModes = ["drone", "terrestrial", "multimodal"] as const;
+        await tx.insert(deliveryBadges).values(badgeModes.map((mode) => ({
           productId,
           mode,
           isEligible: deliveryModes.includes(mode),
           conditions: mode === "drone" ? `Weight ≤${weightGrams / 1000} kg, each side ≤${sideCm} cm` : null,
-        });
-      }
+        })));
 
-      return { success: true, productId };
+        return { success: true, productId };
+      });
     }),
 
   // Update product
@@ -380,51 +380,58 @@ export const productRouter = router({
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
 
-      const user = ctx.user as any;
-      const [store] = await db.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
-      if (!store) throw new Error("Store not found");
+      const user = ctx.user;
+      if (!user) throw new TRPCError({ code: "UNAUTHORIZED" });
 
-      // Verify product belongs to this store
-      const [product] = await db.select().from(products).where(and(eq(products.id, input.productId), eq(products.storeId, store.id))).limit(1);
-      if (!product) throw new Error("Product not found or does not belong to your store");
+      return db.transaction(async (tx) => {
+        const [store] = await tx.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
+        if (!store) throw new Error("Store not found");
 
-      const updateData: any = {};
-      if (input.name) updateData.name = input.name;
-      if (input.description !== undefined) updateData.description = input.description;
-      if (input.price) updateData.price = input.price.toFixed(2);
-      if (input.images) updateData.images = input.images;
-      if (input.category) updateData.category = normalizeMarketplaceCategory(input.category);
-      if (input.subcategory !== undefined) updateData.subcategory = input.subcategory;
-      if (input.stock !== undefined) updateData.stock = input.stock;
-      if (input.isFragile !== undefined) updateData.isFragile = input.isFragile;
-      if (input.requiresSpecialPackaging !== undefined) updateData.requiresSpecialPackaging = input.requiresSpecialPackaging;
-      if (input.cancellationPolicy !== undefined) updateData.cancellationPolicy = input.cancellationPolicy;
+        // Serialize edits that merge a new measurement with the saved parcel.
+        const [product] = await tx.select().from(products)
+          .where(and(eq(products.id, input.productId), eq(products.storeId, store.id)))
+          .for("update");
+        if (!product) throw new Error("Product not found or does not belong to your store");
 
-      // Recalculate delivery modes if weight/dimensions changed
-      if (input.weight || input.dimensions) {
-        const storedWeight = input.weight?.toFixed(2) ?? product.weight;
-        const dimensions = input.dimensions ?? product.dimensions;
-        const deliveryModes = calculateDeliveryModes(Number(storedWeight), dimensions);
-        updateData.weight = storedWeight;
-        if (input.dimensions) updateData.dimensions = input.dimensions;
-        updateData.deliveryModes = deliveryModes;
+        const updateData: Partial<typeof products.$inferInsert> = {};
+        if (input.name) updateData.name = input.name;
+        if (input.description !== undefined) updateData.description = input.description;
+        if (input.price) updateData.price = input.price.toFixed(2);
+        if (input.images) updateData.images = input.images;
+        if (input.category) updateData.category = normalizeMarketplaceCategory(input.category);
+        if (input.subcategory !== undefined) updateData.subcategory = input.subcategory;
+        if (input.stock !== undefined) updateData.stock = input.stock;
+        if (input.isFragile !== undefined) updateData.isFragile = input.isFragile;
+        if (input.requiresSpecialPackaging !== undefined) updateData.requiresSpecialPackaging = input.requiresSpecialPackaging;
+        if (input.cancellationPolicy !== undefined) updateData.cancellationPolicy = input.cancellationPolicy;
 
-        // Update delivery badges
-        for (const mode of ["drone", "terrestrial", "multimodal"] as const) {
-          await db.update(deliveryBadges)
-            .set({ isEligible: deliveryModes.includes(mode), calculatedAt: new Date() })
-            .where(and(eq(deliveryBadges.productId, input.productId), eq(deliveryBadges.mode, mode)));
+        const weight = input.weight?.toFixed(2);
+        const deliveryModes = weight !== undefined || input.dimensions !== undefined
+          ? calculateDeliveryModes(Number(weight ?? product.weight), input.dimensions ?? product.dimensions)
+          : undefined;
+        if (deliveryModes) {
+          if (weight !== undefined) updateData.weight = weight;
+          if (input.dimensions) updateData.dimensions = input.dimensions;
+          updateData.deliveryModes = deliveryModes;
         }
-      }
 
-      // If product was approved and key fields changed, reset to pending_review
-      if (product.status === "approved" && (input.name || input.description || input.price || input.category || input.weight || input.dimensions)) {
-        updateData.status = "pending_review";
-        updateData.isActive = false;
-      }
+        // If product was approved and key fields changed, reset to pending_review
+        if (product.status === "approved" && (input.name || input.description || input.price || input.category || input.weight || input.dimensions)) {
+          updateData.status = "pending_review";
+          updateData.isActive = false;
+        }
 
-      await db.update(products).set(updateData).where(eq(products.id, input.productId));
-      return { success: true };
+        await tx.update(products).set(updateData).where(eq(products.id, product.id));
+        if (deliveryModes) {
+          const calculatedAt = new Date();
+          for (const mode of ["drone", "terrestrial", "multimodal"] as const) {
+            await tx.update(deliveryBadges)
+              .set({ isEligible: deliveryModes.includes(mode), calculatedAt })
+              .where(and(eq(deliveryBadges.productId, product.id), eq(deliveryBadges.mode, mode)));
+          }
+        }
+        return { success: true };
+      });
     }),
 
   // Submit product for review (with auto-moderation)
