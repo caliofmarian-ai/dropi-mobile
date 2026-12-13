@@ -555,6 +555,7 @@ export const productRouter = router({
     }))
     .query(async ({ ctx, input }) => {
       const user = ctx.user;
+      if (!user) throw new TRPCError({ code: "UNAUTHORIZED" });
       if (input.viewerId !== undefined && user.id !== input.viewerId) {
         throw new TRPCError({ code: "FORBIDDEN", message: "This product list belongs to another account." });
       }
