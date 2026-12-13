@@ -233,9 +233,7 @@ export default function MerchantProductDetailScreen() {
                     <Text className="text-sm text-foreground">{info.label}</Text>
                     {badge.conditions && <Text className="text-xs text-muted">{badge.conditions}</Text>}
                   </View>
-                  <Text style={{ fontSize: 14, color: badge.isEligible ? "#10B981" : "#EF4444" }}>
-                    {badge.isEligible ? "✓" : "✗"}
-                  </Text>
+                  <Text className="text-xs text-muted ml-2">{result}</Text>
                 </View>
               );
             })}
