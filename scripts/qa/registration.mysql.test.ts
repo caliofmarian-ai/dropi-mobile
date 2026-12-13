@@ -755,6 +755,21 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(readCheckoutStock()).resolves.toEqual([{ stock: 1, orderCount: 8 }]);
   await store.delete(orders).where(eq(orders.id, updatedPriceOrder.orderId));
 
+  const placeReviewedCart = (minor: number, currency: string) => direct.operations.placeOrder.mutate({
+    storeId: checkoutStoreId, zone: checkoutZone, deliveryAddress: "Synthetic checkout destination",
+    items: [{ productId: checkoutProductId, quantity: 1, acceptedPrice: { minor, currency } }],
+  });
+  const noticesBeforeReview = await readCheckoutNotices();
+  await expect(placeReviewedCart(1750, "RON")).rejects.toMatchObject({ data: { code: "CONFLICT" } });
+  await expect(placeReviewedCart(2125, "PHP")).rejects.toMatchObject({ data: { code: "CONFLICT" } });
+  await expect(readCheckoutStock()).resolves.toEqual([{ stock: 1, orderCount: 8 }]);
+  await expect(customerOrders(true)).resolves.toEqual([]);
+  await expect(readCheckoutNotices()).resolves.toEqual(noticesBeforeReview);
+  const reviewedOrder = await placeReviewedCart(2125, "RON");
+  await expect(customerOrders(true)).resolves.toEqual([reviewedOrder.orderId]);
+  await expect(readCheckoutStock()).resolves.toEqual([{ stock: 0, orderCount: 9 }]);
+  await store.delete(orders).where(eq(orders.id, reviewedOrder.orderId));
+
   const [tracked] = await store.insert(orders).values({
     orderUid: randomUUID(), customerId: customer.id, merchantId: login.user.id,
     status: "in_execution", pickupAddress: " Synthetic pickup ", deliveryAddress: "Synthetic destination",

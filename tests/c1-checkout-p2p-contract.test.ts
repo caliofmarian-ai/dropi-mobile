@@ -231,6 +231,17 @@ test("cart reuses canonical operations.placeOrder and has no simulated checkout"
   assert.doesNotMatch(file, /DEMO_CART|Simulated cart|deliveryCost|estimatedTime/);
 });
 
+test("cart refreshes prices after a checkout conflict and waits for another tap", () => {
+  const file = source("app/cart.tsx");
+  const checkout = file.slice(file.indexOf("async function handleCheckout()"), file.indexOf("\n  return ("));
+  assert.match(checkout, /acceptedPrice: \{ minor: Math\.round\(item\.unitPriceDisplay \* 100\), currency: item\.currency \}/);
+  assert.match(checkout, /error\.data\?\.code !== "CONFLICT"/);
+  assert.match(checkout, /utils\.product\.getById\.fetch/);
+  assert.match(checkout, /refreshMarketplaceCartPrices\(cart\.items, refreshedItems\)/);
+  assert.match(checkout, /tap Place order again/);
+  assert.equal((checkout.match(/placeOrder\.mutateAsync\(/g) ?? []).length, 1);
+});
+
 test("canonical checkout atomically consumes finite stock before order creation", () => {
   const file = source("server/order-management-service.ts");
   assert.match(file, /db\.transaction\(async \(tx\)/);

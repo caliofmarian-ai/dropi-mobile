@@ -113,7 +113,14 @@ export const operationsRouter = router({
     .input(
       z.object({
         storeId: z.number().int().positive(),
-        items: z.array(z.object({ productId: z.number().int().positive(), quantity: z.number().int().positive() })).min(1),
+        items: z.array(z.object({
+          productId: z.number().int().positive(),
+          quantity: z.number().int().positive(),
+          acceptedPrice: z.object({
+            minor: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+            currency: z.string().trim().length(3).toUpperCase(),
+          }).optional(),
+        })).min(1),
         deliveryAddress: z.string().trim().min(3).max(1000),
         zone: z.string().trim().min(1).max(100),
       }),

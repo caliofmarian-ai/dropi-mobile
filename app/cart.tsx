@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
+import { TRPCClientError } from "@trpc/client";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import {
   clearMarketplaceCart,
+  refreshMarketplaceCartPrices,
   removeMarketplaceCartItem,
   setMarketplaceCartQuantity,
   useMarketplaceCart,
@@ -17,7 +19,9 @@ export default function CartScreen() {
   const router = useRouter();
   const cart = useMarketplaceCart();
   const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [isCheckingOut, setIsCheckingOut] = useState(false);
   const placeOrder = trpc.operations.placeOrder.useMutation();
+  const utils = trpc.useUtils();
 
   const first = cart.items[0];
   const oneCurrency = cart.items.every((item) => item.currency === first?.currency);
@@ -27,24 +31,47 @@ export default function CartScreen() {
   );
 
   async function handleCheckout() {
-    if (!first || cart.items.length === 0) return;
+    if (!first || isCheckingOut) return;
     if (deliveryAddress.trim().length < 3) {
       Alert.alert("Delivery address required", "Enter the actual delivery address before placing the order.");
       return;
     }
+    setIsCheckingOut(true);
     try {
       const result = await placeOrder.mutateAsync({
         storeId: first.storeId,
         zone: first.zone,
         deliveryAddress: deliveryAddress.trim(),
-        items: cart.items.map((item) => ({ productId: item.productId, quantity: item.quantity })),
+        items: cart.items.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          acceptedPrice: { minor: Math.round(item.unitPriceDisplay * 100), currency: item.currency },
+        })),
       });
       await clearMarketplaceCart();
       Alert.alert("Order placed", "The order is now INITIATED and waiting for merchant validation.", [
         { text: "View order", onPress: () => router.replace(`/order/${result.orderId}` as any) },
       ]);
     } catch (error) {
-      Alert.alert("Order could not be placed", error instanceof Error ? error.message : "Checkout failed.");
+      if (!(error instanceof TRPCClientError) || error.data?.code !== "CONFLICT") {
+        Alert.alert("Order could not be placed", error instanceof Error ? error.message : "Checkout failed.");
+        return;
+      }
+      try {
+        const refreshedItems = await Promise.all(cart.items.map(async (item) => {
+          const product = await utils.product.getById.fetch({ id: item.productId, zone: item.zone }, { staleTime: 0 });
+          if (!product || product.storeId !== item.storeId) {
+            throw new Error(`${item.name} is unavailable. Remove it from the cart to continue.`);
+          }
+          return { ...item, currency: product.currency, unitPriceDisplay: Number(product.price), stock: product.stock };
+        }));
+        await refreshMarketplaceCartPrices(cart.items, refreshedItems);
+        Alert.alert("Prices updated", "Review the updated prices in your cart, then tap Place order again.");
+      } catch (refreshError) {
+        Alert.alert("Prices could not be refreshed", refreshError instanceof Error ? refreshError.message : "Try again.");
+      }
+    } finally {
+      setIsCheckingOut(false);
     }
   }
 
@@ -80,16 +107,17 @@ export default function CartScreen() {
                       <Text style={{ fontSize: 12, color: colors.primary, marginTop: 3 }}>{item.currency} {item.unitPriceDisplay.toFixed(2)} each</Text>
                       <Text style={{ fontSize: 10, color: colors.muted, marginTop: 3 }}>Displayed price only; server revalidates price and stock at checkout.</Text>
                     </View>
-                    <TouchableOpacity onPress={() => void removeMarketplaceCartItem(item.productId)}>
+                    <TouchableOpacity disabled={isCheckingOut} onPress={() => void removeMarketplaceCartItem(item.productId)}>
                       <Text style={{ fontSize: 18, color: colors.error }}>✕</Text>
                     </TouchableOpacity>
                   </View>
                   <View style={{ flexDirection: "row", alignItems: "center", marginTop: 12 }}>
-                    <TouchableOpacity onPress={() => void setMarketplaceCartQuantity(item.productId, Math.max(0, item.quantity - 1))} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}>
+                    <TouchableOpacity disabled={isCheckingOut} onPress={() => void setMarketplaceCartQuantity(item.productId, Math.max(0, item.quantity - 1))} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}>
                       <Text style={{ color: colors.foreground, fontSize: 18 }}>−</Text>
                     </TouchableOpacity>
                     <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 16, marginHorizontal: 14 }}>{item.quantity}</Text>
                     <TouchableOpacity
+                      disabled={isCheckingOut}
                       onPress={() => void setMarketplaceCartQuantity(item.productId, item.quantity + 1).catch((error) => Alert.alert("Quantity unavailable", error instanceof Error ? error.message : "Cannot update quantity."))}
                       style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}
                     >
@@ -133,10 +161,10 @@ export default function CartScreen() {
         <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.background, borderTopWidth: 0.5, borderTopColor: colors.border, paddingHorizontal: 20, paddingVertical: 16, paddingBottom: 34 }}>
           <TouchableOpacity
             onPress={() => void handleCheckout()}
-            disabled={placeOrder.isPending || deliveryAddress.trim().length < 3}
-            style={{ backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 16, alignItems: "center", opacity: placeOrder.isPending || deliveryAddress.trim().length < 3 ? 0.5 : 1 }}
+            disabled={isCheckingOut || deliveryAddress.trim().length < 3}
+            style={{ backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 16, alignItems: "center", opacity: isCheckingOut || deliveryAddress.trim().length < 3 ? 0.5 : 1 }}
           >
-            {placeOrder.isPending ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 16 }}>Place order</Text>}
+            {isCheckingOut ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 16 }}>Place order</Text>}
           </TouchableOpacity>
           <Text style={{ fontSize: 10, color: colors.muted, textAlign: "center", marginTop: 8 }}>C1 checkout → canonical `operations.placeOrder`</Text>
         </View>

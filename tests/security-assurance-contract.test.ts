@@ -43,7 +43,9 @@ test("live tracking authenticates and derives pilot authority server-side", () =
 });
 
 test("Marketplace monetary values are server-derived and stock/order creation is transaction-bound", () => {
-  assert.match(orderManagement, /export type MarketplaceOrderLineInput = \{\s*productId: number;\s*quantity: number;\s*\};/);
+  assert.match(orderManagement, /export type MarketplaceOrderLineInput = \{\s*productId: number;\s*quantity: number;\s*acceptedPrice\?: \{ minor: number; currency: string \};\s*\};/);
+  assert.match(orderManagement, /acceptedPrice\.minor !== Math\.round\(toNumber\(product\.price\) \* 100\)/);
+  assert.match(orderManagement, /acceptedPrice\.currency !== product\.currency\.toUpperCase\(\)/);
   assert.match(orderManagement, /const unitPrice = toNumber\(product\.price\);/);
   assert.match(orderManagement, /totalAmount \+= unitPrice \* line\.quantity;/);
   assert.match(orderManagement, /db\.transaction\(async \(tx\) =>/);
