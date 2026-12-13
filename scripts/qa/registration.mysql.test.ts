@@ -599,7 +599,26 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(outsider.api.product.saveDraftPhoto.mutate({ ...photoInput, fileBase64: null }))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
 
-  const photoDecision = { productId: photoDraft.productId, action: "approve" } as const;
+  const photoDecision = {
+    viewerId: admin.id, productId: photoDraft.productId, action: "approve", expectedStatus: "pending_review",
+  } as const;
+  const readModerationQueue = (status: "pending_review" | "approved" | "rejected") =>
+    admin.api.product.pendingReview.query({ viewerId: admin.id, status, limit: 100 });
+  await expect(outsider.api.product.pendingReview.query({ status: "approved" }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(admin.api.product.pendingReview.query({ viewerId: owner.id, status: "approved" }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(admin.api.product.moderate.mutate({ ...photoDecision, viewerId: owner.id }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  const pendingQueue = await readModerationQueue("pending_review");
+  expect(pendingQueue.products.map(({ id }) => id)).toContain(photoDraft.productId);
+  expect(pendingQueue.products.every(({ status }) => status === "pending_review")).toBe(true);
+  await expect(admin.api.product.pendingReview.query({ limit: 1, offset: 0 })).resolves.toEqual({
+    total: pendingQueue.total, products: pendingQueue.products.slice(0, 1),
+  });
+  await expect(admin.api.product.pendingReview.query({ status: "pending_review", limit: 1, offset: 1 })).resolves.toEqual({
+    total: pendingQueue.total, products: pendingQueue.products.slice(1, 2),
+  });
   const readPhotoDecisionAudits = () => db.select().from(auditLogs).where(and(
     eq(auditLogs.action, "marketplace.product.moderation_decision"),
     eq(auditLogs.resourceType, "product"),
@@ -631,6 +650,12 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   }
 
   await expect(admin.api.product.moderate.mutate(photoDecision)).resolves.toEqual({ success: true });
+  const approvedQueue = await readModerationQueue("approved");
+  expect(approvedQueue.products.map(({ id }) => id)).toContain(photoDraft.productId);
+  expect(approvedQueue.products.every(({ status }) => status === "approved")).toBe(true);
+  expect((await readModerationQueue("pending_review")).products.map(({ id }) => id)).not.toContain(photoDraft.productId);
+  await expect(admin.api.product.moderate.mutate({ ...photoDecision, action: "reject" }))
+    .rejects.toMatchObject({ data: { code: "CONFLICT" } });
   const approvalAudit = {
     userId: admin.id, userRole: "system_administrator", channel: "ADMIN",
     details: { previousStatus: "pending_review", newStatus: "approved" },
@@ -647,6 +672,10 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect((await fetchPhoto(attachedPhoto)).status).toBe(401);
   await db.update(stores).set({ status: "active" }).where(eq(stores.id, currencyStore.id));
   await admin.api.product.moderate.mutate({ productId: photoDraft.productId, action: "reject" });
+  const rejectedQueue = await readModerationQueue("rejected");
+  expect(rejectedQueue.products.map(({ id }) => id)).toContain(photoDraft.productId);
+  expect(rejectedQueue.products.every(({ status }) => status === "rejected")).toBe(true);
+  expect((await readModerationQueue("approved")).products.map(({ id }) => id)).not.toContain(photoDraft.productId);
   await expect(readPhotoDecisionAudits()).resolves.toEqual([
     expect.objectContaining(approvalAudit),
     expect.objectContaining({

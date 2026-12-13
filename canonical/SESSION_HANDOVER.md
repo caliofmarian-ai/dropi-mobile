@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Read the Marketplace moderation queue by status (#71)
+
+Open **Marketplace Overview → Review Pending Products** with an authorized system administrator. Pending, Approved and Rejected show their saved lists and counts. Use **Retry** after a failed read. A moderator action reconciles against the server and rejects a stale pending status. Verify the three tabs and the decision result on the installed Android release separately.
+
 ## 2026-12-13 — Record Marketplace product moderation decisions (#71)
 
 Manual product approval and rejection now commit with a decision audit. The isolated HTTP regression covers a denied merchant, rollback when the audit write fails, successful retry and the retained approval and rejection records. The existing Android moderation screen uses this server operation. Verify with authorized moderator and merchant roles on physical Android.
