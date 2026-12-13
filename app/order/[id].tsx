@@ -6,6 +6,7 @@ import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-rea
 import { useColors } from "@/hooks/use-colors";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
+import { getMarketplaceOrderHistoryLabel } from "@/lib/marketplace-order-history";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/shared/types";
 import type { OrderStatus } from "@/shared/types";
 import { safeGoBack } from "@/lib/safe-back";
@@ -294,7 +295,9 @@ export default function OrderDetailScreen() {
           ) : (
             auditEvents.slice(0, 12).map((event) => (
               <View key={event.id} className="py-2 border-b border-border">
-                <Text className="text-sm text-foreground">{event.action.replace(/\./g, " ")}</Text>
+                <Text className="text-sm text-foreground">
+                  {getMarketplaceOrderHistoryLabel(event.action, event.details)}
+                </Text>
                 <Text className="text-xs text-muted">
                   {event.actorRole} • {new Date(event.createdAt).toLocaleString()}
                 </Text>

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Show stored Marketplace transitions in Verified History (#103)
+
+In **My Deliveries → Order details → Verified History**, Android labels order creation and shows the previous and new statuses saved in each audit event. Older or unrecognized transition details use **Order status changed**. The app preserves the server's event order and displays the recorded actor role and timestamp. Record authenticated physical Android acceptance separately.
+
 ## 2026-12-13 — Keep Marketplace Verified History in transition order (#173)
 
 In **My Deliveries → Order details → Verified History**, the latest recorded event appears first. When a merchant records multiple transitions in the same second, their audit IDs preserve the recorded sequence on refresh. The isolated HTTP/MySQL test checks merchant validation, preparation, a failed READY write and successful READY retry on the same order. Authenticated physical Android acceptance remains open.
