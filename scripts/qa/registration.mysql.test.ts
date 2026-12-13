@@ -364,6 +364,29 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const currencyProducts = await db.select({ id: products.id }).from(products).where(eq(products.storeId, currencyStore.id));
   expect(currencyProducts).toHaveLength(5);
 
+  const exactFit = { l: 30, w: 30, h: 30 };
+  const sizedDraft = await outsider.api.product.create.mutate({
+    ...catalogueItem, currency: "PHP", weight: 2000, dimensions: exactFit,
+  });
+  const readSizedDraft = () => outsider.api.product.getOwnedById.query({ id: sizedDraft.productId });
+  await expect(readSizedDraft()).resolves.toMatchObject({
+    weight: "2000.00", dimensions: exactFit, deliveryModes: ["terrestrial", "drone", "multimodal"],
+    deliveryBadges: expect.arrayContaining([expect.objectContaining({ mode: "drone", isEligible: true })]),
+  });
+  await expect(outsider.api.product.update.mutate({
+    productId: sizedDraft.productId, dimensions: { ...exactFit, h: 0 },
+  })).rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
+  await expect(readSizedDraft()).resolves.toMatchObject({ dimensions: exactFit });
+  await outsider.api.product.update.mutate({ productId: sizedDraft.productId, weight: 2000.01 });
+  await expect(readSizedDraft()).resolves.toMatchObject({
+    weight: "2000.01", dimensions: exactFit, deliveryModes: ["terrestrial"],
+    deliveryBadges: expect.arrayContaining([expect.objectContaining({ mode: "drone", isEligible: false })]),
+  });
+  for (const invalid of [{ dimensions: { ...exactFit, w: -1 } }, { weight: 0.001 }, { weight: 1_000_000 }]) {
+    await expect(outsider.api.product.create.mutate({ ...catalogueItem, ...invalid }))
+      .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
+  }
+
   const reviewDraft = await outsider.api.product.create.mutate({ ...catalogueItem, currency: "PHP" });
   await expect(client().product.getById.query({ id: reviewDraft.productId, zone })).resolves.toBeNull();
   const reviewInput = { productId: reviewDraft.productId, viewerId: outsider.id, expectedStatus: "draft" as const };

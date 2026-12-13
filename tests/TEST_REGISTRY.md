@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Merchant catalogue parcel measurements (#71)
+
+- In isolated MySQL over HTTP, save a 2 kg parcel with three 30 cm sides. Verify the saved measurements and drone catalogue badge. Increase the saved weight by 0.01 g and verify that the drone badge becomes false. Reject zero or negative sides and weights outside the stored range. On compatible Android, enter the measurements, save a draft and reopen it in **Merchant → Products**. Confirm that empty measurements and each package-check outcome are distinguishable. Verify physical Android separately.
+
 ## M1 — Submit a saved merchant draft for review (#176, #362)
 
 - In isolated MySQL over HTTP, save a PHP draft in the existing synthetic store. Reject submission for a different account and a suspended store. Resume with the active store and submit twice concurrently. Expect one pending decision, one conflict, one mocked notice and an unchanged amount and currency. Confirm the draft and the pending product are absent from public discovery.

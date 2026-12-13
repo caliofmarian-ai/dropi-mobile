@@ -10,6 +10,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
 import { useDropiAuth } from "@/lib/auth-context";
+import { getMarketplaceDroneParcelFit } from "@/shared/marketplace-policy";
 
 const STATUS_COLORS: Record<string, string> = {
   approved: "#10B981",
@@ -28,9 +29,9 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 const DELIVERY_ICONS: Record<string, { icon: string; color: string; label: string }> = {
-  terrestrial: { icon: "🚗", color: "#3B82F6", label: "Ground Delivery" },
-  drone: { icon: "🚁", color: "#8B5CF6", label: "Drone Delivery" },
-  multimodal: { icon: "🔄", color: "#10B981", label: "Multimodal" },
+  terrestrial: { icon: "🚗", color: "#3B82F6", label: "Ground" },
+  drone: { icon: "🚁", color: "#8B5CF6", label: "Drone parcel limits" },
+  multimodal: { icon: "🔄", color: "#10B981", label: "Ground and drone" },
 };
 
 export default function MerchantProductDetailScreen() {
@@ -147,6 +148,7 @@ export default function MerchantProductDetailScreen() {
 
   // Delivery badges from the joined relation
   const badges = product.deliveryBadges || [];
+  const parcelFit = getMarketplaceDroneParcelFit(Number(product.weight), product.dimensions);
 
   return (
     <ScreenContainer edges={["top", "left", "right", "bottom"]} className="px-4 pt-4">
@@ -210,11 +212,18 @@ export default function MerchantProductDetailScreen() {
 
         {/* Delivery Badges */}
         <View className="bg-surface border border-border rounded-2xl p-4 mb-4">
-          <Text className="text-sm font-semibold text-foreground mb-3">Delivery Compatibility</Text>
+          <Text className="text-sm font-semibold text-foreground mb-1">Catalogue delivery checks</Text>
+          <Text className="text-xs text-muted mb-3">DROPi checks delivery availability for each order.</Text>
+          {badges.length === 0 && <Text className="text-xs text-muted">Catalogue checks unavailable.</Text>}
           <View className="gap-2">
             {badges.map((badge) => {
               const info = DELIVERY_ICONS[badge.mode];
               if (!info) return null;
+              const usesDrone = badge.mode === "drone" || badge.mode === "multimodal";
+              const passed = badge.isEligible && (!usesDrone || parcelFit === "within_limits");
+              const result = usesDrone && parcelFit === "unavailable"
+                ? "Measurements unavailable"
+                : passed ? "Meets check" : "Outside limits";
               return (
                 <View key={badge.id} className="flex-row items-center">
                   <View style={{ backgroundColor: info.color + "15", width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", marginRight: 12 }}>
@@ -224,9 +233,7 @@ export default function MerchantProductDetailScreen() {
                     <Text className="text-sm text-foreground">{info.label}</Text>
                     {badge.conditions && <Text className="text-xs text-muted">{badge.conditions}</Text>}
                   </View>
-                  <Text style={{ fontSize: 14, color: badge.isEligible ? "#10B981" : "#EF4444" }}>
-                    {badge.isEligible ? "✓" : "✗"}
-                  </Text>
+                  <Text className="text-xs text-muted ml-2">{result}</Text>
                 </View>
               );
             })}
