@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { p2pParcelRequests } from "../../drizzle/p2p-schema";
-import { auditLogs, b2bDeliveries, orders, savedAccountAddresses, stores, users } from "../../drizzle/schema";
+import { auditLogs, b2bDeliveries, inAppNotifications, orders, savedAccountAddresses, stores, users } from "../../drizzle/schema";
 import bcrypt from "bcryptjs";
 import { createTRPCClient, httpLink } from "@trpc/client";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -337,6 +337,47 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const merchantHistory = await owner.api.operations.myOrders.query({ viewerId: owner.id, view: "history" });
   expect(merchantHistory.orders).toHaveLength(50);
   expect(merchantHistory.orders.every(({ status }) => status === "completed")).toBe(true);
+
+  const readyOrderUid = randomUUID();
+  const [{ id: readyOrderId }] = await db.insert(orders).values({
+    ...newOrder, orderUid: readyOrderUid, status: "preparing", zone,
+  }).$returningId();
+  const markReady = () => owner.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "ready" });
+  const readReadyOrder = () => owner.api.operations.myOrderById.query({ viewerId: owner.id, id: readyOrderId });
+  const readReadyTimeline = () => owner.api.operations.myOrderTimeline.query({ viewerId: owner.id, orderId: readyOrderId });
+  const readReadyNotices = () => db.select().from(inAppNotifications).where(and(
+    eq(inAppNotifications.userId, admin.id),
+    eq(inAppNotifications.body, `${readyOrderUid}: preparing → ready.`),
+  ));
+  await db.execute(sql`
+    ALTER TABLE auditLogs ADD CONSTRAINT marketplace_ready_qa_audit_failure
+      CHECK (action <> 'order.status_transition' OR resourceId <> '${sql.raw(String(readyOrderId))}')
+  `);
+  try {
+    await expect(markReady()).rejects.toMatchObject({
+      data: { code: "INTERNAL_SERVER_ERROR" },
+      message: "The order status could not be recorded. Try again.",
+    });
+    await expect(readReadyOrder()).resolves.toMatchObject({ status: "preparing" });
+    await expect(readReadyTimeline()).resolves.toEqual({ events: [] });
+    await expect(readReadyNotices()).resolves.toEqual([]);
+  } finally {
+    await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT marketplace_ready_qa_audit_failure`);
+  }
+  const readyAttempts = await Promise.allSettled([markReady(), markReady()]);
+  expect(readyAttempts.filter(({ status }) => status === "fulfilled")).toEqual([
+    expect.objectContaining({ value: expect.objectContaining({ previousStatus: "preparing", status: "ready" }) }),
+  ]);
+  expect(readyAttempts.filter(({ status }) => status === "rejected")).toEqual([
+    expect.objectContaining({ reason: expect.objectContaining({ message: "Transition ready → ready is not allowed." }) }),
+  ]);
+  await expect(readReadyOrder()).resolves.toMatchObject({ status: "ready" });
+  await expect(readReadyTimeline()).resolves.toEqual({ events: [expect.objectContaining({
+    action: "order.status_transition",
+    actorRole: "merchant",
+    details: expect.objectContaining({ orderUid: readyOrderUid, previousStatus: "preparing", newStatus: "ready" }),
+  })] });
+  expect(await readReadyNotices()).toHaveLength(1);
 
   await db.update(b2bDeliveries).set({ assignedPilotId: crossChannel.id, deliveryAddress: " " })
     .where(eq(b2bDeliveries.id, mission.id));
