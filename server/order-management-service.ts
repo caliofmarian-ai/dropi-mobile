@@ -177,9 +177,9 @@ export async function createMarketplaceOrder(input: {
     const createdOrderId = inserted[0]?.id;
     if (!createdOrderId) throw new Error("Order could not be created.");
 
+    const attribution = buildAuditAttribution("C1", input.auditSession);
     try {
       await tx.insert(auditLogs).values({
-        ...buildAuditAttribution("C1", input.auditSession),
         userId: input.actor.id,
         userRole: input.actor.dropiRole || "customer",
         action: "order.created",
@@ -188,6 +188,9 @@ export async function createMarketplaceOrder(input: {
         details: { orderUid, storeId: store.id, status: "initiated", itemCount: snapshotItems.length },
         severity: "info",
         retentionClass: "operational",
+        channel: attribution.channel,
+        isPhantomMode: attribution.isPhantomMode,
+        phantomAdminId: attribution.phantomAdminId,
         isAIAction: false,
       });
     } catch (cause) {
