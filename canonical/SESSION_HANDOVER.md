@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-13 — Keep Marketplace Mission Radar order stable on refresh (#103)
+
+**Marketplace — READY** lists the newest recorded creations first. **My Marketplace Deliveries** lists the most recently updated assignments first. Both use the larger order ID first when timestamps match. The existing Android client reads the server order. Isolated HTTP/MySQL verifies same-second rows, refresh and a more recent assignment update. Record physical Android acceptance separately.
+
 ## 2026-12-13 — Return the saved Marketplace READY status after a notification lookup failure (#103)
 
 The merchant receives a successful READY response once the order and transition audit are saved. If the subsequent courier lookup fails, the response reports zero couriers notified and the server logs the failed lookup. The saved READY order remains discoverable in **Mission Radar** under the existing rules. The isolated HTTP/MySQL test checks this case and the ordinary READY notification path. Physical Android and actual push delivery acceptance remain separate.

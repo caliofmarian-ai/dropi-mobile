@@ -473,7 +473,8 @@ export async function listReadyMarketplaceOrders(actor: MarketplaceOrderActor) {
   const filters = [eq(orders.status, "ready")];
   if (actor.zone) filters.push(eq(orders.zone, actor.zone));
 
-  const rows = await db.select().from(orders).where(and(...filters)).orderBy(desc(orders.createdAt)).limit(100);
+  const rows = await db.select().from(orders).where(and(...filters))
+    .orderBy(desc(orders.createdAt), desc(orders.id)).limit(100);
   return rows.filter((row) => canActorSeeOwnerQaMission(row.items, actor.id));
 }
 
@@ -492,6 +493,6 @@ export async function listAssignedMarketplaceOrders(actor: MarketplaceOrderActor
         inArray(orders.status, ["accepted", "in_execution", "fallback"]),
       ),
     )
-    .orderBy(desc(orders.updatedAt))
+    .orderBy(desc(orders.updatedAt), desc(orders.id))
     .limit(100);
 }
