@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { and, eq, inArray, max, sql } from "drizzle-orm";
 import { p2pParcelRequests } from "../../drizzle/p2p-schema";
 import {
-  auditLogs, b2bDeliveries, inAppNotifications, orders, pilotProfiles, products,
+  auditLogs, b2bDeliveries, deliveries, inAppNotifications, orders, pilotProfiles, products,
   savedAccountAddresses, stores, users, verifications,
 } from "../../drizzle/schema";
 import bcrypt from "bcryptjs";
@@ -916,6 +916,29 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(buyerTrace.proofs[0].attestations).toHaveLength(2);
   await expect(buyer.api.operations.myOrders.query({ viewerId: buyer.id, view: "history" }))
     .resolves.toMatchObject({ orders: [expect.objectContaining({ id: readyOrderId, status: "completed" })] });
+
+  // These rows are strictly synthetic. A completed leg for a different courier
+  // cannot supply the finished order's recorded vehicle.
+  const deliveryUid = randomUUID();
+  await db.insert(deliveries).values({
+    deliveryUid, orderId: readyOrderId, pilotId: crossChannel.id,
+    droneId: "Synthetic historical aircraft", status: "completed",
+  });
+  const readCompletedTransport = async (transportAssignment: {
+    deliveryMode: "drone"; vehicleType: "drone"; vehicleId: string;
+  } | null) => {
+    for (const viewer of [buyer, owner]) {
+      await expect(viewer.api.operations.myOrderById.query({ viewerId: viewer.id, id: readyOrderId }))
+        .resolves.toMatchObject({ transportAssignment });
+      const { orders: history } = await viewer.api.operations.myOrders.query({ viewerId: viewer.id, view: "history" });
+      expect(history).toContainEqual(expect.objectContaining({ id: readyOrderId, transportAssignment }));
+    }
+  };
+  await readCompletedTransport(null);
+  await db.update(deliveries).set({ pilotId: courier.id }).where(eq(deliveries.deliveryUid, deliveryUid));
+  await readCompletedTransport({
+    deliveryMode: "drone", vehicleType: "drone", vehicleId: "Synthetic historical aircraft",
+  });
 
   const secondOrderUid = randomUUID();
   const [{ id: secondOrderId }] = await db.insert(orders).values({

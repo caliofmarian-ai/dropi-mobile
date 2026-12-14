@@ -11,13 +11,13 @@ export function readMarketplaceTransportAssignment(
   delivery?: DeliveryAssignment,
 ) {
   const droneId = delivery?.droneId?.trim();
-  if (!delivery || delivery.orderId !== order.id || !droneId) return null;
+  if (!delivery || delivery.orderId !== order.id || !droneId ||
+      order.pilotId === null || delivery.pilotId !== order.pilotId) return null;
 
   const completedLeg = order.status === "completed" && delivery.status === "completed";
-  const assignedLeg = order.pilotId === delivery.pilotId && (
+  const assignedLeg =
     (order.status === "accepted" && delivery.status === "pre_flight") ||
-    (order.status === "in_execution" && delivery.status === "in_flight")
-  );
+    (order.status === "in_execution" && delivery.status === "in_flight");
   if (!completedLeg && !assignedLeg) return null;
 
   return { deliveryMode: "drone", vehicleType: "drone", vehicleId: droneId } as const;

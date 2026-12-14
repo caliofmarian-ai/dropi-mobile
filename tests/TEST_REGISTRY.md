@@ -185,7 +185,7 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ## M1 — Use recorded evidence for legacy Marketplace assigned vehicles (#425)
 
-- In order list and detail responses, verify that optional vehicle fields match the recorded assignment and that the optional fallback field remains null. Compare older rows without authority and valid current or completed drone evidence. Check customer and merchant reads and the existing viewer boundary.
+- In order list and detail responses, verify that optional vehicle fields match the recorded assignment and that the optional fallback field remains null. Compare older rows without authority and valid current or completed drone evidence. Check customer and merchant reads and the existing viewer boundary. Completed evidence requires a courier match. The MySQL fixture compares a completed leg for another courier with a matching leg on the same completed order.
 
 ## M1 — Enforce the active Community Offer limit on MySQL (#364)
 

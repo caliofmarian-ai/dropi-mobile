@@ -27,9 +27,10 @@ function useOrder(
   droneId?: string | null,
   deliveryStatus: Delivery["status"] = "completed",
   deliveryPilotId = 21,
+  orderPilotId: number | null = 21,
 ) {
   const rowsByTable = new Map<object, object[]>([
-    [orders, status ? [{ id: 7, orderUid: "ORDER-7", status, customerId: 11, merchantId: 12, pilotId: 21, createdAt: new Date(0) }] : []],
+    [orders, status ? [{ id: 7, orderUid: "ORDER-7", status, customerId: 11, merchantId: 12, pilotId: orderPilotId, createdAt: new Date(0) }] : []],
     [users, [{ id: 12, name: "Test merchant" }]],
     [deliveries, droneId === undefined ? [] : [{ orderId: 7, droneId, status: deliveryStatus, pilotId: deliveryPilotId }]],
   ]);
@@ -141,6 +142,17 @@ describe("Marketplace order transport authority", () => {
       vehicleId: assignment?.vehicleId ?? null,
       vehicleType: assignment?.vehicleType ?? null,
       fallbackMode: null,
+    };
+    for (const api of [caller(), caller(12, "merchant")]) {
+      expect((await api.myOrders()).orders[0]).toMatchObject(expected);
+      expect(await api.myOrderById({ id: 7 })).toMatchObject(expected);
+    }
+  });
+
+  it.each([22, null])("does not attribute a completed drone leg to order courier %s", async (orderPilotId) => {
+    useOrder("completed", "DRONE-7", "completed", 21, orderPilotId);
+    const expected = {
+      transportAssignment: null, vehicleId: null, vehicleType: null, fallbackMode: null,
     };
     for (const api of [caller(), caller(12, "merchant")]) {
       expect((await api.myOrders()).orders[0]).toMatchObject(expected);
