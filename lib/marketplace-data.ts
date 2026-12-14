@@ -43,11 +43,15 @@ export function formatMarketplaceOrderTotal(order: { totalAmount: number; totalC
   })}`;
 }
 
+export function formatRecordedPackageWeight(weight: number): string {
+  return Number.isFinite(weight) && weight > 0 ? `${weight} kg` : "Weight unavailable";
+}
+
 export function formatMarketplaceMissionMeasurements({ packageWeight, estimatedTime }: {
   packageWeight: number;
   estimatedTime: number;
 }): string {
-  const weight = Number.isFinite(packageWeight) && packageWeight > 0 ? `${packageWeight} kg` : "Weight unavailable";
+  const weight = formatRecordedPackageWeight(packageWeight);
   const eta = Number.isFinite(estimatedTime) && estimatedTime > 0 ? `ETA ${estimatedTime} min` : "ETA unavailable";
   return `${weight} · ${eta}`;
 }

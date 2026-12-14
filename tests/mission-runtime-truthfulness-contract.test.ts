@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { formatMarketplaceMissionMeasurements, marketplaceVehicleAssignmentLabel } from "../lib/marketplace-data";
+import { formatMarketplaceMissionMeasurements, formatRecordedPackageWeight, marketplaceVehicleAssignmentLabel } from "../lib/marketplace-data";
 
 const missionSource = () => readFileSync("app/mission/[id].tsx", "utf8");
 
@@ -74,6 +74,28 @@ test("Marketplace READY shows unavailable measurements and stops when the feed h
   assert.match(radar, /formatMarketplaceMissionMeasurements\(item\)/);
   assert.match(radar, /item\.pickupZone\.trim\(\) \|\| "Pickup unavailable"/);
   assert.match(radar, /item\.deliveryZone\.trim\(\) \|\| "Destination unavailable"/);
+});
+
+test("assigned B2B cards and mission details show recorded route and weight without vehicle authority", () => {
+  assert.equal(formatRecordedPackageWeight(2.5), "2.5 kg");
+  for (const weight of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(formatRecordedPackageWeight(weight), "Weight unavailable");
+  }
+
+  const active = readFileSync("app/(tabs)/active.tsx", "utf8");
+  assert.match(active, /formatRecordedPackageWeight\(mission\.packageWeight\)/);
+  const mission = missionSource();
+  const routeDetails = mission.split("function MissionRouteDetails")[1].split("export default")[0];
+  assert.match(routeDetails, /pickupZone\.trim\(\) \|\| "Unavailable"/);
+  assert.match(routeDetails, /deliveryZone\.trim\(\) \|\| "Unavailable"/);
+  assert.match(routeDetails, /formatRecordedPackageWeight\(packageWeight\)/);
+  const withoutVehicle = mission.split("if (!vehicleType || !vehicleInfo || !modeInfo)")[1].split("const allChecked")[0];
+  assert.match(withoutVehicle, /<MissionRouteDetails mission=\{mission\} \/>/);
+  assert.doesNotMatch(withoutVehicle, /handleAcceptMission|handleLaunch/);
+  const withVehicle = mission.split("{/* Vehicle & Delivery Mode */}")[1].split("// PRE-FLIGHT")[0];
+  assert.match(withVehicle, /<MissionRouteDetails mission=\{mission\} \/>/);
+  assert.match(withVehicle, /mission\.distance > 0[^\n]+"Unavailable"/);
+  assert.match(withVehicle, /mission\.estimatedTime > 0[^\n]+"Unavailable"/);
 });
 
 test("mission hooks remain stable across loading and resolved renders", () => {

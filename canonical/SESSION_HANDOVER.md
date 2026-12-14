@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Read B2B mission details before a vehicle is assigned (#431)
+
+Open an assigned synthetic B2B mission from **Active → B2B Logistics** with the existing authorized delivery partner. Verify the saved stops and weight in **Mission Details** even when the vehicle is unavailable. Check a mission with a missing weight or stop, and confirm the screen still gates vehicle-dependent actions. Record authenticated Android acceptance separately.
+
 ## 2026-12-14 — Show missing delivery details in Mission Radar (#103)
 
 In **Mission Radar → Marketplace — READY**, a compatible Android build shows **Weight unavailable**, **ETA unavailable** or a missing stop label for the individual value the feed lacks. A card with recorded details keeps those values. Verify both cases with the existing authorized courier and synthetic orders on physical Android separately.
