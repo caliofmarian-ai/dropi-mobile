@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+Community Offer moderation checks the stored amount and supported fiat currency of a pending fixed-price offer before approval. An incomplete price leaves the offer pending and absent from Marketplace. A valid amount and currency are published as stored. Physical Android acceptance remains open in #362 and #364.
+
 Live Tracking accepts a pilot position only when both GPS coordinates are finite numbers in range. Missing or blank coordinates leave the viewer waiting for a measured position or showing the last valid observation. This applies to Marketplace and B2B. Fixed mission points, the map and physical Android acceptance remain open in #396/#426.
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, the approval transaction checks and locks the current listing and its referenced photos before recording the decision. A missing attachment leaves the offer pending and keeps it out of Marketplace discovery. Physical Android acceptance is tracked in #364.

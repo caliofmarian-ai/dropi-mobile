@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Validate stored Community Offer prices at approval (#362, #364)
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, verify that a pending fixed-price listing with no valid amount or supported fiat currency stays pending after an approval attempt. In isolated MySQL, verify that discovery omits it and no approval audit is recorded. An offer with EUR 12.35 keeps both the amount and currency when published. Record physical Android acceptance separately.
+
 ## 2026-12-14 — Require measured coordinates in Live Tracking (#396)
 
 For a synthetic Marketplace or B2B tracking session, start the viewer before the broadcaster has both coordinates. Confirm that the viewer waits and no position is saved or replayed. A measured coordinate on the equator or prime meridian remains valid. The existing Android client displays the same waiting and position states. Record physical Android acceptance separately.

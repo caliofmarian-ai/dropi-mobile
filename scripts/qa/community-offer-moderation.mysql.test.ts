@@ -62,6 +62,27 @@ it("requires the offer photos and records each moderation decision together with
     eq(auditLogs.resourceType, "p2p_community_offer"),
     eq(auditLogs.userId, reviewer.id),
   ));
+  for (const pricing of [
+    { fixedPrice: null, currency: "EUR" },
+    { fixedPrice: "0.00", currency: "EUR" },
+    { fixedPrice: "12.35", currency: "" },
+    { fixedPrice: "12.35", currency: "BTC" },
+  ]) {
+    await db.update(p2pCommunityListings).set({ offerType: "fixed_price", ...pricing })
+      .where(eq(p2pCommunityListings.id, candidate.id));
+    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("valid fixed price or supported currency"),
+    });
+  }
+  expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
+    expect.objectContaining({ id: candidate.id, status: "pending_review", moderatedAt: null }),
+  );
+  expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+  expect(await readDecisionAudits()).toHaveLength(0);
+  await db.update(p2pCommunityListings).set({ fixedPrice: "12.35", currency: "EUR" })
+    .where(eq(p2pCommunityListings.id, candidate.id));
+
   const startTransaction = db.transaction.bind(db);
   const withdrawPhotoBeforeDecision = vi.spyOn(db, "transaction").mockImplementationOnce(async (callback, config) => {
     await db.update(p2pListingMedia).set({ listingId: source.id }).where(eq(p2pListingMedia.mediaUid, photoId));
@@ -144,6 +165,7 @@ it("requires the offer photos and records each moderation decision together with
   await expect(caller.moderateCommunityOffer(approve)).resolves.toEqual({ success: true, status: "approved" });
   const result = await caller.publicCommunityOffers({ zone, listingId: candidate.id });
   expect(result.total).toBe(1);
+  expect(result.offers[0]).toMatchObject({ offerType: "fixed_price", fixedPrice: "12.35", currency: "EUR" });
   const photoPath = p2pMediaPath(photoId);
   expect(result.offers[0].imageUrls).toEqual([photoPath]);
   const app = express();
