@@ -4,7 +4,7 @@ import { useDropiAuth } from "@/lib/auth-context";
 import { readPrivateParcelDeviceLocation } from "@/lib/private-parcel-location";
 import { trpc } from "@/lib/trpc";
 import type { PrivateParcelLocation } from "@/shared/private-parcel-policy";
-import { SAVED_ADDRESS_LABEL_MAX_LENGTH, SAVED_ADDRESS_LIMIT, SAVED_ADDRESS_MAX_LENGTH } from "@/shared/saved-account-address";
+import { SAVED_ADDRESS_LABEL_MAX_LENGTH, SAVED_ADDRESS_LIMIT, SAVED_ADDRESS_MAX_LENGTH, type SavedAddressSnapshot } from "@/shared/saved-account-address";
 
 const EMPTY_DRAFT = { label: "", address: "" };
 const ACTION_STYLE = "min-h-11 justify-center px-2";
@@ -12,8 +12,10 @@ type Draft = typeof EMPTY_DRAFT & {
   id?: string;
   location?: PrivateParcelLocation | null;
   capturedLocation?: PrivateParcelLocation | null;
+  expectedAddress?: SavedAddressSnapshot;
 };
-type AddressChange = ({ action: "save" } & Omit<Draft, "location">) | { action: "remove"; id: string };
+type AddressRemoval = { action: "remove"; id: string; expectedAddress: SavedAddressSnapshot };
+type AddressChange = ({ action: "save" } & Omit<Draft, "location">) | AddressRemoval;
 
 export function AccountSavedAddresses({ userId }: { userId: number }) {
   const { token, isCurrentSession } = useDropiAuth();
@@ -22,7 +24,7 @@ export function AccountSavedAddresses({ userId }: { userId: number }) {
   const addresses = trpc.dropiAuth.savedAddresses.useQuery(scope, { refetchOnMount: "always", networkMode: "always" });
   const change = trpc.dropiAuth.changeSavedAddress.useMutation({ retry: false, networkMode: "always" });
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [confirmRemoval, setConfirmRemoval] = useState<string | null>(null);
+  const [confirmRemoval, setConfirmRemoval] = useState<AddressRemoval | null>(null);
   const [message, setMessage] = useState("");
   const busy = useRef(false);
   const [capturingLocation, setCapturingLocation] = useState(false);
@@ -86,9 +88,15 @@ export function AccountSavedAddresses({ userId }: { userId: number }) {
     } catch (error) {
       if (!isCurrentSession(token)) return;
       const details = error as { data?: { code?: string } };
-      setMessage(details.data?.code === "CONFLICT"
-        ? "That label is already in use. Choose a different one."
-        : "The change could not be confirmed. Check your saved addresses before retrying.");
+      if (details.data?.code === "PRECONDITION_FAILED") {
+        setDraft(null);
+        setConfirmRemoval(null);
+        setMessage("This saved address changed. Review the refreshed list and try again.");
+      } else {
+        setMessage(details.data?.code === "CONFLICT"
+          ? "That label is already in use. Choose a different one."
+          : "The change could not be confirmed. Check your saved addresses before retrying.");
+      }
       void addresses.refetch();
     } finally {
       busy.current = false;
@@ -108,15 +116,15 @@ export function AccountSavedAddresses({ userId }: { userId: number }) {
       ) : (
         <>
           {addresses.data.length === 0 && <Text className="text-xs text-muted mt-3">No saved addresses yet.</Text>}
-          {addresses.data.map((item) => (
-            <View key={item.id} className="mt-3 border-t border-border pt-3">
+          {addresses.data.map(({ id, ...item }) => (
+            <View key={id} className="mt-3 border-t border-border pt-3">
               <Text className="text-sm font-semibold text-foreground">{item.label}</Text>
               <Text className="text-sm text-foreground">{item.address}</Text>
               {!!item.location && <Text className="text-xs text-muted">GPS point saved</Text>}
-              {confirmRemoval === item.id ? (
+              {confirmRemoval?.id === id ? (
                 <View className="flex-row flex-wrap">
                   <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={change.isPending}
-                    onPress={() => void update({ action: "remove", id: item.id })}>
+                    onPress={() => void update(confirmRemoval)}>
                     <Text className="text-error">Confirm removal</Text>
                   </TouchableOpacity>
                   <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={change.isPending}
@@ -127,11 +135,11 @@ export function AccountSavedAddresses({ userId }: { userId: number }) {
               ) : (
                 <View className="flex-row flex-wrap">
                   <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Edit ${item.label}`}
-                    className={ACTION_STYLE} disabled={change.isPending} onPress={() => { setConfirmRemoval(null); openDraft(item); }}>
+                    className={ACTION_STYLE} disabled={change.isPending} onPress={() => { setConfirmRemoval(null); openDraft({ id, ...item, expectedAddress: item }); }}>
                     <Text className="text-primary">Edit</Text>
                   </TouchableOpacity>
                   <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Remove ${item.label}`}
-                    className={ACTION_STYLE} disabled={change.isPending} onPress={() => { openDraft(null); setConfirmRemoval(item.id); }}>
+                    className={ACTION_STYLE} disabled={change.isPending} onPress={() => { openDraft(null); setConfirmRemoval({ action: "remove", id, expectedAddress: item }); }}>
                     <Text className="text-error">Remove</Text>
                   </TouchableOpacity>
                 </View>
@@ -177,8 +185,8 @@ export function AccountSavedAddresses({ userId }: { userId: number }) {
                 <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE}
                   disabled={change.isPending || capturingLocation || !draft.label.trim() || !draft.address.trim()}
                   onPress={() => {
-                    const { id, label, address, capturedLocation } = draft;
-                    void update({ action: "save", id, label, address, capturedLocation });
+                    const { id, label, address, capturedLocation, expectedAddress } = draft;
+                    void update({ action: "save", id, label, address, capturedLocation, expectedAddress });
                   }}>
                   <Text className={draft.label.trim() && draft.address.trim() ? "text-primary" : "text-muted"}>
                     {change.isPending ? "Saving…" : "Save address"}

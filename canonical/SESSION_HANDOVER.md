@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Preserve a newer saved address during an edit (#362)
+
+In **Profile → Saved addresses**, use a compatible standalone APK and an authorized account to open an existing synthetic address for editing. A concurrent change to its label, street address or GPS point makes the older edit or removal return a conflict and refresh the list. Review the current item before another action. Isolated HTTP QA checks concurrent edits, a stale removal and preservation of a point saved after the first read. Physical Android acceptance is tracked in #362.
+
 ## 2026-12-14 — Bind Marketplace decisions to the recorded review revision (#71)
 
 A decision on **Review Pending Products** in a compatible Android build sends the revision from its product card. The server checks it under the product lock. Review an edited or resubmitted listing afresh if the decision conflicts. Isolated HTTP QA covers an edit while Pending, rejection followed by resubmission, and approval from the refreshed queue. Verify on a compatible standalone APK and physical Android separately.
