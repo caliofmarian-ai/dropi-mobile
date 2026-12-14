@@ -629,6 +629,15 @@ export const p2pRouter = router({
             cause,
           });
         }
+        if (input.action === "approve") {
+          // The update holds the listing lock, but time can advance while its audit is saved.
+          const [stillAvailable] = await tx.select({ id: p2pCommunityListings.id }).from(p2pCommunityListings)
+            .where(and(eq(p2pCommunityListings.id, listing.id), gt(p2pCommunityListings.expiresAt, sql`CURRENT_TIMESTAMP`)))
+            .limit(1);
+          if (!stillAvailable) {
+            throw new TRPCError({ code: "CONFLICT", message: "This offer expired while saving. The approval was not recorded." });
+          }
+        }
         return { success: true, status };
       });
     }),

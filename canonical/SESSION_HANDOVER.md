@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Keep an expired Community Offer out of approval (#364)
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, an approval that reaches the listing expiry while the decision audit is saving returns an expiry conflict and refreshes the queue. The offer remains pending for review or rejection, and the approval audit rolls back. The existing standalone uses the same moderation procedure. Verify the signed-in flow on physical Android separately.
+
 ## 2026-12-14 — Match historical Marketplace transport to the order courier (#425)
 
 Customer and merchant order details only show a completed drone assignment if the stored delivery leg matches the order's courier. A conflicting or missing courier leaves the transport assignment unavailable. A matching historical leg still shows the recorded vehicle. The standalone client uses the existing assignment field and can receive this server correction without another install. Physical Android acceptance is tracked in #425.

@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { and, eq, sql } from "drizzle-orm";
-import { expect, it } from "vitest";
+import { MySqlInsertBase, type AnyMySqlInsert } from "drizzle-orm/mysql-core";
+import { expect, it, vi } from "vitest";
 import { p2pCommunityListings, p2pListingMedia } from "../../drizzle/p2p-schema";
 import { auditLogs, users } from "../../drizzle/schema";
 import type { TrpcContext } from "../../server/_core/context";
@@ -82,6 +84,40 @@ it("requires the offer photos and records each moderation decision together with
     await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT offer_review_qa_audit_failure`);
   }
 
+  const prepareInsert = MySqlInsertBase.prototype.prepare;
+  const slowAudit = vi.spyOn(MySqlInsertBase.prototype, "prepare").mockImplementation(function (this: AnyMySqlInsert) {
+    const prepared = prepareInsert.call(this);
+    const { sql: statement, params } = this.toSQL();
+    if (statement.startsWith("insert into `auditLogs`") && params.includes("p2p.community_offer.approved")) {
+      const execute = prepared.execute.bind(prepared);
+      vi.spyOn(prepared, "execute").mockImplementation(async (values) => {
+        const result = await execute(values);
+        // Let the real audit insert finish but hold its transaction past expiry.
+        await delay(4100);
+        return result;
+      });
+    }
+    return prepared;
+  });
+  try {
+    await db.update(p2pCommunityListings).set({ expiresAt: sql`DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 4 SECOND)` })
+      .where(eq(p2pCommunityListings.id, candidate.id));
+    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "This offer expired while saving. The approval was not recorded.",
+    });
+    const queue = await caller.pendingCommunityOffers({ viewerId: reviewer.id });
+    expect(queue).toContainEqual(expect.objectContaining({
+      id: candidate.id, status: "pending_review", moderatedBy: null, moderatedAt: null, moderationNote: null,
+    }));
+    expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+    expect(await readDecisionAudits()).toHaveLength(0);
+  } finally {
+    slowAudit.mockRestore();
+  }
+
+  await db.update(p2pCommunityListings).set({ expiresAt: listing.expiresAt })
+    .where(eq(p2pCommunityListings.id, candidate.id));
   await expect(caller.moderateCommunityOffer(approve)).resolves.toEqual({ success: true, status: "approved" });
   const result = await caller.publicCommunityOffers({ zone, listingId: candidate.id });
   expect(result.total).toBe(1);
@@ -93,7 +129,7 @@ it("requires the offer photos and records each moderation decision together with
       details: { note: reject.note, policyVersion: MARKETPLACE_LISTING_POLICY_VERSION } }),
   ]));
   expect(await readDecisionAudits()).toHaveLength(2);
-});
+}, 20_000);
 
 it("keeps offer ordering stable and places expired moderation entries last", async () => {
   const database = new URL(process.env.DATABASE_URL || "");
