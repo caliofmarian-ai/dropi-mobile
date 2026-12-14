@@ -41,7 +41,7 @@ describe("Notification inbox integration", () => {
     expect(source("app/notifications/index.tsx")).toContain("<NotificationInbox showBack />");
     const inbox = source("components/notification-inbox.tsx");
     expect(inbox).toContain("<AccountNotificationInbox key={viewerId}");
-    expect(inbox).toContain("getNotifications.useQuery({ viewerId,");
+    expect(inbox).toContain("getNotifications.useInfiniteQuery({ viewerId,");
     expect(inbox).toContain("getUnreadCount.useQuery({ viewerId }");
     expect(inbox).toContain("markAsRead.mutate({ viewerId, notificationId:");
     expect(inbox).toContain("markAllAsRead.mutate({ viewerId })");
@@ -54,6 +54,10 @@ describe("Notification inbox integration", () => {
     expect(inbox).toContain("ListEmptyComponent={unavailable || loadingInbox ?");
     expect(inbox).toContain('unavailableMessage="Notifications unavailable"');
     expect(inbox).toContain("onRetry={refresh}");
+    expect(inbox).toContain("getNextPageParam: (lastPage) => lastPage.nextCursor");
+    expect(inbox).toContain("!feed.isFetchNextPageError && (feed.isError || feed.isPaused)");
+    expect(inbox).toContain("Older notifications could not be loaded.");
+    expect(inbox).toContain("Load older notifications");
     expect(inbox).toContain("No notifications yet");
   });
 });

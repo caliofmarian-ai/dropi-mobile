@@ -1130,6 +1130,31 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const expectedIds = [latestNotice.id, firstNotice.id];
   expect((await listOwnNotices()).notifications.map(({ id }) => id)).toEqual(expectedIds);
   await expect(courierInbox.getNotifications.query({ limit: 2 })).resolves.toEqual(await listOwnNotices());
+  await expect(courierInbox.getNotifications.query({ limit: 1, offset: 1 })).resolves.toMatchObject({
+    notifications: [{ id: firstNotice.id }],
+  });
+  const firstPage = await courierInbox.getNotifications.query({ ...courierViewer, limit: 1 });
+  expect(firstPage).toMatchObject({
+    notifications: [{ id: latestNotice.id }], hasMore: true, nextCursor: { id: latestNotice.id, createdAt: expect.any(Date) },
+  });
+  const [newArrival, backdated] = await db.insert(inAppNotifications).values([
+    { ...notice, userId: courier.id },
+    { ...notice, userId: courier.id, createdAt: new Date(createdAt.getTime() - 10_000) },
+  ]).$returningId();
+  try {
+    const secondPage = await courierInbox.getNotifications.query({ ...courierViewer, limit: 2, cursor: firstPage.nextCursor });
+    expect(secondPage.notifications.map(({ id }) => id)).toEqual([firstNotice.id, backdated.id]);
+    await expect(courierInbox.getNotifications.query({ ...courierViewer, limit: 1 })).resolves.toMatchObject({
+      notifications: [{ id: newArrival.id }],
+    });
+    const ownerPage = await owner.api.notifications.getNotifications.query({ ...ownerViewer, limit: 50 });
+    expect(ownerPage.hasMore).toBe(false);
+    const exactOwnerPage = await owner.api.notifications.getNotifications.query({ ...ownerViewer, limit: ownerPage.notifications.length });
+    expect(exactOwnerPage).toMatchObject({ notifications: ownerPage.notifications, hasMore: false });
+    expect(exactOwnerPage.nextCursor).toBeUndefined();
+  } finally {
+    await db.delete(inAppNotifications).where(inArray(inAppNotifications.id, [newArrival.id, backdated.id]));
+  }
   const unreadBefore = await courierInbox.getUnreadCount.query();
   expect(unreadBefore.count).toBeGreaterThanOrEqual(2);
   await expect(courierInbox.getUnreadCount.query(courierViewer)).resolves.toEqual(unreadBefore);

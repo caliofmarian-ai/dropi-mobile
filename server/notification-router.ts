@@ -3,7 +3,7 @@
  * Handles push token registration, in-app notifications, and user notification preferences.
  */
 import { z } from "zod";
-import { eq, and, asc, count, desc } from "drizzle-orm";
+import { eq, and, asc, count, desc, lt, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, adminProcedure } from "./_core/trpc";
 import { getDb } from "./db";
@@ -90,6 +90,7 @@ export const notificationRouter = router({
     .input(notificationViewer.extend({
       limit: z.number().min(1).max(50).default(20),
       offset: z.number().min(0).default(0),
+      cursor: z.object({ createdAt: z.date(), id: z.number().int().positive() }).optional(),
     }).optional())
     .query(async ({ ctx, input }) => {
       const userId = ctx.user!.id;
@@ -97,16 +98,22 @@ export const notificationRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notifications unavailable." });
       const limit = input?.limit ?? 20;
-      const offset = input?.offset ?? 0;
-
-      const notifications = await db.select()
+      const cursor = input?.cursor;
+      const beforeCursor = cursor ? or(
+        lt(inAppNotifications.createdAt, cursor.createdAt),
+        and(eq(inAppNotifications.createdAt, cursor.createdAt), lt(inAppNotifications.id, cursor.id)),
+      ) : undefined;
+      const rows = await db.select()
         .from(inAppNotifications)
-        .where(eq(inAppNotifications.userId, userId))
+        .where(and(eq(inAppNotifications.userId, userId), beforeCursor))
         .orderBy(desc(inAppNotifications.createdAt), desc(inAppNotifications.id))
-        .limit(limit)
-        .offset(offset);
+        .limit(limit + 1)
+        .offset(cursor ? 0 : (input?.offset ?? 0));
+      const hasMore = rows.length > limit;
+      const notifications = rows.slice(0, limit);
+      const last = notifications[notifications.length - 1];
 
-      return { notifications, hasMore: notifications.length === limit };
+      return { notifications, hasMore, nextCursor: hasMore && last ? { createdAt: last.createdAt, id: last.id } : undefined };
     }),
 
   /** Get unread notification count */
