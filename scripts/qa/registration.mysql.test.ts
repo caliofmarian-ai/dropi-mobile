@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { and, eq, inArray, max, sql } from "drizzle-orm";
 import { p2pParcelRequests } from "../../drizzle/p2p-schema";
 import {
-  auditLogs, b2bDeliveries, deliveries, inAppNotifications, orders, pilotProfiles, products,
+  auditLogs, b2bDeliveries, deliveries, inAppNotifications, notificationPreferences, orders, pilotProfiles, products,
   savedAccountAddresses, stores, users, verifications,
 } from "../../drizzle/schema";
 import bcrypt from "bcryptjs";
@@ -1153,6 +1153,29 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(owner.api.notifications.getNotifications.query({ ...ownerViewer, limit: 1 })).resolves.toMatchObject({
     notifications: [{ id: otherNotice.id, isRead: false }],
   });
+
+  const originalOwnerPrefs = await owner.api.notifications.getPreferences.query();
+  expect(await courierInbox.getPreferences.query(courierViewer)).toMatchObject({
+    pushOrders: true, pushPromotions: false, inAppMissions: true,
+  });
+  await Promise.all([
+    expect(courierInbox.getPreferences.query(ownerViewer)).rejects.toMatchObject(forbidden),
+    expect(courierInbox.updatePreferences.mutate({ ...ownerViewer, pushOrders: false })).rejects.toMatchObject(forbidden),
+  ]);
+  await Promise.all([
+    courierInbox.updatePreferences.mutate({ ...courierViewer, pushOrders: false }),
+    courierInbox.updatePreferences.mutate({ inAppMissions: false }),
+  ]);
+  const courierStoredPrefs = await db.select().from(notificationPreferences)
+    .where(eq(notificationPreferences.userId, courier.id));
+  expect(courierStoredPrefs).toMatchObject([{ pushOrders: false, inAppMissions: false }]);
+  await expect(courierInbox.getPreferences.query(courierViewer)).resolves.toMatchObject({
+    pushOrders: false, pushPromotions: false, inAppMissions: false,
+  });
+  await expect(courierInbox.getPreferences.query()).resolves.toEqual(
+    await courierInbox.getPreferences.query(courierViewer),
+  );
+  await expect(owner.api.notifications.getPreferences.query(ownerViewer)).resolves.toEqual(originalOwnerPrefs);
 }, 10_000); // This scenario includes real HTTP, MySQL and several authenticated role handoffs.
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {

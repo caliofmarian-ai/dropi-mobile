@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Reconcile saved notification preferences (#76, #103)
+
+- In isolated MySQL over HTTP, verify distinct concurrent first saves preserve both fields in a single row, requests without a viewer still work, and a different signed-in account cannot read or change the settings. Verify the default promotion preference and unchanged second account. The Android source contract covers confirmed switch values, retry and reconciliation after either save outcome. Record authenticated physical results and actual push receipt separately.
+
 ## M1 — Read and mark notifications for the signed-in account (#103, #76)
 
 - In isolated MySQL over HTTP, verify ordering when timestamps tie, legacy and scoped reads, unread counts, single and bulk read actions, and rejection of an account mismatch. Verify that a different account's notification stays unread. The Android source contract covers both inbox entry points, scoped badge reads and retry state. Record authenticated physical results separately.

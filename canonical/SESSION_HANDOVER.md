@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Confirm saved notification preferences for the current account (#76, #103)
+
+From **Notifications → Notification Preferences**, change one push option and one in-app option with an authorized account. Reopen the screen and confirm the stored settings. Verify a failed read offers retry, and a failed save refreshes the saved value before another change. Check the same screen under a separate authorized account. Record physical Android acceptance and actual push receipt separately.
+
 ## 2026-12-14 — Treat a failed notification read as unavailable (#103, #76)
 
 Open **Notifications** from the tab and from an existing link to the inbox with an authorized account. Check the same newest-first list in both places, tap an unread row, and verify **Read all** updates the badge. Interrupt connectivity and verify the retry state. Switch between authorized roles and check each inbox separately. Record physical Android acceptance separately.

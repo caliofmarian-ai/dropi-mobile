@@ -57,3 +57,18 @@ describe("Notification inbox integration", () => {
     expect(inbox).toContain("No notifications yet");
   });
 });
+
+describe("Notification preference integration", () => {
+  it("uses confirmed settings for the mounted account and reconciles failed saves", () => {
+    const screen = source("app/notifications/preferences.tsx");
+    expect(screen).toContain("<AccountNotificationPreferences key={viewerId}");
+    expect(screen).toContain("getPreferences.useQuery({ viewerId }");
+    expect(screen).toContain("updatePrefs.mutate({ viewerId, [key]: value })");
+    expect(screen).toContain("value={prefs[cat.pushKey]}");
+    expect(screen).toContain("value={prefs[cat.inAppKey]}");
+    expect(screen).toContain("onSettled: async () =>");
+    expect(screen).toContain("await refetch()");
+    expect(screen).toContain("Notification preferences unavailable");
+    expect(screen).toContain("Could not confirm the change");
+  });
+});

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { notificationPreferences } from "../drizzle/schema";
 import { getDb } from "./db";
 import { sendPushToUser, type PushMessage } from "./push-notifications";
@@ -25,6 +25,7 @@ async function isPreferenceEnabled(userId: number, preference: PushPreferenceKey
     .select()
     .from(notificationPreferences)
     .where(eq(notificationPreferences.userId, userId))
+    .orderBy(asc(notificationPreferences.id))
     .limit(1);
 
   // Notification settings default to enabled for order/mission pushes when no row exists.
