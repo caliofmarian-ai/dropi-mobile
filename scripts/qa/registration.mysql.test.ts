@@ -21,6 +21,8 @@ import { notifyOwner } from "../../server/_core/notification";
 import { hashOneTimeCode } from "../../server/account-lifecycle";
 import { createUser, getDb, getUserById } from "../../server/db";
 import { createBulkNotifications, createInAppNotification } from "../../server/create-notification";
+import { sendVerificationPush } from "../../server/preference-aware-push";
+import { sendPushToUser } from "../../server/push-notifications";
 import {
   authorizeTrackingSession,
   isB2bBroadcastCurrent,
@@ -35,6 +37,9 @@ vi.mock("../../server/_core/mail", async (original) => ({
   ...(await original<typeof import("../../server/_core/mail")>()), sendPlatformEmail: vi.fn(),
 }));
 vi.mock("../../server/_core/notification", () => ({ notifyOwner: vi.fn().mockResolvedValue(true) }));
+vi.mock("../../server/push-notifications", async (original) => ({
+  ...(await original<typeof import("../../server/push-notifications")>()), sendPushToUser: vi.fn().mockResolvedValue(0),
+}));
 const mail = vi.mocked(sendPlatformEmail);
 const app = express();
 app.use(express.json());
@@ -1232,6 +1237,20 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(courierNotices.some(({ title }) => title === singleTitle || title === bulkTitle)).toBe(false);
   await expect(owner.api.notifications.getNotifications.query({ ...ownerViewer, limit: 50 }))
     .resolves.toMatchObject({ notifications: expect.arrayContaining([expect.objectContaining({ title: bulkTitle })]) });
+
+  const verificationPush = { title: "Synthetic verification result", body, channelId: "verification" };
+  const suspensionPush = { ...verificationPush, title: "Synthetic operational verification suspension" };
+  const outboundPush = vi.mocked(sendPushToUser);
+  outboundPush.mockClear();
+  await sendVerificationPush(owner.id, verificationPush);
+  await courierInbox.updatePreferences.mutate({ ...courierViewer, pushVerification: false });
+  await sendVerificationPush(courier.id, verificationPush);
+  await sendVerificationPush(courier.id, suspensionPush, true);
+  await courierInbox.updatePreferences.mutate({ ...courierViewer, pushVerification: true });
+  await sendVerificationPush(courier.id, verificationPush);
+  expect(outboundPush.mock.calls).toEqual([
+    [owner.id, verificationPush], [courier.id, suspensionPush], [courier.id, verificationPush],
+  ]);
 }, 10_000); // This scenario includes real HTTP, MySQL and several authenticated role handoffs.
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {

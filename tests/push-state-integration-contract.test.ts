@@ -36,6 +36,16 @@ describe("B2B state-transition push integration", () => {
   });
 });
 
+describe("Verification push routing", () => {
+  it("uses the saved verification preference and forwards the access suspension exception", () => {
+    const roleReview = source("server/verification-router.ts");
+    const documentReview = source("server/delivery-verification-router.ts");
+    expect(roleReview.match(/sendVerificationPush\(application.userId,/g)).toHaveLength(2);
+    expect(documentReview.match(/sendVerificationPush\(verification.userId,/g)).toHaveLength(3);
+    expect(documentReview).toMatch(/type: "verification_rejected"[\s\S]*?\}, lostOperationalVerification\);/);
+  });
+});
+
 describe("Notification inbox integration", () => {
   it("uses the account-scoped workflow from the tab and the standalone screen", () => {
     expect(source("app/(tabs)/notifications.tsx")).toContain("<NotificationInbox />");

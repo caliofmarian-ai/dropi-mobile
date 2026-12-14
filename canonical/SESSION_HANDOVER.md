@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Apply the verification push preference (#76, #103)
+
+Turn off **Push Notifications → Verification** for an authorized test account. In an isolated environment, verify that routine role and document decisions continue to be recorded and do not call the push transport. Re-enable the setting and verify that a routine decision can reach the transport. Check the existing alert when operational verification is lost separately. Physical receipt requires an authorized device and an approved test integration.
+
 ## 2026-12-14 — Apply saved in-app notification preferences (#76, #103)
 
 Turn off **In-App Notifications → Missions** for an authorized test account. Generate a synthetic notice in the isolated test environment and compare with an authorized account whose setting is enabled. Confirm that existing inbox history and security notices are preserved. Re-enable the setting and verify a new notice arrives. The server applies this to the existing Android inbox calls. Record physical Android and actual push results separately.
