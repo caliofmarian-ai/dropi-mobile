@@ -263,9 +263,15 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   }).$returningId();
   const missionList = () => courier.api.operations.myPilotMissions.query({ viewerId: courier.id });
   const missionDetails = () => courier.api.operations.myPilotMissionById.query({ id: mission.id, viewerId: courier.id });
-  const savedStops = { id: mission.id, pickupZone: " Synthetic B2B pickup ", deliveryZone: "Synthetic B2B destination" };
+  const savedStops = { id: mission.id, pickupZone: "Synthetic B2B pickup", deliveryZone: "Synthetic B2B destination" };
   await expect(missionList()).resolves.toMatchObject({ missions: [savedStops] });
   await expect(missionDetails()).resolves.toMatchObject(savedStops);
+
+  await db.update(b2bDeliveries).set({ deliveryAddress: " \t " }).where(eq(b2bDeliveries.id, mission.id));
+  const missingDestination = { ...savedStops, deliveryZone: "" };
+  await expect(missionList()).resolves.toMatchObject({ missions: [missingDestination] });
+  await expect(missionDetails()).resolves.toMatchObject(missingDestination);
+  await db.update(b2bDeliveries).set({ deliveryAddress: "Synthetic B2B destination" }).where(eq(b2bDeliveries.id, mission.id));
 
   await db.update(b2bDeliveries).set({ status: "pending", assignedPilotId: null }).where(eq(b2bDeliveries.id, mission.id));
   await expect(missionList()).resolves.toEqual({ missions: [] });
@@ -974,7 +980,8 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const [sameSecondReady, earlierReady, firstAssigned, secondAssigned] = await db.insert(orders).values([
     { ...radarOrder, orderUid: randomUUID(), status: "ready", createdAt: radarTimestamp },
     { ...radarOrder, orderUid: randomUUID(), status: "ready", createdAt: earlierRadarTimestamp },
-    { ...radarOrder, orderUid: randomUUID(), status: "accepted", pilotId: courier.id, updatedAt: radarTimestamp },
+    { ...radarOrder, orderUid: randomUUID(), status: "accepted", pilotId: courier.id, updatedAt: radarTimestamp,
+      pickupAddress: " \t ", deliveryAddress: " Synthetic Marketplace destination " },
     { ...radarOrder, orderUid: randomUUID(), status: "in_execution", pilotId: courier.id, updatedAt: radarTimestamp },
   ]).$returningId();
   const readyRadarIds = async () => (await courier.api.operations.availableMarketplaceOrders
@@ -985,6 +992,10 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(readyRadarIds()).resolves.toEqual(expectedReadyRadarIds);
   await expect(readyRadarIds()).resolves.toEqual(expectedReadyRadarIds);
   await expect(assignedRadarIds()).resolves.toEqual([secondAssigned.id, firstAssigned.id]);
+  const assignedCards = (await courier.api.operations.myMarketplacePilotOrders.query({ viewerId: courier.id })).orders;
+  expect(assignedCards).toContainEqual(expect.objectContaining({
+    id: firstAssigned.id, pickupZone: "", deliveryZone: "Synthetic Marketplace destination",
+  }));
   await db.update(orders).set({ updatedAt: new Date("2026-01-03T12:00:00Z") }).where(eq(orders.id, firstAssigned.id));
   await expect(assignedRadarIds()).resolves.toEqual([firstAssigned.id, secondAssigned.id]);
 
