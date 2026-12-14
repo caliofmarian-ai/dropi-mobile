@@ -559,35 +559,6 @@ export const p2pRouter = router({
       }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      const [listing] = await db.select().from(p2pCommunityListings).where(eq(p2pCommunityListings.id, input.listingId)).limit(1);
-      if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
-      if (listing.status !== "pending_review") {
-        throw new TRPCError({ code: "CONFLICT", message: "This offer is no longer pending review." });
-      }
-      if (input.action === "approve") {
-        const approvalBlock = communityOfferApprovalBlock(listing);
-        if (approvalBlock) throw new TRPCError({ code: "BAD_REQUEST", message: approvalBlock });
-
-        // The buyer view accepts only these governed photo paths. Confirm that
-        // each referenced photo in that view belongs to this seller and offer.
-        const photoIds = publicCommunityOfferPhotoUris(listing.imageUrls, "")
-          .map((path) => path.slice("/api/p2p-media/".length));
-        const [photos] = photoIds.length > 0
-          ? await db.select({ count: sql<number>`count(*)` }).from(p2pListingMedia).where(and(
-              eq(p2pListingMedia.listingId, listing.id),
-              eq(p2pListingMedia.ownerId, listing.ownerId),
-              inArray(p2pListingMedia.mediaUid, photoIds),
-              gt(p2pListingMedia.byteLength, 0),
-              lte(p2pListingMedia.byteLength, MARKETPLACE_MAX_IMAGE_BYTES),
-            ))
-          : [];
-        if (!photos || Number(photos.count) !== photoIds.length) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "The item photos are missing from this offer. Ask the seller to submit the offer again with the photos attached.",
-          });
-        }
-      }
       const status = input.action === "approve" ? "approved" : "rejected";
       const reviewerId = Number(ctx.user?.id);
       const note = input.note || null;
@@ -595,6 +566,37 @@ export const p2pRouter = router({
       const userRole = ctx.user?.dropiRole || "customer";
 
       return db.transaction(async (tx) => {
+        const [listing] = await tx.select().from(p2pCommunityListings)
+          .where(eq(p2pCommunityListings.id, input.listingId)).for("update");
+        if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
+        if (listing.status !== "pending_review") {
+          throw new TRPCError({ code: "CONFLICT", message: "This offer is no longer pending review." });
+        }
+        if (input.action === "approve") {
+          const approvalBlock = communityOfferApprovalBlock(listing);
+          if (approvalBlock) throw new TRPCError({ code: "BAD_REQUEST", message: approvalBlock });
+
+          // Keep the published gallery and its attachments stable until the
+          // approval and its audit commit together.
+          const photoIds = publicCommunityOfferPhotoUris(listing.imageUrls, "")
+            .map((path) => path.slice("/api/p2p-media/".length));
+          const photos = photoIds.length > 0
+            ? await tx.select({ id: p2pListingMedia.id }).from(p2pListingMedia).where(and(
+                eq(p2pListingMedia.listingId, listing.id),
+                eq(p2pListingMedia.ownerId, listing.ownerId),
+                inArray(p2pListingMedia.mediaUid, photoIds),
+                gt(p2pListingMedia.byteLength, 0),
+                lte(p2pListingMedia.byteLength, MARKETPLACE_MAX_IMAGE_BYTES),
+              )).for("update")
+            : [];
+          if (photos.length === 0 || photos.length !== photoIds.length) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "The item photos are missing from this offer. Ask the seller to submit the offer again with the photos attached.",
+            });
+          }
+        }
+
         const [result] = await tx.update(p2pCommunityListings).set({
           status,
           moderationNote: note,

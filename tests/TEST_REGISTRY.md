@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check gallery evidence in the Community Offer approval transaction (#364)
+
+- In isolated MySQL, withdraw the candidate’s attachment before the decision transaction starts. Verify that approval fails, the offer remains pending, no decision audit is written and discovery omits it. The same fixture verifies a successful approval when the attachment is restored.
+- Verify the displayed approval error and pending listing from **Admin → Marketplace Overview → Review P2P Community Offers** on an authorized physical Android device separately.
+
 ## M1 — Keep B2B transport mode separate from assignment (#425)
 
 - In isolated MySQL over HTTP, exercise both B2B assignment routes, with and without a recorded transport category. Check the stored preference, assignment evidence and unchanged transport mode in the merchant and courier reads. Physical Android acceptance remains open.

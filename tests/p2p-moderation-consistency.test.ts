@@ -55,21 +55,22 @@ function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSaf
   const set = vi.fn(() => ({ where }));
   const auditValues = vi.fn().mockResolvedValue(undefined);
   const approvalRead = vi.fn(async () => [{ id: row.id }]);
+  const listingLock = vi.fn(async (_mode: string) => [row]);
+  const photoLock = vi.fn(async (_mode: string) => Array.from({ length: photoCount }, (_, id) => ({ id })));
+  const photoFilter = vi.fn((_condition: SQL) => ({ for: photoLock }));
   const tx = {
     update: () => ({ set }),
     insert: vi.fn(() => ({ values: auditValues })),
-    select: () => ({ from: () => ({ where: () => ({ limit: approvalRead }) }) }),
-  };
-  const photoFilter = vi.fn(async (_condition: SQL) => [{ count: photoCount }]);
-  dbMock.getDb.mockResolvedValue({
     select: () => ({
       from: (table: unknown) => ({
-        where: table === p2pListingMedia ? photoFilter : () => ({ limit: async () => [row] }),
+        where: table === p2pListingMedia ? photoFilter : () => ({ for: listingLock, limit: approvalRead }),
       }),
     }),
+  };
+  dbMock.getDb.mockResolvedValue({
     transaction: (callback: (connection: typeof tx) => unknown) => callback(tx),
   });
-  return Object.assign(where, { photoFilter, auditValues, approvalRead, insert: tx.insert });
+  return Object.assign(where, { listingLock, photoFilter, photoLock, auditValues, approvalRead, insert: tx.insert });
 }
 
 describe("Community Offer moderation consistency", () => {
@@ -132,7 +133,10 @@ describe("Community Offer moderation consistency", () => {
 
     await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" }))
       .resolves.toEqual({ success: true, status: "approved" });
+    expect(where.listingLock).toHaveBeenCalledWith("update");
     expect(where.photoFilter).toHaveBeenCalledOnce();
+    expect(where.photoLock).toHaveBeenCalledWith("update");
+    expect(where.photoLock.mock.invocationCallOrder[0]).toBeLessThan(where.mock.invocationCallOrder[0]);
     const [condition] = where.photoFilter.mock.calls[0];
     const query = new MySqlDialect().sqlToQuery(condition);
     expect(query.sql).toMatch(/listingId.*ownerId.*mediaUid.*byteLength/);

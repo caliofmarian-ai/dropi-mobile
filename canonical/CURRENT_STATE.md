@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Admin → Marketplace Overview → Review P2P Community Offers**, the approval transaction checks and locks the current listing and its referenced photos before recording the decision. A missing attachment leaves the offer pending and keeps it out of Marketplace discovery. Physical Android acceptance is tracked in #364.
+
 In **Merchant → B2B Orders** and **Active → B2B Logistics**, assigning the courier preserves a recorded transport mode and leaves an unknown mode unavailable. The delivery preference remains available as a request. The Android screens and status webhooks use the recorded value. Physical Android acceptance is tracked in #425.
 
 In **Profile → Display currency**, saving confirms the preference recorded by the current request even when two signed-in sessions save at once. Reopening the settings reads the latest saved preference. Existing Android builds use the same account-only API. Physical Android acceptance and reference FX remain open in #362.
