@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Report push transport configuration and test acceptance (#76, #114)
+
+- In isolated MySQL over HTTP, verify System Monitoring follows the running push configuration and that non-admin sessions cannot read the stats or send a test. With synthetic registration and a mocked provider, exercise accepted and rejected requests. Check actual receipt on authorized Android separately.
+
 ## M1 — Apply the saved verification push preference (#76, #103)
 
 - In isolated MySQL over HTTP, save the verification push preference, then verify the routine delivery decision with a mocked provider. Cover the default, disabled and re-enabled states and preserve the operational-verification suspension exception. Validate both review router call sites. Record actual push receipt on authorized Android separately.
