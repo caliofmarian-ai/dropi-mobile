@@ -1300,6 +1300,33 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(outboundPush.mock.calls).toEqual([
     [owner.id, verificationPush], [courier.id, suspensionPush], [courier.id, verificationPush],
   ]);
+
+  await db.update(users).set({ isVerified: true }).where(eq(users.id, courier.id));
+  const assignments = [
+    { preferredMode: "drone", deliveryMode: null, route: "pilot" },
+    { preferredMode: "any", deliveryMode: null, route: "admin" },
+    { preferredMode: "drone", deliveryMode: "terrestrial", route: "pilot" },
+    { preferredMode: "terrestrial", deliveryMode: "drone", route: "admin" },
+  ] as const;
+  const assignedFixtures = await db.insert(b2bDeliveries).values(assignments.map(({ preferredMode, deliveryMode }) => ({
+    storeId: store.id, externalOrderId: randomUUID(), trackingCode: randomUUID(),
+    pickupAddress: "Synthetic B2B pickup", deliveryAddress: "Synthetic B2B destination",
+    preferredMode, deliveryMode, status: "pending" as const,
+  }))).$returningId();
+  for (const [index, { preferredMode, deliveryMode, route }] of assignments.entries()) {
+    const { id } = assignedFixtures[index];
+    const request = { deliveryId: id, newStatus: "assigned" as const };
+    const result = route === "pilot"
+      ? await courier.api.b2bDelivery.pilotUpdateStatus.mutate(request)
+      : await admin.api.b2bDelivery.updateStatus.mutate({ ...request, pilotId: courier.id });
+    expect(result.success).toBe(true);
+    const [saved] = await db.select().from(b2bDeliveries).where(eq(b2bDeliveries.id, id));
+    expect(saved).toMatchObject({ status: "assigned", assignedPilotId: courier.id, preferredMode, deliveryMode });
+    await expect(courier.api.operations.myPilotMissionById.query({ id, viewerId: courier.id }))
+      .resolves.toMatchObject({ recordedDeliveryMode: deliveryMode, vehicleType: null });
+    await expect(owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "assigned" }))
+      .resolves.toMatchObject({ deliveries: expect.arrayContaining([expect.objectContaining({ id, deliveryMode })]) });
+  }
 }, 10_000); // This scenario includes real HTTP, MySQL and several authenticated role handoffs.
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {

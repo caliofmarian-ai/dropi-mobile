@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Keep B2B transport mode separate from assignment (#425)
+
+In isolated MySQL over HTTP, verify assignment by the authorized delivery partner and by the authorized administrator. Check a mission with only a transport preference and a mission with a recorded category that differs from the preference. The merchant order and courier mission show the persisted mode or an unavailable state. Physical Android acceptance remains open.
+
 ## 2026-12-14 — Confirm the saved display currency for each request (#362)
 
 The preference write and its response now use one transaction. Isolated HTTP/MySQL verifies two signed-in sessions saving different values, an unchanged save and a fresh read of the last saved value. In **Profile → Display currency**, the existing Android client reads the same response. Physical Android acceptance and reference FX remain separate.

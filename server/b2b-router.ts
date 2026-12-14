@@ -595,10 +595,9 @@ export const b2bDeliveryRouter = router({
       }
       const updateData: Record<string, any> = { status: input.newStatus };
 
-      // Assign pilot on first acceptance
+      // Assign the pilot independently of the partner's requested transport.
       if (input.newStatus === "assigned" && !delivery[0].assignedPilotId) {
         updateData.assignedPilotId = user.id;
-        updateData.deliveryMode = delivery[0].preferredMode === "drone" ? "drone" : "terrestrial";
       }
 
       if (input.estimatedArrival) updateData.estimatedArrival = new Date(input.estimatedArrival);
@@ -683,7 +682,7 @@ export const b2bDeliveryRouter = router({
         {
           estimatedArrival: input.estimatedArrival || delivery[0].estimatedArrival?.toISOString(),
           pilotId: user.id,
-          deliveryMode: updateData.deliveryMode || delivery[0].deliveryMode,
+          deliveryMode: delivery[0].deliveryMode,
         }
       );
 
@@ -790,9 +789,6 @@ export const b2bDeliveryRouter = router({
       // Set timestamps based on status
       if (input.newStatus === "picked_up") updateData.actualPickupAt = new Date();
       if (input.newStatus === "delivered") updateData.actualDeliveryAt = new Date();
-      if (input.newStatus === "assigned" && input.pilotId) {
-        updateData.deliveryMode = delivery[0].preferredMode === "drone" ? "drone" : "terrestrial";
-      }
 
       await db.transaction(async (tx) => {
         await tx.update(b2bDeliveries).set(updateData).where(eq(b2bDeliveries.id, input.deliveryId));
@@ -856,7 +852,7 @@ export const b2bDeliveryRouter = router({
         {
           estimatedArrival: input.estimatedArrival || delivery[0].estimatedArrival?.toISOString(),
           pilotId: input.pilotId || delivery[0].assignedPilotId,
-          deliveryMode: updateData.deliveryMode || delivery[0].deliveryMode,
+          deliveryMode: delivery[0].deliveryMode,
         }
       );
 
