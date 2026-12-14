@@ -119,6 +119,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 - Use the existing synthetic courier in the isolated MySQL HTTP test. Compare an assigned mission created earlier but updated more recently with a newer record and a same-second update. Change one mission to **En Route to Pickup** and verify that it appears first on refresh with the recorded status. The existing assignment removal and terminal-status checks still apply.
 - Use the same isolated HTTP test to compare a padded stop with a stop containing only whitespace on assigned Marketplace and B2B cards. The padded address is displayed without its outer whitespace. The other stop is returned as an empty string so the existing Android **Active Deliveries** uses its **Unavailable** label. Check B2B mission details read the same values. Record the authenticated physical result separately.
 
+## M1 — Show missing details on Marketplace READY cards (#103)
+
+- Check the READY card with recorded weight and ETA, each unavailable separately, and both unavailable. Verify that blank stops have a pickup or destination label and that existing assignment and acceptance controls use the same flow. Record physical Android acceptance on the compatible standalone APK separately.
+
 ## Android delivery — Verify Play bundle prerequisites without a build (#275)
 
 - The workflow contract checks that a trusted `main` change or a manual preflight can only run the prerequisite job. The signed build requires a manual build request, a valid transfer recipient and a fresh quota check before the EAS submission. The live prerequisite job confirms the current Expo Free Android usage, project and existing signer independently of an AAB or physical-device result.

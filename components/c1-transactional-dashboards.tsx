@@ -5,7 +5,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { OnboardingNudgeBanner } from "@/components/onboarding-nudge-banner";
 import { useDropiAuth } from "@/lib/auth-context";
-import { DELIVERY_MODE_INFO, formatMarketplaceOrderTotal, marketplaceVehicleAssignmentLabel } from "@/lib/marketplace-data";
+import { DELIVERY_MODE_INFO, formatMarketplaceMissionMeasurements, formatMarketplaceOrderTotal, marketplaceVehicleAssignmentLabel } from "@/lib/marketplace-data";
 import type { DeliveryMode } from "@/lib/marketplace-data";
 import { trpc } from "@/lib/trpc";
 import { ORDER_STATUS_COLORS, ORDER_STATUS_LABELS } from "@/shared/types";
@@ -314,9 +314,11 @@ function DeliveryPartnerDashboard() {
             <Text className="text-xs text-muted mt-1">
               {marketplaceVehicleAssignmentLabel(item) ?? "Vehicle assignment pending"}
               {marketplaceVehicleAssignmentLabel(item) ? ` · ${item.vehicleId}` : ""}
-              {` · ${item.packageWeight} kg · ETA ${item.estimatedTime} min`}
+              {" · "}{formatMarketplaceMissionMeasurements(item)}
             </Text>
-            <Text className="text-xs text-muted mt-1">{item.pickupZone} → {item.deliveryZone}</Text>
+            <Text className="text-xs text-muted mt-1">
+              {item.pickupZone.trim() || "Pickup unavailable"} → {item.deliveryZone.trim() || "Destination unavailable"}
+            </Text>
             <TouchableOpacity
               className="bg-success rounded-lg py-2 items-center mt-3"
               activeOpacity={0.8}

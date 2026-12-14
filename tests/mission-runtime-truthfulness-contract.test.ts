@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { marketplaceVehicleAssignmentLabel } from "../lib/marketplace-data";
+import { formatMarketplaceMissionMeasurements, marketplaceVehicleAssignmentLabel } from "../lib/marketplace-data";
 
 const missionSource = () => readFileSync("app/mission/[id].tsx", "utf8");
 
@@ -62,6 +62,18 @@ test("Marketplace vehicle labels require a supported concrete type and nonblank 
   assert.equal(marketplaceVehicleAssignmentLabel({ vehicleType: "auto", vehicleId: " " }), null);
   assert.equal(marketplaceVehicleAssignmentLabel({ vehicleId: "qa-3" }), null);
   assert.equal(marketplaceVehicleAssignmentLabel({ vehicleType: "multimodal", vehicleId: "qa-4" }), null);
+});
+
+test("Marketplace READY shows unavailable measurements and stops when the feed has none", () => {
+  assert.equal(formatMarketplaceMissionMeasurements({ packageWeight: 0, estimatedTime: 0 }), "Weight unavailable · ETA unavailable");
+  assert.equal(formatMarketplaceMissionMeasurements({ packageWeight: 1.25, estimatedTime: 8 }), "1.25 kg · ETA 8 min");
+  assert.equal(formatMarketplaceMissionMeasurements({ packageWeight: 1.25, estimatedTime: -1 }), "1.25 kg · ETA unavailable");
+  assert.equal(formatMarketplaceMissionMeasurements({ packageWeight: Infinity, estimatedTime: 8 }), "Weight unavailable · ETA 8 min");
+
+  const radar = readFileSync("components/c1-transactional-dashboards.tsx", "utf8");
+  assert.match(radar, /formatMarketplaceMissionMeasurements\(item\)/);
+  assert.match(radar, /item\.pickupZone\.trim\(\) \|\| "Pickup unavailable"/);
+  assert.match(radar, /item\.deliveryZone\.trim\(\) \|\| "Destination unavailable"/);
 });
 
 test("mission hooks remain stable across loading and resolved renders", () => {

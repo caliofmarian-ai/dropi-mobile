@@ -43,6 +43,15 @@ export function formatMarketplaceOrderTotal(order: { totalAmount: number; totalC
   })}`;
 }
 
+export function formatMarketplaceMissionMeasurements({ packageWeight, estimatedTime }: {
+  packageWeight: number;
+  estimatedTime: number;
+}): string {
+  const weight = Number.isFinite(packageWeight) && packageWeight > 0 ? `${packageWeight} kg` : "Weight unavailable";
+  const eta = Number.isFinite(estimatedTime) && estimatedTime > 0 ? `ETA ${estimatedTime} min` : "ETA unavailable";
+  return `${weight} · ${eta}`;
+}
+
 // ===== PRODUCT CATEGORIES =====
 export interface ProductCategory {
   id: string;
