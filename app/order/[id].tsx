@@ -5,7 +5,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { useColors } from "@/hooks/use-colors";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
-import { DELIVERY_MODE_INFO, formatMarketplaceOrderTotal } from "@/lib/marketplace-data";
+import { DELIVERY_MODE_INFO, formatMarketplaceOrderStops, formatMarketplaceOrderTotal, formatRecordedPackageWeight } from "@/lib/marketplace-data";
 import { getMarketplaceOrderHistoryLabel } from "@/lib/marketplace-order-history";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/shared/types";
 import type { OrderStatus } from "@/shared/types";
@@ -111,6 +111,7 @@ export default function OrderDetailScreen() {
 
   // Completion can follow a fallback, so the final status alone does not establish a linear history.
   const currentStep = order.status === "completed" ? -1 : TIMELINE_STEPS.indexOf(order.status);
+  const stops = formatMarketplaceOrderStops(order);
   const assignment = order.transportAssignment;
   const modeInfo = assignment ? DELIVERY_MODE_INFO[assignment.deliveryMode] : null;
   const routeColor = modeInfo?.color ?? colors.border;
@@ -192,8 +193,8 @@ export default function OrderDetailScreen() {
             </View>
           )}
 
-          <Text className="text-sm text-muted">Delivery to: {order.deliveryAddress}</Text>
-          <Text className="text-sm text-muted mt-1">Ridicare de la: {order.pickupAddress}</Text>
+          <Text className="text-sm text-muted">Pickup from: {stops.pickup}</Text>
+          <Text className="text-sm text-muted mt-1">Delivery to: {stops.destination}</Text>
         </View>
 
         {/* Delivery Route Card */}
@@ -318,7 +319,7 @@ export default function OrderDetailScreen() {
           <View className="border-t border-border mt-2 pt-2">
             <View className="flex-row justify-between">
               <Text className="text-sm text-muted">Total weight</Text>
-              <Text className="text-sm text-foreground">{order.packageWeight} kg</Text>
+              <Text className="text-sm text-foreground">{formatRecordedPackageWeight(order.packageWeight)}</Text>
             </View>
             <View className="flex-row justify-between mt-1">
               <Text className="text-sm font-medium text-foreground">Total</Text>

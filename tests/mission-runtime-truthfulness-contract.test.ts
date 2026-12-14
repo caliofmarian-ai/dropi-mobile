@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { formatMarketplaceMissionMeasurements, formatRecordedPackageWeight, marketplaceVehicleAssignmentLabel } from "../lib/marketplace-data";
+import { formatMarketplaceMissionMeasurements, formatMarketplaceOrderStops, formatRecordedPackageWeight, marketplaceVehicleAssignmentLabel } from "../lib/marketplace-data";
 
 const missionSource = () => readFileSync("app/mission/[id].tsx", "utf8");
 
@@ -74,6 +74,26 @@ test("Marketplace READY shows unavailable measurements and stops when the feed h
   assert.match(radar, /formatMarketplaceMissionMeasurements\(item\)/);
   assert.match(radar, /item\.pickupZone\.trim\(\) \|\| "Pickup unavailable"/);
   assert.match(radar, /item\.deliveryZone\.trim\(\) \|\| "Destination unavailable"/);
+});
+
+test("customer and merchant order details label each missing Marketplace stop and weight", () => {
+  assert.deepEqual(formatMarketplaceOrderStops({
+    pickupAddress: "  Store A ",
+    deliveryAddress: " ",
+  }), { pickup: "Store A", destination: "Unavailable" });
+  assert.deepEqual(formatMarketplaceOrderStops({
+    pickupAddress: null,
+    deliveryAddress: "  Destination B  ",
+  }), { pickup: "Unavailable", destination: "Destination B" });
+  assert.deepEqual(formatMarketplaceOrderStops({}), { pickup: "Unavailable", destination: "Unavailable" });
+
+  for (const screen of ["app/order/[id].tsx", "app/merchant-order/[id].tsx"]) {
+    const source = readFileSync(screen, "utf8");
+    assert.match(source, /formatMarketplaceOrderStops\(order\)/);
+    assert.match(source, /Pickup from: \{stops\.pickup\}/);
+    assert.match(source, /Delivery to: \{stops\.destination\}/);
+    assert.match(source, /formatRecordedPackageWeight\(order\.packageWeight\)/);
+  }
 });
 
 test("assigned B2B cards and mission details show recorded route and weight without vehicle authority", () => {
