@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+Live Tracking accepts a pilot position only when both GPS coordinates are finite numbers in range. Missing or blank coordinates leave the viewer waiting for a measured position or showing the last valid observation. This applies to Marketplace and B2B. Fixed mission points, the map and physical Android acceptance remain open in #396/#426.
+
 In **Admin → Marketplace Overview → Review P2P Community Offers**, the approval transaction checks and locks the current listing and its referenced photos before recording the decision. A missing attachment leaves the offer pending and keeps it out of Marketplace discovery. Physical Android acceptance is tracked in #364.
 
 In **Merchant → B2B Orders** and **Active → B2B Logistics**, assigning the courier preserves a recorded transport mode and leaves an unknown mode unavailable. The delivery preference remains available as a request. The Android screens and status webhooks use the recorded value. Physical Android acceptance is tracked in #425.
