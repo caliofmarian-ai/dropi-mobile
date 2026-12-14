@@ -6,7 +6,7 @@ import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-rea
 import { useColors } from "@/hooks/use-colors";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
-import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
+import { DELIVERY_MODE_INFO, formatMarketplaceOrderStops, formatRecordedPackageWeight } from "@/lib/marketplace-data";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/shared/types";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
@@ -66,6 +66,7 @@ export default function MerchantOrderDetailScreen() {
   }
 
   const currentStatus = order.status;
+  const stops = formatMarketplaceOrderStops(order);
   const assignment = order.transportAssignment;
   const modeInfo = assignment ? DELIVERY_MODE_INFO[assignment.deliveryMode] : null;
 
@@ -120,7 +121,8 @@ export default function MerchantOrderDetailScreen() {
               </Text>
             </View>
           </View>
-          <Text className="text-sm text-muted">Delivery to: {order.deliveryAddress}</Text>
+          <Text className="text-sm text-muted">Pickup from: {stops.pickup}</Text>
+          <Text className="text-sm text-muted mt-1">Delivery to: {stops.destination}</Text>
         </View>
 
         <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
@@ -149,7 +151,7 @@ export default function MerchantOrderDetailScreen() {
           ))}
           <View className="flex-row justify-between mt-3">
             <Text className="text-sm text-muted">Package Weight</Text>
-            <Text className="text-sm font-medium text-foreground">{order.packageWeight} kg</Text>
+            <Text className="text-sm font-medium text-foreground">{formatRecordedPackageWeight(order.packageWeight)}</Text>
           </View>
         </View>
 

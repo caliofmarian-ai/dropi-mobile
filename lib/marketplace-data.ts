@@ -43,6 +43,16 @@ export function formatMarketplaceOrderTotal(order: { totalAmount: number; totalC
   })}`;
 }
 
+export function formatMarketplaceOrderStops({ pickupAddress, deliveryAddress }: {
+  pickupAddress?: string | null;
+  deliveryAddress?: string | null;
+}) {
+  return {
+    pickup: pickupAddress?.trim() || "Unavailable",
+    destination: deliveryAddress?.trim() || "Unavailable",
+  };
+}
+
 export function formatRecordedPackageWeight(weight: number): string {
   return Number.isFinite(weight) && weight > 0 ? `${weight} kg` : "Weight unavailable";
 }

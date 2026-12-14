@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In Marketplace order details, the customer and merchant see the stored pickup and destination separately. The screen labels an unrecorded stop or total package weight as unavailable. Both views keep their existing order access and transition rules. Authenticated physical acceptance remains in #103.
+
 In **Active → B2B Logistics → Mission Details**, the assigned delivery partner can read the stored route and package weight while the vehicle assignment is unavailable. The card and details flag missing weight, and the details flag unrecorded stops, distance and transit estimates. Vehicle-dependent actions still require the existing assignment. Authenticated physical acceptance remains in #431.
 
 In **Mission Radar → Marketplace — READY**, compatible Android builds distinguish missing parcel weight, delivery estimates and route stops. Positive measurements and recorded stop text remain visible. Authenticated physical acceptance is tracked in #103.

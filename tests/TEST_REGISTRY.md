@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Show recorded stops in Marketplace order details (#103)
+
+- In `mission-runtime-truthfulness-contract.test.ts`, verify each stop remains independent for an empty, whitespace or recorded value and both order-detail screens use the shared stop and package-weight formatters. On a compatible Android build, verify the same synthetic order with the registered customer and the merchant. Record authenticated physical Android acceptance separately.
+
 ## M1 — Read B2B mission details before a vehicle is assigned (#431)
 
 - In `mission-runtime-truthfulness-contract.test.ts`, verify the shared weight label for positive, zero, negative and non-finite values. Verify that both **Mission Details** paths render the stored stops and package weight, while the path without vehicle authority has no acceptance or launch action. On a compatible Android build, verify positive and missing evidence with the existing assigned test courier and synthetic B2B missions. Record physical Android acceptance separately.

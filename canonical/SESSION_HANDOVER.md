@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Show recorded stops in Marketplace order details (#103)
+
+Open the same synthetic order from **My Deliveries → Order details** as the customer and **Order Queue → Order details** as its merchant. Compare the stored pickup and destination. If a stop or total weight is missing, verify that it is identified as unavailable while recorded values remain visible. Record authenticated physical Android acceptance separately.
+
 ## 2026-12-14 — Read B2B mission details before a vehicle is assigned (#431)
 
 Open an assigned synthetic B2B mission from **Active → B2B Logistics** with the existing authorized delivery partner. Verify the saved stops and weight in **Mission Details** even when the vehicle is unavailable. Check a mission with a missing weight or stop, and confirm the screen still gates vehicle-dependent actions. Record authenticated Android acceptance separately.
