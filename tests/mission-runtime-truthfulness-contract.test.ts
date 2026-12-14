@@ -118,6 +118,18 @@ test("assigned B2B cards and mission details show recorded route and weight with
   assert.match(withVehicle, /mission\.estimatedTime > 0[^\n]+"Unavailable"/);
 });
 
+test("courier mission history distinguishes failure from an empty read and uses recorded facts", () => {
+  const screen = readFileSync("app/(tabs)/history.tsx", "utf8");
+  const history = screen.split("function CourierMissionHistory")[1];
+  assert.match(screen, /!isFocused \|\| loading \|\| !token \|\| viewerId == null[\s\S]*?<CourierMissionHistory key=\{viewerId\}/);
+  assert.match(history, /myPilotMissionHistory\.useQuery\(\{ viewerId \}/);
+  assert.match(history, /useRefreshOnForeground\(true, refresh\)/);
+  assert.match(history, /historyQuery\.isSuccess && !unavailable && !loadingHistory/);
+  assert.match(history, /ListEmptyComponent=\{unavailable \|\| loadingHistory \? \([\s\S]*?Mission history unavailable[\s\S]*?No completed missions/);
+  assert.match(history, /item\.completedAt\s*\? new Date\(item\.completedAt\)/);
+  assert.doesNotMatch(history, /item\.(distance|date)\b/);
+});
+
 test("mission hooks remain stable across loading and resolved renders", () => {
   const mission = missionSource();
   const mutationHook = mission.indexOf("trpc.b2bDelivery.pilotUpdateStatus.useMutation");

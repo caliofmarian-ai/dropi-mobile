@@ -1,7 +1,10 @@
-import { Text, View, FlatList, TouchableOpacity } from "react-native";
+import { useCallback } from "react";
+import { useIsFocused } from "@react-navigation/native";
+import { Text, View, FlatList, RefreshControl, TouchableOpacity } from "react-native";
 import { Link } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
 import { formatMarketplaceOrderTotal } from "@/lib/marketplace-data";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/shared/types";
@@ -18,7 +21,8 @@ function StatusBadge({ status }: { status: OrderStatus }) {
 }
 
 export default function HistoryScreen() {
-  const { user } = useDropiAuth();
+  const isFocused = useIsFocused();
+  const { user, loading, token } = useDropiAuth();
   const role = user?.dropiRole;
   const viewerId = user?.id;
   const canReadOrders = viewerId != null && (role === "customer" || role === "merchant");
@@ -26,40 +30,9 @@ export default function HistoryScreen() {
     { view: "history", viewerId },
     { enabled: canReadOrders },
   );
-  const missionsHistoryQuery = trpc.operations.myPilotMissionHistory.useQuery(undefined, {
-    enabled: role === "delivery_partner",
-  });
-
-  // Delivery partner sees completed missions
   if (role === "delivery_partner") {
-    const completedMissions = missionsHistoryQuery.data?.missions ?? [];
-    return (
-      <ScreenContainer className="px-4 pt-4">
-        <Text className="text-2xl font-bold text-foreground mb-1">Mission History</Text>
-        <Text className="text-sm text-muted mb-4">Completed deliveries</Text>
-        <FlatList
-          data={completedMissions}
-          keyExtractor={(item) => item.id.toString()}
-          contentContainerStyle={{ paddingBottom: 100 }}
-          renderItem={({ item }) => (
-            <View className="bg-surface border border-border rounded-xl p-4 mb-3">
-              <View className="flex-row justify-between items-start mb-2">
-                <Text className="text-base font-medium text-foreground">{item.merchantName}</Text>
-                <View style={{ backgroundColor: "#10B98120", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
-                  <Text style={{ color: "#10B981", fontSize: 12, fontWeight: "600" }}>Completed</Text>
-                </View>
-              </View>
-              <Text className="text-xs text-muted">{item.pickupZone} → {item.deliveryZone}</Text>
-              <View className="flex-row justify-between items-center mt-2">
-                <Text className="text-xs text-muted">{item.distance} km • {item.time}</Text>
-                <Text className="text-xs text-muted">{new Date(item.date).toLocaleDateString()}</Text>
-              </View>
-            </View>
-          )}
-          ListEmptyComponent={<View className="items-center py-12"><Text className="text-muted text-base">No completed missions</Text></View>}
-        />
-      </ScreenContainer>
-    );
+    if (!isFocused || loading || !token || viewerId == null) return null;
+    return <CourierMissionHistory key={viewerId} viewerId={viewerId} />;
   }
 
   // Merchant and Customer see order history
@@ -109,6 +82,69 @@ export default function HistoryScreen() {
           />
         ) : (
           <View className="items-center py-12"><Text className="text-muted text-base">No history yet</Text></View>
+        )}
+      />
+    </ScreenContainer>
+  );
+}
+
+function CourierMissionHistory({ viewerId }: { viewerId: number }) {
+  const historyQuery = trpc.operations.myPilotMissionHistory.useQuery({ viewerId }, {
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnMount: "always",
+    networkMode: "always",
+    retry: false,
+    trpc: { abortOnUnmount: true },
+  });
+  const { refetch } = historyQuery;
+  const refresh = useCallback(() => {
+    void refetch({ cancelRefetch: false });
+  }, [refetch]);
+  useRefreshOnForeground(true, refresh);
+
+  const unavailable = historyQuery.isError || historyQuery.isPaused;
+  const loadingHistory = !historyQuery.isPaused && (historyQuery.isFetching || historyQuery.isPending);
+  const completedMissions = historyQuery.isSuccess && !unavailable && !loadingHistory
+    ? historyQuery.data.missions : [];
+
+  return (
+    <ScreenContainer className="px-4 pt-4">
+      <Text className="text-2xl font-bold text-foreground mb-1">Mission History</Text>
+      <Text className="text-sm text-muted mb-4">Completed B2B deliveries</Text>
+      <FlatList
+        data={completedMissions}
+        keyExtractor={(item) => item.id.toString()}
+        contentContainerStyle={{ paddingBottom: 100 }}
+        refreshControl={<RefreshControl refreshing={historyQuery.isRefetching} onRefresh={refresh} />}
+        renderItem={({ item }) => (
+          <View className="bg-surface border border-border rounded-xl p-4 mb-3">
+            <View className="flex-row justify-between items-start mb-2">
+              <Text className="text-base font-medium text-foreground">{item.merchantName}</Text>
+              <View style={{ backgroundColor: "#10B98120", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
+                <Text style={{ color: "#10B981", fontSize: 12, fontWeight: "600" }}>Completed</Text>
+              </View>
+            </View>
+            <Text className="text-xs text-muted">
+              {item.pickupZone.trim() || "Pickup unavailable"} → {item.deliveryZone.trim() || "Destination unavailable"}
+            </Text>
+            <View className="flex-row flex-wrap justify-between items-center mt-2">
+              <Text className="text-xs text-muted">{item.time === "—" ? "Duration unavailable" : item.time}</Text>
+              <Text className="text-xs text-muted">
+                {item.completedAt ? new Date(item.completedAt).toLocaleDateString() : "Completion date unavailable"}
+              </Text>
+            </View>
+          </View>
+        )}
+        ListEmptyComponent={unavailable || loadingHistory ? (
+          <MarketplaceOrderReadFeedback
+            loading={loadingHistory}
+            loadingMessage="Loading mission history…"
+            unavailableMessage="Mission history unavailable"
+            onRetry={refresh}
+          />
+        ) : (
+          <View className="items-center py-12"><Text className="text-muted text-base">No completed missions</Text></View>
         )}
       />
     </ScreenContainer>

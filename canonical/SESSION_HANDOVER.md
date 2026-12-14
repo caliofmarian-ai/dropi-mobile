@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Verify completed B2B deliveries in courier history (#103)
+
+As the authorized delivery partner, open **History → Mission History** for synthetic delivered B2B rows. Check a recorded duration, a reversed timestamp pair and a missing completion date. Check a failed read and retry, then confirm the account-scoped result. Record physical Android acceptance separately.
+
 ## 2026-12-14 — Show recorded stops in Marketplace order details (#103)
 
 Open the same synthetic order from **My Deliveries → Order details** as the customer and **Order Queue → Order details** as its merchant. Compare the stored pickup and destination. If a stop or total weight is missing, verify that it is identified as unavailable while recorded values remain visible. Record authenticated physical Android acceptance separately.
