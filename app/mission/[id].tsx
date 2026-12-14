@@ -5,7 +5,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useLiveTracking } from "@/hooks/use-live-tracking";
 import { useDropiAuth } from "@/lib/auth-context";
-import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
+import { DELIVERY_MODE_INFO, formatRecordedPackageWeight } from "@/lib/marketplace-data";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { trpc } from "@/lib/trpc";
@@ -49,6 +49,28 @@ type SupportedVehicleType = keyof typeof VEHICLE_INFO;
 
 function isSupportedVehicleType(value: string | null | undefined): value is SupportedVehicleType {
   return Boolean(value && Object.prototype.hasOwnProperty.call(VEHICLE_INFO, value));
+}
+
+function MissionRouteDetails({ mission }: {
+  mission: { pickupZone: string; deliveryZone: string; packageWeight: number };
+}) {
+  const { pickupZone, deliveryZone, packageWeight } = mission;
+  return (
+    <View className="gap-2">
+      <View>
+        <Text className="text-sm text-muted">Pickup</Text>
+        <Text className="text-sm text-foreground">{pickupZone.trim() || "Unavailable"}</Text>
+      </View>
+      <View>
+        <Text className="text-sm text-muted">Destination</Text>
+        <Text className="text-sm text-foreground">{deliveryZone.trim() || "Unavailable"}</Text>
+      </View>
+      <View>
+        <Text className="text-sm text-muted">Package Weight</Text>
+        <Text className="text-sm text-foreground">{formatRecordedPackageWeight(packageWeight)}</Text>
+      </View>
+    </View>
+  );
 }
 
 export default function MissionDetailScreen() {
@@ -164,44 +186,49 @@ export default function MissionDetailScreen() {
   if (!vehicleType || !vehicleInfo || !modeInfo) {
     const canOpenTracking = hasLiveTrackingTarget && isB2bDeliveryInProgress(mission.recordedDeliveryStatus);
     return (
-      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="px-6 pt-4">
-        <TouchableOpacity
-          accessibilityRole="button"
-          className="min-h-11 justify-center self-start"
-          onPress={() => safeGoBack(router)}
-        >
-          <Text className="text-primary text-base">← Back</Text>
-        </TouchableOpacity>
-        <Text className="text-lg font-bold text-foreground mb-4">Mission Details</Text>
-        <View className="bg-surface border border-border rounded-2xl p-4">
-          <Text className="text-base font-semibold text-foreground">{mission.merchantName}</Text>
-          <Text className="text-sm text-muted mt-1">{recordedMode}</Text>
-          <Text className="text-sm text-foreground mt-1">Mission status: {recordedStatus}</Text>
-          <Text className="text-base font-semibold text-foreground mt-4">Vehicle assignment unavailable</Text>
-          <Text className="text-sm text-muted mt-1">
-            Accepting or starting this mission requires an assigned, supported vehicle type from the server.
-          </Text>
-          {canOpenTracking && (
-            <TouchableOpacity
-              accessibilityRole="button"
-              className="min-h-11 justify-center self-start mt-3"
-              onPress={() => router.push({
-                pathname: "/pilot/live-tracking",
-                params: { deliveryId: String(liveDeliveryId), target: "b2b" },
-              })}
-            >
-              <Text className="text-primary font-semibold">Open live tracking</Text>
-            </TouchableOpacity>
-          )}
+      <ScreenContainer edges={["top", "bottom", "left", "right"]}>
+        <ScrollView contentContainerStyle={{ padding: 24 }}>
           <TouchableOpacity
             accessibilityRole="button"
-            disabled={missionQuery.isFetching}
-            className="min-h-11 justify-center self-start mt-3"
-            onPress={() => void missionQuery.refetch()}
+            className="min-h-11 justify-center self-start"
+            onPress={() => safeGoBack(router)}
           >
-            <Text className="text-primary font-semibold">{missionQuery.isFetching ? "Refreshing…" : "Retry Mission Data"}</Text>
+            <Text className="text-primary text-base">← Back</Text>
           </TouchableOpacity>
-        </View>
+          <Text className="text-lg font-bold text-foreground mb-4">Mission Details</Text>
+          <View className="bg-surface border border-border rounded-2xl p-4">
+            <Text className="text-base font-semibold text-foreground">{mission.merchantName}</Text>
+            <Text className="text-sm text-muted mt-1">{recordedMode}</Text>
+            <Text className="text-sm text-foreground mt-1">Mission status: {recordedStatus}</Text>
+            <View className="mt-4">
+              <MissionRouteDetails mission={mission} />
+            </View>
+            <Text className="text-base font-semibold text-foreground mt-4">Vehicle assignment unavailable</Text>
+            <Text className="text-sm text-muted mt-1">
+              Accepting or starting this mission requires an assigned, supported vehicle type from the server.
+            </Text>
+            {canOpenTracking && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                className="min-h-11 justify-center self-start mt-3"
+                onPress={() => router.push({
+                  pathname: "/pilot/live-tracking",
+                  params: { deliveryId: String(liveDeliveryId), target: "b2b" },
+                })}
+              >
+                <Text className="text-primary font-semibold">Open live tracking</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              accessibilityRole="button"
+              disabled={missionQuery.isFetching}
+              className="min-h-11 justify-center self-start mt-3"
+              onPress={() => void missionQuery.refetch()}
+            >
+              <Text className="text-primary font-semibold">{missionQuery.isFetching ? "Refreshing…" : "Retry Mission Data"}</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
       </ScreenContainer>
     );
   }
@@ -346,16 +373,7 @@ export default function MissionDetailScreen() {
 
           <View className="mx-4 bg-surface border border-border rounded-2xl p-4 mb-4">
             <Text className="text-base font-semibold text-foreground mb-3">{mission.merchantName}</Text>
-            <View className="gap-2">
-              <View className="flex-row items-center">
-                <View className="w-3 h-3 rounded-full bg-success mr-2" />
-                <Text className="text-sm text-foreground">Pickup: {mission.pickupZone}</Text>
-              </View>
-              <View className="flex-row items-center">
-                <View className="w-3 h-3 rounded-full bg-error mr-2" />
-                <Text className="text-sm text-foreground">Delivery: {mission.deliveryZone}</Text>
-              </View>
-            </View>
+            <MissionRouteDetails mission={mission} />
           </View>
 
           <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
@@ -365,16 +383,12 @@ export default function MissionDetailScreen() {
               <Text className="text-sm text-foreground">{recordedStatus}</Text>
             </View>
             <View className="flex-row justify-between py-1.5">
-              <Text className="text-sm text-muted">Package Weight</Text>
-              <Text className="text-sm text-foreground">{mission.packageWeight} kg</Text>
-            </View>
-            <View className="flex-row justify-between py-1.5">
               <Text className="text-sm text-muted">Distance</Text>
-              <Text className="text-sm text-foreground">{mission.distance} km</Text>
+              <Text className="text-sm text-foreground">{Number.isFinite(mission.distance) && mission.distance > 0 ? `${mission.distance} km` : "Unavailable"}</Text>
             </View>
             <View className="flex-row justify-between py-1.5">
               <Text className="text-sm text-muted">{isDrone ? "Estimated Flight Time" : "Estimated Transit Time"}</Text>
-              <Text className="text-sm text-foreground">{mission.estimatedTime} min</Text>
+              <Text className="text-sm text-foreground">{Number.isFinite(mission.estimatedTime) && mission.estimatedTime > 0 ? `${mission.estimatedTime} min` : "Unavailable"}</Text>
             </View>
             <View className="flex-row justify-between py-1.5">
               <Text className="text-sm text-muted">Vehicle Type</Text>

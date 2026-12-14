@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Read B2B mission details before a vehicle is assigned (#431)
+
+- In `mission-runtime-truthfulness-contract.test.ts`, verify the shared weight label for positive, zero, negative and non-finite values. Verify that both **Mission Details** paths render the stored stops and package weight, while the path without vehicle authority has no acceptance or launch action. On a compatible Android build, verify positive and missing evidence with the existing assigned test courier and synthetic B2B missions. Record physical Android acceptance separately.
+
 ## M1 — Correct a rejected merchant listing (#71)
 
 - In isolated MySQL over HTTP, verify original rejection details persist while editing, owner and active store checks, valid fixed-price correction in the original currency, photo replacement and privacy, unsuccessful recheck feedback, and one pending submission under concurrent retries. Verify no public visibility before a new moderation approval. On compatible Android, start from **Merchant → Products → Rejected**, save corrections, attach a photo and resubmit. Record authenticated physical results separately.

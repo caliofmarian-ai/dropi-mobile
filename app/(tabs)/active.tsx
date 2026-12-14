@@ -6,7 +6,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
-import { marketplaceVehicleAssignmentLabel } from "@/lib/marketplace-data";
+import { formatRecordedPackageWeight, marketplaceVehicleAssignmentLabel } from "@/lib/marketplace-data";
 import { trpc } from "@/lib/trpc";
 import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
 import { b2bDeliveryStatusLabel, isB2bDeliveryInProgress } from "@/shared/b2b-delivery-status";
@@ -228,7 +228,7 @@ function AssignedDeliveries({ viewerId }: { viewerId: number }) {
 
                   <View className="flex-row justify-between mt-3">
                     <Text className="text-xs text-muted">Package</Text>
-                    <Text className="text-xs text-foreground font-medium">{mission.packageWeight} kg</Text>
+                    <Text className="text-xs text-foreground font-medium">{formatRecordedPackageWeight(mission.packageWeight)}</Text>
                   </View>
                   <Text className="text-xs text-muted mt-2">{b2bDeliveryModeLabel(mission.recordedDeliveryMode)}</Text>
                   <Text className="text-primary text-sm font-semibold mt-3">Open mission →</Text>
