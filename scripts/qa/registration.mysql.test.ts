@@ -888,7 +888,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   });
   await expect(buyer.api.operations.myOrderById.query({ viewerId: buyer.id, id: readyOrderId }))
     .resolves.toMatchObject({ id: readyOrderId, status: "ready" });
-  await expect(crossChannel.api.operations.myOrderById.query({ viewerId: crossChannel.id, id: readyOrderId }))
+  await expect(courier.api.operations.myOrderById.query({ viewerId: courier.id, id: readyOrderId }))
     .rejects.toThrow("Order not accessible for current user");
   await expect(readyCard()).resolves.toMatchObject({ id: readyOrderId, orderUid: readyOrderUid, status: "ready" });
   const notices = await courierReadyNotices();
