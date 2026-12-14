@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Apply saved in-app notification preferences (#76, #103)
+
+Turn off **In-App Notifications → Missions** for an authorized test account. Generate a synthetic notice in the isolated test environment and compare with an authorized account whose setting is enabled. Confirm that existing inbox history and security notices are preserved. Re-enable the setting and verify a new notice arrives. The server applies this to the existing Android inbox calls. Record physical Android and actual push results separately.
+
 ## 2026-12-14 — Open Marketplace order details from Notifications (#103, #76)
 
 Using separately authorized customer and merchant accounts, find a notice for an existing synthetic Marketplace order and tap **View order**. Verify the same order opens in the role’s normal detail screen and the action remains after the notice is marked read. A notice without a Marketplace order reference stays in the inbox without an order link. Record physical Android acceptance separately.
