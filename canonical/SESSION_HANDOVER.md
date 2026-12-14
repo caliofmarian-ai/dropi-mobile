@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Match historical Marketplace transport to the order courier (#425)
+
+Customer and merchant order details only show a completed drone assignment if the stored delivery leg matches the order's courier. A conflicting or missing courier leaves the transport assignment unavailable. A matching historical leg still shows the recorded vehicle. The standalone client uses the existing assignment field and can receive this server correction without another install. Physical Android acceptance is tracked in #425.
+
 ## 2026-12-14 — Preserve a newer saved address during an edit (#362)
 
 In **Profile → Saved addresses**, use a compatible standalone APK and an authorized account to open an existing synthetic address for editing. A concurrent change to its label, street address or GPS point makes the older edit or removal return a conflict and refresh the list. Review the current item before another action. Isolated HTTP QA checks concurrent edits, a stale removal and preservation of a point saved after the first read. Physical Android acceptance is tracked in #362.
