@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Keep Live Tracking waiting for a measured point (#396)
+
+- The isolated tracking stream test exercises Marketplace and B2B. With a coordinate absent, null or blank, the sample is neither saved nor published, and a reconnecting viewer still waits. A valid position containing numeric zeros is saved and broadcast.
+- Check the waiting and position states on an authorized physical Android device separately.
+
 ## M1 — Check gallery evidence in the Community Offer approval transaction (#364)
 
 - In isolated MySQL, withdraw the candidate’s attachment before the decision transaction starts. Verify that approval fails, the offer remains pending, no decision audit is written and discovery omits it. The same fixture verifies a successful approval when the attachment is restored.

@@ -98,15 +98,16 @@ function parsePositionMessage(
   msg: Record<string, unknown>,
   authorization: TrackingAuthorization,
 ): PositionUpdate | null {
-  const lat = finiteNumber(msg.lat);
-  const lng = finiteNumber(msg.lng);
+  const { lat, lng } = msg;
+  if (typeof lat !== "number" || !Number.isFinite(lat) || lat < -90 || lat > 90 ||
+      typeof lng !== "number" || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+    return null;
+  }
+
   const speed = finiteNumber(msg.speed) ?? 0;
   const heading = finiteNumber(msg.heading) ?? 0;
   const altitudeValue = msg.altitude == null ? null : finiteNumber(msg.altitude);
 
-  if (lat == null || lng == null || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-    return null;
-  }
   if (speed < 0 || speed > 200 || heading < 0 || heading > 360) {
     return null;
   }

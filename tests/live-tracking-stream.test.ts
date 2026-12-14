@@ -103,6 +103,40 @@ it("keeps a pending sample out of replay and live updates after its broadcaster 
   }
 });
 
+it.each(["order", "b2b"] as const)("keeps %s tracking waiting until both coordinates are measured", async (target) => {
+  const server = initLiveTracking();
+  const connect = async (mode: "pilot" | "subscriber") => {
+    const socket = new TrackingSocket();
+    sockets.push(socket);
+    server.emit("connection", socket, {
+      url: `/ws/tracking?target=${target}&deliveryId=5`,
+      headers: { host: "localhost" },
+    });
+    await socket.receive({ type: "authenticate", mode, token: mode });
+    return socket;
+  };
+
+  try {
+    const viewer = await connect("subscriber");
+    const pilot = await connect("pilot");
+    for (const coordinates of [{ lat: null, lng: 1 }, { lat: 1, lng: null }, { lat: 1, lng: "" }, { lat: 1 }]) {
+      await pilot.receive({ type: "position", ...coordinates });
+      expect(pilot.messages.at(-1)).toMatchObject({ type: "error", code: "INVALID_POSITION" });
+    }
+    expect(recordTelemetrySample).not.toHaveBeenCalled();
+    expect(viewer.messages.map(({ type }) => type)).toEqual(["waiting", "authenticated"]);
+    const reconnectingViewer = await connect("subscriber");
+    expect(reconnectingViewer.messages.map(({ type }) => type)).toEqual(["waiting", "authenticated"]);
+
+    await pilot.receive({ type: "position", lat: 0, lng: 0 });
+    expect(recordTelemetrySample).toHaveBeenCalledOnce();
+    expect(recordTelemetrySample).toHaveBeenCalledWith(expect.objectContaining({ latitude: 0, longitude: 0 }));
+    expect(viewer.messages.at(-1)).toMatchObject({ type: "position", data: { lat: 0, lng: 0 } });
+  } finally {
+    server.close();
+  }
+});
+
 it("does not register a broadcaster after its assignment lookup finishes on a closed socket", async () => {
   const server = initLiveTracking();
   const socket = new TrackingSocket();

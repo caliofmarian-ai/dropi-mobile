@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Require measured coordinates in Live Tracking (#396)
+
+For a synthetic Marketplace or B2B tracking session, start the viewer before the broadcaster has both coordinates. Confirm that the viewer waits and no position is saved or replayed. A measured coordinate on the equator or prime meridian remains valid. The existing Android client displays the same waiting and position states. Record physical Android acceptance separately.
+
 ## 2026-12-14 — Keep photo evidence current through Community Offer approval (#364)
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, review a synthetic listing whose required photo is withdrawn before the approval transaction. Confirm that the queue retains the pending offer and that Marketplace does not show it. A listing with all required photos can still be approved. The isolated MySQL scenario verifies the current attachment and decision audit. Physical Android acceptance remains open.
