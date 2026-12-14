@@ -17,6 +17,7 @@ import {
 import { auditLogs, users } from "../drizzle/schema";
 import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
 import { PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
+import { FIAT_CURRENCIES, parseFixedPrice } from "../shared/fiat-currency";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { buildAuditAttribution } from "./audit-policy";
 import { getDb } from "./db";
@@ -575,6 +576,14 @@ export const p2pRouter = router({
         if (input.action === "approve") {
           const approvalBlock = communityOfferApprovalBlock(listing);
           if (approvalBlock) throw new TRPCError({ code: "BAD_REQUEST", message: approvalBlock });
+          if (listing.offerType === "fixed_price" &&
+              (parseFixedPrice(listing.fixedPrice ?? "") === undefined ||
+                !FIAT_CURRENCIES.some(({ code }) => code === listing.currency.trim().toUpperCase()))) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "The offer is missing a valid fixed price or supported currency. Ask the seller to submit the offer again with its original price and currency.",
+            });
+          }
 
           // Keep the published gallery and its attachments stable until the
           // approval and its audit commit together.

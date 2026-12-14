@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check stored fixed prices before P2P approval (#362, #364)
+
+- In isolated MySQL, reject approval for missing and zero amounts, and for blank and unsupported currency codes. Verify the offer stays pending without a public row or approval audit. Approve a fixture with EUR 12.35 and verify Marketplace returns the same decimal and code.
+- Verify the blocked decision and the published valid price on authorized physical Android separately.
+
 ## M1 — Keep Live Tracking waiting for a measured point (#396)
 
 - The isolated tracking stream test exercises Marketplace and B2B. With a coordinate absent, null or blank, the sample is neither saved nor published, and a reconnecting viewer still waits. A valid position containing numeric zeros is saved and broadcast.
