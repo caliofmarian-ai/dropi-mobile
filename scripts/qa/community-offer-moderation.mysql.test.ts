@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { and, eq, sql } from "drizzle-orm";
-import { expect, it } from "vitest";
+import { MySqlInsertBase, type AnyMySqlInsert } from "drizzle-orm/mysql-core";
+import { expect, it, vi } from "vitest";
 import { p2pCommunityListings, p2pListingMedia } from "../../drizzle/p2p-schema";
 import { auditLogs, users } from "../../drizzle/schema";
 import type { TrpcContext } from "../../server/_core/context";
@@ -82,10 +84,21 @@ it("requires the offer photos and records each moderation decision together with
     await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT offer_review_qa_audit_failure`);
   }
 
-  await db.execute(sql.raw(`CREATE TRIGGER offer_review_qa_audit_delay BEFORE INSERT ON auditLogs FOR EACH ROW
-    BEGIN
-      IF NEW.action = 'p2p.community_offer.approved' AND NEW.userId = ${reviewer.id} THEN DO SLEEP(4.1); END IF;
-    END`));
+  const prepareInsert = MySqlInsertBase.prototype.prepare;
+  const slowAudit = vi.spyOn(MySqlInsertBase.prototype, "prepare").mockImplementation(function (this: AnyMySqlInsert) {
+    const prepared = prepareInsert.call(this);
+    const { sql: statement, params } = this.toSQL();
+    if (statement.startsWith("insert into `auditLogs`") && params.includes("p2p.community_offer.approved")) {
+      const execute = prepared.execute.bind(prepared);
+      vi.spyOn(prepared, "execute").mockImplementation(async (values) => {
+        const result = await execute(values);
+        // Let the real audit insert finish but hold its transaction past expiry.
+        await delay(4100);
+        return result;
+      });
+    }
+    return prepared;
+  });
   try {
     await db.update(p2pCommunityListings).set({ expiresAt: sql`DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 4 SECOND)` })
       .where(eq(p2pCommunityListings.id, candidate.id));
@@ -100,7 +113,7 @@ it("requires the offer photos and records each moderation decision together with
     expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
     expect(await readDecisionAudits()).toHaveLength(0);
   } finally {
-    await db.execute(sql`DROP TRIGGER offer_review_qa_audit_delay`);
+    slowAudit.mockRestore();
   }
 
   await db.update(p2pCommunityListings).set({ expiresAt: listing.expiresAt })
