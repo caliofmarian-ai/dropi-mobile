@@ -32,7 +32,7 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
-In **Merchant → B2B Orders**, refresh reads the filtered page and its total from one database snapshot. Orders created in the same second use the recorded ID to keep the newest-first order stable. Physical Android acceptance is tracked with #172.
+In **Merchant → B2B Orders**, refresh reads the filtered page and its total from one database snapshot. Orders created in the same second use the recorded ID to keep the newest-first order stable. Physical Android acceptance is tracked with #103.
 
 Community Offer moderation checks the stored amount and supported fiat currency of a pending fixed-price offer before approval. An incomplete price leaves the offer pending and absent from Marketplace. A valid amount and currency are published as stored. Physical Android acceptance remains open in #362 and #364.
 

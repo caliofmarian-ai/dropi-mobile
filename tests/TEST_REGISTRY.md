@@ -5,7 +5,7 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
-## M1 — Keep B2B order pages and counts consistent (#172)
+## M1 — Keep B2B order pages and counts consistent (#103)
 
 - In isolated HTTP/MySQL, read two same-second orders across consecutive pages. Verify the newest ID first. When a status change commits before the total is read, the first response retains the page’s count. On the next refresh only the order still matching the filter remains, and a request beyond the last page retains its total.
 - Verify the filtered refresh on an authorized physical Android separately.

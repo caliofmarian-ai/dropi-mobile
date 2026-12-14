@@ -6,7 +6,7 @@
 
 ---
 
-## 2026-12-14 — Keep B2B order pages consistent on refresh (#172)
+## 2026-12-14 — Keep B2B order pages consistent on refresh (#103)
 
 In **Merchant → B2B Orders**, refresh a list containing two synthetic orders created in the same second. The newest ID appears first in that tie. The isolated HTTP/MySQL check changes one order’s status between the page and count reads. The current response agrees with its original snapshot and the next refresh returns the changed status and count. Physical Android acceptance remains open.
 

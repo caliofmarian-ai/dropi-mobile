@@ -361,7 +361,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
 
   const [original] = await db.select({ createdAt: b2bDeliveries.createdAt })
     .from(b2bDeliveries).where(eq(b2bDeliveries.id, mission.id));
-  const [sameSecond] = await db.insert(b2bDeliveries).values({
+  const [tiedOrder] = await db.insert(b2bDeliveries).values({
     storeId: store.id, externalOrderId: randomUUID(), trackingCode: randomUUID(),
     pickupAddress: "Another synthetic pickup", deliveryAddress: "Another synthetic destination",
     status: "in_transit", createdAt: original.createdAt,
@@ -369,7 +369,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const orderPage = (page: number) => owner.api.b2bDelivery.list.query({
     viewerId: owner.id, status: "in_transit", limit: 1, page,
   });
-  await expect(orderPage(1)).resolves.toMatchObject({ deliveries: [{ id: sameSecond.id }], total: 2 });
+  await expect(orderPage(1)).resolves.toMatchObject({ deliveries: [{ id: tiedOrder.id }], total: 2 });
   await expect(orderPage(2)).resolves.toMatchObject({ deliveries: [{ id: mission.id }], total: 2 });
 
   const prepareSelect = MySqlSelectBase.prototype.prepare;
@@ -378,19 +378,20 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     if (/^select count\(\*\) from `b2bDeliveries`/.test(this.toSQL().sql)) {
       const execute = prepared.execute.bind(prepared);
       vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
-        await db.update(b2bDeliveries).set({ status: "delivered" }).where(eq(b2bDeliveries.id, sameSecond.id));
+        await db.update(b2bDeliveries).set({ status: "pending" }).where(eq(b2bDeliveries.id, tiedOrder.id));
         return execute(values);
       });
     }
     return prepared;
   });
   try {
-    await expect(orderPage(1)).resolves.toMatchObject({ deliveries: [{ id: sameSecond.id }], total: 2 });
+    await expect(orderPage(1)).resolves.toMatchObject({ deliveries: [{ id: tiedOrder.id }], total: 2 });
   } finally {
     completeBeforeCount.mockRestore();
   }
   await expect(orderPage(1)).resolves.toMatchObject({ deliveries: [{ id: mission.id }], total: 1 });
   await expect(orderPage(2)).resolves.toEqual({ deliveries: [], total: 1 });
+  await db.delete(b2bDeliveries).where(eq(b2bDeliveries.id, tiedOrder.id));
 
   await expect(read(owner)).resolves.toEqual(expected);
   await expect(read(courier)).resolves.toEqual(expected);
