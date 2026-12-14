@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Profile → Saved addresses**, compatible Android builds check the saved address and GPS point before applying an edit or confirmed removal. If the record changed, the app refreshes the list and asks for a fresh review. The address remains private to its existing account scope. Standalone and physical acceptance are tracked in #362.
+
 In **Admin → Product Moderation**, compatible clients submit the saved review revision with each decision. A catalogue change or a new submission makes an older decision return a conflict and refresh the queue, even when both versions show Pending. Previously installed clients keep their existing API contract. Standalone and physical acceptance are tracked in #71.
 
 In **Admin → Product Moderation**, Pending, Approved and Rejected load the recorded status and matching count with pagination. A failed read offers a retry. The screen refreshes after a decision and compatible clients can only change a product while its current status is pending. Android release and physical evidence are tracked in #71.

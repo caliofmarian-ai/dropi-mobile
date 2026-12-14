@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { savedAccountAddresses, users } from "../drizzle/schema";
-import { SAVED_ADDRESS_LABEL_MAX_LENGTH, SAVED_ADDRESS_LIMIT, SAVED_ADDRESS_MAX_LENGTH } from "../shared/saved-account-address";
+import { SAVED_ADDRESS_LABEL_MAX_LENGTH, SAVED_ADDRESS_LIMIT, SAVED_ADDRESS_MAX_LENGTH, type SavedAddressSnapshot } from "../shared/saved-account-address";
 import { hasPersonalParcelSession, privateParcelLocationSchema } from "./p2p-policy";
 import { FIAT_CURRENCIES } from "../shared/fiat-currency";
 import type { TrpcContext } from "./_core/context";
@@ -116,6 +116,12 @@ function maskRecoveryIdentifier(identifier: string): string {
 const fiatCurrency = z.enum(FIAT_CURRENCIES.map(({ code }) => code));
 const preferenceScope = z.object({ expectedUserId: z.number().int().positive() });
 
+const expectedAddressSchema = z.object({
+  label: z.string().min(1).max(SAVED_ADDRESS_LABEL_MAX_LENGTH),
+  address: z.string().min(1).max(SAVED_ADDRESS_MAX_LENGTH),
+  location: privateParcelLocationSchema.nullable(),
+}).optional();
+
 const addressChangeSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("save"),
@@ -123,9 +129,19 @@ const addressChangeSchema = z.discriminatedUnion("action", [
     label: z.string().trim().min(1).max(SAVED_ADDRESS_LABEL_MAX_LENGTH),
     address: z.string().trim().min(1).max(SAVED_ADDRESS_MAX_LENGTH),
     capturedLocation: privateParcelLocationSchema.nullish(),
+    expectedAddress: expectedAddressSchema,
   }),
-  z.object({ action: z.literal("remove"), id: z.uuid() }),
+  z.object({ action: z.literal("remove"), id: z.uuid(), expectedAddress: expectedAddressSchema }),
 ]);
+
+function requireUnchangedSavedAddress(original: SavedAddressSnapshot | undefined, expected: SavedAddressSnapshot) {
+  if (!original || original.label !== expected.label || original.address !== expected.address ||
+      original.location?.latitude !== expected.location?.latitude ||
+      original.location?.longitude !== expected.location?.longitude) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This saved address changed. Review it again before continuing." });
+  }
+}
+
 function requireSavedAddressOwner(ctx: TrpcContext, expectedUserId: number) {
   const user = ctx.user;
   if (!user || user.id !== expectedUserId || !hasPersonalParcelSession(ctx)) {
@@ -756,9 +772,19 @@ export const dropiAuthRouter = router({
 
       const owned = eq(savedAccountAddresses.ownerId, ownerId);
       if (input.action === "remove") {
-        await tx.delete(savedAccountAddresses).where(and(owned, eq(savedAccountAddresses.id, input.id)));
+        const selected = and(owned, eq(savedAccountAddresses.id, input.id));
+        if (input.expectedAddress) {
+          const [original] = await tx.select(savedAddressFields).from(savedAccountAddresses).where(selected).limit(1);
+          requireUnchangedSavedAddress(original, input.expectedAddress);
+        }
+        await tx.delete(savedAccountAddresses).where(selected);
       } else {
         const addresses = await tx.select(savedAddressFields).from(savedAccountAddresses).where(owned);
+        const original = addresses.find(({ id }) => id === input.id);
+        if (input.expectedAddress) {
+          if (!input.id) throw new TRPCError({ code: "BAD_REQUEST", message: "An address ID is required for this edit." });
+          requireUnchangedSavedAddress(original, input.expectedAddress);
+        }
         const duplicate = addresses.find(({ label, id }) => id !== input.id && label.toLowerCase() === input.label.toLowerCase());
         if (duplicate) {
           const sameLocation = input.capturedLocation === undefined
@@ -771,7 +797,6 @@ export const dropiAuthRouter = router({
         }
 
         if (input.id) {
-          const original = addresses.find(({ id }) => id === input.id);
           if (!original) {
             throw new TRPCError({ code: "NOT_FOUND", message: "This saved address is unavailable." });
           }
