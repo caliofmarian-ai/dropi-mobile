@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Mission Radar → Marketplace — READY**, compatible Android builds distinguish missing parcel weight, delivery estimates and route stops. Positive measurements and recorded stop text remain visible. Authenticated physical acceptance is tracked in #103.
+
 In **Active → Active Deliveries**, Marketplace and B2B route cards show **Unavailable** when a stored pickup or destination has only whitespace. The server trims the displayed stop text, and B2B mission details read the same normalized stops. Physical Android acceptance is tracked in #431.
 
 In **Profile → Saved addresses**, compatible Android builds check the saved address and GPS point before applying an edit or confirmed removal. If the record changed, the app refreshes the list and asks for a fresh review. The address remains private to its existing account scope. Standalone and physical acceptance are tracked in #362.

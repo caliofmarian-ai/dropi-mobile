@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Show missing delivery details in Mission Radar (#103)
+
+In **Mission Radar → Marketplace — READY**, a compatible Android build shows **Weight unavailable**, **ETA unavailable** or a missing stop label for the individual value the feed lacks. A card with recorded details keeps those values. Verify both cases with the existing authorized courier and synthetic orders on physical Android separately.
+
 ## 2026-12-14 — Show unavailable route stops in Active Deliveries (#431)
 
 Open **Active → Active Deliveries** as the authorized courier. A Marketplace or B2B card with a blank recorded stop now shows **Unavailable** at that stop. The other saved stop remains visible. The current standalone app already recognizes empty route strings. Verify the signed-in flow on physical Android separately.
