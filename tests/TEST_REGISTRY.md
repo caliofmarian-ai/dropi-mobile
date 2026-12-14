@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Open Marketplace order details from Notifications (#103, #76)
+
+- Verify the app resolves the recorded order ID into the existing detail route for the customer or merchant. Check malformed references, notices from other categories and unsupported roles. In isolated MySQL over HTTP, verify the recorded notification references the real synthetic order, its buyer can read the details and a separate account cannot. Record physical Android results and push receipt separately.
+
 ## M1 — Load older notifications in the shared inbox (#76, #103)
 
 - In isolated MySQL over HTTP, verify continuation across equal timestamps, a new notification arriving between requests, ordering of an older timestamp with a larger ID, and accurate end-of-list detection. Verify account isolation and legacy offset compatibility. The Android source contract covers both entry points, the older-page action and retry without hiding existing notifications.

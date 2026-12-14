@@ -2,7 +2,7 @@ import { type ComponentProps, useCallback } from "react";
 import { useIsFocused } from "@react-navigation/native";
 import type { inferRouterOutputs } from "@trpc/server";
 import { Text, View, FlatList, Pressable, RefreshControl } from "react-native";
-import { useRouter } from "expo-router";
+import { Link, useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { trpc } from "@/lib/trpc";
@@ -12,6 +12,8 @@ import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
 import { safeGoBack } from "@/lib/safe-back";
 import type { AppRouter } from "@/server/routers";
+import type { DropiRole } from "@/shared/types";
+import { getMarketplaceNotificationLink } from "@/lib/marketplace-notification-link";
 
 type InboxNotification = inferRouterOutputs<AppRouter>["notifications"]["getNotifications"]["notifications"][number];
 
@@ -46,7 +48,7 @@ export function NotificationInbox({ showBack = false }: { showBack?: boolean }) 
   const { user, loading, token } = useDropiAuth();
   const viewerId = user?.id;
   if (!focused) return null;
-  if (loading || !token || viewerId == null) {
+  if (loading || !token || !user || viewerId == null) {
     return (
       <ScreenContainer className="px-4 pt-4">
         <View className="flex-row items-center">
@@ -63,7 +65,7 @@ export function NotificationInbox({ showBack = false }: { showBack?: boolean }) 
       </ScreenContainer>
     );
   }
-  return <AccountNotificationInbox key={viewerId} viewerId={viewerId} showBack={showBack} />;
+  return <AccountNotificationInbox key={viewerId} viewerId={viewerId} role={user.dropiRole} showBack={showBack} />;
 }
 
 const readOptions = {
@@ -74,7 +76,7 @@ const readOptions = {
   trpc: { abortOnUnmount: true },
 } as const;
 
-function AccountNotificationInbox({ viewerId, showBack }: { viewerId: number; showBack: boolean }) {
+function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: number; role: DropiRole; showBack: boolean }) {
   const colors = useColors();
   const router = useRouter();
   const utils = trpc.useUtils();
@@ -111,65 +113,77 @@ function AccountNotificationInbox({ viewerId, showBack }: { viewerId: number; sh
 
   const renderNotification = ({ item }: { item: InboxNotification }) => {
     const categoryInfo = CATEGORY_ICONS[item.category] || CATEGORY_ICONS.general;
+    const orderLink = getMarketplaceNotificationLink(item, role);
     return (
-      <Pressable
-        accessibilityRole="button"
-        disabled={updating || feed.isFetchingNextPage || item.isRead}
-        onPress={() => {
-          markAllAsRead.reset();
-          markAsRead.mutate({ viewerId, notificationId: item.id });
-        }}
-        style={({ pressed }) => [
-          {
-            flexDirection: "row",
-            padding: 16,
-            borderBottomWidth: 0.5,
-            borderBottomColor: colors.border,
-            backgroundColor: item.isRead ? "transparent" : (colors.primary + "08"),
-            opacity: pressed ? 0.7 : 1,
-          },
-        ]}
-      >
-        <View style={{
-          width: 40,
-          height: 40,
-          borderRadius: 20,
-          backgroundColor: categoryInfo.color + "15",
-          alignItems: "center",
-          justifyContent: "center",
-          marginRight: 12,
-        }}>
-          <IconSymbol name={categoryInfo.icon} size={20} color={categoryInfo.color} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text
-              className="text-foreground font-semibold text-sm"
-              style={{ flex: 1 }}
-              numberOfLines={1}
-            >
-              {item.title}
-            </Text>
-            <Text className="text-muted text-xs ml-2">
-              {formatTimeAgo(item.createdAt)}
-            </Text>
+      <View style={{
+        borderBottomWidth: 0.5,
+        borderBottomColor: colors.border,
+        backgroundColor: item.isRead ? "transparent" : colors.primary + "08",
+      }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint={item.isRead ? undefined : "Marks this notification as read"}
+          disabled={updating || feed.isFetchingNextPage || item.isRead}
+          onPress={() => {
+            markAllAsRead.reset();
+            markAsRead.mutate({ viewerId, notificationId: item.id });
+          }}
+          style={({ pressed }) => [
+            {
+              flexDirection: "row",
+              padding: 16,
+              opacity: pressed ? 0.7 : 1,
+            },
+          ]}
+        >
+          <View style={{
+            width: 40,
+            height: 40,
+            borderRadius: 20,
+            backgroundColor: categoryInfo.color + "15",
+            alignItems: "center",
+            justifyContent: "center",
+            marginRight: 12,
+          }}>
+            <IconSymbol name={categoryInfo.icon} size={20} color={categoryInfo.color} />
           </View>
-          <Text className="text-muted text-xs mt-1" numberOfLines={2}>
-            {item.body}
-          </Text>
-          {!item.isRead && (
-            <View style={{
-              position: "absolute",
-              right: 0,
-              top: 4,
-              width: 8,
-              height: 8,
-              borderRadius: 4,
-              backgroundColor: colors.primary,
-            }} />
-          )}
-        </View>
-      </Pressable>
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Text
+                className="text-foreground font-semibold text-sm"
+                style={{ flex: 1 }}
+                numberOfLines={1}
+              >
+                {item.title}
+              </Text>
+              <Text className="text-muted text-xs ml-2">
+                {formatTimeAgo(item.createdAt)}
+              </Text>
+            </View>
+            <Text className="text-muted text-xs mt-1" numberOfLines={2}>
+              {item.body}
+            </Text>
+            {!item.isRead && (
+              <View style={{
+                position: "absolute",
+                right: 0,
+                top: 4,
+                width: 8,
+                height: 8,
+                borderRadius: 4,
+                backgroundColor: colors.primary,
+              }} />
+            )}
+          </View>
+        </Pressable>
+        {orderLink && (
+          <Link href={orderLink} asChild>
+            <Pressable accessibilityRole="link" className="ml-16 mr-4 min-h-11 justify-center self-start px-2">
+              <Text className="text-sm font-semibold text-primary">View order</Text>
+            </Pressable>
+          </Link>
+        )}
+      </View>
     );
   };
 

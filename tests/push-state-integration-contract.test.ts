@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { getMarketplaceNotificationLink } from "../lib/marketplace-notification-link";
 
 function source(relativePath: string): string {
   return fs.readFileSync(path.join(process.cwd(), relativePath), "utf8");
@@ -74,5 +75,28 @@ describe("Notification preference integration", () => {
     expect(screen).toContain("await refetch()");
     expect(screen).toContain("Notification preferences unavailable");
     expect(screen).toContain("Could not confirm the change");
+  });
+});
+
+describe("Marketplace notification order links", () => {
+  it("uses the saved order ID and the existing destination for each participant role", () => {
+    const notice = { category: "orders", data: '{"orderId":42,"orderUid":"QA-42","status":"ready"}' };
+    expect(getMarketplaceNotificationLink(notice, "customer")).toEqual({
+      pathname: "/order/[id]", params: { id: "42" },
+    });
+    expect(getMarketplaceNotificationLink(notice, "merchant")).toEqual({
+      pathname: "/merchant-order/[id]", params: { id: "42" },
+    });
+    expect(source("components/notification-inbox.tsx")).toContain("<Link href={orderLink} asChild>");
+  });
+
+  it("leaves unsupported roles, categories and malformed references without an order action", () => {
+    const notice = { category: "orders", data: '{"orderId":42}' };
+    expect(getMarketplaceNotificationLink(notice, "delivery_partner")).toBeNull();
+    expect(getMarketplaceNotificationLink({ ...notice, category: "missions" }, "customer")).toBeNull();
+    for (const data of [null, "{", "null", "[]", '{"orderId":"42"}', '{"orderId":0}', '{"orderId":42.5}',
+      '{"orderId":9007199254740992}', '{"orderId":42,"target":"b2b"}', '{"orderUid":"QA-42"}']) {
+      expect(getMarketplaceNotificationLink({ ...notice, data }, "customer")).toBeNull();
+    }
   });
 });
