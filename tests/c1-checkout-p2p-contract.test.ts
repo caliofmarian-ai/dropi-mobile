@@ -3,6 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { filterSavedParcelAddresses, parcelPointChange, planParcelAddressReuse, selectRecordedParcelPoints } from "../lib/private-parcel-addresses";
+import { sameSavedAddressSnapshot } from "../shared/saved-account-address";
 import { communityOfferConditionLabel, communityOfferExpiryLabel, communityOfferFoodFields, visibleCommunityOffers } from "../lib/community-offer-visibility";
 
 function source(path: string) {
@@ -448,11 +449,10 @@ test("a chosen saved address changes one editable private parcel field after con
   const screen = source("app/p2p.tsx");
   const picker = source("components/parcel-saved-address-picker.tsx");
   assert.match(picker, /filterSavedParcelAddresses\(addresses.data, query\)/);
-  assert.match(picker, /function changeSearch\(value: string\) \{\s*setQuery\(value\);\s*setSelectedId\(null\);/);
-  assert.match(picker, /const selected = matches\.find\(\(\{ id \}\) => id === selectedId\)/);
-  assert.match(picker, /savedAddresses\.useQuery\(\s*\{ expectedUserId: userId \}/);
+  assert.match(picker, /function changeSearch\(value: string\) \{\s*setQuery\(value\);\s*setSelection\(null\);/);
+  assert.match(picker, /const scope = \{ expectedUserId: userId \};[\s\S]*?savedAddresses\.useQuery\(\s*scope/);
   assert.match(picker, /if \(!selected \|\| disabled \|\| !isCurrentSession\(token\)\) return;/);
-  assert.match(picker, /selectedId === item.id[\s\S]*?item.address/);
+  assert.match(picker, /selected\?\.id === item.id[\s\S]*?item.address/);
   assert.match(picker, /onUse\(selected.address, includeLocation \? savedLocation \?\? undefined : undefined\)/);
   assert.match(picker, /const useSavedPointLabel = `Use address and GPS point for/);
   assert.match(picker, /accessibilityLabel=\{useSavedPointLabel\} accessibilityHint=\{useSavedPointHint\} onPress=\{\(\) => apply\(true\)\}/);
@@ -462,6 +462,23 @@ test("a chosen saved address changes one editable private parcel field after con
   assert.match(screen, /onUse=\{\(address, location\) => editParcelAddress\("pickupAddress", address, location\)\}/);
   assert.match(screen, /onUse=\{\(address, location\) => editParcelAddress\("deliveryAddress", address, location\)\}/);
   assert.match(screen, /\[PARCEL_LOCATION_FIELDS\[field\]\]: canAttachParcelLocation \? location : undefined/);
+});
+
+test("refreshing a selected saved address requires reviewing any changed text or coordinates", () => {
+  const original = { label: "Home", address: "Synthetic street", location: { latitude: 0, longitude: 10 } };
+  assert.equal(sameSavedAddressSnapshot({ ...original, location: { ...original.location } }, original), true);
+  assert.equal(sameSavedAddressSnapshot({ ...original, label: "Office" }, original), false);
+  assert.equal(sameSavedAddressSnapshot({ ...original, address: "Updated street" }, original), false);
+  assert.equal(sameSavedAddressSnapshot({ ...original, location: { latitude: 1, longitude: 10 } }, original), false);
+  assert.equal(sameSavedAddressSnapshot({ ...original, location: { latitude: 0, longitude: 11 } }, original), false);
+  assert.equal(sameSavedAddressSnapshot({ ...original, location: null }, original), false);
+  assert.equal(sameSavedAddressSnapshot(undefined, original), false);
+
+  const picker = source("components/parcel-saved-address-picker.tsx");
+  assert.match(picker, /matches\.find\(\(item\) => item.id === selection.id && sameSavedAddressSnapshot\(item, selection\)\)/);
+  assert.match(picker, /setSelection\(item\);/);
+  assert.match(picker, /savedAddresses\.getData\(scope\)\?\.find[\s\S]*?if \(!sameSavedAddressSnapshot\(current, selected\)\) return;[\s\S]*?onUse\(/);
+  assert.match(picker, /selectionChanged && \([\s\S]*?Select an address again\./);
 });
 
 test("saved parcel addresses disclose replacement and removal for the selected endpoint", () => {

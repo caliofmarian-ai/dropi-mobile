@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { savedAccountAddresses, users } from "../drizzle/schema";
-import { SAVED_ADDRESS_LABEL_MAX_LENGTH, SAVED_ADDRESS_LIMIT, SAVED_ADDRESS_MAX_LENGTH, type SavedAddressSnapshot } from "../shared/saved-account-address";
+import { SAVED_ADDRESS_LABEL_MAX_LENGTH, SAVED_ADDRESS_LIMIT, SAVED_ADDRESS_MAX_LENGTH, sameSavedAddressSnapshot, type SavedAddressSnapshot } from "../shared/saved-account-address";
 import { hasPersonalParcelSession, privateParcelLocationSchema } from "./p2p-policy";
 import { FIAT_CURRENCIES } from "../shared/fiat-currency";
 import type { TrpcContext } from "./_core/context";
@@ -135,9 +135,7 @@ const addressChangeSchema = z.discriminatedUnion("action", [
 ]);
 
 function requireUnchangedSavedAddress(original: SavedAddressSnapshot | undefined, expected: SavedAddressSnapshot) {
-  if (!original || original.label !== expected.label || original.address !== expected.address ||
-      original.location?.latitude !== expected.location?.latitude ||
-      original.location?.longitude !== expected.location?.longitude) {
+  if (!sameSavedAddressSnapshot(original, expected)) {
     throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This saved address changed. Review it again before continuing." });
   }
 }

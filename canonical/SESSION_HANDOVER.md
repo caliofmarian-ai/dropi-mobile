@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Confirm the same saved address when preparing a private parcel (#362)
+
+In **Shop → P2P → Private parcel**, select a saved address for pickup or delivery and review its text and GPS point. If an updated address book changes or removes that selection before confirmation, the app asks for a fresh selection and leaves the draft unchanged. Confirm either the text alone or the text and GPS point. Verify on a compatible standalone APK and physical Android separately.
+
 ## 2026-12-14 — Keep an expired Community Offer out of approval (#364)
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, an approval that reaches the listing expiry while the decision audit is saving returns an expiry conflict and refreshes the queue. The offer remains pending for review or rejection, and the approval audit rolls back. The existing standalone uses the same moderation procedure. Verify the signed-in flow on physical Android separately.
