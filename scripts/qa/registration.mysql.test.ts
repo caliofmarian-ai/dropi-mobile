@@ -1115,7 +1115,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(staffSummary()).resolves.toMatchObject({
     completedOrderTotals: { ...staffTotals, unavailableOrders: staffTotals.unavailableOrders + 4 },
   });
-});
+}, 10_000); // This scenario includes real HTTP, MySQL and several authenticated role handoffs.
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {
   const adminEmail = `qa-admin-${randomUUID()}@example.invalid`;
