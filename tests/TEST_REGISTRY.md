@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Confirm the saved display currency for each request (#362)
+
+- In isolated MySQL over HTTP, hold the first currency write open during a second save for the same synthetic customer. Verify both acknowledgements, a fresh read and an unchanged save. Record physical Android acceptance separately.
+
 ## M1 — Keep public Community Offer photos within the approved gallery (#364)
 
 - Local HTTP covers an approved published photo, removal of its gallery reference, cache revalidation, access by the seller and moderator, and a mismatched attachment owner. The isolated MySQL moderation test checks the published photo and both restrictions through the actual HTTP route. Physical Android acceptance remains open.

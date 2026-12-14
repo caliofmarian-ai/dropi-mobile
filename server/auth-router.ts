@@ -830,11 +830,14 @@ export const dropiAuthRouter = router({
     if (!database) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
 
     const activeAccount = and(eq(users.id, user.id), eq(users.isActive, true));
-    await database.update(users).set({ displayCurrency: input.displayCurrency }).where(activeAccount);
-    const [saved] = await database.select({ displayCurrency: users.displayCurrency }).from(users)
-      .where(activeAccount).limit(1);
-    if (!saved) throw new TRPCError({ code: "NOT_FOUND", message: "Account is unavailable" });
-    return saved;
+    return database.transaction(async (tx) => {
+      // Keep the account row locked through confirmation, including when a second session saves.
+      await tx.update(users).set({ displayCurrency: input.displayCurrency }).where(activeAccount);
+      const [saved] = await tx.select({ displayCurrency: users.displayCurrency }).from(users)
+        .where(activeAccount).limit(1);
+      if (!saved) throw new TRPCError({ code: "NOT_FOUND", message: "Account is unavailable" });
+      return saved;
+    });
   }),
 
   updateProfile: protectedProcedure.input(z.object({

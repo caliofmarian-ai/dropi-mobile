@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Confirm the saved display currency for each request (#362)
+
+The preference write and its response now use one transaction. Isolated HTTP/MySQL verifies two signed-in sessions saving different values, an unchanged save and a fresh read of the last saved value. In **Profile → Display currency**, the existing Android client reads the same response. Physical Android acceptance and reference FX remain separate.
+
 ## 2026-12-14 — Keep public Community Offer photos within the approved gallery (#364)
 
 In the isolated environment, verify a published gallery photo in **Marketplace → Community offers**. When its reference is removed, repeat the photo request and verify that the buyer receives no cached image. Open the valid attachment as the original seller and as the authorized moderator. A mismatched attachment owner returns unavailable. Record Android physical acceptance separately.
