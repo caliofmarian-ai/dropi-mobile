@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Keep public Community Offer photos within the approved gallery (#364)
+
+In the isolated environment, verify a published gallery photo in **Marketplace → Community offers**. When its reference is removed, repeat the photo request and verify that the buyer receives no cached image. Open the valid attachment as the original seller and as the authorized moderator. A mismatched attachment owner returns unavailable. Record Android physical acceptance separately.
+
 ## 2026-12-14 — Report push transport configuration and test acceptance (#76, #114)
 
 The admin monitoring screen uses the running push transport configuration. On an authorized Android device, use the existing FCM test only when the account, device and transport are approved. Record the provider result and actual receipt on the device as separate evidence. Isolated HTTP QA covers both provider configuration states, provider acceptance and rejection, and the admin-only boundary.

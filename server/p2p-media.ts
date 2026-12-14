@@ -2,6 +2,7 @@ import type { Express, Request, Response } from "express";
 import { eq } from "drizzle-orm";
 import { renderMarketplacePhoto as renderCommunityOfferPhoto } from "./marketplace-photo";
 import { p2pCommunityListings, p2pListingMedia } from "../drizzle/p2p-schema";
+import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
 import { MARKETPLACE_MAX_IMAGE_BYTES } from "../shared/marketplace-policy";
 import { sdk } from "./_core/sdk";
 import { getDb } from "./db";
@@ -45,6 +46,8 @@ export function registerP2pMediaRoutes(app: Express): void {
         .select({
           mediaUid: p2pListingMedia.mediaUid,
           ownerId: p2pListingMedia.ownerId,
+          listingOwnerId: p2pCommunityListings.ownerId,
+          imageUrls: p2pCommunityListings.imageUrls,
           byteLength: p2pListingMedia.byteLength,
           dataBase64: p2pListingMedia.dataBase64,
           listingStatus: p2pCommunityListings.status,
@@ -55,13 +58,16 @@ export function registerP2pMediaRoutes(app: Express): void {
         .where(eq(p2pListingMedia.mediaUid, mediaUid))
         .limit(1);
 
-      if (!row) {
+      if (!row || row.ownerId !== row.listingOwnerId) {
         res.status(404).end();
         return;
       }
 
-      const publicReadable =
-        row.listingStatus === "approved" && new Date(row.expiresAt).getTime() > Date.now();
+      const publicReadable = row.listingStatus === "approved" &&
+        new Date(row.expiresAt).getTime() > Date.now() &&
+        publicCommunityOfferPhotoUris(row.imageUrls, "").some(
+          (path) => path.toLowerCase() === p2pMediaPath(row.mediaUid).toLowerCase(),
+        );
 
       if (!publicReadable) {
         const user = await authenticateOptional(req);

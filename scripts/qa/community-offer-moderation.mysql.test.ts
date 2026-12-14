@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import type { AddressInfo } from "node:net";
+import express from "express";
 import { setTimeout as delay } from "node:timers/promises";
 import { and, eq, sql } from "drizzle-orm";
 import { MySqlInsertBase, type AnyMySqlInsert } from "drizzle-orm/mysql-core";
@@ -8,6 +10,7 @@ import { auditLogs, users } from "../../drizzle/schema";
 import type { TrpcContext } from "../../server/_core/context";
 import { getDb } from "../../server/db";
 import { p2pRouter } from "../../server/p2p-router";
+import { p2pMediaPath, registerP2pMediaRoutes } from "../../server/p2p-media";
 import { MARKETPLACE_LISTING_POLICY_VERSION } from "../../shared/marketplace-policy";
 
 it("requires the offer photos and records each moderation decision together with its audit", async () => {
@@ -121,7 +124,32 @@ it("requires the offer photos and records each moderation decision together with
   await expect(caller.moderateCommunityOffer(approve)).resolves.toEqual({ success: true, status: "approved" });
   const result = await caller.publicCommunityOffers({ zone, listingId: candidate.id });
   expect(result.total).toBe(1);
-  expect(result.offers[0].imageUrls).toEqual([`/api/p2p-media/${photoId}`]);
+  const photoPath = p2pMediaPath(photoId);
+  expect(result.offers[0].imageUrls).toEqual([photoPath]);
+  const app = express();
+  registerP2pMediaRoutes(app);
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}${photoPath}`;
+    const published = await fetch(url);
+    expect(published.status).toBe(200);
+    expect(published.headers.get("content-type")).toBe("image/webp");
+    await published.arrayBuffer();
+
+    await db.update(p2pCommunityListings).set({ imageUrls: [] }).where(eq(p2pCommunityListings.id, candidate.id));
+    await expect(fetch(url)).resolves.toMatchObject({ status: 401 });
+    await db.update(p2pCommunityListings).set({ imageUrls: [photoPath] }).where(eq(p2pCommunityListings.id, candidate.id));
+
+    await db.update(p2pListingMedia).set({ ownerId: reviewer.id }).where(eq(p2pListingMedia.mediaUid, photoId));
+    await expect(fetch(url)).resolves.toMatchObject({ status: 404 });
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await db.update(p2pListingMedia).set({ ownerId: seller.id }).where(eq(p2pListingMedia.mediaUid, photoId));
+  }
   await expect(caller.moderateCommunityOffer(reject)).resolves.toEqual({ success: true, status: "rejected" });
   expect(await readDecisionAudits()).toEqual(expect.arrayContaining([
     expect.objectContaining({ action: "p2p.community_offer.approved", resourceId: String(candidate.id), channel: "C1" }),

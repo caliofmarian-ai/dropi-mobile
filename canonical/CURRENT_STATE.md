@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Marketplace → Community offers**, the public photo route serves only the recorded gallery photos belonging to the seller of an approved, unexpired offer. Removing a gallery reference keeps that photo private on the next request. The seller and moderator retain authorized previews of valid attachments. The existing Android client uses this route. Physical Android acceptance is tracked in #364.
+
 In **Admin → System Monitoring → Push Notifications**, FCM Status reflects the configuration selected by the running push transport. The admin test reports provider acceptance and directs the tester to check the device for receipt. The existing Android client uses both responses. Physical push receipt remains open in #76 and #114.
 
 In **Notifications → Notification Preferences → Push Notifications → Verification**, the server applies the saved setting to routine role and document decision pushes. The existing operational-verification suspension alert is still sent through its existing path. The current APK already saves this preference. Physical push receipt is tracked separately in #76.

@@ -18,11 +18,12 @@ registerP2pMediaRoutes(app);
 const server = createServer(app);
 let url: string;
 const expiresAt = new Date("2100-01-01");
+const mediaUid = "cf5ec51d-9e2f-4199-93c0-7deabdf5dedb";
 const metadataMarker = "Synthetic device owner";
 
 beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/p2p-media/cf5ec51d-9e2f-4199-93c0-7deabdf5dedb`;
+  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/p2p-media/${mediaUid}`;
   authenticateRequest.mockImplementation(async (request: Request) => {
     if (request.headers.authorization === "Bearer owner") return { id: 11, isActive: true };
     if (request.headers.authorization === "Bearer reviewer") {
@@ -36,9 +37,18 @@ afterAll(async () => {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 });
 
-function storedPhoto(buffer: Buffer, changes: { listingStatus?: string; expiresAt?: Date; byteLength?: number } = {}) {
-  const row = { byteLength: buffer.length, dataBase64: buffer.toString("base64"),
-    listingStatus: "approved", ownerId: 11, expiresAt, ...changes };
+function storedPhoto(buffer: Buffer, changes: {
+  listingStatus?: string;
+  expiresAt?: Date;
+  byteLength?: number;
+  listingOwnerId?: number;
+  imageUrls?: string[];
+} = {}) {
+  const row = {
+    mediaUid, byteLength: buffer.length, dataBase64: buffer.toString("base64"),
+    listingStatus: "approved", ownerId: 11, listingOwnerId: 11,
+    imageUrls: [`/api/p2p-media/${mediaUid}`], expiresAt, ...changes,
+  };
   getDb.mockResolvedValue({
     select: () => ({ from: () => ({ innerJoin: () => ({ where: () => ({ limit: async () => [row] }) }) }) }),
   });
@@ -122,6 +132,32 @@ it("rechecks a previously public photo when its offer closes or expires", async 
     expect(seller.headers.get("cache-control")).toBe("private, no-store");
     await seller.arrayBuffer();
   }
+});
+
+it("keeps a removed gallery photo private and preserves authorized previews", async () => {
+  const source = await pixels().png().toBuffer();
+  storedPhoto(source, { imageUrls: [`/api/p2p-media/${mediaUid.toUpperCase()}`] });
+  const published = await fetch(url);
+  expect(published.status).toBe(200);
+  const etag = published.headers.get("etag")!;
+  await published.arrayBuffer();
+
+  storedPhoto(source, { imageUrls: [`https://example.invalid/api/p2p-media/${mediaUid}`] });
+  const revoked = await fetch(url, { headers: { "If-None-Match": etag } });
+  expect(revoked.status).toBe(401);
+  expect(revoked.headers.get("cache-control")).toBe("private, no-store");
+  await expect(fetch(url, { headers: { Authorization: "Bearer other" } })).resolves.toMatchObject({ status: 403 });
+  for (const role of ["owner", "reviewer"]) {
+    const preview = await fetch(url, { headers: { Authorization: `Bearer ${role}` } });
+    expect(preview.status).toBe(200);
+    await preview.arrayBuffer();
+  }
+});
+
+it("does not return a photo whose stored owner differs from the listing owner", async () => {
+  storedPhoto(await pixels().png().toBuffer(), { listingOwnerId: 13 });
+  await expect(fetch(url)).resolves.toMatchObject({ status: 404 });
+  await expect(fetch(url, { headers: { Authorization: "Bearer reviewer" } })).resolves.toMatchObject({ status: 404 });
 });
 
 it("returns unavailable when stored bytes cannot be decoded instead of returning the original file", async () => {
