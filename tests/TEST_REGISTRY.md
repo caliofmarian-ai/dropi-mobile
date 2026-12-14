@@ -273,6 +273,8 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ## M1 — Search the private saved address book (#362)
 
+- With the saved-address picker open and a synthetic record selected, refresh an unchanged record and verify it can still be applied. Change the selected record's label, street or GPS point on another authorized session, or remove it, and refresh. The picker asks for a new selection and keeps the existing draft address and point. Confirm a fresh selection, with or without GPS, and check that the other endpoint is unchanged. Record physical Android acceptance separately.
+
 - The parcel contract checks matching by label and street, case and diacritics, multiple words, no matches and original saved values. The client contract checks the personal viewer key and clearing selection after a query change.
 - On the exact APK, use the existing authorized C1 customer and synthetic saved address entries. Search the pickup picker, select a match, change the query and confirm that the previous selection cannot be applied. Clear a no-match search and use one saved entry. Verify the delivery field stays intact. Repeat for the delivery picker. Record device and authenticated physical acceptance separately.
 

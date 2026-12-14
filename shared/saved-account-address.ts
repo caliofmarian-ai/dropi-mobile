@@ -9,3 +9,9 @@ export type SavedAddressSnapshot = {
   address: string;
   location: PrivateParcelLocation | null;
 };
+
+export function sameSavedAddressSnapshot(current: SavedAddressSnapshot | undefined, expected: SavedAddressSnapshot): boolean {
+  return !!current && current.label === expected.label && current.address === expected.address &&
+    current.location?.latitude === expected.location?.latitude &&
+    current.location?.longitude === expected.location?.longitude;
+}

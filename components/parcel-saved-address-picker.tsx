@@ -5,6 +5,7 @@ import { useDropiAuth } from "@/lib/auth-context";
 import { filterSavedParcelAddresses, parcelPointChange } from "@/lib/private-parcel-addresses";
 import { trpc } from "@/lib/trpc";
 import type { PrivateParcelLocation } from "@/shared/private-parcel-policy";
+import { sameSavedAddressSnapshot, type SavedAddressSnapshot } from "@/shared/saved-account-address";
 
 const ACTION_STYLE = "min-h-11 justify-center px-2";
 
@@ -19,15 +20,18 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
   const { token, isCurrentSession } = useDropiAuth();
   const colors = useColors();
   const [open, setOpen] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<(SavedAddressSnapshot & { id: string }) | null>(null);
   const [query, setQuery] = useState("");
+  const scope = { expectedUserId: userId };
+  const utils = trpc.useUtils();
   const addresses = trpc.dropiAuth.savedAddresses.useQuery(
-    { expectedUserId: userId },
+    scope,
     { enabled: open && !disabled, staleTime: 0, networkMode: "always" },
   );
   const matches = addresses.isSuccess && !addresses.isFetching
     ? filterSavedParcelAddresses(addresses.data, query) : [];
-  const selected = matches.find(({ id }) => id === selectedId);
+  const selected = selection && matches.find((item) => item.id === selection.id && sameSavedAddressSnapshot(item, selection));
+  const selectionChanged = selection && addresses.isSuccess && !addresses.isFetching && !selected;
   const savedLocation = allowLocation ? selected?.location : undefined;
   const replacesPoint = parcelPointChange(draftLocation, savedLocation) === "replace";
   const addressOnlyHint = draftLocation ? `Removes the attached ${endpoint} GPS point.` : undefined;
@@ -38,16 +42,18 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
   function close() {
     setOpen(false);
     setQuery("");
-    setSelectedId(null);
+    setSelection(null);
   }
 
   function changeSearch(value: string) {
     setQuery(value);
-    setSelectedId(null);
+    setSelection(null);
   }
 
   function apply(includeLocation: boolean) {
     if (!selected || disabled || !isCurrentSession(token)) return;
+    const current = utils.dropiAuth.savedAddresses.getData(scope)?.find(({ id }) => id === selected.id);
+    if (!sameSavedAddressSnapshot(current, selected)) return;
     if (includeLocation && !savedLocation) return;
     onUse(selected.address, includeLocation ? savedLocation ?? undefined : undefined);
     close();
@@ -62,6 +68,11 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
       </TouchableOpacity>
       {open && (
         <View className="border border-border rounded-lg p-2 mb-2">
+          {selectionChanged && (
+            <Text accessibilityLiveRegion="polite" className="text-muted mb-2">
+              This saved address changed or was removed. Select an address again.
+            </Text>
+          )}
           {addresses.isError ? (
             <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={disabled} onPress={() => void addresses.refetch()}>
               <Text className="text-primary">Retry saved addresses</Text>
@@ -93,13 +104,13 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
                 </View>
               )}
               {matches.map((item) => (
-                <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityState={{ selected: selectedId === item.id }}
+                <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityState={{ selected: selected?.id === item.id }}
                   className={ACTION_STYLE} disabled={disabled} onPress={() => {
-                    setSelectedId(item.id);
+                    setSelection(item);
                     Keyboard.dismiss();
                   }}>
                   <Text className="text-foreground font-semibold">{item.label}</Text>
-                  {selectedId === item.id && <Text className="text-foreground">{item.address}</Text>}
+                  {selected?.id === item.id && <Text className="text-foreground">{item.address}</Text>}
                 </TouchableOpacity>
               ))}
               {selected && (
