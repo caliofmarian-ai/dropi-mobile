@@ -3,11 +3,11 @@
  * Handles push token registration, in-app notifications, and user notification preferences.
  */
 import { z } from "zod";
-import { eq, and, count, desc } from "drizzle-orm";
+import { eq, and, asc, count, desc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, adminProcedure } from "./_core/trpc";
 import { getDb } from "./db";
-import { pushTokens, inAppNotifications, notificationPreferences } from "../drizzle/schema";
+import { pushTokens, inAppNotifications, notificationPreferences, users } from "../drizzle/schema";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -172,14 +172,17 @@ export const notificationRouter = router({
 
   /** Get current user's notification preferences */
   getPreferences: protectedProcedure
-    .query(async ({ ctx }) => {
-      const db = await getDb();
-      if (!db) throw new Error("Database unavailable");
+    .input(notificationViewer.optional())
+    .query(async ({ ctx, input }) => {
       const userId = ctx.user!.id;
+      assertNotificationViewer(input?.viewerId, userId);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notification preferences unavailable." });
 
       const prefs = await db.select()
         .from(notificationPreferences)
         .where(eq(notificationPreferences.userId, userId))
+        .orderBy(asc(notificationPreferences.id))
         .limit(1);
 
       if (prefs.length === 0) {
@@ -219,7 +222,7 @@ export const notificationRouter = router({
 
   /** Update notification preferences */
   updatePreferences: protectedProcedure
-    .input(z.object({
+    .input(notificationViewer.extend({
       pushVerification: z.boolean().optional(),
       pushMissions: z.boolean().optional(),
       pushOrders: z.boolean().optional(),
@@ -234,28 +237,28 @@ export const notificationRouter = router({
       inAppSecurity: z.boolean().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new Error("Database unavailable");
       const userId = ctx.user!.id;
+      const { viewerId, ...changes } = input;
+      assertNotificationViewer(viewerId, userId);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notification preferences unavailable." });
+      if (Object.values(changes).every((value) => value === undefined)) return { success: true };
 
-      const existing = await db.select()
-        .from(notificationPreferences)
-        .where(eq(notificationPreferences.userId, userId))
-        .limit(1);
+      await db.transaction(async (tx) => {
+        // First saves and account erasure both serialize on the account row.
+        const [owner] = await tx.select({ isActive: users.isActive })
+          .from(users).where(eq(users.id, userId)).for("update");
+        if (!owner?.isActive) throw new TRPCError({ code: "FORBIDDEN", message: "The account is unavailable." });
 
-      if (existing.length === 0) {
-        // Create with provided values (rest use defaults)
-        await db.insert(notificationPreferences).values({
-          userId,
-          ...input,
-        } as any);
-      } else {
-        // Update only provided fields
-        await db.update(notificationPreferences)
-          .set(input)
-          .where(eq(notificationPreferences.userId, userId));
-      }
-
+        const owned = eq(notificationPreferences.userId, userId);
+        const [existing] = await tx.select({ id: notificationPreferences.id })
+          .from(notificationPreferences).where(owned).limit(1);
+        if (existing) {
+          await tx.update(notificationPreferences).set(changes).where(owned);
+        } else {
+          await tx.insert(notificationPreferences).values({ userId, ...changes });
+        }
+      });
       return { success: true };
     }),
 
