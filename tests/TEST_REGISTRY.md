@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Apply the saved verification push preference (#76, #103)
+
+- In isolated MySQL over HTTP, save the verification push preference, then verify the routine delivery decision with a mocked provider. Cover the default, disabled and re-enabled states and preserve the operational-verification suspension exception. Validate both review router call sites. Record actual push receipt on authorized Android separately.
+
 ## M1 — Apply saved in-app notification preferences (#76, #103)
 
 - In isolated MySQL over HTTP, save the mission preference for the existing test courier, produce single and bulk notices, and verify only the opted-in recipients can find the new notices in the inbox. Verify older notices and the security exception remain, and that re-enabling the preference allows a later notice.
