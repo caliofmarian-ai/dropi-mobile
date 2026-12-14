@@ -503,14 +503,15 @@ export const b2bDeliveryRouter = router({
       }
 
       const where = and(...conditions);
-      const deliveries = await db.select().from(b2bDeliveries)
-        .where(where)
-        .orderBy(desc(b2bDeliveries.createdAt))
-        .limit(limit)
-        .offset(offset);
-
-      const countResult = await db.select({ count: sql<number>`count(*)` })
-        .from(b2bDeliveries).where(where);
+      const { deliveries, total } = await db.transaction(async (tx) => {
+        const deliveries = await tx.select().from(b2bDeliveries)
+          .where(where)
+          .orderBy(desc(b2bDeliveries.createdAt), desc(b2bDeliveries.id))
+          .limit(limit)
+          .offset(offset);
+        const [count] = await tx.select({ count: sql<number>`count(*)` }).from(b2bDeliveries).where(where);
+        return { deliveries, total: count?.count || 0 };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
 
       return {
         deliveries: deliveries.map((d) => ({
@@ -529,7 +530,7 @@ export const b2bDeliveryRouter = router({
           createdAt: d.createdAt.toISOString(),
           updatedAt: d.updatedAt.toISOString(),
         })),
-        total: countResult[0]?.count || 0,
+        total,
       };
     }),
 

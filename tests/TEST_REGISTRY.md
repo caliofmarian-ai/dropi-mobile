@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Keep B2B order pages and counts consistent (#103)
+
+- In isolated HTTP/MySQL, read two same-second orders across consecutive pages. Verify the newest ID first. When a status change commits before the total is read, the first response retains the page’s count. On the next refresh only the order still matching the filter remains, and a request beyond the last page retains its total.
+- Verify the filtered refresh on an authorized physical Android separately.
+
 ## M1 — Check stored fixed prices before P2P approval (#362, #364)
 
 - In isolated MySQL, reject approval for missing and zero amounts, and for blank and unsupported currency codes. Verify the offer stays pending without a public row or approval audit. Approve a fixture with EUR 12.35 and verify Marketplace returns the same decimal and code.
