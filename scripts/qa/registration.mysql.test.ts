@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { and, eq, inArray, max, sql } from "drizzle-orm";
 import { MySqlUpdateBase } from "drizzle-orm/mysql-core";
 import { p2pParcelRequests } from "../../drizzle/p2p-schema";
+import { operationalEvidenceEvents } from "../../drizzle/operational-trace-schema";
 import {
   auditLogs, b2bDeliveries, deliveries, inAppNotifications, notificationPreferences, orders, pilotProfiles, products,
   savedAccountAddresses, stores, users, verifications,
@@ -1322,6 +1323,14 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     expect(result.success).toBe(true);
     const [saved] = await db.select().from(b2bDeliveries).where(eq(b2bDeliveries.id, id));
     expect(saved).toMatchObject({ status: "assigned", assignedPilotId: courier.id, preferredMode, deliveryMode });
+    const assignmentEvidence = await db.select({ actorUserId: operationalEvidenceEvents.actorUserId,
+      custodyToUserId: operationalEvidenceEvents.custodyToUserId,
+    }).from(operationalEvidenceEvents).where(and(
+      eq(operationalEvidenceEvents.targetType, "b2b"),
+      eq(operationalEvidenceEvents.targetId, id),
+      eq(operationalEvidenceEvents.eventType, "assignment"),
+    ));
+    expect(assignmentEvidence).toEqual([{ actorUserId: route === "pilot" ? courier.id : admin.id, custodyToUserId: courier.id }]);
     await expect(courier.api.operations.myPilotMissionById.query({ id, viewerId: courier.id }))
       .resolves.toMatchObject({ recordedDeliveryMode: deliveryMode, vehicleType: null });
     await expect(owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "assigned" }))

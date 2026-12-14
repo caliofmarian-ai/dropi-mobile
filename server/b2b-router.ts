@@ -777,6 +777,8 @@ export const b2bDeliveryRouter = router({
         throw new Error("Proof of delivery is required before a B2B mission can be delivered.");
       }
 
+      const pilotId = input.pilotId || delivery[0].assignedPilotId;
+
       // Build update payload
       const updateData: Record<string, any> = { status: input.newStatus };
 
@@ -831,7 +833,6 @@ export const b2bDeliveryRouter = router({
       });
 
       // Trigger rating hooks based on status
-      const pilotId = input.pilotId || delivery[0].assignedPilotId;
       if (input.newStatus === "delivered" && pilotId) {
         onB2bDeliveryCompleted(delivery[0].id, pilotId);
       } else if (input.newStatus === "failed" && pilotId) {
@@ -851,7 +852,7 @@ export const b2bDeliveryRouter = router({
         previousStatus,
         {
           estimatedArrival: input.estimatedArrival || delivery[0].estimatedArrival?.toISOString(),
-          pilotId: input.pilotId || delivery[0].assignedPilotId,
+          pilotId,
           deliveryMode: delivery[0].deliveryMode,
         }
       );

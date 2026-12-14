@@ -8,7 +8,7 @@
 
 ## 2026-12-14 — Keep B2B transport mode separate from assignment (#425)
 
-In isolated MySQL over HTTP, verify assignment by the authorized delivery partner and by the authorized administrator. Check a mission with only a transport preference and a mission with a recorded category that differs from the preference. The merchant order and courier mission show the persisted mode or an unavailable state. Physical Android acceptance remains open.
+In isolated MySQL over HTTP, verify assignment by the authorized delivery partner and by the authorized administrator. Check a mission with only a transport preference and a mission with a recorded category that differs from the preference. Both routes save the assignment and custody audit together. The merchant order and courier mission show the persisted mode or an unavailable state. Physical Android acceptance remains open.
 
 ## 2026-12-14 — Confirm the saved display currency for each request (#362)
 

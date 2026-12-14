@@ -7,7 +7,7 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ## M1 — Keep B2B transport mode separate from assignment (#425)
 
-- In isolated MySQL over HTTP, exercise both B2B assignment routes, with and without a recorded transport category. Check the stored preference, assignment and unchanged transport mode in the merchant and courier reads. Physical Android acceptance remains open.
+- In isolated MySQL over HTTP, exercise both B2B assignment routes, with and without a recorded transport category. Check the stored preference, assignment evidence and unchanged transport mode in the merchant and courier reads. Physical Android acceptance remains open.
 
 ## M1 — Confirm the saved display currency for each request (#362)
 
