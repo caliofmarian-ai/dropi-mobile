@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Open Marketplace order details from Notifications (#103, #76)
+
+Using separately authorized customer and merchant accounts, find a notice for an existing synthetic Marketplace order and tap **View order**. Verify the same order opens in the role’s normal detail screen and the action remains after the notice is marked read. A notice without a Marketplace order reference stays in the inbox without an order link. Record physical Android acceptance separately.
+
 ## 2026-12-14 — Load older notifications in the shared inbox (#76, #103)
 
 Open **Notifications** with an authorized account that has more than 50 synthetic notifications. Scroll to **Load older notifications**, interrupt connectivity for the next page, and verify that the displayed rows remain available with a retry. Restore connectivity and check that older rows follow in order. Account isolation and new arrivals are covered in isolated MySQL. Record physical Android acceptance separately.
