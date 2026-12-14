@@ -161,6 +161,7 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 ## M1 — Show unexpired offers first in the Community Offer moderation queue (#364)
 
 - In isolated MySQL, compare older expired offers with unexpired offers and verify that expiry moves an offer down on the next read. Both groups retain stable oldest-first ordering. An expired offer remains available for review and rejection. The existing public discovery and seller-history ordering tests still apply.
+- In the isolated moderation test, delay the approval audit until the offer expires. The moderator receives an expiry conflict, the queue still shows the pending offer, buyer discovery stays empty and the approval audit rolls back. The normal approval and rejection paths still record their decisions and audits together.
 
 ## M1 — Keep private parcel submission and its audit together (#362)
 

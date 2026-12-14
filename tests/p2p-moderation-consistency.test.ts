@@ -54,9 +54,11 @@ function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSaf
   const where = vi.fn<(condition: SQL) => Promise<[{ affectedRows: number }]>>();
   const set = vi.fn(() => ({ where }));
   const auditValues = vi.fn().mockResolvedValue(undefined);
+  const approvalRead = vi.fn(async () => [{ id: row.id }]);
   const tx = {
     update: () => ({ set }),
     insert: vi.fn(() => ({ values: auditValues })),
+    select: () => ({ from: () => ({ where: () => ({ limit: approvalRead }) }) }),
   };
   const photoFilter = vi.fn(async (_condition: SQL) => [{ count: photoCount }]);
   dbMock.getDb.mockResolvedValue({
@@ -67,7 +69,7 @@ function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSaf
     }),
     transaction: (callback: (connection: typeof tx) => unknown) => callback(tx),
   });
-  return Object.assign(where, { photoFilter, auditValues, insert: tx.insert });
+  return Object.assign(where, { photoFilter, auditValues, approvalRead, insert: tx.insert });
 }
 
 describe("Community Offer moderation consistency", () => {
@@ -146,6 +148,20 @@ describe("Community Offer moderation consistency", () => {
     await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "reject", note: "Missing item photo" }))
       .resolves.toEqual({ success: true, status: "rejected" });
     expect(where.photoFilter).not.toHaveBeenCalled();
+    expect(where.approvalRead).not.toHaveBeenCalled();
+  });
+
+  it("fails the approval when the final read reports that the listing expired", async () => {
+    const where = mockListingStore().mockResolvedValue([{ affectedRows: 1 }]);
+    where.approvalRead.mockResolvedValue([]);
+
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" })).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "This offer expired while saving. The approval was not recorded.",
+    });
+    expect(where.auditValues).toHaveBeenCalledOnce();
+    expect(where.approvalRead).toHaveBeenCalledOnce();
+    expect(where.auditValues.mock.invocationCallOrder[0]).toBeLessThan(where.approvalRead.mock.invocationCallOrder[0]);
   });
 
   it("records one decision and one audit event when two pending snapshots are reviewed", async () => {

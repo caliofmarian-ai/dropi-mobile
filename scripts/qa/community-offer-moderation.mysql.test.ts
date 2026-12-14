@@ -82,6 +82,29 @@ it("requires the offer photos and records each moderation decision together with
     await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT offer_review_qa_audit_failure`);
   }
 
+  await db.execute(sql.raw(`CREATE TRIGGER offer_review_qa_audit_delay BEFORE INSERT ON auditLogs FOR EACH ROW
+    BEGIN
+      IF NEW.action = 'p2p.community_offer.approved' AND NEW.userId = ${reviewer.id} THEN DO SLEEP(4.1); END IF;
+    END`));
+  try {
+    await db.update(p2pCommunityListings).set({ expiresAt: sql`DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 4 SECOND)` })
+      .where(eq(p2pCommunityListings.id, candidate.id));
+    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "This offer expired while saving. The approval was not recorded.",
+    });
+    const queue = await caller.pendingCommunityOffers({ viewerId: reviewer.id });
+    expect(queue).toContainEqual(expect.objectContaining({
+      id: candidate.id, status: "pending_review", moderatedBy: null, moderatedAt: null, moderationNote: null,
+    }));
+    expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+    expect(await readDecisionAudits()).toHaveLength(0);
+  } finally {
+    await db.execute(sql`DROP TRIGGER offer_review_qa_audit_delay`);
+  }
+
+  await db.update(p2pCommunityListings).set({ expiresAt: listing.expiresAt })
+    .where(eq(p2pCommunityListings.id, candidate.id));
   await expect(caller.moderateCommunityOffer(approve)).resolves.toEqual({ success: true, status: "approved" });
   const result = await caller.publicCommunityOffers({ zone, listingId: candidate.id });
   expect(result.total).toBe(1);
@@ -93,7 +116,7 @@ it("requires the offer photos and records each moderation decision together with
       details: { note: reject.note, policyVersion: MARKETPLACE_LISTING_POLICY_VERSION } }),
   ]));
   expect(await readDecisionAudits()).toHaveLength(2);
-});
+}, 20_000);
 
 it("keeps offer ordering stable and places expired moderation entries last", async () => {
   const database = new URL(process.env.DATABASE_URL || "");
