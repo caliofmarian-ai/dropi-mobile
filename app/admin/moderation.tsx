@@ -63,7 +63,7 @@ function ProductModerationQueue({ viewerId, token }: { viewerId: number; token: 
   const colors = useColors();
   const [filter, setFilter] = useState<ReviewStatus>("pending_review");
   const [page, setPage] = useState(0);
-  const [rejection, setRejection] = useState<{ productId: number; note: string } | null>(null);
+  const [rejection, setRejection] = useState<{ productId: number; revision: number; note: string } | null>(null);
   const decisionInFlight = useRef(false);
   const utils = trpc.useUtils();
   const queue = trpc.product.pendingReview.useQuery({
@@ -80,8 +80,11 @@ function ProductModerationQueue({ viewerId, token }: { viewerId: number; token: 
     setRejection(null);
   }
 
-  async function submitDecision(productId: number, action: "approve" | "reject") {
-    if (decisionInFlight.current || actionsPaused || !data?.products.some(({ id, status }) => id === productId && status === "pending_review")) return;
+  async function submitDecision(productId: number, revision: number, action: "approve" | "reject") {
+    if (decisionInFlight.current || actionsPaused) return;
+    if (!data?.products.some((product) =>
+      product.id === productId && product.status === "pending_review" && product.moderationRevision === revision,
+    )) return;
     const note = action === "reject" ? rejection?.note.trim() : "Approved by admin";
     if (!note) {
       Alert.alert("Rejection reason required", "Enter a reason before rejecting this product.");
@@ -90,9 +93,10 @@ function ProductModerationQueue({ viewerId, token }: { viewerId: number; token: 
 
     decisionInFlight.current = true;
     try {
-      await decision.mutateAsync({ viewerId, productId, action, note, expectedStatus: "pending_review" });
+      await decision.mutateAsync({ viewerId, productId, action, note, expectedStatus: "pending_review", expectedRevision: revision });
       setRejection(null);
     } catch (error) {
+      setRejection(null);
       Alert.alert("Could not save decision", error instanceof Error ? error.message : "Refresh the queue and try again.");
     } finally {
       await utils.product.pendingReview.invalidate();
@@ -233,11 +237,11 @@ function ProductModerationQueue({ viewerId, token }: { viewerId: number; token: 
                 {/* Action Buttons (only for pending) */}
                 {product.status === "pending_review" && (
                   <View className="p-4 border-t border-border">
-                    {rejection?.productId === product.id ? (
+                    {rejection?.productId === product.id && rejection.revision === product.moderationRevision ? (
                       <View className="gap-3">
                         <TextInput
                           value={rejection.note}
-                          onChangeText={(note) => setRejection({ productId: product.id, note })}
+                          onChangeText={(note) => setRejection({ productId: product.id, revision: product.moderationRevision, note })}
                           placeholder="Rejection reason (required)..."
                           placeholderTextColor={colors.muted}
                           multiline
@@ -255,7 +259,7 @@ function ProductModerationQueue({ viewerId, token }: { viewerId: number; token: 
                             </View>
                           </Pressable>
                           <Pressable
-                            onPress={() => void submitDecision(product.id, "reject")}
+                            onPress={() => void submitDecision(product.id, rejection.revision, "reject")}
                             disabled={actionsPaused}
                             style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1, flex: 1 }]}
                           >
@@ -272,7 +276,7 @@ function ProductModerationQueue({ viewerId, token }: { viewerId: number; token: 
                     ) : (
                       <View className="flex-row gap-3">
                         <Pressable
-                          onPress={() => setRejection({ productId: product.id, note: "" })}
+                          onPress={() => setRejection({ productId: product.id, revision: product.moderationRevision, note: "" })}
                           disabled={actionsPaused}
                           style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1, flex: 1 }]}
                         >
@@ -281,7 +285,7 @@ function ProductModerationQueue({ viewerId, token }: { viewerId: number; token: 
                           </View>
                         </Pressable>
                         <Pressable
-                          onPress={() => void submitDecision(product.id, "approve")}
+                          onPress={() => void submitDecision(product.id, product.moderationRevision, "approve")}
                           disabled={actionsPaused}
                           style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1, flex: 1 }]}
                         >

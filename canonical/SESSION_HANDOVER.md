@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Bind Marketplace decisions to the recorded review revision (#71)
+
+A decision on **Review Pending Products** in a compatible Android build sends the revision from its product card. The server checks it under the product lock. Review an edited or resubmitted listing afresh if the decision conflicts. Isolated HTTP QA covers an edit while Pending, rejection followed by resubmission, and approval from the refreshed queue. Verify on a compatible standalone APK and physical Android separately.
+
 ## 2026-12-13 — Read the Marketplace moderation queue by status (#71)
 
 Open **Marketplace Overview → Review Pending Products** with an authorized system administrator. Pending, Approved and Rejected show their saved lists and counts. Use **Retry** after a failed read. A moderator action reconciles against the server and rejects a stale pending status. Verify the three tabs and the decision result on the installed Android release separately.

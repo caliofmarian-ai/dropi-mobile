@@ -743,7 +743,35 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(readCorrection()).resolves.toMatchObject({ status: "pending_review", images: [correctionPhoto], isActive: false });
   await expect(client().product.getById.query({ id: correction.productId, zone })).resolves.toBeNull();
   expect((await fetchPhoto(correctionPhoto)).status).toBe(401);
-  await admin.api.product.moderate.mutate({ productId: correction.productId, action: "approve" });
+  const reviewRevision = async () => {
+    const listing = (await readModerationQueue("pending_review")).products.find(({ id }) => id === correction.productId);
+    expect(listing).toBeDefined();
+    return listing!.moderationRevision;
+  };
+  const submitCorrectionDecision = (expectedRevision: number, action: "approve" | "reject") =>
+    admin.api.product.moderate.mutate({
+      viewerId: admin.id, productId: correction.productId, expectedStatus: "pending_review", expectedRevision, action,
+    });
+  const firstReview = await reviewRevision();
+  await outsider.api.product.update.mutate({
+    productId: correction.productId, description: "Synthetic pending catalogue edit.",
+  });
+  const editedReview = await reviewRevision();
+  expect(editedReview).toBeGreaterThan(firstReview);
+  await expect(submitCorrectionDecision(firstReview, "approve")).rejects.toMatchObject({
+    data: { code: "CONFLICT" }, message: "This listing changed. Refresh and review it again.",
+  });
+  expect(await reviewRevision()).toBe(editedReview);
+  await expect(submitCorrectionDecision(editedReview, "reject")).resolves.toEqual({ success: true });
+  await expect(outsider.api.product.submitForReview.mutate(correction))
+    .resolves.toMatchObject({ success: true, action: "pending_review" });
+  const resubmittedReview = await reviewRevision();
+  expect(resubmittedReview).toBeGreaterThan(editedReview);
+  await expect(submitCorrectionDecision(editedReview, "approve")).rejects.toMatchObject({
+    data: { code: "CONFLICT" }, message: "This listing changed. Refresh and review it again.",
+  });
+  expect(await reviewRevision()).toBe(resubmittedReview);
+  await expect(submitCorrectionDecision(resubmittedReview, "approve")).resolves.toEqual({ success: true });
   await expect(client().product.getById.query({ id: correction.productId, zone }))
     .resolves.toMatchObject({ status: "approved", images: [correctionPhoto] });
 

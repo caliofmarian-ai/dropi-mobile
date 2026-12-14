@@ -41,6 +41,8 @@ import { updateStoreTrustScore } from "./trust-engine";
 import { getMerchantPortfolioSummary } from "./merchant-portfolio-service";
 import { FIAT_CURRENCIES, isStorableFixedPrice } from "../shared/fiat-currency";
 
+const nextModerationRevision = sql`${products.moderationRevision} + 1`;
+
 const MARKETPLACE_CATEGORY_LABELS = MARKETPLACE_CATEGORY_POLICIES.map((policy) => policy.label);
 
 const productWeightSchema = z.number()
@@ -171,10 +173,10 @@ export const storeRouter = router({
         // Moving a store changes the market in which its listings are visible.
         // Approved listings must be revalidated before becoming public in the new zone.
         await db.update(products)
-          .set({ zone: updateData.zone, status: "pending_review", isActive: false })
+          .set({ zone: updateData.zone, status: "pending_review", isActive: false, moderationRevision: nextModerationRevision })
           .where(and(eq(products.storeId, store.id), eq(products.status, "approved")));
         await db.update(products)
-          .set({ zone: updateData.zone })
+          .set({ zone: updateData.zone, moderationRevision: nextModerationRevision })
           .where(and(eq(products.storeId, store.id), or(
             eq(products.status, "draft"),
             eq(products.status, "pending_review"),
@@ -452,7 +454,7 @@ export const productRouter = router({
         const activeStore = tx.select({ id: stores.id }).from(stores).where(and(
           eq(stores.id, store.id), eq(stores.ownerId, user.id), eq(stores.status, "active"),
         ));
-        const [write] = await tx.update(products).set(updateData).where(and(
+        const [write] = await tx.update(products).set({ ...updateData, moderationRevision: nextModerationRevision }).where(and(
           eq(products.id, product.id),
           input.expectedStatus ? exists(activeStore) : undefined,
         ));
@@ -627,6 +629,7 @@ export const productRouter = router({
         ));
         const [write] = await tx.update(products).set({
           status: action,
+          moderationRevision: nextModerationRevision,
           isActive: action === "approved",
           moderationNote: moderationResult.violations.length > 0 || autoModerated ? moderationNote : null,
           ...(autoModerated ? { moderatedBy: null, moderatedAt: new Date() } : {}),
@@ -807,6 +810,7 @@ export const productRouter = router({
       productId: z.number(),
       action: z.enum(["approve", "reject"]),
       expectedStatus: z.literal("pending_review").optional(),
+      expectedRevision: z.number().int().min(0).max(4_294_967_295).optional(),
       note: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -820,8 +824,11 @@ export const productRouter = router({
       return db.transaction(async (tx) => {
         const [product] = await tx.select().from(products).where(eq(products.id, input.productId)).for("update");
         if (!product) throw new Error("Product not found");
-        if (input.expectedStatus && product.status !== input.expectedStatus) {
+        if ((input.expectedStatus || input.expectedRevision !== undefined) && product.status !== "pending_review") {
           throw new TRPCError({ code: "CONFLICT", message: "This product is no longer pending review." });
+        }
+        if (input.expectedRevision !== undefined && product.moderationRevision !== input.expectedRevision) {
+          throw new TRPCError({ code: "CONFLICT", message: "This listing changed. Refresh and review it again." });
         }
 
         if (input.action === "approve") {
@@ -852,6 +859,7 @@ export const productRouter = router({
 
         await tx.update(products).set({
           status: newStatus,
+          moderationRevision: nextModerationRevision,
           isActive: input.action === "approve",
           moderationNote: input.note || null,
           moderatedBy: moderator.id,

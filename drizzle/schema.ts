@@ -353,6 +353,7 @@ export const products = mysqlTable("products", {
   zone: varchar("zone", { length: 100 }).notNull(),
   // Moderation
   status: mysqlEnum("status", ["draft", "pending_review", "approved", "rejected", "suspended"]).default("draft").notNull(),
+  moderationRevision: int("moderationRevision", { unsigned: true }).default(0).notNull(),
   moderationNote: text("moderationNote"),
   moderatedBy: int("moderatedBy"),
   moderatedAt: timestamp("moderatedAt"),
