@@ -22,7 +22,7 @@ import { hashOneTimeCode } from "../../server/account-lifecycle";
 import { createUser, getDb, getUserById } from "../../server/db";
 import { createBulkNotifications, createInAppNotification } from "../../server/create-notification";
 import { sendVerificationPush } from "../../server/preference-aware-push";
-import { sendPushToUser } from "../../server/push-notifications";
+import { getPushProviderStatus, sendPushToUser } from "../../server/push-notifications";
 import {
   authorizeTrackingSession,
   isB2bBroadcastCurrent,
@@ -37,9 +37,14 @@ vi.mock("../../server/_core/mail", async (original) => ({
   ...(await original<typeof import("../../server/_core/mail")>()), sendPlatformEmail: vi.fn(),
 }));
 vi.mock("../../server/_core/notification", () => ({ notifyOwner: vi.fn().mockResolvedValue(true) }));
-vi.mock("../../server/push-notifications", async (original) => ({
-  ...(await original<typeof import("../../server/push-notifications")>()), sendPushToUser: vi.fn().mockResolvedValue(0),
-}));
+vi.mock("../../server/push-notifications", async (original) => {
+  const push = await original<typeof import("../../server/push-notifications")>();
+  return {
+    ...push,
+    getPushProviderStatus: vi.fn(push.getPushProviderStatus),
+    sendPushToUser: vi.fn().mockResolvedValue(0),
+  };
+});
 const mail = vi.mocked(sendPlatformEmail);
 const app = express();
 app.use(express.json());
@@ -1272,6 +1277,28 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   const directLogin = await client().dropiAuth.login.mutate({ identifier: email, password });
   let direct = client(directLogin.token);
+  await expect(direct.notifications.getSystemStats.query()).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(direct.notifications.sendTestPush.mutate()).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+
+  vi.mocked(getPushProviderStatus)
+    .mockReturnValueOnce({ provider: "FCM", configured: true, projectId: "qa-firebase" })
+    .mockReturnValueOnce({ provider: "EXPO_FALLBACK", configured: false });
+  await expect(admin.notifications.getSystemStats.query()).resolves.toMatchObject({ push: { fcmConfigured: true } });
+  await expect(admin.notifications.getSystemStats.query()).resolves.toMatchObject({ push: { fcmConfigured: false } });
+
+  const testPush = () => admin.notifications.sendTestPush.mutate();
+  await expect(testPush()).resolves.toMatchObject({ success: false, message: expect.stringContaining("No registered push tokens") });
+  await admin.notifications.registerPushToken.mutate({ token: `synthetic-${randomUUID()}`, platform: "android" });
+  vi.mocked(sendPushToUser).mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+  await expect(testPush()).resolves.toMatchObject({
+    success: true, sent: 1, failed: 0,
+    message: "Push provider accepted 1 test request(s). Check the device for receipt.",
+  });
+  await expect(testPush()).resolves.toMatchObject({
+    success: false, sent: 0, failed: 1,
+    message: expect.stringContaining("accepted no test requests"),
+  });
+
   const store = (await getDb())!;
   const sameSecond = new Date("2026-01-03T10:00:00Z");
   const orderScenarios = [

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Report push transport configuration and test acceptance (#76, #114)
+
+The admin monitoring screen uses the running push transport configuration. On an authorized Android device, use the existing FCM test only when the account, device and transport are approved. Record the provider result and actual receipt on the device as separate evidence. Isolated HTTP QA covers both provider configuration states, provider acceptance and rejection, and the admin-only boundary.
+
 ## 2026-12-14 — Apply the verification push preference (#76, #103)
 
 Turn off **Push Notifications → Verification** for an authorized test account. In an isolated environment, verify that routine role and document decisions continue to be recorded and do not call the push transport. Re-enable the setting and verify that a routine decision can reach the transport. Check the existing alert when operational verification is lost separately. Physical receipt requires an authorized device and an approved test integration.

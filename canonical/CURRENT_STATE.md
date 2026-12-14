@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Admin → System Monitoring → Push Notifications**, FCM Status reflects the configuration selected by the running push transport. The admin test reports provider acceptance and directs the tester to check the device for receipt. The existing Android client uses both responses. Physical push receipt remains open in #76 and #114.
+
 In **Notifications → Notification Preferences → Push Notifications → Verification**, the server applies the saved setting to routine role and document decision pushes. The existing operational-verification suspension alert is still sent through its existing path. The current APK already saves this preference. Physical push receipt is tracked separately in #76.
 
 In **Notifications → Notification Preferences → In-App Notifications**, the server applies the account’s saved choices to new notices, including bulk notices. Previously received notices remain in the inbox, and security notices retain their existing exception. This works with existing APK preference and inbox calls. Physical Android acceptance is tracked in #76.

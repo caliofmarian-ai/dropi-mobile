@@ -7,6 +7,7 @@ import { eq, and, asc, count, desc, lt, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, adminProcedure } from "./_core/trpc";
 import { getDb } from "./db";
+import { getPushProviderStatus } from "./push-notifications";
 import { pushTokens, inAppNotifications, notificationPreferences, users } from "../drizzle/schema";
 import * as fs from "fs";
 import * as path from "path";
@@ -355,9 +356,7 @@ export const notificationRouter = router({
     const unreadNotifs = await db.select({ count: sql<number>`count(*)` }).from(inAppNotifications).where(eq(inAppNotifications.isRead, false));
     const last24h = await db.select({ count: sql<number>`count(*)` }).from(inAppNotifications).where(sql`${inAppNotifications.createdAt} > NOW() - INTERVAL 24 HOUR`);
 
-    // FCM config status
-    const configPath = path.join(process.cwd(), ".config", "fcm-service-account.json");
-    const fcmConfigured = fs.existsSync(configPath);
+    const fcmConfigured = getPushProviderStatus().configured;
 
     // WebSocket stats (from global tracking)
     const wsNotifModule = await import("./ws-notifications");
@@ -437,13 +436,15 @@ export const notificationRouter = router({
       const pushModule = await import("./push-notifications");
       const sent = await pushModule.sendPushToUser(userId, {
         title: "DROPi Test Push",
-        body: "If you see this, push notifications are working correctly!",
+        body: "If this notification appears, this device received the DROPi test.",
         data: { type: "test", timestamp: new Date().toISOString() },
         priority: "high",
       });
       return {
         success: sent > 0,
-        message: sent > 0 ? `Test push sent to ${sent} device(s)` : "No devices received the push (FCM may not be configured)",
+        message: sent > 0
+          ? `Push provider accepted ${sent} test request(s). Check the device for receipt.`
+          : "The push provider accepted no test requests. Check provider configuration and device registration.",
         sent,
         failed: tokens.length - sent,
       };
