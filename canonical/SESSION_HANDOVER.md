@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Keep photo evidence current through Community Offer approval (#364)
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, review a synthetic listing whose required photo is withdrawn before the approval transaction. Confirm that the queue retains the pending offer and that Marketplace does not show it. A listing with all required photos can still be approved. The isolated MySQL scenario verifies the current attachment and decision audit. Physical Android acceptance remains open.
+
 ## 2026-12-14 — Keep B2B transport mode separate from assignment (#425)
 
 In isolated MySQL over HTTP, verify assignment by the authorized delivery partner and by the authorized administrator. Check a mission with only a transport preference and a mission with a recorded category that differs from the preference. Both routes save the assignment and custody audit together. The merchant order and courier mission show the persisted mode or an unavailable state. Physical Android acceptance remains open.

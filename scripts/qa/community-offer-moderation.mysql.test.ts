@@ -62,6 +62,26 @@ it("requires the offer photos and records each moderation decision together with
     eq(auditLogs.resourceType, "p2p_community_offer"),
     eq(auditLogs.userId, reviewer.id),
   ));
+  const startTransaction = db.transaction.bind(db);
+  const withdrawPhotoBeforeDecision = vi.spyOn(db, "transaction").mockImplementationOnce(async (callback, config) => {
+    await db.update(p2pListingMedia).set({ listingId: source.id }).where(eq(p2pListingMedia.mediaUid, photoId));
+    return startTransaction(callback, config);
+  });
+  try {
+    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("item photos are missing"),
+    });
+    expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
+      expect.objectContaining({ id: candidate.id, status: "pending_review", moderatedAt: null }),
+    );
+    expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+    expect(await readDecisionAudits()).toHaveLength(0);
+  } finally {
+    withdrawPhotoBeforeDecision.mockRestore();
+    await db.update(p2pListingMedia).set({ listingId: candidate.id }).where(eq(p2pListingMedia.mediaUid, photoId));
+  }
+
   // Fail only the Domain audit inserts, leaving the generic procedure audit intact.
   await db.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT offer_review_qa_audit_failure
