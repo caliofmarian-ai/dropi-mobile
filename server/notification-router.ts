@@ -3,12 +3,21 @@
  * Handles push token registration, in-app notifications, and user notification preferences.
  */
 import { z } from "zod";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, count, desc } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, adminProcedure } from "./_core/trpc";
 import { getDb } from "./db";
 import { pushTokens, inAppNotifications, notificationPreferences } from "../drizzle/schema";
 import * as fs from "fs";
 import * as path from "path";
+
+const notificationViewer = z.object({ viewerId: z.number().int().positive().optional() });
+
+function assertNotificationViewer(viewerId: number | undefined, userId: number) {
+  if (viewerId !== undefined && viewerId !== userId) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Notifications belong to the signed-in account." });
+  }
+}
 
 export const notificationRouter = router({
   // ============================================================
@@ -78,21 +87,22 @@ export const notificationRouter = router({
 
   /** Get paginated list of in-app notifications for current user */
   getNotifications: protectedProcedure
-    .input(z.object({
+    .input(notificationViewer.extend({
       limit: z.number().min(1).max(50).default(20),
       offset: z.number().min(0).default(0),
     }).optional())
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new Error("Database unavailable");
       const userId = ctx.user!.id;
+      assertNotificationViewer(input?.viewerId, userId);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notifications unavailable." });
       const limit = input?.limit ?? 20;
       const offset = input?.offset ?? 0;
 
       const notifications = await db.select()
         .from(inAppNotifications)
         .where(eq(inAppNotifications.userId, userId))
-        .orderBy(desc(inAppNotifications.createdAt))
+        .orderBy(desc(inAppNotifications.createdAt), desc(inAppNotifications.id))
         .limit(limit)
         .offset(offset);
 
@@ -101,28 +111,31 @@ export const notificationRouter = router({
 
   /** Get unread notification count */
   getUnreadCount: protectedProcedure
-    .query(async ({ ctx }) => {
-      const db = await getDb();
-      if (!db) return { count: 0 };
+    .input(notificationViewer.optional())
+    .query(async ({ ctx, input }) => {
       const userId = ctx.user!.id;
+      assertNotificationViewer(input?.viewerId, userId);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notifications unavailable." });
 
-      const unread = await db.select()
+      const [unread] = await db.select({ count: count() })
         .from(inAppNotifications)
         .where(and(
           eq(inAppNotifications.userId, userId),
           eq(inAppNotifications.isRead, false)
         ));
 
-      return { count: unread.length };
+      return { count: unread?.count ?? 0 };
     }),
 
   /** Mark a single notification as read */
   markAsRead: protectedProcedure
-    .input(z.object({ notificationId: z.number() }))
+    .input(notificationViewer.extend({ notificationId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new Error("Database unavailable");
       const userId = ctx.user!.id;
+      assertNotificationViewer(input?.viewerId, userId);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notifications unavailable." });
 
       await db.update(inAppNotifications)
         .set({ isRead: true })
@@ -136,10 +149,12 @@ export const notificationRouter = router({
 
   /** Mark all notifications as read */
   markAllAsRead: protectedProcedure
-    .mutation(async ({ ctx }) => {
-      const db = await getDb();
-      if (!db) throw new Error("Database unavailable");
+    .input(notificationViewer.optional())
+    .mutation(async ({ ctx, input }) => {
       const userId = ctx.user!.id;
+      assertNotificationViewer(input?.viewerId, userId);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notifications unavailable." });
 
       await db.update(inAppNotifications)
         .set({ isRead: true })

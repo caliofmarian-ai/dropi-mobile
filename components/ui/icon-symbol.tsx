@@ -35,6 +35,8 @@ const MAPPING = {
   "gear": "settings",
   "questionmark.circle": "help",
   "shield.fill": "shield",
+  "checkmark.shield.fill": "verified-user",
+  "tag.fill": "local-offer",
   "dollarsign.circle.fill": "attach-money",
   "cart.fill": "shopping-cart",
 } as IconMapping;

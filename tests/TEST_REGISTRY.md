@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Read and mark notifications for the signed-in account (#103, #76)
+
+- In isolated MySQL over HTTP, verify ordering when timestamps tie, legacy and scoped reads, unread counts, single and bulk read actions, and rejection of an account mismatch. Verify that a different account's notification stays unread. The Android source contract covers both inbox entry points, scoped badge reads and retry state. Record authenticated physical results separately.
+
 ## M1 — Verify completed B2B deliveries in courier history (#103)
 
 - In isolated MySQL over HTTP, verify the existing no-input history request and the account-scoped request return the same completed rows, the recorded 90-minute duration remains, a reversed interval has no duration and a legacy row with no completion timestamp retains its compatibility sort date. Verify the mismatched account request is rejected and a merchant sees no courier rows. The client contract covers retry, empty state and truthful completion evidence. Record physical Android acceptance separately.

@@ -1115,6 +1115,44 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(staffSummary()).resolves.toMatchObject({
     completedOrderTotals: { ...staffTotals, unavailableOrders: staffTotals.unavailableOrders + 4 },
   });
+
+  const createdAt = new Date(Date.now() + 60_000);
+  const notice = { title: "Synthetic inbox evidence", body: "Isolated HTTP QA", createdAt };
+  const [firstNotice, latestNotice, otherNotice] = await db.insert(inAppNotifications).values([
+    { ...notice, userId: courier.id },
+    { ...notice, userId: courier.id },
+    { ...notice, userId: owner.id },
+  ]).$returningId();
+  const courierInbox = courier.api.notifications;
+  const courierViewer = { viewerId: courier.id };
+  const ownerViewer = { viewerId: owner.id };
+  const listOwnNotices = () => courierInbox.getNotifications.query({ ...courierViewer, limit: 2 });
+  const expectedIds = [latestNotice.id, firstNotice.id];
+  expect((await listOwnNotices()).notifications.map(({ id }) => id)).toEqual(expectedIds);
+  await expect(courierInbox.getNotifications.query({ limit: 2 })).resolves.toEqual(await listOwnNotices());
+  const unreadBefore = await courierInbox.getUnreadCount.query();
+  expect(unreadBefore.count).toBeGreaterThanOrEqual(2);
+  await expect(courierInbox.getUnreadCount.query(courierViewer)).resolves.toEqual(unreadBefore);
+
+  const forbidden = { data: { code: "FORBIDDEN" } };
+  await Promise.all([
+    expect(courierInbox.getNotifications.query(ownerViewer)).rejects.toMatchObject(forbidden),
+    expect(courierInbox.getUnreadCount.query(ownerViewer)).rejects.toMatchObject(forbidden),
+    expect(courierInbox.markAsRead.mutate({ ...ownerViewer, notificationId: otherNotice.id })).rejects.toMatchObject(forbidden),
+    expect(courierInbox.markAllAsRead.mutate(ownerViewer)).rejects.toMatchObject(forbidden),
+  ]);
+  await courierInbox.markAsRead.mutate({ ...courierViewer, notificationId: otherNotice.id });
+  await courierInbox.markAsRead.mutate({ ...courierViewer, notificationId: latestNotice.id });
+  await expect(courierInbox.getUnreadCount.query(courierViewer)).resolves.toEqual({ count: unreadBefore.count - 1 });
+  await expect(listOwnNotices()).resolves.toMatchObject({
+    notifications: [{ id: latestNotice.id, isRead: true }, { id: firstNotice.id, isRead: false }],
+  });
+
+  await courierInbox.markAllAsRead.mutate(courierViewer);
+  await expect(courierInbox.getUnreadCount.query(courierViewer)).resolves.toEqual({ count: 0 });
+  await expect(owner.api.notifications.getNotifications.query({ ...ownerViewer, limit: 1 })).resolves.toMatchObject({
+    notifications: [{ id: otherNotice.id, isRead: false }],
+  });
 }, 10_000); // This scenario includes real HTTP, MySQL and several authenticated role handoffs.
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {

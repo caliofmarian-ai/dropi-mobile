@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Notifications**, the tab and the separate screen load the same inbox for the signed-in account. A failed read offers retry. An empty inbox is shown after a successful read. The unread badge and read actions use the same account, and earlier clients can still use their existing notification calls. Authenticated physical acceptance remains in #103.
+
 In **History → Mission History**, the delivery partner sees completed B2B deliveries for the signed-in account. A failed read offers a retry and only a successful empty read shows no completed missions. Recorded pickup and delivery timestamps determine duration. A missing completion date or invalid duration is explicit, and the screen omits unrecorded distance. The former APK query and fields remain compatible. Authenticated physical acceptance remains in #103.
 
 In Marketplace order details, the customer and merchant see the stored pickup and destination separately. The screen labels an unrecorded stop or total package weight as unavailable. Both views keep their existing order access and transition rules. Authenticated physical acceptance remains in #103.

@@ -13,15 +13,16 @@ interface NotificationBadgeTabProps {
 }
 
 export function NotificationBadgeTab({ color, size = 28 }: NotificationBadgeTabProps) {
-  const { user, isDemo } = useDropiAuth();
-
-  // Only fetch unread count if user is authenticated (not demo mode without server session)
-  const { data } = trpc.notifications.getUnreadCount.useQuery(undefined, {
-    enabled: !!user && !isDemo,
-    refetchInterval: 30000, // Refresh every 30 seconds
+  const { user, loading, token } = useDropiAuth();
+  const viewerId = user?.id;
+  const enabled = !loading && !!token && viewerId != null;
+  const unread = trpc.notifications.getUnreadCount.useQuery({ viewerId }, {
+    enabled,
+    refetchInterval: 30000,
+    trpc: { abortOnUnmount: true },
   });
 
-  const unreadCount = data?.count ?? 0;
+  const unreadCount = enabled && unread.isSuccess && !unread.isPaused ? unread.data.count : 0;
 
   return (
     <View style={{ width: size + 8, height: size + 4, alignItems: "center", justifyContent: "center" }}>
