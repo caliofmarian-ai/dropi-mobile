@@ -34,3 +34,26 @@ describe("B2B state-transition push integration", () => {
     }
   });
 });
+
+describe("Notification inbox integration", () => {
+  it("uses the account-scoped workflow from the tab and the standalone screen", () => {
+    expect(source("app/(tabs)/notifications.tsx")).toContain("<NotificationInbox />");
+    expect(source("app/notifications/index.tsx")).toContain("<NotificationInbox showBack />");
+    const inbox = source("components/notification-inbox.tsx");
+    expect(inbox).toContain("<AccountNotificationInbox key={viewerId}");
+    expect(inbox).toContain("getNotifications.useQuery({ viewerId,");
+    expect(inbox).toContain("getUnreadCount.useQuery({ viewerId }");
+    expect(inbox).toContain("markAsRead.mutate({ viewerId, notificationId:");
+    expect(inbox).toContain("markAllAsRead.mutate({ viewerId })");
+    expect(source("components/notification-badge-tab.tsx")).toContain("getUnreadCount.useQuery({ viewerId }");
+  });
+
+  it("distinguishes unavailable, loading and successfully empty results", () => {
+    const inbox = source("components/notification-inbox.tsx");
+    expect(inbox).toContain("feed.isError || feed.isPaused");
+    expect(inbox).toContain("ListEmptyComponent={unavailable || loadingInbox ?");
+    expect(inbox).toContain('unavailableMessage="Notifications unavailable"');
+    expect(inbox).toContain("onRetry={refresh}");
+    expect(inbox).toContain("No notifications yet");
+  });
+});

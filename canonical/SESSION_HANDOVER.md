@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Treat a failed notification read as unavailable (#103, #76)
+
+Open **Notifications** from the tab and from an existing link to the inbox with an authorized account. Check the same newest-first list in both places, tap an unread row, and verify **Read all** updates the badge. Interrupt connectivity and verify the retry state. Switch between authorized roles and check each inbox separately. Record physical Android acceptance separately.
+
 ## 2026-12-14 — Verify completed B2B deliveries in courier history (#103)
 
 As the authorized delivery partner, open **History → Mission History** for synthetic delivered B2B rows. Check a recorded duration, a reversed timestamp pair and a missing completion date. Check a failed read and retry, then confirm the account-scoped result. Record physical Android acceptance separately.

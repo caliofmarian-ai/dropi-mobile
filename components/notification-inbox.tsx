@@ -1,0 +1,243 @@
+import { type ComponentProps, useCallback } from "react";
+import { useIsFocused } from "@react-navigation/native";
+import type { inferRouterOutputs } from "@trpc/server";
+import { Text, View, FlatList, Pressable, RefreshControl } from "react-native";
+import { useRouter } from "expo-router";
+import { ScreenContainer } from "@/components/screen-container";
+import { useColors } from "@/hooks/use-colors";
+import { trpc } from "@/lib/trpc";
+import { IconSymbol } from "@/components/ui/icon-symbol";
+import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
+import { useDropiAuth } from "@/lib/auth-context";
+import { safeGoBack } from "@/lib/safe-back";
+import type { AppRouter } from "@/server/routers";
+
+type InboxNotification = inferRouterOutputs<AppRouter>["notifications"]["getNotifications"]["notifications"][number];
+
+const CATEGORY_ICONS: Record<string, { icon: ComponentProps<typeof IconSymbol>["name"]; color: string }> = {
+  verification: { icon: "checkmark.shield.fill", color: "#22C55E" },
+  mission: { icon: "airplane", color: "#3B82F6" },
+  order: { icon: "cart.fill", color: "#8B5CF6" },
+  system: { icon: "gear", color: "#6B7280" },
+  promotion: { icon: "tag.fill", color: "#F59E0B" },
+  security: { icon: "shield.fill", color: "#EF4444" },
+  general: { icon: "bell.fill", color: "#0a7ea4" },
+};
+
+function formatTimeAgo(value: InboxNotification["createdAt"]): string {
+  const now = new Date();
+  const date = new Date(value);
+  const diffMs = now.getTime() - date.getTime();
+  if (!Number.isFinite(diffMs)) return "Date unavailable";
+  const diffMin = Math.floor(diffMs / 60000);
+  if (diffMin < 1) return "Now";
+  if (diffMin < 60) return `${diffMin}m`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `${diffHours}h`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 7) return `${diffDays}d`;
+  return date.toLocaleDateString("en-US", { day: "numeric", month: "short" });
+}
+
+export function NotificationInbox({ showBack = false }: { showBack?: boolean }) {
+  const router = useRouter();
+  const focused = useIsFocused();
+  const { user, loading, token } = useDropiAuth();
+  const viewerId = user?.id;
+  if (!focused) return null;
+  if (loading || !token || viewerId == null) {
+    return (
+      <ScreenContainer className="px-4 pt-4">
+        <View className="flex-row items-center">
+          {showBack && (
+            <Pressable accessibilityRole="button" className="min-h-11 justify-center px-2" onPress={() => safeGoBack(router)}>
+              <Text className="text-sm text-primary">Back</Text>
+            </Pressable>
+          )}
+          <Text className="text-lg font-bold text-foreground">Notifications</Text>
+        </View>
+        <Text className="text-sm text-muted mt-2">
+          {loading ? "Loading account…" : "Sign in to see notifications."}
+        </Text>
+      </ScreenContainer>
+    );
+  }
+  return <AccountNotificationInbox key={viewerId} viewerId={viewerId} showBack={showBack} />;
+}
+
+const readOptions = {
+  refetchOnMount: "always",
+  gcTime: 0,
+  networkMode: "always",
+  retry: false,
+  trpc: { abortOnUnmount: true },
+} as const;
+
+function AccountNotificationInbox({ viewerId, showBack }: { viewerId: number; showBack: boolean }) {
+  const colors = useColors();
+  const router = useRouter();
+  const utils = trpc.useUtils();
+  const feed = trpc.notifications.getNotifications.useQuery({ viewerId, limit: 50, offset: 0 }, readOptions);
+  const unread = trpc.notifications.getUnreadCount.useQuery({ viewerId }, readOptions);
+  const { refetch: refetchFeed } = feed;
+  const { refetch: refetchUnread } = unread;
+
+  const refresh = useCallback(() => {
+    void refetchFeed({ cancelRefetch: false });
+    void refetchUnread({ cancelRefetch: false });
+  }, [refetchFeed, refetchUnread]);
+  useRefreshOnForeground(true, refresh);
+
+  const refreshReadStatus = async () => {
+    await Promise.all([
+      utils.notifications.getNotifications.invalidate(),
+      utils.notifications.getUnreadCount.invalidate(),
+    ]);
+  };
+  const markAsRead = trpc.notifications.markAsRead.useMutation({ onSuccess: refreshReadStatus });
+  const markAllAsRead = trpc.notifications.markAllAsRead.useMutation({ onSuccess: refreshReadStatus });
+  const updating = markAsRead.isPending || markAllAsRead.isPending;
+  const updateFailed = markAsRead.isError || markAllAsRead.isError;
+  const unavailable = feed.isError || feed.isPaused;
+  const loadingInbox = !feed.isPaused && (feed.isFetching || feed.isPending);
+  const notifications = feed.isSuccess && !unavailable && !loadingInbox ? feed.data.notifications : [];
+  const unreadCount = unread.isSuccess && !unread.isPaused ? unread.data.count : 0;
+
+  const renderNotification = ({ item }: { item: InboxNotification }) => {
+    const categoryInfo = CATEGORY_ICONS[item.category] || CATEGORY_ICONS.general;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        disabled={updating || item.isRead}
+        onPress={() => {
+          markAllAsRead.reset();
+          markAsRead.mutate({ viewerId, notificationId: item.id });
+        }}
+        style={({ pressed }) => [
+          {
+            flexDirection: "row",
+            padding: 16,
+            borderBottomWidth: 0.5,
+            borderBottomColor: colors.border,
+            backgroundColor: item.isRead ? "transparent" : (colors.primary + "08"),
+            opacity: pressed ? 0.7 : 1,
+          },
+        ]}
+      >
+        <View style={{
+          width: 40,
+          height: 40,
+          borderRadius: 20,
+          backgroundColor: categoryInfo.color + "15",
+          alignItems: "center",
+          justifyContent: "center",
+          marginRight: 12,
+        }}>
+          <IconSymbol name={categoryInfo.icon} size={20} color={categoryInfo.color} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <Text
+              className="text-foreground font-semibold text-sm"
+              style={{ flex: 1 }}
+              numberOfLines={1}
+            >
+              {item.title}
+            </Text>
+            <Text className="text-muted text-xs ml-2">
+              {formatTimeAgo(item.createdAt)}
+            </Text>
+          </View>
+          <Text className="text-muted text-xs mt-1" numberOfLines={2}>
+            {item.body}
+          </Text>
+          {!item.isRead && (
+            <View style={{
+              position: "absolute",
+              right: 0,
+              top: 4,
+              width: 8,
+              height: 8,
+              borderRadius: 4,
+              backgroundColor: colors.primary,
+            }} />
+          )}
+        </View>
+      </Pressable>
+    );
+  };
+
+  return (
+    <ScreenContainer>
+      {/* Header */}
+      <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
+        {showBack && (
+          <Pressable accessibilityRole="button" className="min-h-11 justify-center px-2" onPress={() => safeGoBack(router)}>
+            <Text className="text-sm text-primary">Back</Text>
+          </Pressable>
+        )}
+        <Text className="text-lg font-bold text-foreground flex-1">Notifications</Text>
+        <View className="flex-row items-center gap-3">
+          {unreadCount > 0 && !unavailable && !loadingInbox && (
+            <Pressable
+              accessibilityRole="button"
+              disabled={updating}
+              onPress={() => {
+                markAsRead.reset();
+                markAllAsRead.mutate({ viewerId });
+              }}
+              style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }]}
+            >
+              <Text className="text-sm text-primary font-medium">Read all</Text>
+            </Pressable>
+          )}
+          {!showBack && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Notification preferences"
+              onPress={() => router.push("/notifications/preferences")}
+              style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }]}
+            >
+              <IconSymbol name="gear" size={22} color={colors.muted} />
+            </Pressable>
+          )}
+        </View>
+      </View>
+
+      {/* Unread badge */}
+      {unreadCount > 0 && (
+        <View className="px-4 py-2 bg-surface">
+          <Text className="text-xs text-muted">
+            {unreadCount} {unreadCount === 1 ? "unread notification" : "unread notifications"}
+          </Text>
+        </View>
+      )}
+
+      {updateFailed && (
+        <Text accessibilityLiveRegion="polite" className="px-4 py-2 text-sm text-muted">
+          Read status could not be updated. Try again.
+        </Text>
+      )}
+      <FlatList
+        data={notifications}
+        keyExtractor={(item) => item.id.toString()}
+        renderItem={renderNotification}
+        refreshControl={<RefreshControl refreshing={feed.isRefetching} onRefresh={refresh} tintColor={colors.primary} />}
+        ListEmptyComponent={unavailable || loadingInbox ? (
+          <MarketplaceOrderReadFeedback
+            loading={loadingInbox}
+            loadingMessage="Loading notifications…"
+            unavailableMessage="Notifications unavailable"
+            onRetry={refresh}
+          />
+        ) : (
+          <View className="items-center p-8">
+            <IconSymbol name="bell.fill" size={48} color={colors.muted} />
+            <Text className="text-muted text-base mt-4 text-center">No notifications yet</Text>
+          </View>
+        )}
+      />
+    </ScreenContainer>
+  );
+}
