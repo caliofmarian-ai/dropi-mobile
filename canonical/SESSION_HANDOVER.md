@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Load older notifications in the shared inbox (#76, #103)
+
+Open **Notifications** with an authorized account that has more than 50 synthetic notifications. Scroll to **Load older notifications**, interrupt connectivity for the next page, and verify that the displayed rows remain available with a retry. Restore connectivity and check that older rows follow in order. Account isolation and new arrivals are covered in isolated MySQL. Record physical Android acceptance separately.
+
 ## 2026-12-14 — Confirm saved notification preferences for the current account (#76, #103)
 
 From **Notifications → Notification Preferences**, change one push option and one in-app option with an authorized account. Reopen the screen and confirm the stored settings. Verify a failed read offers retry, and a failed save refreshes the saved value before another change. Check the same screen under a separate authorized account. Record physical Android acceptance and actual push receipt separately.

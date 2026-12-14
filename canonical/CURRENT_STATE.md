@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Notifications**, either entry point can load older notifications for the signed-in account after the first page. A failed next page leaves the current rows on screen with a retry. The server continues from the position in timestamp and ID order even when new notifications arrive, and earlier clients can still request pages by offset. Physical Android acceptance is tracked in #76 and #103.
+
 In **Notifications → Notification Preferences**, switches display the signed-in account’s saved settings. An unavailable read offers a retry, and a save whose response was lost refreshes the stored value. The server serializes first saves to preserve concurrent changes to different switches. Older clients keep their existing preference calls. Physical acceptance and receipt of a real push remain tracked in #76.
 
 In **Notifications**, the tab and the separate screen load the same inbox for the signed-in account. A failed read offers retry. An empty inbox is shown after a successful read. The unread badge and read actions use the same account, and earlier clients can still use their existing notification calls. Authenticated physical acceptance remains in #103.

@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Load older notifications in the shared inbox (#76, #103)
+
+- In isolated MySQL over HTTP, verify continuation across equal timestamps, a new notification arriving between requests, ordering of an older timestamp with a larger ID, and accurate end-of-list detection. Verify account isolation and legacy offset compatibility. The Android source contract covers both entry points, the older-page action and retry without hiding existing notifications.
+
 ## M1 — Reconcile saved notification preferences (#76, #103)
 
 - In isolated MySQL over HTTP, verify distinct concurrent first saves preserve both fields in a single row, requests without a viewer still work, and a different signed-in account cannot read or change the settings. Verify the default promotion preference and unchanged second account. The Android source contract covers confirmed switch values, retry and reconciliation after either save outcome. Record authenticated physical results and actual push receipt separately.

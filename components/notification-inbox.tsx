@@ -78,7 +78,10 @@ function AccountNotificationInbox({ viewerId, showBack }: { viewerId: number; sh
   const colors = useColors();
   const router = useRouter();
   const utils = trpc.useUtils();
-  const feed = trpc.notifications.getNotifications.useQuery({ viewerId, limit: 50, offset: 0 }, readOptions);
+  const feed = trpc.notifications.getNotifications.useInfiniteQuery({ viewerId, limit: 50 }, {
+    ...readOptions,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+  });
   const unread = trpc.notifications.getUnreadCount.useQuery({ viewerId }, readOptions);
   const { refetch: refetchFeed } = feed;
   const { refetch: refetchUnread } = unread;
@@ -99,9 +102,11 @@ function AccountNotificationInbox({ viewerId, showBack }: { viewerId: number; sh
   const markAllAsRead = trpc.notifications.markAllAsRead.useMutation({ onSuccess: refreshReadStatus });
   const updating = markAsRead.isPending || markAllAsRead.isPending;
   const updateFailed = markAsRead.isError || markAllAsRead.isError;
-  const unavailable = feed.isError || feed.isPaused;
-  const loadingInbox = !feed.isPaused && (feed.isFetching || feed.isPending);
-  const notifications = feed.isSuccess && !unavailable && !loadingInbox ? feed.data.notifications : [];
+  const unavailable = !feed.isFetchNextPageError && (feed.isError || feed.isPaused);
+  const loadingInbox = !feed.isPaused && (feed.isPending || feed.isRefetching);
+  const notifications = !unavailable && !loadingInbox
+    ? feed.data?.pages.flatMap((page) => page.notifications) ?? []
+    : [];
   const unreadCount = unread.isSuccess && !unread.isPaused ? unread.data.count : 0;
 
   const renderNotification = ({ item }: { item: InboxNotification }) => {
@@ -109,7 +114,7 @@ function AccountNotificationInbox({ viewerId, showBack }: { viewerId: number; sh
     return (
       <Pressable
         accessibilityRole="button"
-        disabled={updating || item.isRead}
+        disabled={updating || feed.isFetchingNextPage || item.isRead}
         onPress={() => {
           markAllAsRead.reset();
           markAsRead.mutate({ viewerId, notificationId: item.id });
@@ -182,7 +187,7 @@ function AccountNotificationInbox({ viewerId, showBack }: { viewerId: number; sh
           {unreadCount > 0 && !unavailable && !loadingInbox && (
             <Pressable
               accessibilityRole="button"
-              disabled={updating}
+              disabled={updating || feed.isFetchingNextPage}
               onPress={() => {
                 markAsRead.reset();
                 markAllAsRead.mutate({ viewerId });
@@ -224,6 +229,26 @@ function AccountNotificationInbox({ viewerId, showBack }: { viewerId: number; sh
         keyExtractor={(item) => item.id.toString()}
         renderItem={renderNotification}
         refreshControl={<RefreshControl refreshing={feed.isRefetching} onRefresh={refresh} tintColor={colors.primary} />}
+        ListFooterComponent={notifications.length > 0 && feed.hasNextPage ? (
+          <View className="items-center px-4 py-4">
+            {feed.isFetchNextPageError && (
+              <Text accessibilityLiveRegion="polite" className="text-center text-sm text-muted">
+                Older notifications could not be loaded.
+              </Text>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              disabled={updating || feed.isFetching}
+              className="min-h-11 justify-center px-4"
+              onPress={() => void feed.fetchNextPage({ cancelRefetch: false })}
+            >
+              <Text className="font-semibold text-primary">
+                {feed.isFetchingNextPage ? "Loading older notifications…"
+                  : feed.isFetchNextPageError ? "Try again" : "Load older notifications"}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
         ListEmptyComponent={unavailable || loadingInbox ? (
           <MarketplaceOrderReadFeedback
             loading={loadingInbox}
