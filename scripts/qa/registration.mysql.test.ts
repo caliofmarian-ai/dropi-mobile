@@ -1,9 +1,11 @@
 import { createServer } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 import express from "express";
 import sharp from "sharp";
 import { and, eq, inArray, max, sql } from "drizzle-orm";
+import { MySqlUpdateBase } from "drizzle-orm/mysql-core";
 import { p2pParcelRequests } from "../../drizzle/p2p-schema";
 import {
   auditLogs, b2bDeliveries, deliveries, inAppNotifications, notificationPreferences, orders, pilotProfiles, products,
@@ -141,6 +143,48 @@ it.each([true, false])("registers and verifies a customer when first delivery su
   expect((await getUserById(scope.expectedUserId))?.displayCurrency).toBeNull();
 
   if (firstDeliverySucceeds) {
+    const secondLogin = await client().dropiAuth.login.mutate({ identifier: email, password });
+    const secondSession = client(secondLogin.token);
+    let signalFirstWrite!: () => void;
+    let allowFirstConfirmation!: () => void;
+    const firstWrite = new Promise<void>((resolve) => { signalFirstWrite = resolve; });
+    const firstConfirmation = new Promise<void>((resolve) => { allowFirstConfirmation = resolve; });
+    const prepareUpdate = MySqlUpdateBase.prototype.prepare;
+    const holdFirstWrite = vi.spyOn(MySqlUpdateBase.prototype, "prepare").mockImplementation(function (this: typeof MySqlUpdateBase.prototype) {
+      const prepared = prepareUpdate.call(this);
+      const { sql: statement, params } = this.toSQL();
+      if (statement.startsWith("update `users` set `displayCurrency`") && params[0] === "USD") {
+        const execute = prepared.execute.bind(prepared);
+        vi.spyOn(prepared, "execute").mockImplementation(async (values) => {
+          const result = await execute(values);
+          signalFirstWrite();
+          await firstConfirmation;
+          return result;
+        });
+      }
+      return prepared;
+    });
+    try {
+      const first = reopened.dropiAuth.setCurrencyPreference.mutate({ ...scope, displayCurrency: "USD" });
+      await Promise.race([
+        firstWrite,
+        first.then(() => { throw new Error("The first currency write was not intercepted."); }),
+      ]);
+      const second = secondSession.dropiAuth.setCurrencyPreference.mutate({ ...scope, displayCurrency: "PHP" });
+      // Give a concurrent request a chance to finish while the first write awaits confirmation.
+      await Promise.race([second, delay(300)]);
+      allowFirstConfirmation();
+      await expect(Promise.all([first, second])).resolves.toEqual([
+        { displayCurrency: "USD" }, { displayCurrency: "PHP" },
+      ]);
+      await expect(reopened.dropiAuth.currencyPreference.query(scope)).resolves.toEqual({ displayCurrency: "PHP" });
+      await expect(reopened.dropiAuth.setCurrencyPreference.mutate({ ...scope, displayCurrency: "PHP" }))
+        .resolves.toEqual({ displayCurrency: "PHP" });
+    } finally {
+      allowFirstConfirmation();
+      holdFirstWrite.mockRestore();
+    }
+
     const parcel = {
       viewerId: scope.expectedUserId,
       pickupAddress: "Synthetic pickup address",

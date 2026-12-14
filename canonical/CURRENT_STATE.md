@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Profile → Display currency**, saving confirms the preference recorded by the current request even when two signed-in sessions save at once. Reopening the settings reads the latest saved preference. Existing Android builds use the same account-only API. Physical Android acceptance and reference FX remain open in #362.
+
 In **Marketplace → Community offers**, the public photo route serves only the recorded gallery photos belonging to the seller of an approved, unexpired offer. Removing a gallery reference keeps that photo private on the next request. The seller and moderator retain authorized previews of valid attachments. The existing Android client uses this route. Physical Android acceptance is tracked in #364.
 
 In **Admin → System Monitoring → Push Notifications**, FCM Status reflects the configuration selected by the running push transport. The admin test reports provider acceptance and directs the tester to check the device for receipt. The existing Android client uses both responses. Physical push receipt remains open in #76 and #114.
