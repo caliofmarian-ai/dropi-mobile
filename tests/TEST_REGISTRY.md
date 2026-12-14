@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Apply saved in-app notification preferences (#76, #103)
+
+- In isolated MySQL over HTTP, save the mission preference for the existing test courier, produce single and bulk notices, and verify only the opted-in recipients can find the new notices in the inbox. Verify older notices and the security exception remain, and that re-enabling the preference allows a later notice.
+
 ## M1 — Open Marketplace order details from Notifications (#103, #76)
 
 - Verify the app resolves the recorded order ID into the existing detail route for the customer or merchant. Check malformed references, notices from other categories and unsupported roles. In isolated MySQL over HTTP, verify the recorded notification references the real synthetic order, its buyer can read the details and a separate account cannot. Record physical Android results and push receipt separately.

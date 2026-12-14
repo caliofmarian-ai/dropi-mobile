@@ -20,6 +20,7 @@ import { sendPlatformEmail } from "../../server/_core/mail";
 import { notifyOwner } from "../../server/_core/notification";
 import { hashOneTimeCode } from "../../server/account-lifecycle";
 import { createUser, getDb, getUserById } from "../../server/db";
+import { createBulkNotifications, createInAppNotification } from "../../server/create-notification";
 import {
   authorizeTrackingSession,
   isB2bBroadcastCurrent,
@@ -1209,6 +1210,28 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     await courierInbox.getPreferences.query(courierViewer),
   );
   await expect(owner.api.notifications.getPreferences.query(ownerViewer)).resolves.toEqual(originalOwnerPrefs);
+
+  const singleTitle = "Synthetic notice for disabled in-app missions";
+  const bulkTitle = "Synthetic mission notice for two inboxes";
+  const securityTitle = "Synthetic security notice";
+  const enabledTitle = "Synthetic notice after in-app missions were re-enabled";
+  const body = "Isolated HTTP QA";
+  await createInAppNotification({ userId: courier.id, title: singleTitle, body, category: "missions" });
+  await createBulkNotifications([courier.id, owner.id], bulkTitle, body, "missions");
+  await courierInbox.updatePreferences.mutate({ ...courierViewer, inAppSecurity: false });
+  await createInAppNotification({ userId: courier.id, title: securityTitle, body, category: "security" });
+  await courierInbox.updatePreferences.mutate({ ...courierViewer, inAppMissions: true });
+  await createInAppNotification({ userId: courier.id, title: enabledTitle, body, category: "missions" });
+
+  const courierNotices = (await courierInbox.getNotifications.query({ ...courierViewer, limit: 50 })).notifications;
+  expect(courierNotices).toEqual(expect.arrayContaining([
+    expect.objectContaining({ title: securityTitle }),
+    expect.objectContaining({ title: enabledTitle }),
+    expect.objectContaining({ id: latestNotice.id, isRead: true }),
+  ]));
+  expect(courierNotices.some(({ title }) => title === singleTitle || title === bulkTitle)).toBe(false);
+  await expect(owner.api.notifications.getNotifications.query({ ...ownerViewer, limit: 50 }))
+    .resolves.toMatchObject({ notifications: expect.arrayContaining([expect.objectContaining({ title: bulkTitle })]) });
 }, 10_000); // This scenario includes real HTTP, MySQL and several authenticated role handoffs.
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {
