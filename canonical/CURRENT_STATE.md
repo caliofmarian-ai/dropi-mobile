@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **History → Mission History**, the delivery partner sees completed B2B deliveries for the signed-in account. A failed read offers a retry and only a successful empty read shows no completed missions. Recorded pickup and delivery timestamps determine duration. A missing completion date or invalid duration is explicit, and the screen omits unrecorded distance. The former APK query and fields remain compatible. Authenticated physical acceptance remains in #103.
+
 In Marketplace order details, the customer and merchant see the stored pickup and destination separately. The screen labels an unrecorded stop or total package weight as unavailable. Both views keep their existing order access and transition rules. Authenticated physical acceptance remains in #103.
 
 In **Active → B2B Logistics → Mission Details**, the assigned delivery partner can read the stored route and package weight while the vehicle assignment is unavailable. The card and details flag missing weight, and the details flag unrecorded stops, distance and transit estimates. Vehicle-dependent actions still require the existing assignment. Authenticated physical acceptance remains in #431.

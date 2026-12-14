@@ -1050,12 +1050,12 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(refreshed[0].recordedDeliveryStatus).toBe("pickup_enroute");
 
   const outcomes = [
-    { status: "delivered", assignedPilotId: courier.id, actualDeliveryAt, updatedAt: later },
+    { status: "delivered", assignedPilotId: courier.id, actualDeliveryAt, actualPickupAt: later, updatedAt: later },
     { status: "delivered", assignedPilotId: courier.id, actualDeliveryAt: null, updatedAt: newer },
     { status: "failed", assignedPilotId: courier.id, updatedAt: later },
     { status: "cancelled", assignedPilotId: courier.id, updatedAt: later },
     { status: "delivered", assignedPilotId: crossChannel.id, actualDeliveryAt, updatedAt: later },
-  ] satisfies Pick<typeof b2bDeliveries.$inferInsert, "status" | "assignedPilotId" | "actualDeliveryAt" | "updatedAt">[];
+  ] satisfies Pick<typeof b2bDeliveries.$inferInsert, "status" | "assignedPilotId" | "actualPickupAt" | "actualDeliveryAt" | "updatedAt">[];
   const [deliveredSameSecond, legacyDelivered] = await db.insert(b2bDeliveries).values(
     outcomes.map((scenario) => ({
       storeId: store.id, externalOrderId: randomUUID(), trackingCode: randomUUID(),
@@ -1063,11 +1063,16 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
       createdAt: early, ...scenario,
     })),
   ).$returningId();
-  const history = await courier.api.operations.myPilotMissionHistory.query();
-  expect(history.missions.map(({ id, status, date }) => ({ id, status, date }))).toEqual([
-    { id: deliveredSameSecond.id, status: "delivered", date: actualDeliveryAt.toISOString() },
-    { id: mission.id, status: "delivered", date: actualDeliveryAt.toISOString() },
-    { id: legacyDelivered.id, status: "delivered", date: newer.toISOString() },
+  const history = await courier.api.operations.myPilotMissionHistory.query({ viewerId: courier.id });
+  await expect(courier.api.operations.myPilotMissionHistory.query()).resolves.toEqual(history);
+  await expect(courier.api.operations.myPilotMissionHistory.query({ viewerId: owner.id }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(owner.api.operations.myPilotMissionHistory.query({ viewerId: owner.id }))
+    .resolves.toEqual({ missions: [] });
+  expect(history.missions.map(({ id, status, date, completedAt, time }) => ({ id, status, date, completedAt, time }))).toEqual([
+    { id: deliveredSameSecond.id, status: "delivered", date: actualDeliveryAt.toISOString(), completedAt: actualDeliveryAt.toISOString(), time: "—" },
+    { id: mission.id, status: "delivered", date: actualDeliveryAt.toISOString(), completedAt: actualDeliveryAt.toISOString(), time: "90 min" },
+    { id: legacyDelivered.id, status: "delivered", date: newer.toISOString(), completedAt: null, time: "—" },
   ]);
   const readPortfolio = () => owner.api.store.portfolioSummary.query({ viewerId: owner.id });
   const baselinePortfolio = await readPortfolio();
@@ -1110,7 +1115,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(staffSummary()).resolves.toMatchObject({
     completedOrderTotals: { ...staffTotals, unavailableOrders: staffTotals.unavailableOrders + 4 },
   });
-});
+}, 10_000); // This scenario includes real HTTP, MySQL and several authenticated role handoffs.
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {
   const adminEmail = `qa-admin-${randomUUID()}@example.invalid`;

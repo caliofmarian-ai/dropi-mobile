@@ -644,40 +644,49 @@ export const operationsRouter = router({
       };
     }),
 
-  myPilotMissionHistory: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
-    if (!db) return { missions: [] };
+  myPilotMissionHistory: protectedProcedure
+    .input(orderReadViewer.optional())
+    .query(async ({ ctx, input }) => {
+      const user = ctx.user!;
+      assertOrderReadViewer(input?.viewerId, user.id);
+      if (user.dropiRole !== "delivery_partner") return { missions: [] };
 
-    const user = ctx.user as any;
-    if (user.dropiRole !== "delivery_partner") return { missions: [] };
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Mission history unavailable" });
 
-    // Installed Android clients label every row in this feed as Completed.
-    const rows = await db
-      .select()
-      .from(b2bDeliveries)
-      .where(and(eq(b2bDeliveries.assignedPilotId, user.id), eq(b2bDeliveries.status, "delivered")))
-      .orderBy(desc(sql`coalesce(${b2bDeliveries.actualDeliveryAt}, ${b2bDeliveries.updatedAt})`), desc(b2bDeliveries.id))
-      .limit(100);
+      // Installed Android clients label every row in this feed as Completed.
+      const rows = await db
+        .select()
+        .from(b2bDeliveries)
+        .where(and(eq(b2bDeliveries.assignedPilotId, user.id), eq(b2bDeliveries.status, "delivered")))
+        .orderBy(desc(sql`coalesce(${b2bDeliveries.actualDeliveryAt}, ${b2bDeliveries.updatedAt})`), desc(b2bDeliveries.id))
+        .limit(100);
 
-    if (rows.length === 0) return { missions: [] };
+      if (rows.length === 0) return { missions: [] };
 
-    const storeIds = [...new Set(rows.map((row) => row.storeId))];
-    const storeRows = await db.select().from(stores).where(inArray(stores.id, storeIds));
-    const storeNameById = new Map(storeRows.map((store) => [store.id, store.name]));
+      const storeIds = [...new Set(rows.map((row) => row.storeId))];
+      const storeRows = await db.select().from(stores).where(inArray(stores.id, storeIds));
+      const storeNameById = new Map(storeRows.map((store) => [store.id, store.name]));
 
-    return {
-      missions: rows.map((row) => ({
-        id: row.id,
-        merchantName: storeNameById.get(row.storeId) || `Store #${row.storeId}`,
-        pickupZone: row.pickupAddress,
-        deliveryZone: row.deliveryAddress,
-        distance: 0,
-        time: row.actualDeliveryAt && row.actualPickupAt ? `${Math.max(1, Math.round((row.actualDeliveryAt.getTime() - row.actualPickupAt.getTime()) / 60000))} min` : "—",
-        date: (row.actualDeliveryAt ?? row.updatedAt).toISOString(),
-        status: row.status,
-      })),
-    };
-  }),
+      return {
+        missions: rows.map((row) => {
+          const durationMs = row.actualDeliveryAt && row.actualPickupAt
+            ? row.actualDeliveryAt.getTime() - row.actualPickupAt.getTime() : 0;
+          return {
+            id: row.id,
+            merchantName: storeNameById.get(row.storeId) || `Store #${row.storeId}`,
+            pickupZone: row.pickupAddress,
+            deliveryZone: row.deliveryAddress,
+            completedAt: row.actualDeliveryAt?.toISOString() ?? null,
+            // Older APKs still expect a numeric distance and a fallback date.
+            distance: 0,
+            time: durationMs > 0 ? `${Math.max(1, Math.round(durationMs / 60000))} min` : "—",
+            date: (row.actualDeliveryAt ?? row.updatedAt).toISOString(),
+            status: row.status,
+          };
+        }),
+      };
+    }),
 
   orderStatusValues: protectedProcedure.query(() => ({ values: ORDER_STATUS_VALUES })),
 });

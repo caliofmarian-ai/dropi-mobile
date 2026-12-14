@@ -5,6 +5,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Verify completed B2B deliveries in courier history (#103)
+
+- In isolated MySQL over HTTP, verify the existing no-input history request and the account-scoped request return the same completed rows, the recorded 90-minute duration remains, a reversed interval has no duration and a legacy row with no completion timestamp retains its compatibility sort date. Verify the mismatched account request is rejected and a merchant sees no courier rows. The client contract covers retry, empty state and truthful completion evidence. Record physical Android acceptance separately.
+
 ## M1 — Show recorded stops in Marketplace order details (#103)
 
 - In `mission-runtime-truthfulness-contract.test.ts`, verify each stop remains independent for an empty, whitespace or recorded value and both order-detail screens use the shared stop and package-weight formatters. On a compatible Android build, verify the same synthetic order with the registered customer and the merchant. Record authenticated physical Android acceptance separately.
