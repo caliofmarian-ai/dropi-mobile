@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Keep B2B order pages consistent on refresh (#172)
+
+In **Merchant → B2B Orders**, refresh a list containing two synthetic orders created in the same second. The newest ID appears first in that tie. The isolated HTTP/MySQL check changes one order’s status between the page and count reads. The current response agrees with its original snapshot and the next refresh returns the changed status and count. Physical Android acceptance remains open.
+
 ## 2026-12-14 — Validate stored Community Offer prices at approval (#362, #364)
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, verify that a pending fixed-price listing with no valid amount or supported fiat currency stays pending after an approval attempt. In isolated MySQL, verify that discovery omits it and no approval audit is recorded. An offer with EUR 12.35 keeps both the amount and currency when published. Record physical Android acceptance separately.
