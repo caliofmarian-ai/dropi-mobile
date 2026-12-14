@@ -117,6 +117,7 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 ## M1 — Order assigned B2B missions by their latest update (#431)
 
 - Use the existing synthetic courier in the isolated MySQL HTTP test. Compare an assigned mission created earlier but updated more recently with a newer record and a same-second update. Change one mission to **En Route to Pickup** and verify that it appears first on refresh with the recorded status. The existing assignment removal and terminal-status checks still apply.
+- Use the same isolated HTTP test to compare a padded stop with a stop containing only whitespace on assigned Marketplace and B2B cards. The padded address is displayed without its outer whitespace. The other stop is returned as an empty string so the existing Android **Active Deliveries** uses its **Unavailable** label. Check B2B mission details read the same values. Record the authenticated physical result separately.
 
 ## Android delivery — Verify Play bundle prerequisites without a build (#275)
 

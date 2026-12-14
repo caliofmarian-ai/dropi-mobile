@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-14 — Show unavailable route stops in Active Deliveries (#431)
+
+Open **Active → Active Deliveries** as the authorized courier. A Marketplace or B2B card with a blank recorded stop now shows **Unavailable** at that stop. The other saved stop remains visible. The current standalone app already recognizes empty route strings. Verify the signed-in flow on physical Android separately.
+
 ## 2026-12-14 — Confirm the same saved address when preparing a private parcel (#362)
 
 In **Shop → P2P → Private parcel**, select a saved address for pickup or delivery and review its text and GPS point. If an updated address book changes or removes that selection before confirmation, the app asks for a fresh selection and leaves the draft unchanged. Confirm either the text alone or the text and GPS point. Verify on a compatible standalone APK and physical Android separately.
