@@ -1654,6 +1654,32 @@ it("keeps account profiles consistent in the directory and when switching sessio
     })] });
   await store.delete(orders).where(eq(orders.id, reviewedOrder.orderId));
 
+  await store.update(products).set({ price: "99999999.98", stock: 1 }).where(eq(products.id, checkoutProductId));
+  await store.update(products).set({ price: "0.02", stock: 1 }).where(eq(products.id, otherProductId));
+  const noticesBeforeTotalCheck = await readCheckoutNotices();
+  const readCheckoutAudits = () => store.select({ id: auditLogs.id }).from(auditLogs).where(and(
+    eq(auditLogs.userId, customer.id), eq(auditLogs.action, "order.created"),
+  )).orderBy(auditLogs.id);
+  const auditsBeforeTotalCheck = await readCheckoutAudits();
+  await expect(placeCart([checkoutProductId, otherProductId])).rejects.toMatchObject({
+    data: { code: "BAD_REQUEST" },
+    message: "Your cart total is too high for one order. Reduce the quantities or remove an item.",
+  });
+  await expect(readCheckoutStock()).resolves.toEqual([{ stock: 1, orderCount: 9 }]);
+  await expect(store.select({ stock: products.stock, orderCount: products.orderCount })
+    .from(products).where(eq(products.id, otherProductId))).resolves.toEqual([{ stock: 1, orderCount: 2 }]);
+  await expect(customerOrders(true)).resolves.toEqual([]);
+  await expect(readCheckoutNotices()).resolves.toEqual(noticesBeforeTotalCheck);
+  await expect(readCheckoutAudits()).resolves.toEqual(auditsBeforeTotalCheck);
+
+  await store.update(products).set({ price: "0.01" }).where(eq(products.id, otherProductId));
+  const maxTotalOrder = await placeCart([checkoutProductId, otherProductId]);
+  await expect(store.select({ totalAmount: orders.totalAmount }).from(orders).where(eq(orders.id, maxTotalOrder.orderId)))
+    .resolves.toEqual([{ totalAmount: "99999999.99" }]);
+  await expect(direct.operations.myOrderById.query({ viewerId: customer.id, id: maxTotalOrder.orderId }))
+    .resolves.toMatchObject({ totalAmount: 99999999.99, totalCurrency: "EUR" });
+  await store.delete(orders).where(eq(orders.id, maxTotalOrder.orderId));
+
   const [tracked] = await store.insert(orders).values({
     orderUid: randomUUID(), customerId: customer.id, merchantId: login.user.id,
     status: "in_execution", pickupAddress: " Synthetic pickup ", deliveryAddress: "Synthetic destination", totalAmount: "5.00",

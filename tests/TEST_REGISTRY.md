@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Keep Marketplace order totals within stored precision (#362, #103)
+
+- Isolated HTTP/MySQL verifies a total one cent above the order column limit returns a cart error without changing stock, order rows, order creation audits or merchant notices. The largest supported total is saved to the cent and is returned with its recorded currency by order details.
+- Verify the checkout message with synthetic items and an authorized physical Android device separately.
+
 ## M1 — Enforce recorded commercial Marketplace prices (#71, #103)
 
 - Isolated HTTP/MySQL covers legacy merchant edits, approval of pending products, public list and detail visibility, and checkout for stored zero prices and unsupported currencies. The invalid checkout leaves stock, order rows and notifications untouched. Restoring a supported price permits checkout.

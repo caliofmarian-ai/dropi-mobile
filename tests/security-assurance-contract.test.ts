@@ -48,7 +48,9 @@ test("Marketplace monetary values are server-derived and stock/order creation is
   assert.match(orderManagement, /acceptedPrice\.currency !== readFiatCurrency\(product\.currency\)/);
   assert.match(orderManagement, /const unitPrice = Number\(product\.price\);/);
   assert.match(orderManagement, /const currency = readFiatCurrency\(product\.currency\);\s*if \(!isStorableFixedPrice\(unitPrice\) \|\| !currency\) \{\s*throw new TRPCError\(\{/);
-  assert.match(orderManagement, /totalAmount \+= unitPrice \* line\.quantity;/);
+  assert.match(orderManagement, /totalAmountMinor \+= Math\.round\(unitPrice \* 100\) \* line\.quantity;/);
+  assert.match(orderManagement, /if \(totalAmountMinor > MAX_MARKETPLACE_ORDER_TOTAL_MINOR\)[\s\S]*?code: "BAD_REQUEST"[\s\S]*?for \(const line of stockUpdates\)/);
+  assert.match(orderManagement, /totalAmount: \(totalAmountMinor \/ 100\)\.toFixed\(2\)/);
   assert.match(orderManagement, /db\.transaction\(async \(tx\) =>/);
   assert.match(orderManagement, /status: "initiated"/);
   assert.match(operations, /placeOrder:\s*protectedProcedure/);
