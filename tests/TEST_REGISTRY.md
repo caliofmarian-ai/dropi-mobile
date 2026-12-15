@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Require a pending Marketplace product at approval (#71)
+
+- Isolated HTTP/MySQL verifies a draft stays private even when the approval request uses the older input shape. Concurrent approvals after submission record one decision and one audit event.
+- Check the pending moderation queue and conflict feedback on an authorized physical Android device separately.
+
 ## M1 — Recover saved addresses with invalid historical coordinates (#362)
 
 - Isolated HTTP/MySQL verifies a malformed point is omitted on read, the label and address remain readable, a valid replacement with zero latitude saves, and a stale removal cannot erase it.

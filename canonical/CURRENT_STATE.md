@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Marketplace Overview → Review Pending Products**, the server accepts approval only while the product is awaiting review. Older Android requests use the same state check. Concurrent approval attempts for one pending product produce one decision and one audit event. Physical Android acceptance is tracked in #71.
+
 In **Profile → Saved addresses** and the saved address chooser for private parcels, a missing or invalid historical GPS point leaves the label and address available. The personal account can save a replacement point. A newer valid point saved by another session still blocks a stale edit or removal. Physical Android acceptance is tracked in #362.
 
 In **Shop → P2P → My private parcels**, historical addresses remain readable when a stored GPS pair is incomplete or invalid. Each endpoint gets its own validation. A valid point still appears at the other endpoint. The direct personal session remains required to receive saved coordinates. Physical acceptance is tracked in #362.

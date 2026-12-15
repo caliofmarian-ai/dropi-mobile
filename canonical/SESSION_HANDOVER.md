@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Require pending review for Marketplace product approval (#71)
+
+In isolated HTTP/MySQL, confirm a draft stays private when an older approval request arrives. After submission, send two concurrent approvals using the current and prior request shapes. One records the decision and the other receives a conflict. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Keep saved addresses usable with invalid historical GPS (#362)
 
 In isolated HTTP/MySQL, read a saved address with a coordinate encoded as text. The personal read returns the address without a point and leaves the stored row intact. The same personal session can save a valid replacement using the displayed snapshot. A removal carrying the earlier snapshot fails while the replacement remains saved. Record physical Android acceptance separately.
