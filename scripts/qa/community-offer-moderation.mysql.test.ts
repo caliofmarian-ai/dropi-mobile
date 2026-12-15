@@ -182,6 +182,25 @@ it("requires the offer photos and records each moderation decision together with
     expect(published.headers.get("content-type")).toBe("image/webp");
     await published.arrayBuffer();
 
+    for (const pricing of [
+      { fixedPrice: null, currency: "EUR" },
+      { fixedPrice: "0.00", currency: "EUR" },
+      { fixedPrice: "12.35", currency: "" },
+      { fixedPrice: "12.35", currency: "BTC" },
+    ]) {
+      await db.update(p2pCommunityListings).set(pricing).where(eq(p2pCommunityListings.id, candidate.id));
+      expect(await caller.publicCommunityOffers({ zone, limit: 1 })).toEqual({ offers: [], total: 0 });
+      expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+      await expect(fetch(url)).resolves.toMatchObject({ status: 401 });
+    }
+
+    await db.update(p2pCommunityListings).set({ fixedPrice: "12.35", currency: "EUR" })
+      .where(eq(p2pCommunityListings.id, candidate.id));
+    expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual(result);
+    const restoredPhoto = await fetch(url);
+    expect(restoredPhoto.status).toBe(200);
+    await restoredPhoto.arrayBuffer();
+
     await db.update(p2pCommunityListings).set({ imageUrls: [] }).where(eq(p2pCommunityListings.id, candidate.id));
     await expect(fetch(url)).resolves.toMatchObject({ status: 401 });
     await db.update(p2pCommunityListings).set({ imageUrls: [photoPath] }).where(eq(p2pCommunityListings.id, candidate.id));

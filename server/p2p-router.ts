@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, gt, inArray, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lte, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { p2pCommunityListings, p2pListingMedia, p2pParcelRequests } from "../drizzle/p2p-schema";
 import {
@@ -17,7 +17,7 @@ import {
 import { auditLogs, users } from "../drizzle/schema";
 import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
 import { PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
-import { FIAT_CURRENCIES, parseFixedPrice } from "../shared/fiat-currency";
+import { FIAT_CURRENCIES } from "../shared/fiat-currency";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { buildAuditAttribution } from "./audit-policy";
 import { getDb } from "./db";
@@ -25,6 +25,7 @@ import {
   assertP2pActiveListingLimit,
   assertP2pActor,
   assertPrivateParcel,
+  hasValidCommunityOfferPrice,
   hasPersonalParcelSession,
   normalizeP2pCommunityOffer,
   privateParcelLocationSchema,
@@ -361,6 +362,15 @@ export const p2pRouter = router({
         eq(p2pCommunityListings.status, "approved"),
         eq(p2pCommunityListings.zone, zone),
         gt(p2pCommunityListings.expiresAt, new Date()),
+        // The DECIMAL column already enforces precision. Match the fixed-price
+        // guard used by moderation before limiting or counting the public rows.
+        or(
+          ne(p2pCommunityListings.offerType, "fixed_price"),
+          and(
+            gt(p2pCommunityListings.fixedPrice, "0.00"),
+            inArray(sql`cast(upper(trim(${p2pCommunityListings.currency})) as binary)`, FIAT_CURRENCIES.map(({ code }) => code)),
+          ),
+        ),
         input.listingId === undefined ? undefined : eq(p2pCommunityListings.id, input.listingId),
       );
       const offers = await db.select({
@@ -576,9 +586,7 @@ export const p2pRouter = router({
         if (input.action === "approve") {
           const approvalBlock = communityOfferApprovalBlock(listing);
           if (approvalBlock) throw new TRPCError({ code: "BAD_REQUEST", message: approvalBlock });
-          if (listing.offerType === "fixed_price" &&
-              (parseFixedPrice(listing.fixedPrice ?? "") === undefined ||
-                !FIAT_CURRENCIES.some(({ code }) => code === listing.currency.trim().toUpperCase()))) {
+          if (!hasValidCommunityOfferPrice(listing)) {
             throw new TRPCError({
               code: "BAD_REQUEST",
               message: "The offer is missing a valid fixed price or supported currency. Ask the seller to submit the offer again with its original price and currency.",

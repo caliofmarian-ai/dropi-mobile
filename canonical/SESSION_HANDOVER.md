@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Check recorded prices when reading published Community Offers (#362, #364)
+
+In the isolated fixtures, read a published Community Offer with each invalid price case and verify absence from public discovery, accurate page totals, and no public gallery access. Seller and moderator previews still work. Restore the valid recorded price and check the same offer returns unchanged. Donations and free transfers remain eligible without a price. A food disclosure cannot generate a new acknowledgement for an unavailable fixed-price offer. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Keep external partner products out of the C1 catalogue (#71, #175)
 
 The frozen B2B Logistics Partners canon, sections 3 and 4, keeps individual partner products on the partner's platform. In the isolated fixtures, verify that an external store retains its public storefront but its product cannot be created, submitted or approved in DROPi. A previously approved product is absent from the public catalogue and details, and only the owner and moderator can read its attached photo while the store is external. Verify the normal internal-store path in the same fixture. Record physical Android acceptance separately.

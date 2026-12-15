@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Marketplace → Community offers**, an approved fixed-price offer with a missing or invalid amount or an unsupported currency stays out of public lists and details. Its gallery stays available to the seller and moderator, and the offer cannot generate a new buyer reading receipt. Older receipts remain available to their buyer. The installed Android app uses the same public endpoint. Physical acceptance remains tracked in #362 and #364.
+
 In **Marketplace** and **View store**, products available for DROPi checkout come from stores that sell inside DROPi. External partner storefront information remains accessible in its zone. The server blocks creation, submission and approval of Marketplace products for external stores, and older product entries and their photos stay out of public discovery. Existing Android product and storefront screens use these responses. Physical acceptance remains tracked in #71.
 
 In **Marketplace → Product details → View store**, public storefront reads return the information used to display the active store in the selected zone. Private merchant settings stay in the merchant area. Store names, branding, the public address and recorded reputation statistics continue to display in the installed Android client. Physical acceptance remains tracked in #71.

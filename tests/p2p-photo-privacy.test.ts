@@ -5,6 +5,7 @@ import sharp from "sharp";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { MARKETPLACE_MAX_IMAGE_BYTES } from "../shared/marketplace-policy";
 import { registerP2pMediaRoutes } from "../server/p2p-media";
+import type { P2pOfferType } from "../server/p2p-policy";
 
 const { getDb, authenticateRequest } = vi.hoisted(() => ({
   getDb: vi.fn(),
@@ -43,11 +44,15 @@ function storedPhoto(buffer: Buffer, changes: {
   byteLength?: number;
   listingOwnerId?: number;
   imageUrls?: string[];
+  offerType?: P2pOfferType;
+  fixedPrice?: string | null;
+  currency?: string;
 } = {}) {
   const row = {
     mediaUid, byteLength: buffer.length, dataBase64: buffer.toString("base64"),
     listingStatus: "approved", ownerId: 11, listingOwnerId: 11,
-    imageUrls: [`/api/p2p-media/${mediaUid}`], expiresAt, ...changes,
+    imageUrls: [`/api/p2p-media/${mediaUid}`], expiresAt,
+    offerType: "donation", fixedPrice: null, currency: "RON", ...changes,
   };
   getDb.mockResolvedValue({
     select: () => ({ from: () => ({ innerJoin: () => ({ where: () => ({ limit: async () => [row] }) }) }) }),
@@ -158,6 +163,22 @@ it("does not return a photo whose stored owner differs from the listing owner", 
   storedPhoto(await pixels().png().toBuffer(), { listingOwnerId: 13 });
   await expect(fetch(url)).resolves.toMatchObject({ status: 404 });
   await expect(fetch(url, { headers: { Authorization: "Bearer reviewer" } })).resolves.toMatchObject({ status: 404 });
+});
+
+it("keeps a fixed-price photo in authorized previews when the stored price is invalid", async () => {
+  const source = await pixels().png().toBuffer();
+  storedPhoto(source, { offerType: "fixed_price", fixedPrice: "12.35", currency: "EUR" });
+  const published = await fetch(url);
+  expect(published.status).toBe(200);
+  await published.arrayBuffer();
+  storedPhoto(source, { offerType: "fixed_price", fixedPrice: "12.35", currency: "BTC" });
+  await expect(fetch(url)).resolves.toMatchObject({ status: 401 });
+  await expect(fetch(url, { headers: { Authorization: "Bearer other" } })).resolves.toMatchObject({ status: 403 });
+  for (const role of ["owner", "reviewer"]) {
+    const preview = await fetch(url, { headers: { Authorization: `Bearer ${role}` } });
+    expect(preview.status).toBe(200);
+    await preview.arrayBuffer();
+  }
 });
 
 it("returns unavailable when stored bytes cannot be decoded instead of returning the original file", async () => {

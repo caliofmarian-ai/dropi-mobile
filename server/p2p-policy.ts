@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { TrpcContext } from "./_core/context";
 import { COMMUNITY_OFFER_CURRENCIES } from "../lib/community-offer-pricing";
+import { parseFixedPrice, readFiatCurrency } from "../shared/fiat-currency";
 import { isPrivateParcelWeightGrams, normalizePrivateParcelLocation, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
 
 export const privateParcelLocationSchema = z.object({
@@ -11,6 +12,15 @@ export const privateParcelLocationSchema = z.object({
 export const P2P_MAX_ACTIVE_COMMUNITY_LISTINGS = 3 as const;
 
 export type P2pOfferType = "donation" | "free_transfer" | "fixed_price";
+
+export function hasValidCommunityOfferPrice(offer: {
+  offerType: P2pOfferType;
+  fixedPrice: string | null;
+  currency: string;
+}): boolean {
+  return offer.offerType !== "fixed_price"
+    || (parseFixedPrice(offer.fixedPrice ?? "") !== undefined && readFiatCurrency(offer.currency) !== null);
+}
 
 export function assertP2pActor(actor: {
   dropiRole?: string | null;

@@ -11,7 +11,7 @@ import {
 import { communityOfferApprovalBlock, getMarketplaceCategoryPolicy, normalizeMarketplaceZone, sameMarketplaceZone } from "../shared/marketplace-policy";
 import { buildAuditAttribution } from "./audit-policy";
 import type { getDb } from "./db";
-import { assertP2pActor } from "./p2p-policy";
+import { assertP2pActor, hasValidCommunityOfferPrice } from "./p2p-policy";
 
 type Database = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 type Buyer = {
@@ -44,6 +44,7 @@ export function communityFoodDisclosure(listing: DisclosureListing, now: Date = 
 } | null {
   if (listing.status !== "approved" || !listing.category
     || getMarketplaceCategoryPolicy(listing.category)?.id !== "food-groceries"
+    || !hasValidCommunityOfferPrice(listing)
     || communityOfferApprovalBlock(listing, now)) return null;
 
   const attestedAt = new Date(listing.attestedAt!);
