@@ -1,7 +1,7 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-12-14
+> Updated: 2026-12-15
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
@@ -31,6 +31,8 @@ For a new working session:
 Repository code/contracts remain the implementation source of truth. Canon remains the strategic/governance authority. Conflicts are documented and reconciled rather than silently ignored.
 
 ## 3. Canonical main checkpoint
+
+In **Marketplace** and the public store catalogue, each refresh reads eligible products and the matching total from the same database snapshot. Products with equal order counts follow a stable order by product ID. A later refresh reflects stock changes. Physical Android acceptance is tracked in #103.
 
 In **Merchant → B2B Orders**, refresh reads the filtered page and its total from one database snapshot. Orders created in the same second use the recorded ID to keep the newest-first order stable. Physical Android acceptance is tracked with #103.
 

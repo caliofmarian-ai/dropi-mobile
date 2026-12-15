@@ -790,17 +790,19 @@ export const productRouter = router({
       if (input.deliveryMode) conditions.push(sql`JSON_CONTAINS(${products.deliveryModes}, ${JSON.stringify(input.deliveryMode)})`);
 
       const where = and(...conditions);
-      const joined = await db.select().from(products)
-        .innerJoin(stores, eq(products.storeId, stores.id))
-        .where(where)
-        .orderBy(desc(products.orderCount))
-        .limit(input.limit)
-        .offset(input.offset);
-      const [countResult] = await db.select({ count: sql<number>`count(*)` }).from(products)
-        .innerJoin(stores, eq(products.storeId, stores.id))
-        .where(where!);
+      return db.transaction(async (tx) => {
+        const joined = await tx.select().from(products)
+          .innerJoin(stores, eq(products.storeId, stores.id))
+          .where(where)
+          .orderBy(desc(products.orderCount), desc(products.id))
+          .limit(input.limit)
+          .offset(input.offset);
+        const [countResult] = await tx.select({ count: sql<number>`count(*)` }).from(products)
+          .innerJoin(stores, eq(products.storeId, stores.id))
+          .where(where);
 
-      return { products: joined.map((row) => row.products), total: countResult?.count || 0 };
+        return { products: joined.map((row) => row.products), total: countResult?.count || 0 };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
 
   // Admin: Moderate product (approve/reject)

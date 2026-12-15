@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Keep Marketplace product pages and counts consistent (#103)
+
+Refresh **Marketplace** and the public store catalogue with synthetic eligible products that have the same order count. Newer product IDs appear first in the tie. The isolated HTTP/MySQL check depletes a product between the page and count reads. The current response agrees with its snapshot and the next refresh omits the sold-out product. Record physical Android acceptance separately.
+
 ## 2026-12-14 — Keep B2B order pages consistent on refresh (#103)
 
 In **Merchant → B2B Orders**, refresh a list containing two synthetic orders created in the same second. The newest ID appears first in that tie. The isolated HTTP/MySQL check changes one order’s status between the page and count reads. The current response agrees with its original snapshot and the next refresh returns the changed status and count. Physical Android acceptance remains open.

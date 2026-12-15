@@ -1452,6 +1452,40 @@ it("keeps account profiles consistent in the directory and when switching sessio
     storeId: checkoutStoreId, name: "Synthetic final item", price: "17.50", weight: "300.00",
     category: "Other", zone: checkoutZone, status: "approved", isActive: true, stock: 2, orderCount: 4,
   }).$returningId();
+  const [{ id: tiedProductId }] = await store.insert(products).values({
+    storeId: checkoutStoreId, name: "Synthetic tied item", price: "15.00", weight: "300.00",
+    category: "Other", zone: checkoutZone, status: "approved", isActive: true, stock: 1, orderCount: 4,
+  }).$returningId();
+  const browse = (offset: number, storeId?: number) => client().product.listActive.query({
+    zone: checkoutZone, category: "Other", storeId, limit: 1, offset,
+  });
+  await expect(browse(0)).resolves.toMatchObject({ products: [{ id: tiedProductId }], total: 2 });
+  await expect(browse(1, checkoutStoreId)).resolves.toMatchObject({ products: [{ id: checkoutProductId }], total: 2 });
+
+  const prepareSelect = MySqlSelectBase.prototype.prepare;
+  let changedStock = false;
+  const sellOutBeforeCount = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
+    const prepared: ReturnType<typeof prepareSelect> = Reflect.apply(prepareSelect, this, []);
+    if (/^select count\(\*\) from `products` inner join `stores`/.test(this.toSQL().sql)) {
+      const execute = prepared.execute.bind(prepared);
+      vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
+        await store.update(products).set({ stock: 0 }).where(eq(products.id, tiedProductId));
+        changedStock = true;
+        return execute(values);
+      });
+    }
+    return prepared;
+  });
+  try {
+    await expect(browse(0, checkoutStoreId)).resolves.toMatchObject({ products: [{ id: tiedProductId }], total: 2 });
+    expect(changedStock).toBe(true);
+  } finally {
+    sellOutBeforeCount.mockRestore();
+  }
+  await expect(browse(0)).resolves.toMatchObject({ products: [{ id: checkoutProductId }], total: 1 });
+  await expect(browse(1)).resolves.toEqual({ products: [], total: 1 });
+  await store.delete(products).where(eq(products.id, tiedProductId));
+
   const checkout = () => direct.operations.placeOrder.mutate({
     storeId: checkoutStoreId, zone: checkoutZone, deliveryAddress: "Synthetic checkout destination",
     items: [{ productId: checkoutProductId, quantity: 1 }, { productId: checkoutProductId, quantity: 1 }],
