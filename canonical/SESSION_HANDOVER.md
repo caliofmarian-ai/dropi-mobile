@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Read Community Offer pages and counts together (#364)
+
+In isolated MySQL, withdraw the newest eligible offer between the first page read and its count. The current response agrees with its snapshot and keeps the original count. The next read omits the withdrawn offer from discovery and its detail. The same expiry instant is used when computing the food disclosure shown with the row. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Keep unverifiable Marketplace order totals out of reports (#362, #103)
 
 In isolated HTTP/MySQL, read completed synthetic orders with zero and negative recorded totals from customer and merchant History and order details. Verify that both orders stay in history with no verifiable total. Check the merchant and C1 analyst summaries by currency: valid totals remain unchanged and both orders are counted as unavailable. Record physical Android acceptance separately.

@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+Public **Community offers** reads use one committed database snapshot for the page and its total. A withdrawal after the page starts is reflected on the next read. The page and the food disclosure revision use the same expiry cutoff. The installed Android client uses the existing response. Physical acceptance remains tracked in #364.
+
 Marketplace order history and details mark a non-positive recorded commercial total as unavailable. The merchant and C1 analyst totals by currency count those records as unverifiable without removing them from the order lifecycle. The existing Android client uses these response fields. Physical acceptance remains tracked in #362 and #103.
 
 Marketplace order lists, order details and courier cards use the recorded profile name. If the merchant name is blank, the existing merchant reference is displayed. An absent courier name is omitted. The order and mission read paths no longer select email addresses for labels. The existing Android client reads the same response fields. Physical acceptance remains tracked in #103.

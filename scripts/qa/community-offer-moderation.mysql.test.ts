@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { setTimeout as delay } from "node:timers/promises";
 import { and, eq, sql } from "drizzle-orm";
-import { MySqlInsertBase, type AnyMySqlInsert } from "drizzle-orm/mysql-core";
+import { MySqlInsertBase, MySqlSelectBase, type AnyMySqlInsert } from "drizzle-orm/mysql-core";
 import { expect, it, vi } from "vitest";
 import { p2pCommunityListings, p2pListingMedia } from "../../drizzle/p2p-schema";
 import { auditLogs, users } from "../../drizzle/schema";
@@ -278,4 +278,28 @@ it("keeps offer ordering stable and places expired moderation entries last", asy
   await expect(reviewerCaller.moderateCommunityOffer({
     viewerId: reviewer.id, listingId: expiredPending.id, action: "reject", note: "Synthetic policy decision",
   })).resolves.toEqual({ success: true, status: "rejected" });
+
+  // Commit a seller withdrawal from a different connection after the page read
+  // and before the count. The following refresh should see the withdrawal.
+  const prepareSelect = MySqlSelectBase.prototype.prepare;
+  const closeBeforeCount = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
+    const prepared: ReturnType<typeof prepareSelect> = Reflect.apply(prepareSelect, this, []);
+    if (this.toSQL().sql.startsWith("select count(*) from `p2pCommunityListings`")) {
+      const execute = prepared.execute.bind(prepared);
+      vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
+        await db.update(p2pCommunityListings).set({ status: "closed" }).where(eq(p2pCommunityListings.id, second.id));
+        return execute(values);
+      });
+    }
+    return prepared;
+  });
+  const readFirstPage = () => sellerCaller.publicCommunityOffers({ zone, limit: 1 });
+  try {
+    await expect(readFirstPage()).resolves.toMatchObject({ offers: [{ id: second.id }], total: 3 });
+  } finally {
+    closeBeforeCount.mockRestore();
+  }
+  await expect(readFirstPage()).resolves.toMatchObject({ offers: [{ id: first.id }], total: 2 });
+  await expect(sellerCaller.publicCommunityOffers({ zone, listingId: second.id }))
+    .resolves.toEqual({ offers: [], total: 0 });
 });

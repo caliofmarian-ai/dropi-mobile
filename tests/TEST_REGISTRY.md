@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Keep public Community Offer pages and counts consistent (#364)
+
+- Isolated MySQL verifies that a withdrawal committed between the page and count reads appears on refresh. The first read retains its own page and total. Detail reads then exclude the withdrawn offer. Existing photo, expiry, fixed-price and food disclosure tests cover their respective boundaries.
+- Verify catalogue refresh on an authorized physical Android device separately.
+
 ## M1 — Verify recorded Marketplace order totals (#362, #103)
 
 - Isolated HTTP/MySQL checks zero and negative historical totals in customer and merchant order reads and both reports by currency. The completed orders remain countable. Valid totals and currency remain unchanged.
