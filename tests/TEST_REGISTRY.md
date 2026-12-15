@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Recover saved addresses with invalid historical coordinates (#362)
+
+- Isolated HTTP/MySQL verifies a malformed point is omitted on read, the label and address remain readable, a valid replacement with zero latitude saves, and a stale removal cannot erase it.
+- Check the saved address form and parcel address chooser separately on an authorized physical Android device.
+
 ## M1 — Validate historical private parcel GPS points (#362)
 
 - Isolated HTTP/MySQL verifies that a string-valued or out-of-range coordinate pair is omitted from personal parcel history and that the other endpoint stays intact, including a valid zero coordinate.

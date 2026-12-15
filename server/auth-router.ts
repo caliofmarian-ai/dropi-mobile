@@ -155,6 +155,10 @@ const savedAddressFields = {
   location: savedAccountAddresses.location,
 };
 
+function savedAddressForClient(row: SavedAddressSnapshot & { id: string }) {
+  return { ...row, location: privateParcelLocationSchema.safeParse(row.location).data ?? null };
+}
+
 function requirePersonalCurrencySettings(ctx: TrpcContext, expectedUserId: number) {
   const { user, session } = ctx;
   if (!user || user.id !== expectedUserId || user.isAIAgent ||
@@ -755,8 +759,9 @@ export const dropiAuthRouter = router({
     const ownerId = requireSavedAddressOwner(ctx, input.expectedUserId);
     const database = await db.getDb();
     if (!database) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Saved addresses are unavailable." });
-    return database.select(savedAddressFields).from(savedAccountAddresses)
+    const addresses = await database.select(savedAddressFields).from(savedAccountAddresses)
       .where(eq(savedAccountAddresses.ownerId, ownerId)).orderBy(savedAccountAddresses.label);
+    return addresses.map(savedAddressForClient);
   }),
 
   changeSavedAddress: protectedProcedure.input(preferenceScope.and(addressChangeSchema)).mutation(async ({ input, ctx }) => {
@@ -773,11 +778,12 @@ export const dropiAuthRouter = router({
         const selected = and(owned, eq(savedAccountAddresses.id, input.id));
         if (input.expectedAddress) {
           const [original] = await tx.select(savedAddressFields).from(savedAccountAddresses).where(selected).limit(1);
-          requireUnchangedSavedAddress(original, input.expectedAddress);
+          requireUnchangedSavedAddress(original && savedAddressForClient(original), input.expectedAddress);
         }
         await tx.delete(savedAccountAddresses).where(selected);
       } else {
-        const addresses = await tx.select(savedAddressFields).from(savedAccountAddresses).where(owned);
+        const rows = await tx.select(savedAddressFields).from(savedAccountAddresses).where(owned);
+        const addresses = rows.map(savedAddressForClient);
         const original = addresses.find(({ id }) => id === input.id);
         if (input.expectedAddress) {
           if (!input.id) throw new TRPCError({ code: "BAD_REQUEST", message: "An address ID is required for this edit." });
@@ -813,7 +819,8 @@ export const dropiAuthRouter = router({
           });
         }
       }
-      return tx.select(savedAddressFields).from(savedAccountAddresses).where(owned).orderBy(savedAccountAddresses.label);
+      const addresses = await tx.select(savedAddressFields).from(savedAccountAddresses).where(owned).orderBy(savedAccountAddresses.label);
+      return addresses.map(savedAddressForClient);
     });
   }),
 

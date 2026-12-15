@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Keep saved addresses usable with invalid historical GPS (#362)
+
+In isolated HTTP/MySQL, read a saved address with a coordinate encoded as text. The personal read returns the address without a point and leaves the stored row intact. The same personal session can save a valid replacement using the displayed snapshot. A removal carrying the earlier snapshot fails while the replacement remains saved. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Keep private parcel history readable with invalid saved points (#362)
 
 In isolated HTTP/MySQL, replace a saved pickup point with a coordinate encoded as text, then restore it and replace the saved destination with an out-of-range latitude. The addresses and the valid point at the other endpoint remain available. Historical or unauthorized reads retain the existing location boundary. Record physical Android acceptance separately.

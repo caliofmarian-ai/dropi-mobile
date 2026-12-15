@@ -2011,6 +2011,26 @@ it("keeps account profiles consistent in the directory and when switching sessio
   expect(await direct.dropiAuth.changeSavedAddress.mutate({ ...moved, capturedLocation: null }))
     .toEqual([{ ...movedAddress, location: null }]);
   await direct.dropiAuth.changeSavedAddress.mutate({ ...moved, capturedLocation });
+  const addressById = eq(savedAccountAddresses.id, bookAddress.id);
+  await store.update(savedAccountAddresses).set({ location: sql`JSON_OBJECT('latitude', '10.12346', 'longitude', 20.65432)` })
+    .where(addressById);
+  const [legacyAddress] = await direct.dropiAuth.savedAddresses.query(targetScope);
+  expect(legacyAddress).toEqual({ ...movedAddress, location: null });
+  const [storedLegacy] = await store.select({ location: savedAccountAddresses.location })
+    .from(savedAccountAddresses).where(addressById);
+  expect(storedLegacy.location).toEqual({ latitude: "10.12346", longitude: 20.65432 });
+
+  const replacementPoint = { latitude: 0, longitude: 20.65432 };
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({
+    ...moved, expectedAddress: legacyAddress, capturedLocation: replacementPoint,
+  })).resolves.toEqual([{ ...movedAddress, location: replacementPoint }]);
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({
+    ...targetScope, action: "remove", id: bookAddress.id, expectedAddress: legacyAddress,
+  })).rejects.toMatchObject({ data: { code: "PRECONDITION_FAILED" } });
+  await expect(direct.dropiAuth.savedAddresses.query(targetScope))
+    .resolves.toEqual([{ ...movedAddress, location: replacementPoint }]);
+  await direct.dropiAuth.changeSavedAddress.mutate({ ...moved, capturedLocation });
+
   const savedAddressBook = await direct.dropiAuth.savedAddresses.query(targetScope);
   expect(savedAddressBook).toEqual([movedAddress]);
   expect(JSON.parse((await direct.privacy.subjectExport.query()).content).savedAddresses)
