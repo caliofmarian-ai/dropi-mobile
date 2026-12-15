@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Keep private parcel history readable with invalid saved points (#362)
+
+In isolated HTTP/MySQL, replace a saved pickup point with a coordinate encoded as text, then restore it and replace the saved destination with an out-of-range latitude. The addresses and the valid point at the other endpoint remain available. Historical or unauthorized reads retain the existing location boundary. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Apply Marketplace categories to published Community Offers (#364)
 
 In isolated MySQL, remove or replace a published offer’s stored category with an unsupported value. The offer stays out of the public total, detail and public photo. Restoring a governed category makes it discoverable. Owner and moderator preview access is checked separately. Record physical Android acceptance separately.

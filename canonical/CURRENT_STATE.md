@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Shop → P2P → My private parcels**, historical addresses remain readable when a stored GPS pair is incomplete or invalid. Each endpoint gets its own validation. A valid point still appears at the other endpoint. The direct personal session remains required to receive saved coordinates. Physical acceptance is tracked in #362.
+
 In **Marketplace → Community offers**, the list, total, offer detail and public photo require a recorded category from the existing Marketplace policy. Older approved offers without an eligible category remain visible to the seller in their history, with authorized photo previews. Physical acceptance remains tracked in #364.
 
 In **Store → Manage Products**, the list and the total for the selected filter come from the same committed database snapshot. Products updated in the same second follow a stable newest-ID-first order. Refresh shows any later status changes. The existing Android client uses the same response. Physical acceptance remains tracked in #71.
