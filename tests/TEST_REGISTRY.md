@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Verify recorded shipping weights across Marketplace surfaces (#71)
+
+- Isolated HTTP/MySQL checks zero and negative weight at approval, catalogue and detail reads, product photos, authorized previews and restoration. Price and currency requirements also apply to public photos.
+- Verify catalogue eligibility and authorized photo previews on a physical Android device separately.
+
 ## M1 — Keep public Community Offer pages and counts consistent (#364)
 
 - Isolated MySQL verifies that a withdrawal committed between the page and count reads appears on refresh. The first read retains its own page and total. Detail reads then exclude the withdrawn offer. Existing photo, expiry, fixed-price and food disclosure tests cover their respective boundaries.

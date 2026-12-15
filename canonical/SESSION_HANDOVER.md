@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Keep Marketplace listings with unusable weights out of the catalogue (#71)
+
+In the isolated HTTP/MySQL fixtures, change a pending product's weight to zero and then to a negative value. Verify that approval is rejected and leaves the listing and decision audits unchanged. For an older approved product, confirm that an invalid weight or price keeps the row and its photo private while the merchant and moderator retain their previews. Restoring the product data makes it discoverable again. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Read Community Offer pages and counts together (#364)
 
 In isolated MySQL, withdraw the newest eligible offer between the first page read and its count. The current response agrees with its snapshot and keeps the original count. The next read omits the withdrawn offer from discovery and its detail. The same expiry instant is used when computing the food disclosure shown with the row. Record physical Android acceptance separately.
