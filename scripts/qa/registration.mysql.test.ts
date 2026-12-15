@@ -468,6 +468,40 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const currencyProducts = await db.select({ id: products.id }).from(products).where(eq(products.storeId, currencyStore.id));
   expect(currencyProducts).toHaveLength(5);
 
+  const draftIds = currencyProducts.map(({ id }) => id).sort((a, b) => b - a);
+  const [newestDraftId, nextDraftId] = draftIds;
+  await db.update(products).set({ updatedAt: new Date("2026-01-03T10:00:00Z") })
+    .where(inArray(products.id, draftIds));
+  const readDraftPage = (offset: number) => outsider.api.product.myProducts.query({
+    viewerId: outsider.id, status: "draft", search: catalogueItem.name, limit: 1, offset,
+  });
+  await expect(readDraftPage(0)).resolves.toMatchObject({ products: [{ id: newestDraftId }], total: 5 });
+  await expect(readDraftPage(1)).resolves.toMatchObject({ products: [{ id: nextDraftId }], total: 5 });
+
+  const prepareProductSelect = MySqlSelectBase.prototype.prepare;
+  let changedDraftStatus = false;
+  const changeDraftBeforeCount = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
+    const prepared: ReturnType<typeof prepareProductSelect> = Reflect.apply(prepareProductSelect, this, []);
+    if (this.toSQL().sql.startsWith("select count(*) from `products` where")) {
+      const execute = prepared.execute.bind(prepared);
+      vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
+        await db.update(products).set({ status: "rejected" }).where(eq(products.id, newestDraftId));
+        changedDraftStatus = true;
+        return execute(values);
+      });
+    }
+    return prepared;
+  });
+  try {
+    await expect(readDraftPage(0)).resolves.toMatchObject({ products: [{ id: newestDraftId, status: "draft" }], total: 5 });
+    expect(changedDraftStatus).toBe(true);
+  } finally {
+    changeDraftBeforeCount.mockRestore();
+  }
+  await expect(readDraftPage(0)).resolves.toMatchObject({ products: [{ id: nextDraftId }], total: 4 });
+  await expect(readDraftPage(4)).resolves.toEqual({ products: [], total: 4 });
+  await db.update(products).set({ status: "draft" }).where(eq(products.id, newestDraftId));
+
   const exactFit = { l: 30, w: 30, h: 30 };
   const sizedDraft = await outsider.api.product.create.mutate({
     ...catalogueItem, currency: "PHP", weight: 2000, dimensions: exactFit,

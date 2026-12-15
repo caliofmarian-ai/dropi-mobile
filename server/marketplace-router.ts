@@ -731,15 +731,17 @@ export const productRouter = router({
       const [store] = await db.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
       if (!store) return { products: [], total: 0 };
 
-      const conditions: any[] = [eq(products.storeId, store.id)];
-      if (input.status) conditions.push(eq(products.status, input.status));
-      if (input.search) conditions.push(like(products.name, `%${input.search}%`));
-
-      const where = conditions.length === 1 ? conditions[0] : and(...conditions);
-      const results = await db.select().from(products).where(where).orderBy(desc(products.updatedAt)).limit(input.limit).offset(input.offset);
-      const [countResult] = await db.select({ count: sql<number>`count(*)` }).from(products).where(where!);
-
-      return { products: results, total: countResult?.count || 0 };
+      const where = and(
+        eq(products.storeId, store.id),
+        input.status ? eq(products.status, input.status) : undefined,
+        input.search ? like(products.name, `%${input.search}%`) : undefined,
+      );
+      return db.transaction(async (tx) => {
+        const results = await tx.select().from(products).where(where)
+          .orderBy(desc(products.updatedAt), desc(products.id)).limit(input.limit).offset(input.offset);
+        const [countResult] = await tx.select({ count: sql<number>`count(*)` }).from(products).where(where);
+        return { products: results, total: Number(countResult?.count ?? 0) };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
 
   // Get single owned product by ID (merchant private view)
