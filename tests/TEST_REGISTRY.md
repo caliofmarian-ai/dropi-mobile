@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Show recorded Marketplace participant names (#103)
+
+- Isolated HTTP/MySQL checks profile names and blank-name fallbacks for customer and merchant order reads and courier cards. Android uses the existing label fields.
+- Verify order and mission labels with authorized synthetic test records on a physical Android device separately.
+
 ## M1 — Load older customer and merchant Marketplace orders (#103, #172)
 
 - Isolated HTTP/MySQL verifies same-second order IDs across pages, stable continuation when a new completion appears, and exclusion of unrelated and active orders. The existing first-page call still returns up to 100 orders.

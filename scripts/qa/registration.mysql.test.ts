@@ -1024,6 +1024,19 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(courier.api.operations.myOrderById.query({ viewerId: courier.id, id: readyOrderId }))
     .rejects.toThrow("Order not accessible for current user");
   await expect(readyCard()).resolves.toMatchObject({ id: readyOrderId, orderUid: readyOrderUid, status: "ready" });
+  const participants = await db.select({ id: users.id, name: users.name }).from(users)
+    .where(inArray(users.id, [owner.id, courier.id]));
+  const participantNames = new Map(participants.map(({ id, name }) => [id, name]));
+  const namedMerchant = participantNames.get(owner.id);
+  const namedCourier = participantNames.get(courier.id);
+  const merchantFallback = `Merchant #${owner.id}`;
+  await expect(readyCard()).resolves.toMatchObject({ merchantName: namedMerchant });
+  await db.update(users).set({ name: null }).where(eq(users.id, owner.id));
+  try {
+    await expect(readyCard()).resolves.toMatchObject({ merchantName: merchantFallback });
+  } finally {
+    await db.update(users).set({ name: namedMerchant }).where(eq(users.id, owner.id));
+  }
   const notices = await courierReadyNotices();
   expect(notices).toEqual([expect.objectContaining({ title: "Delivery available", category: "missions" })]);
   expect(JSON.parse(notices[0].data ?? "null")).toMatchObject({ type: "order_ready", orderId: readyOrderId });
@@ -1034,6 +1047,25 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(assignedOrders.orders).toEqual(expect.arrayContaining([
     expect.objectContaining({ id: readyOrderId, status: "accepted" }),
   ]));
+  const readAssignedOrderNames = async (merchantName: string | null, pilotName: string | null) => {
+    for (const viewer of [buyer, owner]) {
+      await expect(viewer.api.operations.myOrderById.query({ viewerId: viewer.id, id: readyOrderId }))
+        .resolves.toMatchObject({ merchantName, pilotName });
+      await expect(viewer.api.operations.myOrders.query({ viewerId: viewer.id }))
+        .resolves.toMatchObject({ orders: expect.arrayContaining([expect.objectContaining({ id: readyOrderId, merchantName, pilotName })]) });
+    }
+  };
+  await readAssignedOrderNames(namedMerchant ?? null, namedCourier ?? null);
+  await db.update(users).set({ name: " " }).where(eq(users.id, owner.id));
+  await db.update(users).set({ name: null }).where(eq(users.id, courier.id));
+  try {
+    await readAssignedOrderNames(merchantFallback, null);
+    await expect(courier.api.operations.myMarketplacePilotOrders.query({ viewerId: courier.id }))
+      .resolves.toMatchObject({ orders: expect.arrayContaining([expect.objectContaining({ id: readyOrderId, merchantName: merchantFallback })]) });
+  } finally {
+    await db.update(users).set({ name: namedMerchant }).where(eq(users.id, owner.id));
+    await db.update(users).set({ name: namedCourier }).where(eq(users.id, courier.id));
+  }
   const assignmentTrace = await courier.api.operations.myOrderTrace.query({ viewerId: courier.id, orderId: readyOrderId });
   expect(assignmentTrace.events).toEqual([expect.objectContaining({
     eventType: "assignment", custodyToUserId: courier.id,
