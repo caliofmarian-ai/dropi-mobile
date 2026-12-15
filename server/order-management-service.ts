@@ -20,7 +20,13 @@ import {
 import { notifyOrderTransition } from "./order-transition-notifications";
 import { sendPreferenceAwarePush } from "./preference-aware-push";
 import { isStorableFixedPrice, readFiatCurrency } from "../shared/fiat-currency";
-import { evaluateMarketplaceListingVisibility, normalizeMarketplaceZone, readMarketplaceOrderCurrency, sameMarketplaceZone } from "../shared/marketplace-policy";
+import {
+  evaluateMarketplaceListingVisibility,
+  isStorableMarketplaceWeight,
+  normalizeMarketplaceZone,
+  readMarketplaceOrderCurrency,
+  sameMarketplaceZone,
+} from "../shared/marketplace-policy";
 import { canActorSeeOwnerQaMission, readOwnerQaMissionMetadata } from "../shared/owner-qa-mission-fixtures";
 import type { CompletionProofInput } from "../shared/operational-trace-policy";
 import { appendOperationalEventWithDb, createDeliveryProofWithDb } from "./operational-trace-service";
@@ -38,6 +44,9 @@ export type MarketplaceOrderActor = OrderActor & {
 
 // orders.totalAmount stores DECIMAL(10, 2).
 const MAX_MARKETPLACE_ORDER_TOTAL_MINOR = 9_999_999_999;
+
+// orders.packageWeight stores kilograms as DECIMAL(5, 2).
+const MAX_MARKETPLACE_PACKAGE_WEIGHT_KG = 999.99;
 
 function toNumber(value: unknown): number {
   const number = typeof value === "number" ? value : Number(value);
@@ -122,7 +131,7 @@ export async function createMarketplaceOrder(input: {
 
     const productsById = new Map(productRows.map((product) => [product.id, product]));
     let totalAmountMinor = 0;
-    let totalWeightGrams = 0;
+    let totalWeightHundredthsOfGram = 0;
     const snapshotItems = normalizedItems.map((line) => {
       const product = productsById.get(line.productId)!;
       const visibility = evaluateMarketplaceListingVisibility({
@@ -149,9 +158,16 @@ export async function createMarketplaceOrder(input: {
           message: "An item in your cart has an invalid price or currency. Remove it to continue.",
         });
       }
-      const unitWeight = toNumber(product.weight);
+      const unitWeightGrams = Number(product.weight);
+      if (!isStorableMarketplaceWeight(unitWeightGrams)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "An item in your cart has no valid shipping weight. Remove it to continue.",
+        });
+      }
+      const unitWeightHundredthsOfGram = Math.round(unitWeightGrams * 100);
       totalAmountMinor += Math.round(unitPrice * 100) * line.quantity;
-      totalWeightGrams += unitWeight * line.quantity;
+      totalWeightHundredthsOfGram += unitWeightHundredthsOfGram * line.quantity;
 
       return {
         productId: product.id,
@@ -159,7 +175,7 @@ export async function createMarketplaceOrder(input: {
         quantity: line.quantity,
         unitPrice,
         currency,
-        weight: unitWeight / 1000,
+        weight: unitWeightHundredthsOfGram / 100_000,
       };
     });
 
@@ -180,6 +196,14 @@ export async function createMarketplaceOrder(input: {
       throw new TRPCError({
         code: "BAD_REQUEST",
         message: "Your cart total is too high for one order. Reduce the quantities or remove an item.",
+      });
+    }
+    // Each hundredth of a kilogram is 1,000 hundredths of a gram.
+    const packageWeightKg = Math.round(totalWeightHundredthsOfGram / 1000) / 100;
+    if (packageWeightKg > MAX_MARKETPLACE_PACKAGE_WEIGHT_KG) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Your cart is too heavy for one order. Reduce the quantities or remove an item.",
       });
     }
 
@@ -217,7 +241,7 @@ export async function createMarketplaceOrder(input: {
         deliveryAddress: input.deliveryAddress.trim(),
         pickupAddress: store.physicalAddress?.trim() || null,
         zone: requestedZone,
-        packageWeight: (totalWeightGrams / 1000).toFixed(2),
+        packageWeight: packageWeightKg > 0 ? packageWeightKg.toFixed(2) : null,
       })
       .$returningId();
 

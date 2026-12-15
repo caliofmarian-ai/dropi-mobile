@@ -1565,6 +1565,9 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const readCheckoutNotices = () => store.select().from(inAppNotifications).where(and(
     eq(inAppNotifications.userId, login.user.id), eq(inAppNotifications.title, "New Marketplace order"),
   ));
+  const readCheckoutAudits = () => store.select({ id: auditLogs.id }).from(auditLogs).where(and(
+    eq(auditLogs.userId, customer.id), eq(auditLogs.action, "order.created"),
+  )).orderBy(auditLogs.id);
   for (const invalidPrice of [{ price: "0.00", currency: "RON" }, { price: "17.50", currency: "BTC" }]) {
     await store.update(products).set(invalidPrice).where(eq(products.id, checkoutProductId));
     await expect(browse(0, checkoutStoreId)).resolves.toEqual({ products: [], total: 0 });
@@ -1578,6 +1581,20 @@ it("keeps account profiles consistent in the directory and when switching sessio
     await expect(readCheckoutNotices()).resolves.toEqual([]);
   }
   await store.update(products).set({ price: "17.50", currency: "RON" }).where(eq(products.id, checkoutProductId));
+  for (const weight of ["0.00", "-1.00", "499997.50"]) {
+    await store.update(products).set({ weight }).where(eq(products.id, checkoutProductId));
+    await expect(checkout()).rejects.toMatchObject({
+      data: { code: "BAD_REQUEST" },
+      message: Number(weight) <= 0
+        ? "An item in your cart has no valid shipping weight. Remove it to continue."
+        : "Your cart is too heavy for one order. Reduce the quantities or remove an item.",
+    });
+    await expect(readCheckoutStock()).resolves.toEqual([{ stock: 2, orderCount: 4 }]);
+    await expect(customerOrders(true)).resolves.toEqual([]);
+    await expect(readCheckoutNotices()).resolves.toEqual([]);
+    await expect(readCheckoutAudits()).resolves.toEqual([]);
+  }
+  await store.update(products).set({ weight: "300.00" }).where(eq(products.id, checkoutProductId));
   await store.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT marketplace_checkout_qa_audit_failure
       CHECK (action <> 'order.created' OR userId <> ${sql.raw(String(customer.id))})
@@ -1597,13 +1614,14 @@ it("keeps account profiles consistent in the directory and when switching sessio
   expect(placed.status).toBe("initiated");
   await expect(readCheckoutStock()).resolves.toEqual([{ stock: 0, orderCount: 5 }]);
   const [storedCheckout] = await store.select({
-    items: orders.items, totalAmount: orders.totalAmount, pickupAddress: orders.pickupAddress,
+    items: orders.items, totalAmount: orders.totalAmount, pickupAddress: orders.pickupAddress, packageWeight: orders.packageWeight,
   })
     .from(orders).where(eq(orders.id, placed.orderId));
   expect(storedCheckout).toMatchObject({
     items: [expect.objectContaining({ productId: checkoutProductId, quantity: 2 })],
     totalAmount: "35.00",
     pickupAddress: null,
+    packageWeight: "0.60",
   });
   await expect(direct.operations.myOrderById.query({ viewerId: customer.id, id: placed.orderId }))
     .resolves.toMatchObject({ pickupAddress: "", deliveryAddress: "Synthetic checkout destination" });
@@ -1710,9 +1728,6 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await store.update(products).set({ price: "99999999.98", stock: 1 }).where(eq(products.id, checkoutProductId));
   await store.update(products).set({ price: "0.02", stock: 1 }).where(eq(products.id, otherProductId));
   const noticesBeforeTotalCheck = await readCheckoutNotices();
-  const readCheckoutAudits = () => store.select({ id: auditLogs.id }).from(auditLogs).where(and(
-    eq(auditLogs.userId, customer.id), eq(auditLogs.action, "order.created"),
-  )).orderBy(auditLogs.id);
   const auditsBeforeTotalCheck = await readCheckoutAudits();
   await expect(placeCart([checkoutProductId, otherProductId])).rejects.toMatchObject({
     data: { code: "BAD_REQUEST" },
@@ -1725,13 +1740,22 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(readCheckoutNotices()).resolves.toEqual(noticesBeforeTotalCheck);
   await expect(readCheckoutAudits()).resolves.toEqual(auditsBeforeTotalCheck);
 
-  await store.update(products).set({ price: "0.01" }).where(eq(products.id, otherProductId));
+  await store.update(products).set({ weight: "499995.00" }).where(eq(products.id, checkoutProductId));
+  await store.update(products).set({ price: "0.01", weight: "499995.00" }).where(eq(products.id, otherProductId));
   const maxTotalOrder = await placeCart([checkoutProductId, otherProductId]);
-  await expect(store.select({ totalAmount: orders.totalAmount }).from(orders).where(eq(orders.id, maxTotalOrder.orderId)))
-    .resolves.toEqual([{ totalAmount: "99999999.99" }]);
+  await expect(store.select({ totalAmount: orders.totalAmount, packageWeight: orders.packageWeight })
+    .from(orders).where(eq(orders.id, maxTotalOrder.orderId)))
+    .resolves.toEqual([{ totalAmount: "99999999.99", packageWeight: "999.99" }]);
   await expect(direct.operations.myOrderById.query({ viewerId: customer.id, id: maxTotalOrder.orderId }))
-    .resolves.toMatchObject({ totalAmount: 99999999.99, totalCurrency: "EUR" });
+    .resolves.toMatchObject({ totalAmount: 99999999.99, totalCurrency: "EUR", packageWeight: 999.99 });
   await store.delete(orders).where(eq(orders.id, maxTotalOrder.orderId));
+
+  await store.update(products).set({ stock: 1, weight: "4.99" }).where(eq(products.id, otherProductId));
+  const lightOrder = await placeCart([otherProductId]);
+  await expect(store.select({ packageWeight: orders.packageWeight, items: orders.items })
+    .from(orders).where(eq(orders.id, lightOrder.orderId)))
+    .resolves.toEqual([{ packageWeight: null, items: [expect.objectContaining({ weight: 0.00499 })] }]);
+  await store.delete(orders).where(eq(orders.id, lightOrder.orderId));
 
   const [tracked] = await store.insert(orders).values({
     orderUid: randomUUID(), customerId: customer.id, merchantId: login.user.id,

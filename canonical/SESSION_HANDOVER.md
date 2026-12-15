@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Verify the recorded Marketplace package weight at checkout (#103)
+
+In the isolated HTTP/MySQL fixtures, verify checkout rejects zero and negative item weights and a cart whose recorded quantity rounds above the stored order-weight range. The rejection leaves inventory, order history, audit history and merchant notices unchanged. The largest supported rounded package weight is saved correctly. An order below the package field's precision preserves the line measurement and leaves the total unavailable. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Check recorded prices when reading published Community Offers (#362, #364)
 
 In the isolated fixtures, read a published Community Offer with each invalid price case and verify absence from public discovery, accurate page totals, and no public gallery access. Seller and moderator previews still work. Restore the valid recorded price and check the same offer returns unchanged. Donations and free transfers remain eligible without a price. A food disclosure cannot generate a new acknowledgement for an unavailable fixed-price offer. Record physical Android acceptance separately.
