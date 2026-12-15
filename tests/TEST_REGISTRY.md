@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Require governed categories on public Community Offers (#364)
+
+- Isolated MySQL verifies the public page, total, detail and photo for missing or unsupported stored categories and restores a governed category. HTTP tests verify seller and reviewer photo previews remain available.
+- Record separate physical Android acceptance for **Marketplace → Community offers**.
+
 ## M1 — Read merchant products and their total consistently (#71)
 
 - Isolated HTTP/MySQL changes a matching draft between the page read and its count. The current draft page keeps the original total and the next read shows the status change. Equal update timestamps use product IDs for stable pagination.

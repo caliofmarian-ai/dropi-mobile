@@ -40,6 +40,7 @@ afterAll(async () => {
 
 function storedPhoto(buffer: Buffer, changes: {
   listingStatus?: string;
+  categoryEligible?: number | null;
   expiresAt?: Date;
   byteLength?: number;
   listingOwnerId?: number;
@@ -50,7 +51,7 @@ function storedPhoto(buffer: Buffer, changes: {
 } = {}) {
   const row = {
     mediaUid, byteLength: buffer.length, dataBase64: buffer.toString("base64"),
-    listingStatus: "approved", ownerId: 11, listingOwnerId: 11,
+    listingStatus: "approved", categoryEligible: 1, ownerId: 11, listingOwnerId: 11,
     imageUrls: [`/api/p2p-media/${mediaUid}`], expiresAt,
     offerType: "donation", fixedPrice: null, currency: "RON", ...changes,
   };
@@ -195,4 +196,15 @@ it("returns unavailable when stored bytes cannot be decoded instead of returning
   const oversized = await fetch(url);
   expect(oversized.status).toBe(500);
   expect(await oversized.json()).toEqual({ error: "Stored media integrity mismatch" });
+});
+
+it.each([0, null])("keeps photos private when the listing has no eligible category (%s)", async (categoryEligible) => {
+  storedPhoto(await pixels().png().toBuffer(), { categoryEligible });
+  await expect(fetch(url)).resolves.toMatchObject({ status: 401 });
+  await expect(fetch(url, { headers: { Authorization: "Bearer other" } })).resolves.toMatchObject({ status: 403 });
+  for (const role of ["owner", "reviewer"]) {
+    const preview = await fetch(url, { headers: { Authorization: `Bearer ${role}` } });
+    expect(preview.status).toBe(200);
+    await preview.arrayBuffer();
+  }
 });

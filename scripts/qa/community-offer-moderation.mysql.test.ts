@@ -196,6 +196,16 @@ it("requires the offer photos and records each moderation decision together with
 
     await db.update(p2pCommunityListings).set({ fixedPrice: "12.35", currency: "EUR" })
       .where(eq(p2pCommunityListings.id, candidate.id));
+    for (const category of [null, "", "Unclassified legacy value", "Óther"]) {
+      await db.update(p2pCommunityListings).set({ category }).where(eq(p2pCommunityListings.id, candidate.id));
+      expect(await caller.publicCommunityOffers({ zone, limit: 1 })).toEqual({ offers: [], total: 0 });
+      expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+      await expect(fetch(url)).resolves.toMatchObject({ status: 401 });
+    }
+    await db.update(p2pCommunityListings).set({ category: " other " }).where(eq(p2pCommunityListings.id, candidate.id));
+    expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id }))
+      .toMatchObject({ offers: [{ id: candidate.id }], total: 1 });
+    await db.update(p2pCommunityListings).set({ category: listing.category }).where(eq(p2pCommunityListings.id, candidate.id));
     expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual(result);
     const restoredPhoto = await fetch(url);
     expect(restoredPhoto.status).toBe(200);
@@ -241,6 +251,7 @@ it("keeps offer ordering stable and places expired moderation entries last", asy
   const earlier = new Date(sameSecond.getTime() - 1000);
   const offer = {
     title: "Synthetic item for ordering",
+    category: "Other",
     zone,
     ownerId: seller.id,
     offerType: "donation",

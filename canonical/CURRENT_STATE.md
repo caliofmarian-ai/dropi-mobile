@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Marketplace → Community offers**, the list, total, offer detail and public photo require a recorded category from the existing Marketplace policy. Older approved offers without an eligible category remain visible to the seller in their history, with authorized photo previews. Physical acceptance remains tracked in #364.
+
 In **Store → Manage Products**, the list and the total for the selected filter come from the same committed database snapshot. Products updated in the same second follow a stable newest-ID-first order. Refresh shows any later status changes. The existing Android client uses the same response. Physical acceptance remains tracked in #71.
 
 Marketplace moderation rejects a product with an invalid recorded shipping weight before approval. The public catalogue, product details and product photos require a positive weight and a valid recorded price and currency. Merchants and moderators keep their authorized previews. The installed Android client uses these responses. Physical acceptance remains tracked in #71.
