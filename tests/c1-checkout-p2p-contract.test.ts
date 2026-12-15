@@ -50,7 +50,9 @@ test("Marketplace reads seller food declarations from governed community discove
 
   const discovery = source("server/p2p-router.ts").split("publicCommunityOffers:")[1].split("createPrivateParcel:")[0];
   assert.match(discovery, /eq\(p2pCommunityListings\.status, "approved"\)/);
-  assert.match(discovery, /gt\(p2pCommunityListings\.expiresAt, new Date\(\)\)/);
+  assert.match(discovery, /const asOf = new Date\(\)/);
+  assert.match(discovery, /gt\(p2pCommunityListings\.expiresAt, asOf\)/);
+  assert.match(discovery, /communityFoodDisclosure\(offer, asOf\)/);
   assert.match(discovery, /foodSafety: p2pCommunityListings\.foodSafety/);
 });
 
