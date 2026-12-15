@@ -1838,6 +1838,30 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const readCheckoutAudits = () => store.select({ id: auditLogs.id }).from(auditLogs).where(and(
     eq(auditLogs.userId, customer.id), eq(auditLogs.action, "order.created"),
   )).orderBy(auditLogs.id);
+  const checkoutAvailabilityCases = [
+    {
+      listing: { status: "draft" as const, isActive: false, stock: 2 },
+      message: "An item in your cart is no longer available. Remove unavailable items to continue.",
+    },
+    {
+      listing: { status: "approved" as const, isActive: true, stock: 0 },
+      message: "An item in your cart is no longer available. Remove unavailable items to continue.",
+    },
+    {
+      listing: { status: "approved" as const, isActive: true, stock: 1 },
+      message: "Reduce the quantity of Synthetic final item to 1 or remove it from your cart.",
+    },
+  ];
+  for (const { listing, message } of checkoutAvailabilityCases) {
+    await store.update(products).set(listing).where(eq(products.id, checkoutProductId));
+    await expect(checkout()).rejects.toMatchObject({ data: { code: "BAD_REQUEST" }, message });
+    await expect(readCheckoutStock()).resolves.toEqual([{ stock: listing.stock, orderCount: 4 }]);
+    await expect(customerOrders(true)).resolves.toEqual([]);
+    await expect(readCheckoutNotices()).resolves.toEqual([]);
+    await expect(readCheckoutAudits()).resolves.toEqual([]);
+  }
+  await store.update(products).set({ stock: 2 }).where(eq(products.id, checkoutProductId));
+
   for (const invalidPrice of [{ price: "0.00", currency: "RON" }, { price: "17.50", currency: "BTC" }]) {
     await store.update(products).set(invalidPrice).where(eq(products.id, checkoutProductId));
     await expect(browse(0, checkoutStoreId)).resolves.toEqual({ products: [], total: 0 });

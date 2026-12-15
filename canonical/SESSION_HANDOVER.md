@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Show actionable Marketplace stock errors at checkout (#71, #103)
+
+In isolated HTTP/MySQL, keep a two-unit cart while withdrawing the product, selling it out or reducing stock to one. Verify the removal or quantity message and compare stock, orders, audit and notices before and after each request. Restore the fixture, then run the ordinary checkout regression. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Require a Marketplace rejection reason (#71)
 
 In isolated HTTP/MySQL, send a whitespace-only reason with the current moderation request and omit the reason on an earlier request. Verify the product and decision audit stay unchanged. Save a valid reason and check the merchant receives it without surrounding whitespace. Record physical Android acceptance separately.
