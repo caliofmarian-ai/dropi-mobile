@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Keep unverifiable Marketplace order totals out of reports (#362, #103)
+
+In isolated HTTP/MySQL, read completed synthetic orders with zero and negative recorded totals from customer and merchant History and order details. Verify that both orders stay in history with no verifiable total. Check the merchant and C1 analyst summaries by currency: valid totals remain unchanged and both orders are counted as unavailable. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Use recorded Marketplace participant names (#103)
 
 In the isolated HTTP/MySQL fixtures, compare normal participant names with a blank merchant name and an absent courier name. Check customer and merchant order lists and details, and courier READY and assigned cards. The merchant label falls back to the existing reference. No email address is used as a display name. Record physical Android acceptance separately.

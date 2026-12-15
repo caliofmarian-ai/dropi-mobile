@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Verify recorded Marketplace order totals (#362, #103)
+
+- Isolated HTTP/MySQL checks zero and negative historical totals in customer and merchant order reads and both reports by currency. The completed orders remain countable. Valid totals and currency remain unchanged.
+- Verify **History** and **Completed order totals** on an authorized physical Android device separately.
+
 ## M1 — Show recorded Marketplace participant names (#103)
 
 - Isolated HTTP/MySQL checks profile names and blank-name fallbacks for customer and merchant order reads and courier cards. Android uses the existing label fields.

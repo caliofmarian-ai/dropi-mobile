@@ -18,6 +18,7 @@ import { loadLatestCourierDeliveries, readCourierTransport, readMarketplaceOrder
 import { attestDeliveryProofWithDb, getOperationalTrace } from "./operational-trace-service";
 import { hasPersonalParcelSession } from "./p2p-policy";
 import { readMarketplaceOrderCurrency } from "../shared/marketplace-policy";
+import { isStorableFixedPrice } from "../shared/fiat-currency";
 
 const ORDER_STATUS_VALUES = [
   "initiated",
@@ -391,6 +392,7 @@ export const operationsRouter = router({
         ...(nextCursor ? { nextCursor } : {}),
         orders: orderRows.map((row) => {
           const deliveryRow = deliveryByOrderId.get(row.id);
+          const totalAmount = toNumber(row.totalAmount, 0);
           return {
             id: row.id,
             orderUid: row.orderUid,
@@ -401,8 +403,8 @@ export const operationsRouter = router({
             pilotName: row.pilotId == null ? null : namesByUserId.get(row.pilotId) ?? null,
             status: row.status,
             items: parseOrderItems(row.items),
-            totalAmount: toNumber(row.totalAmount, 0),
-            totalCurrency: row.totalAmount === null ? null : readMarketplaceOrderCurrency(row.items),
+            totalAmount,
+            totalCurrency: isStorableFixedPrice(totalAmount) ? readMarketplaceOrderCurrency(row.items) : null,
             deliveryAddress: row.deliveryAddress || "",
             pickupAddress: row.pickupAddress || "",
             zone: row.zone || "",
@@ -448,6 +450,7 @@ export const operationsRouter = router({
       ]);
 
       const delivery = deliveryRow[0];
+      const totalAmount = toNumber(orderRow.totalAmount, 0);
 
       return {
         id: orderRow.id,
@@ -459,8 +462,8 @@ export const operationsRouter = router({
         pilotName: orderRow.pilotId == null ? null : namesByUserId.get(orderRow.pilotId) ?? null,
         status: orderRow.status,
         items: parseOrderItems(orderRow.items),
-        totalAmount: toNumber(orderRow.totalAmount, 0),
-        totalCurrency: orderRow.totalAmount === null ? null : readMarketplaceOrderCurrency(orderRow.items),
+        totalAmount,
+        totalCurrency: isStorableFixedPrice(totalAmount) ? readMarketplaceOrderCurrency(orderRow.items) : null,
         deliveryAddress: orderRow.deliveryAddress || "",
         pickupAddress: orderRow.pickupAddress || "",
         zone: orderRow.zone || "",

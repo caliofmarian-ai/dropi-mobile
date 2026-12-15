@@ -68,7 +68,7 @@ export const dashboardRouter = router({
       const completed = db.select({
         amount: orders.totalAmount,
         currency: sql<string | null>`
-          CASE WHEN ${orders.totalAmount} IS NOT NULL AND JSON_TYPE(${orders.items}) = 'ARRAY' THEN (
+          CASE WHEN ${orders.totalAmount} > 0 AND JSON_TYPE(${orders.items}) = 'ARRAY' THEN (
             SELECT CASE WHEN COUNT(*) = COUNT(CASE
               WHEN CONVERT(line.currency USING utf8mb4) COLLATE utf8mb4_bin REGEXP '^[A-Z]{3}$' THEN 1 END)
               AND MIN(line.currency) = MAX(line.currency) THEN MIN(line.currency) END

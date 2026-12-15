@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { orders, products, stores } from "../drizzle/schema";
+import { isStorableFixedPrice } from "../shared/fiat-currency";
 import { readMarketplaceOrderCurrency } from "../shared/marketplace-policy";
 import { getDb } from "./db";
 
@@ -66,7 +67,7 @@ export function buildMerchantPortfolioSummary(input: {
         ? Number(order.totalAmount) : NaN;
       if (Number.isFinite(amount)) completedRevenue += amount;
       const currency = readMarketplaceOrderCurrency(order.items);
-      if (currency && Number.isFinite(amount)) {
+      if (currency && isStorableFixedPrice(amount)) {
         const minor = Math.round(amount * 100);
         completedMinorByCurrency.set(currency, (completedMinorByCurrency.get(currency) ?? 0) + minor);
       } else {
