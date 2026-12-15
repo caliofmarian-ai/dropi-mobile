@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Verify the recorded Marketplace package weight at checkout (#103)
+
+- Isolated HTTP/MySQL covers zero and negative legacy item weights, duplicate quantities that exceed the stored package range, rejection before writes, and the maximum representable stored package total. Positive line weights below the total field's precision are preserved without recording a zero package measurement.
+- Verify checkout feedback and recorded order weight with an authorized account and synthetic inventory on physical Android separately.
+
 ## M1 — Check recorded prices when reading published Community Offers (#362, #364)
 
 - Isolated MySQL verifies the zone page, count, offer detail and real photo route for approved rows with missing and zero amounts and blank or unsupported currencies. Restoration returns the exact valid price. The media and food acknowledgement suites verify authorized previews and absence of a new disclosure revision for an invalid priced offer.
