@@ -34,7 +34,7 @@ describe("Public Community Offer discovery availability", () => {
     };
     const countQuery = { from: () => countQuery, where: async () => [{ count: 0 }] };
     const select = vi.fn().mockReturnValueOnce(offersQuery).mockReturnValueOnce(countQuery);
-    db.getDb.mockResolvedValueOnce({ select });
+    db.getDb.mockResolvedValueOnce({ transaction: async (run: (tx: { select: typeof select }) => unknown) => run({ select }) });
     await expect(api.publicCommunityOffers({ zone: "QA zone" })).resolves.toEqual({ offers: [], total: 0 });
   });
 
@@ -47,7 +47,9 @@ describe("Public Community Offer discovery availability", () => {
       offset: async () => [],
     };
     const countQuery = { from: () => countQuery, where: vi.fn(async (_condition: SQL) => [{ count: 0 }]) };
-    db.getDb.mockResolvedValueOnce({ select: vi.fn().mockReturnValueOnce(offersQuery).mockReturnValueOnce(countQuery) });
+    const select = vi.fn().mockReturnValueOnce(offersQuery).mockReturnValueOnce(countQuery);
+    const transaction = vi.fn(async (run: (tx: { select: typeof select }) => unknown) => run({ select }));
+    db.getDb.mockResolvedValueOnce({ transaction });
     await expect(api.publicCommunityOffers({ zone: "QA zone", listingId: 37, limit: 1 })).resolves.toEqual({ offers: [], total: 0 });
 
     for (const [condition] of [...offersQuery.where.mock.calls, ...countQuery.where.mock.calls]) {
@@ -61,6 +63,10 @@ describe("Public Community Offer discovery availability", () => {
       expect(sql).toContain("`id` = ?");
       expect(params).toEqual(["approved", "QA zone", expect.any(String), "fixed_price", "0.00", "PHP", "EUR", "USD", "RON", 37]);
     }
+    expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: "repeatable read", accessMode: "read only",
+    });
+    expect(offersQuery.where.mock.calls[0][0]).toBe(countQuery.where.mock.calls[0][0]);
     expect(offersQuery.where).toHaveBeenCalledTimes(1);
     expect(countQuery.where).toHaveBeenCalledTimes(1);
   });

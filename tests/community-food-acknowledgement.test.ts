@@ -128,14 +128,18 @@ describe("community food acknowledgement routes", () => {
 
   it("returns only the public offer projection and a server revision", async () => {
     let reads = 0;
-    dbMock.getDb.mockResolvedValue({
-      select: () => ({ from: () => ({ where: () => {
-        reads += 1;
-        if (reads === 2) return Promise.resolve([{ count: 1 }]);
-        return { orderBy: () => ({ limit: () => ({ offset: async () => [listing] }) }) };
-      } }) }),
-    });
+    const select = () => ({ from: () => ({ where: () => {
+      reads += 1;
+      if (reads === 2) return Promise.resolve([{ count: 1 }]);
+      return { orderBy: () => ({ limit: () => ({ offset: async () => [listing] }) }) };
+    } }) });
+    const transaction = vi.fn(async (read: (tx: { select: typeof select }) => Promise<unknown>) => read({ select }));
+    dbMock.getDb.mockResolvedValue({ transaction });
     const result = await caller().publicCommunityOffers({ zone: listing.zone, listingId: listing.id });
+    expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: "repeatable read", accessMode: "read only",
+    });
+    expect(result.total).toBe(1);
     expect(result.offers[0].foodDisclosureRevision).toBe(target.disclosureRevision);
     expect(result.offers[0]).not.toHaveProperty("ownerId");
     expect(result.offers[0]).not.toHaveProperty("attestationData");

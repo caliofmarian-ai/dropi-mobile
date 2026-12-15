@@ -358,10 +358,11 @@ export const p2pRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Community offers are unavailable." });
       const zone = normalizeMarketplaceZone(input.zone);
+      const asOf = new Date();
       const where = and(
         eq(p2pCommunityListings.status, "approved"),
         eq(p2pCommunityListings.zone, zone),
-        gt(p2pCommunityListings.expiresAt, new Date()),
+        gt(p2pCommunityListings.expiresAt, asOf),
         // The DECIMAL column already enforces precision. Match the fixed-price
         // guard used by moderation before limiting or counting the public rows.
         or(
@@ -373,38 +374,41 @@ export const p2pRouter = router({
         ),
         input.listingId === undefined ? undefined : eq(p2pCommunityListings.id, input.listingId),
       );
-      const offers = await db.select({
-        id: p2pCommunityListings.id,
-        title: p2pCommunityListings.title,
-        description: p2pCommunityListings.description,
-        offerType: p2pCommunityListings.offerType,
-        fixedPrice: p2pCommunityListings.fixedPrice,
-        currency: p2pCommunityListings.currency,
-        zone: p2pCommunityListings.zone,
-        category: p2pCommunityListings.category,
-        itemCondition: p2pCommunityListings.itemCondition,
-        imageUrls: p2pCommunityListings.imageUrls,
-        foodSafety: p2pCommunityListings.foodSafety,
-        policyVersion: p2pCommunityListings.policyVersion,
-        // Required only to bind the disclosure revision. These private fields
-        // are removed before returning public discovery to the client.
-        ownerId: p2pCommunityListings.ownerId,
-        status: p2pCommunityListings.status,
-        attestedAt: p2pCommunityListings.attestedAt,
-        attestationData: p2pCommunityListings.attestationData,
-        expiresAt: p2pCommunityListings.expiresAt,
-        createdAt: p2pCommunityListings.createdAt,
-      }).from(p2pCommunityListings).where(where)
-        .orderBy(desc(p2pCommunityListings.createdAt), desc(p2pCommunityListings.id))
-        .limit(input.limit).offset(input.offset);
-      const [countRow] = await db.select({ count: sql<number>`count(*)` }).from(p2pCommunityListings).where(where);
+      const { offers, total } = await db.transaction(async (tx) => {
+        const offers = await tx.select({
+          id: p2pCommunityListings.id,
+          title: p2pCommunityListings.title,
+          description: p2pCommunityListings.description,
+          offerType: p2pCommunityListings.offerType,
+          fixedPrice: p2pCommunityListings.fixedPrice,
+          currency: p2pCommunityListings.currency,
+          zone: p2pCommunityListings.zone,
+          category: p2pCommunityListings.category,
+          itemCondition: p2pCommunityListings.itemCondition,
+          imageUrls: p2pCommunityListings.imageUrls,
+          foodSafety: p2pCommunityListings.foodSafety,
+          policyVersion: p2pCommunityListings.policyVersion,
+          // Required only to bind the disclosure revision. These private fields
+          // are removed before returning public discovery to the client.
+          ownerId: p2pCommunityListings.ownerId,
+          status: p2pCommunityListings.status,
+          attestedAt: p2pCommunityListings.attestedAt,
+          attestationData: p2pCommunityListings.attestationData,
+          expiresAt: p2pCommunityListings.expiresAt,
+          createdAt: p2pCommunityListings.createdAt,
+        }).from(p2pCommunityListings).where(where)
+          .orderBy(desc(p2pCommunityListings.createdAt), desc(p2pCommunityListings.id))
+          .limit(input.limit).offset(input.offset);
+        const [countRow] = await tx.select({ count: sql<number>`count(*)` }).from(p2pCommunityListings).where(where);
+        return { offers, total: Number(countRow?.count ?? 0) };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
       return {
         offers: offers.map((offer) => {
-          const foodDisclosureRevision = communityFoodDisclosure(offer)?.revision ?? null;
+          const foodDisclosureRevision = communityFoodDisclosure(offer, asOf)?.revision ?? null;
           const { ownerId, status, attestedAt, attestationData, ...publicOffer } = offer;
           return { ...publicOffer, foodDisclosureRevision };
         }),
-        total: Number(countRow?.count || 0),
+        total,
       };
     }),
 
