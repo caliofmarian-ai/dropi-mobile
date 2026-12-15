@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Cart → Place order**, a store that no longer accepts DROPi orders prompts the customer to choose another store in Marketplace. If the store is unavailable in the cart's zone, the message asks the customer to browse and add products again for their zone. Rejected requests preserve the cart and write no order, inventory update or merchant notification. Physical Android acceptance is tracked in #71 and #103.
+
 In **Cart → Place order**, a withdrawn or sold-out Marketplace item prompts the customer to remove unavailable items. If an eligible item still has some stock, the checkout message shows the quantity the customer can request. The cart stays open for correction. Rejected requests create no order, inventory update or merchant notification. Physical Android acceptance is tracked in #71 and #103.
 
 In **Admin → Product Moderation**, a manual rejection requires a nonblank reason in the server request. An omitted or whitespace-only reason preserves the previous status and review revision. The merchant can read the saved reason in the existing rejected product details. Physical Android acceptance is tracked in #71.

@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Explain storefront changes at checkout (#71, #103)
+
+- Isolated HTTP/MySQL verifies a suspended or external store prompts the customer to choose another store. A zone mismatch asks the customer to browse for their zone again. Rejected requests write no inventory, order, audit or merchant notice. The checkout regression then uses the restored store.
+- Check **Cart → Place order** with an authorized synthetic cart on a physical Android device separately.
+
 ## M1 — Explain Marketplace availability changes at checkout (#71, #103)
 
 - Isolated HTTP/MySQL verifies a withdrawn or sold-out item receives a removal message. A lower positive quantity yields a correction message. Neither outcome writes inventory, an order, its audit or the merchant notice. The checkout regression then uses the restored fixture.
