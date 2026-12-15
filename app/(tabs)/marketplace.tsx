@@ -5,6 +5,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { inferRouterOutputs } from "@trpc/server";
 import { ScreenContainer } from "@/components/screen-container";
+import { MarketplaceReadError } from "@/components/marketplace-read-error";
 import { CommunityFoodAcknowledgement } from "@/components/community-food-acknowledgement";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { useColors } from "@/hooks/use-colors";
@@ -214,7 +215,9 @@ export default function MarketplaceScreen() {
   const communityRefreshing = communityQuery.isFetching;
   const offerDetailUnavailable = offerDetailQuery.isError || offerDetailQuery.isPaused;
 
-  const products = (productsQuery.data?.products || []) as MarketplaceProduct[];
+  const productsUnavailable = productsQuery.isError || productsQuery.isPaused;
+  const catalogue = productsQuery.isSuccess && !productsUnavailable ? productsQuery.data : undefined;
+  const products: MarketplaceProduct[] = catalogue?.products ?? [];
   const { offers: communityOffers, nextExpiry: listExpiry } = visibleCommunityOffers(
     communityQuery.isSuccess && !communityUnavailable ? communityQuery.data.offers : [],
     Math.max(offerClock, communityQuery.dataUpdatedAt),
@@ -282,7 +285,9 @@ export default function MarketplaceScreen() {
               <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: colors.primary + "10", borderRadius: 10, padding: 10 }}>
                 <Text style={{ fontSize: 14 }}>📍</Text>
                 <Text style={{ fontSize: 12, color: colors.primary, fontWeight: "600", marginLeft: 6 }}>{zone}</Text>
-                <Text style={{ fontSize: 11, color: colors.muted, marginLeft: 8 }}>• {productsQuery.data?.total || 0} available products</Text>
+                {catalogue && (
+                  <Text style={{ fontSize: 11, color: colors.muted, marginLeft: 8 }}>• {catalogue.total} available products</Text>
+                )}
               </View>
             </View>
 
@@ -370,8 +375,15 @@ export default function MarketplaceScreen() {
                   ))}
                 </View>
               )}
-              ListEmptyComponent={productsQuery.isLoading ? (
-                <ActivityIndicator style={{ marginTop: 30 }} />
+              ListEmptyComponent={productsUnavailable ? (
+                <MarketplaceReadError
+                  message="Marketplace products could not be loaded."
+                  retryLabel="Retry products"
+                  retrying={productsQuery.isFetching}
+                  onRetry={() => void productsQuery.refetch({ cancelRefetch: false })}
+                />
+              ) : productsQuery.isPending ? (
+                <ActivityIndicator accessibilityLabel="Loading products" style={{ marginTop: 30 }} />
               ) : (
                 <View style={{ alignItems: "center", paddingTop: 40 }}>
                   <Text style={{ fontSize: 36 }}>🔍</Text>

@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Marketplace** and **View store**, a failed or paused catalogue request offers **Retry products**. Product totals and empty states follow successful reads. Community offers in Marketplace and verified store details have their own load states. A failed storefront lookup offers **Retry store**. The production API explicitly reports database unavailability. The Android screens require an updated JavaScript bundle, and physical acceptance remains in #71 and #103.
+
 In **Marketplace** and the public store catalogue, each refresh reads eligible products and the matching total from the same database snapshot. Products with equal order counts follow a stable order by product ID. A later refresh reflects stock changes. Physical Android acceptance is tracked in #103.
 
 In **Merchant → B2B Orders**, refresh reads the filtered page and its total from one database snapshot. Orders created in the same second use the recorded ID to keep the newest-first order stable. Physical Android acceptance is tracked with #103.

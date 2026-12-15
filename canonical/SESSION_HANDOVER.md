@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Retry unavailable Marketplace catalogues (#71, #103)
+
+On a compatible Android build, open **Marketplace** and **View store** with an authorized account in a test zone. Confirm an empty eligible catalogue after a successful read. Interrupt only the product read and use **Retry products** after restoring the connection. In Marketplace the Community Offer state remains independent. On **View store**, interrupt the store lookup separately and use **Retry store**. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Keep Marketplace product pages and counts consistent (#103)
 
 Refresh **Marketplace** and the public store catalogue with synthetic eligible products that have the same order count. Newer product IDs appear first in the tie. The isolated HTTP/MySQL check depletes a product between the page and count reads. The current response agrees with its snapshot and the next refresh omits the sold-out product. Record physical Android acceptance separately.
