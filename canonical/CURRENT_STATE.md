@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **History**, compatible Android builds let customers and merchants load older completed and cancelled Marketplace orders. A failed next page leaves the current rows on screen with **Retry older orders**. The account-scoped history continues from the saved timestamp and order ID. Older builds still load the first page. Standalone distribution and physical acceptance remain tracked in #103.
+
 In **Cart → Place order**, Marketplace checkout checks each recorded item weight and rejects a package that exceeds the order weight field before stock or order writes. The cart explains the rejection on the installed Android client. The order retains exact recorded line weights. A positive total below the package field's precision is saved as unavailable. Physical acceptance remains tracked in #103.
 
 In **Marketplace → Community offers**, an approved fixed-price offer with a missing or invalid amount or an unsupported currency stays out of public lists and details. Its gallery stays available to the seller and moderator, and the offer cannot generate a new buyer reading receipt. Older receipts remain available to their buyer. The installed Android app uses the same public endpoint. Physical acceptance remains tracked in #362 and #364.

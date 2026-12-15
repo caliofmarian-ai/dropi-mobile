@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Load older Marketplace orders in History (#103, #172)
+
+Use an authorized synthetic Marketplace customer or merchant with more than 100 completed or cancelled orders. Open **History**, scroll down and select **Load older orders**. Interrupt the next page and verify that the displayed rows stay in place and the retry completes after reconnecting. The server continues from the preceding timestamp and order ID. Record the runtime and physical Android acceptance separately.
+
 ## 2026-12-15 — Verify the recorded Marketplace package weight at checkout (#103)
 
 In the isolated HTTP/MySQL fixtures, verify checkout rejects zero and negative item weights and a cart whose recorded quantity rounds above the stored order-weight range. The rejection leaves inventory, order history, audit history and merchant notices unchanged. The largest supported rounded package weight is saved correctly. An order below the package field's precision preserves the line measurement and leaves the total unavailable. Record physical Android acceptance separately.
