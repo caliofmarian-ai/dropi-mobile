@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Return one consistent merchant product page and total (#71)
+
+In the isolated HTTP/MySQL fixtures, change a draft to rejected between the page and count reads. The current Drafts page and total agree and the next refresh omits the changed row. Check stable tie ordering and an empty final page with the current total. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Keep Marketplace listings with unusable weights out of the catalogue (#71)
 
 In the isolated HTTP/MySQL fixtures, change a pending product's weight to zero and then to a negative value. Verify that approval is rejected and leaves the listing and decision audits unchanged. For an older approved product, confirm that an invalid weight or price keeps the row and its photo private while the merchant and moderator retain their previews. Restoring the product data makes it discoverable again. Record physical Android acceptance separately.

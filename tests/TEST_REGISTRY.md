@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Read merchant products and their total consistently (#71)
+
+- Isolated HTTP/MySQL changes a matching draft between the page read and its count. The current draft page keeps the original total and the next read shows the status change. Equal update timestamps use product IDs for stable pagination.
+- Verify the filtered total after refreshing **Store → Manage Products** on an authorized physical Android device separately.
+
 ## M1 — Verify recorded shipping weights across Marketplace surfaces (#71)
 
 - Isolated HTTP/MySQL checks zero and negative weight at approval, catalogue and detail reads, product photos, authorized previews and restoration. Price and currency requirements also apply to public photos.
