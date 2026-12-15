@@ -216,12 +216,15 @@ describe("Marketplace order transport authority", () => {
     expect(dashboards).toContain("myOrders.useQuery({ includeCompleted: false, viewerId })");
     expect(dashboards).toContain('myOrders.useQuery({ view: "merchant_queue", viewerId })');
     expect(history).toContain("const canReadOrders = viewerId != null");
-    expect(history).toMatch(/myOrders\.useQuery\(\s*\{ view: "history", viewerId \},\s*\{ enabled: canReadOrders \}/);
+    expect(history).toMatch(/myOrders\.useInfiniteQuery\(\s*\{ view: "history", viewerId \},\s*\{\s*enabled: canReadOrders,/);
   });
 
   it("opens the selected customer order from completed and cancelled Android history rows", () => {
     const history = readFileSync("app/(tabs)/history.tsx", "utf8");
-    expect(history).toContain('.filter((o) => o.status === "completed" || o.status === "cancelled")');
+    expect(history).toContain("getNextPageParam: (lastPage) => lastPage.nextCursor");
+    expect(history).toContain("ordersQuery.data?.pages.flatMap((page) => page.orders)");
+    expect(history).toContain("const unavailable = !nextPageFailed");
+    expect(history).toContain('"Retry older orders" : "Load older orders"');
     expect(history).toMatch(/\{role === "customer" && \(\s*<Link href=\{\{ pathname: "\/order\/\[id\]", params: \{ id: String\(item\.id\) \} \}\} asChild>/);
     expect(history).toContain('accessibilityRole="button"');
     expect(history).toContain(">View order</Text>");

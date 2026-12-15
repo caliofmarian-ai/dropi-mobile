@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, not, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, not, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { b2bDeliveries, deliveries, orders, stores, users } from "../drizzle/schema";
@@ -318,6 +318,7 @@ export const operationsRouter = router({
     .input(orderReadViewer.extend({
       includeCompleted: z.boolean().optional(),
       view: z.enum(["history", "merchant_queue"]).optional(),
+      cursor: z.object({ createdAt: z.date(), id: z.number().int().positive() }).optional(),
     }).optional())
     .query(async ({ ctx, input }) => {
       const user = ctx.user!;
@@ -348,15 +349,23 @@ export const operationsRouter = router({
         filters.push(not(inArray(orders.status, ["completed", "cancelled"])));
       }
 
-      const orderRows = await db
+      const pageSize = 100;
+      const cursor = view === "history" ? input?.cursor : undefined;
+      const beforeCursor = cursor ? or(
+        lt(orders.createdAt, cursor.createdAt),
+        and(eq(orders.createdAt, cursor.createdAt), lt(orders.id, cursor.id)),
+      ) : undefined;
+      const rows = await db
         .select()
         .from(orders)
-        .where(and(...filters))
+        .where(and(...filters, beforeCursor))
         .orderBy(desc(orders.createdAt), desc(orders.id))
-        .limit(100);
-
+        .limit(view === "history" ? pageSize + 1 : pageSize);
+      const orderRows = rows.slice(0, pageSize);
       if (orderRows.length === 0) return { orders: [] };
 
+      const last = orderRows[orderRows.length - 1];
+      const nextCursor = rows.length > pageSize ? { createdAt: last.createdAt, id: last.id } : undefined;
       const orderIds = orderRows.map((row) => row.id);
       const merchantIds = [...new Set(orderRows.map((row) => row.merchantId))];
       const pilotIds = [...new Set(orderRows.map((row) => row.pilotId).filter((id): id is number => typeof id === "number"))];
@@ -381,6 +390,7 @@ export const operationsRouter = router({
       }
 
       return {
+        ...(nextCursor ? { nextCursor } : {}),
         orders: orderRows.map((row) => {
           const deliveryRow = deliveryByOrderId.get(row.id);
           return {

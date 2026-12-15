@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Load older customer and merchant Marketplace orders (#103, #172)
+
+- Isolated HTTP/MySQL verifies same-second order IDs across pages, stable continuation when a new completion appears, and exclusion of unrelated and active orders. The existing first-page call still returns up to 100 orders.
+- On compatible Android, scroll to **Load older orders** in **History**. Verify that a failed next page keeps the current rows and that **Retry older orders** loads the next page. Confirm customer and merchant account views independently.
+
 ## M1 — Verify the recorded Marketplace package weight at checkout (#103)
 
 - Isolated HTTP/MySQL covers zero and negative legacy item weights, duplicate quantities that exceed the stored package range, rejection before writes, and the maximum representable stored package total. Positive line weights below the total field's precision are preserved without recording a zero package measurement.

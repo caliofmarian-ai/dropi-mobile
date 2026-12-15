@@ -1087,6 +1087,40 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     deliveryMode: "drone", vehicleType: "drone", vehicleId: "Synthetic historical aircraft",
   });
 
+  // Keep the cursor between tied order timestamps. A new completion should
+  // appear on refresh without shifting the older page for either participant.
+  const [currentHistoryOrder] = await db.select({ createdAt: orders.createdAt }).from(orders).where(eq(orders.id, readyOrderId));
+  const historyTime = new Date(currentHistoryOrder.createdAt.getTime() - 60_000);
+  const historyOrder = { customerId: buyer.id, merchantId: owner.id, createdAt: historyTime };
+  const readHistory = ({ api, id }: typeof owner, cursor?: { createdAt: Date; id: number }) =>
+    api.operations.myOrders.query({ viewerId: id, view: "history", cursor });
+  const baseline = await Promise.all([readHistory(buyer), readHistory(owner)]);
+  const tiedHistory = await db.insert(orders).values(Array.from({ length: 101 }, (_, index) => ({
+    ...historyOrder, orderUid: randomUUID(), status: index % 2 === 0 ? "completed" as const : "cancelled" as const,
+  }))).$returningId();
+  const [unrelatedOrder] = await db.insert(orders).values({
+    orderUid: randomUUID(), createdAt: historyTime, customerId: admin.id, merchantId: crossChannel.id, status: "completed",
+  }).$returningId();
+  const expectedFirstPage = [readyOrderId, ...tiedHistory.slice(2).reverse().map(({ id }) => id)];
+  const firstPages = await Promise.all([readHistory(buyer), readHistory(owner)]);
+  for (const page of firstPages) {
+    expect(page.orders.map(({ id }) => id)).toEqual(expectedFirstPage);
+    expect(page.nextCursor).toEqual({ createdAt: historyTime, id: tiedHistory[2].id });
+  }
+
+  const [newCompletion] = await db.insert(orders).values({
+    ...historyOrder, orderUid: randomUUID(), status: "completed",
+  }).$returningId();
+  for (const [index, viewer] of [buyer, owner].entries()) {
+    const olderHistory = await readHistory(viewer, firstPages[index].nextCursor);
+    const baselineOlderIds = baseline[index].orders.map(({ id }) => id).filter((id) => id !== readyOrderId);
+    expect(olderHistory.orders.map(({ id }) => id)).toEqual([tiedHistory[1].id, tiedHistory[0].id, ...baselineOlderIds]);
+    expect(olderHistory.nextCursor).toBeUndefined();
+    const refreshed = await readHistory(viewer);
+    expect(refreshed.orders.map(({ id }) => id)).toEqual([readyOrderId, newCompletion.id, ...expectedFirstPage.slice(1, -1)]);
+  }
+  await db.delete(orders).where(inArray(orders.id, [...tiedHistory, unrelatedOrder, newCompletion].map(({ id }) => id)));
+
   const secondOrderUid = randomUUID();
   const [{ id: secondOrderId }] = await db.insert(orders).values({
     orderUid: secondOrderUid, customerId: buyer.id, merchantId: owner.id, status: "preparing", zone,

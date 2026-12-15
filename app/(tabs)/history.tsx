@@ -25,20 +25,27 @@ export default function HistoryScreen() {
   const { user, loading, token } = useDropiAuth();
   const role = user?.dropiRole;
   const viewerId = user?.id;
-  const canReadOrders = viewerId != null && (role === "customer" || role === "merchant");
-  const ordersQuery = trpc.operations.myOrders.useQuery(
+  const canReadOrders = viewerId != null && Boolean(token) && !loading && (role === "customer" || role === "merchant");
+  const ordersQuery = trpc.operations.myOrders.useInfiniteQuery(
     { view: "history", viewerId },
-    { enabled: canReadOrders },
+    {
+      enabled: canReadOrders,
+      networkMode: "always",
+      retry: false,
+      trpc: { abortOnUnmount: true },
+      getNextPageParam: (lastPage) => lastPage.nextCursor,
+    },
   );
   if (role === "delivery_partner") {
     if (!isFocused || loading || !token || viewerId == null) return null;
     return <CourierMissionHistory key={viewerId} viewerId={viewerId} />;
   }
 
-  // Merchant and Customer see order history
-  const unavailable = ordersQuery.isError || ordersQuery.isPaused;
+  const nextPageFailed = ordersQuery.isFetchNextPageError;
+  const unavailable = !nextPageFailed && (ordersQuery.isError || ordersQuery.isPaused);
   const showOrderFeedback = canReadOrders && (unavailable || ordersQuery.isPending);
-  const orders = canReadOrders ? (ordersQuery.data?.orders ?? []).filter((o) => o.status === "completed" || o.status === "cancelled") : [];
+  const orders = canReadOrders ? ordersQuery.data?.pages.flatMap((page) => page.orders) ?? [] : [];
+  const showOlderOrders = canReadOrders && !showOrderFeedback && ordersQuery.hasNextPage;
 
   return (
     <ScreenContainer className="px-4 pt-4">
@@ -74,6 +81,21 @@ export default function HistoryScreen() {
             )}
           </View>
         )}
+        ListFooterComponent={showOlderOrders ? (
+          <View className="items-center gap-2 py-4">
+            {nextPageFailed && <Text className="text-sm text-muted">Older orders could not be loaded.</Text>}
+            <TouchableOpacity
+              accessibilityRole="button"
+              disabled={ordersQuery.isFetching}
+              onPress={() => { void ordersQuery.fetchNextPage({ cancelRefetch: false }); }}
+              className="min-h-11 justify-center rounded-lg bg-primary/10 px-4"
+            >
+              <Text className="text-sm font-medium text-primary">
+                {ordersQuery.isFetchingNextPage ? "Loading older orders…" : nextPageFailed ? "Retry older orders" : "Load older orders"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
         ListEmptyComponent={showOrderFeedback ? (
           <MarketplaceOrderReadFeedback
             loading={!unavailable || ordersQuery.isFetching}
