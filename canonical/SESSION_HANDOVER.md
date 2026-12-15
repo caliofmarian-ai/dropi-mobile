@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Apply Marketplace categories to published Community Offers (#364)
+
+In isolated MySQL, remove or replace a published offer’s stored category with an unsupported value. The offer stays out of the public total, detail and public photo. Restoring a governed category makes it discoverable. Owner and moderator preview access is checked separately. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Return one consistent merchant product page and total (#71)
 
 In the isolated HTTP/MySQL fixtures, change a draft to rejected between the page and count reads. The current Drafts page and total agree and the next refresh omits the changed row. Check stable tie ordering and an empty final page with the current total. Record physical Android acceptance separately.

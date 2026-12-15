@@ -24,7 +24,7 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   } as TrpcContext);
   const expiresAt = new Date(Date.now() + 3_600_000);
   const [first, second] = await db.insert(p2pCommunityListings).values([
-    { ownerId, zone, title: "Existing approved fixture", offerType: "donation", status: "approved", expiresAt },
+    { ownerId, zone, title: "Existing approved fixture", offerType: "donation", status: "approved", category: "Other", expiresAt },
     { ownerId, zone, title: "Existing pending fixture", offerType: "donation", status: "pending_review", expiresAt },
     { ownerId, zone, title: "Closed fixture", offerType: "donation", status: "closed", expiresAt },
     { ownerId, zone, title: "Expired fixture", offerType: "donation", status: "approved", expiresAt: new Date(Date.now() - 3_600_000) },

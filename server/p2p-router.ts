@@ -25,6 +25,7 @@ import {
   assertP2pActiveListingLimit,
   assertP2pActor,
   assertPrivateParcel,
+  communityOfferCategoryEligible,
   hasValidCommunityOfferPrice,
   hasPersonalParcelSession,
   normalizeP2pCommunityOffer,
@@ -363,6 +364,7 @@ export const p2pRouter = router({
         eq(p2pCommunityListings.status, "approved"),
         eq(p2pCommunityListings.zone, zone),
         gt(p2pCommunityListings.expiresAt, asOf),
+        communityOfferCategoryEligible,
         // The DECIMAL column already enforces precision. Match the fixed-price
         // guard used by moderation before limiting or counting the public rows.
         or(

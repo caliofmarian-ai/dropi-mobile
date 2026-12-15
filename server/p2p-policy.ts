@@ -1,4 +1,7 @@
+import { inArray, sql } from "drizzle-orm";
 import { z } from "zod";
+import { p2pCommunityListings } from "../drizzle/p2p-schema";
+import { MARKETPLACE_CATEGORY_POLICIES } from "../shared/marketplace-policy";
 import type { TrpcContext } from "./_core/context";
 import { COMMUNITY_OFFER_CURRENCIES } from "../lib/community-offer-pricing";
 import { parseFixedPrice, readFiatCurrency } from "../shared/fiat-currency";
@@ -10,6 +13,13 @@ export const privateParcelLocationSchema = z.object({
 }).transform((location) => normalizePrivateParcelLocation(location)!);
 
 export const P2P_MAX_ACTIVE_COMMUNITY_LISTINGS = 3 as const;
+
+// Match the governed category IDs and labels also accepted by moderation.
+// Binary comparison prevents an accent-insensitive collation from admitting other values.
+export const communityOfferCategoryEligible = inArray(
+  sql`cast(lower(trim(${p2pCommunityListings.category})) as binary)`,
+  MARKETPLACE_CATEGORY_POLICIES.flatMap(({ id, label }) => [id, label.toLowerCase()]),
+).mapWith(Number);
 
 export type P2pOfferType = "donation" | "free_transfer" | "fixed_price";
 
