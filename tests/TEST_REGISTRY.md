@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Record a Marketplace withdrawal with the listing change (#71)
+
+- Isolated HTTP/MySQL checks cross-store refusal, rollback on audit failure, an owner retry with one event, and separate public and merchant reads after withdrawal.
+- Check **Merchant → Products → Product Details → Delete Product** on an authorized physical Android device separately.
+
 ## M1 — Require a pending Marketplace product at approval (#71)
 
 - Isolated HTTP/MySQL verifies a draft stays private even when the approval request uses the older input shape. Concurrent approvals after submission record one decision and one audit event.

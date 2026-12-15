@@ -699,15 +699,50 @@ export const productRouter = router({
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
 
-      const user = ctx.user as any;
-      const [store] = await db.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
-      if (!store) throw new Error("Store not found");
+      const user = ctx.user!;
+      return db.transaction(async (tx) => {
+        const ownedStore = tx.select({ id: stores.id }).from(stores).where(and(
+          eq(stores.id, products.storeId), eq(stores.ownerId, user.id),
+        ));
+        const [product] = await tx.select({
+          id: products.id, storeId: products.storeId, status: products.status, isActive: products.isActive,
+        }).from(products).where(and(
+          eq(products.id, input.productId), exists(ownedStore),
+        )).for("update");
+        if (!product) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Product not found in your store." });
+        }
+        if (product.status === "draft" && !product.isActive) return { success: true };
 
-      const [product] = await db.select().from(products).where(and(eq(products.id, input.productId), eq(products.storeId, store.id))).limit(1);
-      if (!product) throw new Error("Product not found");
+        await tx.update(products).set({
+          status: "draft",
+          isActive: false,
+          moderationRevision: nextModerationRevision,
+        }).where(eq(products.id, product.id));
 
-      await db.update(products).set({ status: "draft", isActive: false }).where(eq(products.id, input.productId));
-      return { success: true };
+        try {
+          await tx.insert(auditLogs).values({
+            ...buildAuditAttribution("C1", ctx.session),
+            userId: user.id,
+            userRole: user.dropiRole ?? user.role,
+            action: "marketplace.product.deleted",
+            resourceType: "product",
+            resourceId: String(product.id),
+            details: {
+              storeId: product.storeId, previousStatus: product.status, newStatus: "draft", reason: "merchant_requested",
+            },
+            severity: "warning",
+            isAIAction: user.isAIAgent,
+          });
+        } catch (cause) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "The product could not be deactivated. Refresh the product before trying again.",
+            cause,
+          });
+        }
+        return { success: true };
+      });
     }),
 
   // Get products for my store

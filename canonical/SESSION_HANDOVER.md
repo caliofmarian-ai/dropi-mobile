@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Record Marketplace product withdrawal with the listing change (#71)
+
+In isolated HTTP/MySQL, disable product-withdrawal audit writes and verify that the listing stays published. Restore the audit and submit concurrent withdrawals as the owner. Verify one decision, no public listing or photo, and the retained merchant draft and photo. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Require pending review for Marketplace product approval (#71)
 
 In isolated HTTP/MySQL, confirm a draft stays private when an older approval request arrives. After submission, send two concurrent approvals using the current and prior request shapes. One records the decision and the other receives a conflict. Record physical Android acceptance separately.
