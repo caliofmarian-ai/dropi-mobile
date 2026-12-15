@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Limit public storefront reads to storefront information (#71)
+
+In the isolated HTTP/MySQL fixtures, confirm a public store list and detail supply storefront information within the recorded zone. A suspended store and a store in another zone remain unavailable. In Android, open **Marketplace → Product details → View store** to verify the retained storefront data with an authorized account. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Keep Marketplace order totals within stored precision (#362, #103)
 
 In the isolated Marketplace checkout test, combine EUR 99,999,999.98 and EUR 0.02. Verify that checkout reports the order limit and keeps both stocks, order history, audit history and merchant notices unchanged. Replace the second amount with EUR 0.01 and confirm that the order records EUR 99,999,999.99 exactly. The installed Android cart uses its existing checkout error. Record physical Android acceptance separately.

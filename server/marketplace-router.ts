@@ -43,6 +43,24 @@ import { FIAT_CURRENCIES, isStorableFixedPrice } from "../shared/fiat-currency";
 
 const nextModerationRevision = sql`${products.moderationRevision} + 1`;
 
+const publicStoreProfile = {
+  id: stores.id,
+  name: stores.name,
+  description: stores.description,
+  logoUrl: stores.logoUrl,
+  coverImageUrl: stores.coverImageUrl,
+  type: stores.type,
+  externalUrl: stores.externalUrl,
+  zone: stores.zone,
+  category: stores.category,
+  status: stores.status,
+  trustScore: stores.trustScore,
+  totalOrders: stores.totalOrders,
+  totalReviews: stores.totalReviews,
+  workingHours: stores.workingHours,
+  physicalAddress: stores.physicalAddress,
+};
+
 const MARKETPLACE_CATEGORY_LABELS = MARKETPLACE_CATEGORY_POLICIES.map((policy) => policy.label);
 
 const commercialPriceWhere = and(
@@ -213,7 +231,7 @@ export const storeRouter = router({
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace store could not be loaded." });
       const zone = normalizeMarketplaceZone(input.zone);
 
-      const [store] = await db.select().from(stores).where(and(
+      const [store] = await db.select(publicStoreProfile).from(stores).where(and(
         eq(stores.id, input.id),
         eq(stores.status, "active"),
         eq(stores.zone, zone),
@@ -238,7 +256,8 @@ export const storeRouter = router({
       if (input.category) conditions.push(eq(stores.category, normalizeMarketplaceCategory(input.category)));
 
       const where = conditions.length === 1 ? conditions[0] : and(...conditions);
-      const results = await db.select().from(stores).where(where).orderBy(desc(stores.trustScore)).limit(input.limit).offset(input.offset);
+      const results = await db.select(publicStoreProfile).from(stores)
+        .where(where).orderBy(desc(stores.trustScore)).limit(input.limit).offset(input.offset);
       const [countResult] = await db.select({ count: sql<number>`count(*)` }).from(stores).where(where!);
 
       return { stores: results, total: countResult?.count || 0 };

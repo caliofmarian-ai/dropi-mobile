@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Limit public storefront reads to storefront information (#71)
+
+- Isolated HTTP/MySQL verifies the exact public storefront fields in detail and directory reads, using a synthetic merchant store with private settings populated. Cross-zone and suspended storefronts remain unavailable. Production smoke uses read-only requests without real merchant data.
+- Verify storefront branding, address, reputation and product navigation on an authorized physical Android device separately.
+
 ## M1 — Keep Marketplace order totals within stored precision (#362, #103)
 
 - Isolated HTTP/MySQL verifies a total one cent above the order column limit returns a cart error without changing stock, order rows, order creation audits or merchant notices. The largest supported total is saved to the cent and is returned with its recorded currency by order details.
