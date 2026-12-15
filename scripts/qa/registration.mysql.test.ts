@@ -227,6 +227,26 @@ it.each([true, false])("registers and verifies a customer when first delivery su
     const sameSecond = new Date("2026-01-03T08:30:01Z");
     const earlier = new Date(sameSecond.getTime() - 1000);
     const store = (await getDb())!;
+    const setLegacyParcelLocations = (locations: {
+      pickupLocation?: ReturnType<typeof sql>;
+      deliveryLocation?: ReturnType<typeof sql>;
+    }) => store.update(p2pParcelRequests).set(locations).where(eq(p2pParcelRequests.id, saved.requestId));
+
+    await setLegacyParcelLocations({ pickupLocation: sql`JSON_OBJECT('latitude', '0', 'longitude', 123)` });
+    await expect(reopened.p2p.myPrivateParcels.query(historyKey)).resolves.toContainEqual(expect.objectContaining({
+      requestUid: saved.requestUid, pickupAddress: parcel.pickupAddress, pickupLocation: null,
+      deliveryLocation: { latitude: -30.12346, longitude: 0 },
+    }));
+    await setLegacyParcelLocations({
+      pickupLocation: sql`JSON_OBJECT('latitude', 0, 'longitude', 123.12346)`,
+      deliveryLocation: sql`JSON_OBJECT('latitude', -91, 'longitude', 0)`,
+    });
+    await expect(reopened.p2p.myPrivateParcels.query(historyKey)).resolves.toContainEqual(expect.objectContaining({
+      requestUid: saved.requestUid, deliveryAddress: parcel.deliveryAddress, deliveryLocation: null,
+      pickupLocation: { latitude: 0, longitude: 123.12346 },
+    }));
+    await setLegacyParcelLocations({ deliveryLocation: sql`JSON_OBJECT('latitude', -30.12346, 'longitude', 0)` });
+
     await store.update(p2pParcelRequests).set({ createdAt: sameSecond })
       .where(inArray(p2pParcelRequests.id, [saved.requestId, legacy.requestId]));
     await store.update(p2pParcelRequests).set({ createdAt: earlier })

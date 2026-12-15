@@ -502,8 +502,14 @@ export const p2pRouter = router({
       const parcels = await db.select().from(p2pParcelRequests)
         .where(eq(p2pParcelRequests.ownerId, actor.id))
         .orderBy(desc(p2pParcelRequests.createdAt), desc(p2pParcelRequests.id));
-      if (input?.includeLocations && hasPersonalParcelSession(ctx)) return parcels;
-      return parcels.map((parcel) => ({ ...parcel, pickupLocation: null, deliveryLocation: null }));
+      if (!input?.includeLocations || !hasPersonalParcelSession(ctx)) {
+        return parcels.map((parcel) => ({ ...parcel, pickupLocation: null, deliveryLocation: null }));
+      }
+      return parcels.map((parcel) => ({
+        ...parcel,
+        pickupLocation: privateParcelLocationSchema.safeParse(parcel.pickupLocation).data ?? null,
+        deliveryLocation: privateParcelLocationSchema.safeParse(parcel.deliveryLocation).data ?? null,
+      }));
     }),
 
   cancelPrivateParcel: protectedProcedure

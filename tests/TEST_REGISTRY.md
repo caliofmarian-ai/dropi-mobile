@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Validate historical private parcel GPS points (#362)
+
+- Isolated HTTP/MySQL verifies that a string-valued or out-of-range coordinate pair is omitted from personal parcel history and that the other endpoint stays intact, including a valid zero coordinate.
+- Check **Shop → P2P → My private parcels → View private addresses** on an authorized physical Android device separately.
+
 ## M1 — Require governed categories on public Community Offers (#364)
 
 - Isolated MySQL verifies the public page, total, detail and photo for missing or unsupported stored categories and restores a governed category. HTTP tests verify seller and reviewer photo previews remain available.
