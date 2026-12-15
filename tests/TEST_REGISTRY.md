@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Keep Marketplace product pages and counts consistent (#103)
+
+- In isolated HTTP/MySQL, read two eligible products tied by order count. Verify their order across pages and the store-scoped result. When a product sells out before the total is read, the first response retains the count for the page it returned. Verify the next refresh and an offset beyond the final row.
+- Verify catalogue refresh on an authorized physical Android separately.
+
 ## M1 — Keep B2B order pages and counts consistent (#103)
 
 - In isolated HTTP/MySQL, read two same-second orders across consecutive pages. Verify the newest ID first. When a status change commits before the total is read, the first response retains the page’s count. On the next refresh only the order still matching the filter remains, and a request beyond the last page retains its total.
