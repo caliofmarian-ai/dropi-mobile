@@ -677,6 +677,28 @@ export const productRouter = router({
           throw new TRPCError({ code: "CONFLICT", message: "The product or store status changed. Refresh before submitting again." });
         }
 
+        if (action === "pending_review") {
+          try {
+            await tx.insert(auditLogs).values({
+              ...buildAuditAttribution("C1", ctx.session),
+              userId: user.id,
+              userRole: user.dropiRole ?? user.role,
+              action: "marketplace.product.submitted_for_review",
+              resourceType: "product",
+              resourceId: String(product.id),
+              details: { storeId: store.id, previousStatus: product.status, newStatus: action },
+              severity: "info",
+              isAIAction: user.isAIAgent,
+            });
+          } catch (cause) {
+            throw new TRPCError({
+              code: "INTERNAL_SERVER_ERROR",
+              message: "The submission could not be recorded. Refresh the product before trying again.",
+              cause,
+            });
+          }
+        }
+
         return { result, productName: product.name, storeName: store.name };
       });
 

@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Record a Marketplace submission with the review queue change (#71)
+
+- Isolated HTTP/MySQL verifies a failed audit write preserves the draft and skips the moderator notice. Concurrent current and earlier requests produce one pending product, one submission event and one notification call.
+- Check **Merchant → Products → Product Details → Submit for Review** and the moderation queue separately on an authorized physical Android device.
+
 ## M1 — Record a Marketplace withdrawal with the listing change (#71)
 
 - Isolated HTTP/MySQL checks cross-store refusal, rollback on audit failure, an owner retry with one event, and separate public and merchant reads after withdrawal.
