@@ -65,8 +65,9 @@ const publicStoreProfile = {
 
 const MARKETPLACE_CATEGORY_LABELS = MARKETPLACE_CATEGORY_POLICIES.map((policy) => policy.label);
 
-const commercialPriceWhere = and(
+const commercialListingWhere = and(
   gt(products.price, "0.00"),
+  gt(products.weight, "0.00"),
   inArray(sql`cast(upper(trim(${products.currency})) as binary)`, FIAT_CURRENCIES.map(({ code }) => code)),
 );
 
@@ -780,7 +781,7 @@ export const productRouter = router({
           eq(stores.zone, zone),
           inArray(products.category, MARKETPLACE_CATEGORY_LABELS),
           or(isNull(products.stock), gt(products.stock, 0)),
-          commercialPriceWhere,
+          commercialListingWhere,
         )).limit(1);
       const product = row?.products;
       if (!product) return null;
@@ -817,7 +818,7 @@ export const productRouter = router({
         eq(stores.zone, zone),
         inArray(products.category, MARKETPLACE_CATEGORY_LABELS),
         or(isNull(products.stock), gt(products.stock, 0)),
-        commercialPriceWhere,
+        commercialListingWhere,
       ];
       if (input.storeId) conditions.push(eq(products.storeId, input.storeId));
       if (input.category) conditions.push(eq(products.category, normalizeMarketplaceCategory(input.category)));

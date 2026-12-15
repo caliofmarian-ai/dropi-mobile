@@ -3,7 +3,8 @@ import type { Express, Request, Response } from "express";
 import { and, eq } from "drizzle-orm";
 import { dropiAccountMedia } from "../drizzle/account-media-schema";
 import { products, stores } from "../drizzle/schema";
-import { evaluateMarketplaceListingVisibility, MARKETPLACE_MAX_IMAGE_BYTES } from "../shared/marketplace-policy";
+import { isStorableFixedPrice, readFiatCurrency } from "../shared/fiat-currency";
+import { evaluateMarketplaceListingVisibility, isStorableMarketplaceWeight, MARKETPLACE_MAX_IMAGE_BYTES } from "../shared/marketplace-policy";
 import { isMarketplaceProductPhotoKey, marketplaceProductPhotoId, marketplaceProductPhotoPath } from "../shared/marketplace-product-photo";
 import { sdk } from "./_core/sdk";
 import { getDb } from "./db";
@@ -116,6 +117,9 @@ export function registerDropiMediaRoutes(app: Express): void {
           status: products.status,
           isActive: products.isActive,
           stock: products.stock,
+          weight: products.weight,
+          price: products.price,
+          currency: products.currency,
           category: products.category,
           productZone: products.zone,
           storeZone: stores.zone,
@@ -136,6 +140,8 @@ export function registerDropiMediaRoutes(app: Express): void {
         const zone = typeof req.query.zone === "string" ? req.query.zone.trim() : "";
         publicReadable = Boolean(zone && zone.length <= 100 && record.productZone.trim() && record.storeZone.trim() &&
           record.storeStatus === "active" && record.storeType === "internal" &&
+          isStorableMarketplaceWeight(Number(record.weight)) &&
+          isStorableFixedPrice(Number(record.price)) && readFiatCurrency(record.currency) &&
           evaluateMarketplaceListingVisibility({ ...record, requestedZone: zone }).visible);
       }
       if (!publicReadable) {

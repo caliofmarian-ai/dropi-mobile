@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+Marketplace moderation rejects a product with an invalid recorded shipping weight before approval. The public catalogue, product details and product photos require a positive weight and a valid recorded price and currency. Merchants and moderators keep their authorized previews. The installed Android client uses these responses. Physical acceptance remains tracked in #71.
+
 Public **Community offers** reads use one committed database snapshot for the page and its total. A withdrawal after the page starts is reflected on the next read. The page and the food disclosure revision use the same expiry cutoff. The installed Android client uses the existing response. Physical acceptance remains tracked in #364.
 
 Marketplace order history and details mark a non-positive recorded commercial total as unavailable. The merchant and C1 analyst totals by currency count those records as unverifiable without removing them from the order lifecycle. The existing Android client uses these response fields. Physical acceptance remains tracked in #362 and #103.

@@ -763,6 +763,14 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   }
   await db.update(products).set({ price: pendingProduct.price, currency: pendingProduct.currency })
     .where(eq(products.id, photoDraft.productId));
+  for (const weight of ["0.00", "-5.00"]) {
+    await db.update(products).set({ weight }).where(eq(products.id, photoDraft.productId));
+    await expect(admin.api.product.moderate.mutate(photoDecision))
+      .rejects.toThrow("A positive recorded shipping weight is required before approval.");
+    await expect(readPhotoProduct()).resolves.toMatchObject({ weight, status: "pending_review", isActive: false });
+    await expect(readPhotoDecisionAudits()).resolves.toEqual([]);
+  }
+  await db.update(products).set({ weight: pendingProduct.weight }).where(eq(products.id, photoDraft.productId));
   const pendingProductWithPrice = await readPhotoProduct();
   await db.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT marketplace_moderation_qa_audit_failure
@@ -797,6 +805,25 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const publicPhoto = await fetchPhoto(attachedPhoto);
   expect(publicPhoto.status).toBe(200);
   expect(publicPhoto.headers.get("cache-control")).toBe("private, no-store");
+  const readPublicPhotoListing = () => client().product.getById.query({ id: photoDraft.productId, zone });
+  const readPublicPhotoCatalogue = () => client().product.listActive.query({
+    zone, storeId: currencyStore.id, search: pendingProduct.name,
+  });
+  for (const unsupported of [{ weight: "0.00" }, { weight: "-5.00" }, { price: "0.00" }, { currency: "BTC" }]) {
+    await db.update(products).set(unsupported).where(eq(products.id, photoDraft.productId));
+    await expect(readPublicPhotoListing()).resolves.toBeNull();
+    await expect(readPublicPhotoCatalogue()).resolves.toEqual({ products: [], total: 0 });
+    expect((await fetchPhoto(attachedPhoto)).status).toBe(401);
+    expect((await fetchPhoto(attachedPhoto, outsider.token)).status).toBe(200);
+    expect((await fetchPhoto(attachedPhoto, admin.token)).status).toBe(200);
+    await db.update(products).set({ weight: pendingProduct.weight, price: pendingProduct.price, currency: pendingProduct.currency })
+      .where(eq(products.id, photoDraft.productId));
+  }
+  await expect(readPublicPhotoListing()).resolves.toMatchObject({ id: photoDraft.productId, weight: pendingProduct.weight });
+  await expect(readPublicPhotoCatalogue()).resolves.toMatchObject({
+    total: 1, products: [expect.objectContaining({ id: photoDraft.productId })],
+  });
+  expect((await fetchPhoto(attachedPhoto)).status).toBe(200);
   expect((await fetchPhoto(attachedPhoto, undefined, "Outside authorized catalogue zone")).status).toBe(401);
   await db.update(stores).set({ type: "external" }).where(eq(stores.id, currencyStore.id));
   await expect(client().product.listActive.query({ zone, storeId: currencyStore.id }))
