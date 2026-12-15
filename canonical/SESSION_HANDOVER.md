@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Require a Marketplace rejection reason (#71)
+
+In isolated HTTP/MySQL, send a whitespace-only reason with the current moderation request and omit the reason on an earlier request. Verify the product and decision audit stay unchanged. Save a valid reason and check the merchant receives it without surrounding whitespace. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Record Marketplace submissions with the review queue change (#71)
 
 In isolated HTTP/MySQL, disable submission audit writes and verify that the draft and moderator notification remain unchanged. Restore writes and send concurrent requests using the current and earlier Android payloads. Verify that one enters review, one audit event is saved and one moderator notification is delivered to the mocked notifier. Record physical Android acceptance separately.

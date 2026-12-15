@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Require a reason on manual Marketplace product rejection (#71)
+
+- Isolated HTTP/MySQL verifies that blank or omitted rejection reasons preserve the status, revision and audit. A valid reason remains visible in the merchant's product details.
+- Check the reason in **Admin → Product Moderation** and **Merchant → Products → Rejected** on an authorized physical Android device separately.
+
 ## M1 — Record a Marketplace submission with the review queue change (#71)
 
 - Isolated HTTP/MySQL verifies a failed audit write preserves the draft and skips the moderator notice. Concurrent current and earlier requests produce one pending product, one submission event and one notification call.

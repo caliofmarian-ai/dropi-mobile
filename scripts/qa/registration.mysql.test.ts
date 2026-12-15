@@ -835,6 +835,17 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   };
   const pendingProduct = await readPhotoProduct();
   expect(pendingProduct.status).toBe("pending_review");
+  for (const rejection of [
+    { ...photoDecision, action: "reject" as const, note: " \t\n " },
+    { productId: photoDraft.productId, action: "reject" as const },
+  ]) {
+    await expect(admin.api.product.moderate.mutate(rejection)).rejects.toMatchObject({
+      data: { code: "BAD_REQUEST" }, message: "Enter a reason before rejecting this product.",
+    });
+  }
+  await expect(readPhotoProduct()).resolves.toEqual(pendingProduct);
+  await expect(readPhotoDecisionAudits()).resolves.toEqual([]);
+
   await db.update(stores).set({ type: "external" }).where(eq(stores.id, currencyStore.id));
   await expect(admin.api.product.moderate.mutate(photoDecision))
     .rejects.toMatchObject({ data: { code: "BAD_REQUEST" }, message: listingBoundaryMessage });
@@ -939,7 +950,12 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await db.update(stores).set({ status: "suspended" }).where(eq(stores.id, currencyStore.id));
   expect((await fetchPhoto(attachedPhoto)).status).toBe(401);
   await db.update(stores).set({ status: "active" }).where(eq(stores.id, currencyStore.id));
-  await admin.api.product.moderate.mutate({ productId: photoDraft.productId, action: "reject" });
+  await admin.api.product.moderate.mutate({
+    productId: photoDraft.productId, action: "reject", note: "  Replace the photo with one of the actual item.  ",
+  });
+  await expect(outsider.api.product.getOwnedById.query({ id: photoDraft.productId })).resolves.toMatchObject({
+    status: "rejected", moderationNote: "Replace the photo with one of the actual item.",
+  });
   const rejectedQueue = await readModerationQueue("rejected");
   expect(rejectedQueue.products.map(({ id }) => id)).toContain(photoDraft.productId);
   expect(rejectedQueue.products.every(({ status }) => status === "rejected")).toBe(true);
@@ -1019,6 +1035,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const submitCorrectionDecision = (expectedRevision: number, action: "approve" | "reject") =>
     admin.api.product.moderate.mutate({
       viewerId: admin.id, productId: correction.productId, expectedStatus: "pending_review", expectedRevision, action,
+      ...(action === "reject" ? { note: "Adjust the product description." } : {}),
     });
   const firstReview = await reviewRevision();
   await outsider.api.product.update.mutate({
