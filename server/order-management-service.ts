@@ -125,8 +125,12 @@ export async function createMarketplaceOrder(input: {
       .orderBy(asc(products.id))
       .for("update");
 
+    const unavailableItem = {
+      code: "BAD_REQUEST",
+      message: "An item in your cart is no longer available. Remove unavailable items to continue.",
+    } as const;
     if (productRows.length !== productIds.length) {
-      throw new Error("One or more products are unavailable for this store.");
+      throw new TRPCError(unavailableItem);
     }
 
     const productsById = new Map(productRows.map((product) => [product.id, product]));
@@ -144,10 +148,13 @@ export async function createMarketplaceOrder(input: {
         requestedZone,
       });
       if (!visibility.purchasable) {
-        throw new Error(`${product.name} is not purchasable in the requested Marketplace zone (${visibility.reasons.join(", ")}).`);
+        throw new TRPCError(unavailableItem);
       }
       if (product.stock != null && product.stock < line.quantity) {
-        throw new Error(`${product.name} does not have enough stock.`);
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Reduce the quantity of ${product.name} to ${product.stock} or remove it from your cart.`,
+        });
       }
 
       const unitPrice = Number(product.price);

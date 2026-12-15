@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Explain Marketplace availability changes at checkout (#71, #103)
+
+- Isolated HTTP/MySQL verifies a withdrawn or sold-out item receives a removal message. A lower positive quantity yields a correction message. Neither outcome writes inventory, an order, its audit or the merchant notice. The checkout regression then uses the restored fixture.
+- Check **Cart → Place order** with an authorized synthetic cart on a physical Android device separately.
+
 ## M1 — Require a reason on manual Marketplace product rejection (#71)
 
 - Isolated HTTP/MySQL verifies that blank or omitted rejection reasons preserve the status, revision and audit. A valid reason remains visible in the merchant's product details.

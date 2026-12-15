@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Cart → Place order**, a withdrawn or sold-out Marketplace item prompts the customer to remove unavailable items. If an eligible item still has some stock, the checkout message shows the quantity the customer can request. The cart stays open for correction. Rejected requests create no order, inventory update or merchant notification. Physical Android acceptance is tracked in #71 and #103.
+
 In **Admin → Product Moderation**, a manual rejection requires a nonblank reason in the server request. An omitted or whitespace-only reason preserves the previous status and review revision. The merchant can read the saved reason in the existing rejected product details. Physical Android acceptance is tracked in #71.
 
 In **Merchant → Products → Product Details → Submit for Review**, a product enters the review queue in the same transaction that records the merchant's submission in the Marketplace audit log. If the event cannot be saved, the product keeps its previous state and the merchant can retry. Concurrent submissions for one draft create one queue entry and one event. Physical Android acceptance is tracked in #71.
