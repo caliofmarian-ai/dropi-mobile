@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+Marketplace order history and details mark a non-positive recorded commercial total as unavailable. The merchant and C1 analyst totals by currency count those records as unverifiable without removing them from the order lifecycle. The existing Android client uses these response fields. Physical acceptance remains tracked in #362 and #103.
+
 Marketplace order lists, order details and courier cards use the recorded profile name. If the merchant name is blank, the existing merchant reference is displayed. An absent courier name is omitted. The order and mission read paths no longer select email addresses for labels. The existing Android client reads the same response fields. Physical acceptance remains tracked in #103.
 
 In **History**, compatible Android builds let customers and merchants load older completed and cancelled Marketplace orders. A failed next page leaves the current rows on screen with **Retry older orders**. The account-scoped history continues from the saved timestamp and order ID. Older builds still load the first page. Standalone distribution and physical acceptance remain tracked in #103.

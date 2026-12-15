@@ -82,12 +82,15 @@ test("completed Marketplace totals stay separate by saved currency and count unv
       { status: "completed", totalAmount: 12.5, items: [{ currency: "EUR" }] },
       { status: "completed", totalAmount: "5.00" },
       { status: "completed", totalAmount: null, items: [{ currency: "EUR" }] },
+      { status: "completed", totalAmount: "-7.25", items: [{ currency: "RON" }] },
+      { status: "completed", totalAmount: "0.00", items: [{ currency: "USD" }] },
+      { status: "completed", totalAmount: 1.005, items: [{ currency: "EUR" }] },
       { status: "completed", totalAmount: "8.00", items: [{ currency: "EUR" }, { currency: "RON" }] },
       { status: "cancelled", totalAmount: 99, items: [{ currency: "RON" }] },
     ],
   });
   assert.deepEqual(summary.completedOrderTotals, {
     byCurrency: [{ totalCurrency: "EUR", totalAmount: 12.5 }, { totalCurrency: "RON", totalAmount: 20 }],
-    unavailableOrders: 3,
+    unavailableOrders: 6,
   });
 });

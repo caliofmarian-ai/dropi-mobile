@@ -1312,6 +1312,26 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   };
   await expect(staffSummary()).resolves.toMatchObject({ completedOrderTotals: staffTotals });
   await expect(analyst.dashboard.c1OperationsSummary.query()).resolves.toMatchObject({ completedOrderTotals: null });
+  // Legacy orders can retain lifecycle evidence without a valid commercial total.
+  const unverifiedAmounts = await db.insert(orders).values([
+    { ...portfolioOrder, orderUid: randomUUID(), totalAmount: "-7.25", items: [{ currency: "RON" }] },
+    { ...portfolioOrder, orderUid: randomUUID(), totalAmount: "0.00", items: [{ currency: "USD" }] },
+  ]).$returningId();
+  for (const viewer of [buyer, owner]) {
+    const history = await viewer.api.operations.myOrders.query({ viewerId: viewer.id, view: "history" });
+    for (const { id } of unverifiedAmounts) {
+      expect(history.orders).toContainEqual(expect.objectContaining({ id, status: "completed", totalCurrency: null }));
+      await expect(viewer.api.operations.myOrderById.query({ viewerId: viewer.id, id }))
+        .resolves.toMatchObject({ status: "completed", totalCurrency: null });
+    }
+  }
+  await expect(readPortfolio()).resolves.toMatchObject({
+    completedOrderTotals: { ...totals, unavailableOrders: totals.unavailableOrders + 2 },
+  });
+  await expect(staffSummary()).resolves.toMatchObject({
+    completedOrderTotals: { ...staffTotals, unavailableOrders: staffTotals.unavailableOrders + 2 },
+  });
+
   // Reject malformed snapshot currency evidence without discarding the lifecycle counts.
   await db.insert(orders).values([
     { ...portfolioOrder, orderUid: randomUUID(), totalAmount: "9.00", items: [{ currency: "EUR" }, { currency: "RON" }] },
@@ -1320,7 +1340,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     { ...portfolioOrder, orderUid: randomUUID(), totalAmount: "7.00", items: [{ currency: "EUR" }, { quantity: 1 }] },
   ]);
   await expect(staffSummary()).resolves.toMatchObject({
-    completedOrderTotals: { ...staffTotals, unavailableOrders: staffTotals.unavailableOrders + 4 },
+    completedOrderTotals: { ...staffTotals, unavailableOrders: staffTotals.unavailableOrders + 6 },
   });
 
   const createdAt = new Date(Date.now() + 60_000);
