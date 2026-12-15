@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+New Marketplace orders save the store's recorded physical address as the pickup stop. If that field is missing or blank, order details can display **Pickup from: Unavailable**. The store name remains in the merchant field. An address saved on an order stays with that order after the store edits its address. Android uses the existing response fields. Physical acceptance remains in #103, and authoritative fixed coordinates remain in #426.
+
 In **Marketplace** and **View store**, a failed or paused catalogue request offers **Retry products**. Product totals and empty states follow successful reads. Community offers in Marketplace and verified store details have their own load states. A failed storefront lookup offers **Retry store**. The production API explicitly reports database unavailability. The Android screens require an updated JavaScript bundle, and physical acceptance remains in #71 and #103.
 
 In **Marketplace** and the public store catalogue, each refresh reads eligible products and the matching total from the same database snapshot. Products with equal order counts follow a stable order by product ID. A later refresh reflects stock changes. Physical Android acceptance is tracked in #103.

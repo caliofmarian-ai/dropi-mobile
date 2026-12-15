@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Save the actual Marketplace pickup address (#103)
+
+Use isolated checkout fixtures with an absent address, a whitespace-only address and a recorded physical address. Confirm that the customer and merchant order details show unavailable pickup for an absent address and retain the saved stop after a change to the storefront address. The existing Android client can render both results. Record acceptance on an authorized physical device separately.
+
 ## 2026-12-15 — Retry unavailable Marketplace catalogues (#71, #103)
 
 On a compatible Android build, open **Marketplace** and **View store** with an authorized account in a test zone. Confirm an empty eligible catalogue after a successful read. Interrupt only the product read and use **Retry products** after restoring the connection. In Marketplace the Community Offer state remains independent. On **View store**, interrupt the store lookup separately and use **Retry store**. Record physical Android acceptance separately.

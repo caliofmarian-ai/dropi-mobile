@@ -198,7 +198,7 @@ export async function createMarketplaceOrder(input: {
         items: snapshotItems,
         totalAmount: totalAmount.toFixed(2),
         deliveryAddress: input.deliveryAddress.trim(),
-        pickupAddress: store.physicalAddress || store.name,
+        pickupAddress: store.physicalAddress?.trim() || null,
         zone: requestedZone,
         packageWeight: (totalWeightGrams / 1000).toFixed(2),
       })
