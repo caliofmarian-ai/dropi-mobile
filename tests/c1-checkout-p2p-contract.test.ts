@@ -203,6 +203,17 @@ test("store detail uses the governed zone-scoped store and product APIs", () => 
   assert.doesNotMatch(file, /Manila-Central/);
 });
 
+test("catalogue failures offer targeted retries and only show counts from successful reads", () => {
+  const screens = [source("app/(tabs)/marketplace.tsx"), source("app/store/[id].tsx")];
+  for (const screen of screens) {
+    assert.match(screen, /productsUnavailable = productsQuery\.isError \|\| productsQuery\.isPaused/);
+    assert.match(screen, /productsQuery\.isSuccess && !productsUnavailable \? productsQuery\.data : undefined/);
+    assert.match(screen, /productsUnavailable \? \([\s\S]*?retryLabel="Retry products"[\s\S]*?productsQuery\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?productsQuery\.isPending[\s\S]*?No (eligible|approved)/);
+  }
+  assert.match(screens[0], /ListHeaderComponent=\{\([\s\S]*?communityUnavailable/);
+  assert.match(screens[1], /if \(storeQuery\.isError \|\| storeQuery\.isPaused\)[\s\S]*?retryLabel="Retry store"[\s\S]*?storeQuery\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?if \(!store\)/);
+});
+
 test("product detail reads governed APIs and links to the live store route", () => {
   const file = source("app/product/[id].tsx");
   assert.match(file, /trpc\.product\.getById\.useQuery/);

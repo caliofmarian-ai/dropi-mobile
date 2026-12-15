@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Retry unavailable Marketplace catalogue reads (#71, #103)
+
+- Router tests distinguish database unavailability from a confirmed empty product page and an absent store. The Android screen contract checks targeted retries, independent Community Offer state and the successful-read gate for counts and empty states.
+- On a compatible physical Android build, verify a successful empty catalogue, failed and paused reads, retries that recover, and an unavailable storefront separately.
+
 ## M1 — Keep Marketplace product pages and counts consistent (#103)
 
 - In isolated HTTP/MySQL, read two eligible products tied by order count. Verify their order across pages and the store-scoped result. When a product sells out before the total is read, the first response retains the count for the page it returned. Verify the next refresh and an offset beyond the final row.

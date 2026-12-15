@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { publicProductPhotoSource } from "@/lib/marketplace-product-photo-source";
 import { ScreenContainer } from "@/components/screen-container";
+import { MarketplaceReadError } from "@/components/marketplace-read-error";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
 import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
@@ -73,7 +74,9 @@ export default function StoreScreen() {
   );
 
   const store = storeQuery.data;
-  const products = (productsQuery.data?.products || []) as LiveStoreProduct[];
+  const productsUnavailable = productsQuery.isError || productsQuery.isPaused;
+  const catalogue = productsQuery.isSuccess && !productsUnavailable ? productsQuery.data : undefined;
+  const products: LiveStoreProduct[] = catalogue?.products ?? [];
   const catalogModes = Array.from(new Set(products.flatMap(productModes)));
 
   if (!zone) {
@@ -101,7 +104,23 @@ export default function StoreScreen() {
     );
   }
 
-  if (storeQuery.isLoading || productsQuery.isLoading) {
+  if (storeQuery.isError || storeQuery.isPaused) {
+    return (
+      <ScreenContainer className="p-6">
+        <MarketplaceReadError
+          message="Marketplace store could not be loaded."
+          retryLabel="Retry store"
+          retrying={storeQuery.isFetching}
+          onRetry={() => void storeQuery.refetch({ cancelRefetch: false })}
+        />
+        <TouchableOpacity onPress={() => safeGoBack(router)} style={{ marginTop: 16 }}>
+          <Text style={{ color: colors.primary }}>← Back to Marketplace</Text>
+        </TouchableOpacity>
+      </ScreenContainer>
+    );
+  }
+
+  if (storeQuery.isPending) {
     return (
       <ScreenContainer className="items-center justify-center">
         <ActivityIndicator size="large" color={colors.primary} />
@@ -230,7 +249,7 @@ export default function StoreScreen() {
 
             <View style={{ paddingHorizontal: 20, marginTop: 20, marginBottom: 12 }}>
               <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>
-                Available products ({productsQuery.data?.total ?? products.length})
+                {catalogue ? `Available products (${catalogue.total})` : "Available products"}
               </Text>
             </View>
           </View>
@@ -294,14 +313,25 @@ export default function StoreScreen() {
             </TouchableOpacity>
           );
         }}
-        ListEmptyComponent={
+        ListEmptyComponent={productsUnavailable ? (
+          <View className="px-5">
+            <MarketplaceReadError
+              message="Store products could not be loaded."
+              retryLabel="Retry products"
+              retrying={productsQuery.isFetching}
+              onRetry={() => void productsQuery.refetch({ cancelRefetch: false })}
+            />
+          </View>
+        ) : productsQuery.isPending ? (
+          <ActivityIndicator accessibilityLabel="Loading store products" color={colors.primary} />
+        ) : (
           <View style={{ alignItems: "center", paddingTop: 40, paddingHorizontal: 20 }}>
             <Text style={{ fontSize: 40 }}>📦</Text>
             <Text style={{ fontSize: 14, color: colors.muted, marginTop: 8, textAlign: "center" }}>
               No approved, active products are currently available from this store in your zone.
             </Text>
           </View>
-        }
+        )}
       />
     </ScreenContainer>
   );

@@ -202,7 +202,7 @@ export const storeRouter = router({
     .input(z.object({ id: z.number(), zone: z.string().min(1).max(100) }))
     .query(async ({ input }) => {
       const db = await getDb();
-      if (!db) return null;
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace store could not be loaded." });
       const zone = normalizeMarketplaceZone(input.zone);
 
       const [store] = await db.select().from(stores).where(and(
@@ -770,7 +770,7 @@ export const productRouter = router({
     }))
     .query(async ({ input }) => {
       const db = await getDb();
-      if (!db) return { products: [], total: 0 };
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace products could not be loaded." });
 
       const zone = normalizeMarketplaceZone(input.zone);
       const conditions: any[] = [
