@@ -1,3 +1,4 @@
+import { isStorableFixedPrice, readFiatCurrency } from "../shared/fiat-currency";
 import { getMarketplaceCategoryPolicy } from "../shared/marketplace-policy";
 
 /**
@@ -106,7 +107,17 @@ export function moderateProduct(
     }
   }
 
-  // Rule 2: controlled category + price limits from the shared policy.
+  // Rule 2: fixed-price validity and category price limits.
+  const validPrice = isStorableFixedPrice(product.price) && readFiatCurrency(product.currency) !== null;
+  if (!validPrice) {
+    violations.push({
+      rule: "PRICE_INVALID",
+      severity: "critical",
+      message: "A positive price with up to two decimals and a supported currency is required.",
+      field: "price",
+    });
+  }
+
   const categoryPolicy = getMarketplaceCategoryPolicy(product.category);
   if (!categoryPolicy) {
     violations.push({
@@ -115,7 +126,7 @@ export function moderateProduct(
       message: `Category "${product.category}" is not eligible for the controlled DROPi Marketplace.`,
       field: "category",
     });
-  } else {
+  } else if (validPrice) {
     if (product.price < categoryPolicy.minPrice) {
       violations.push({
         rule: "PRICE_TOO_LOW",

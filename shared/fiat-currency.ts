@@ -7,6 +7,11 @@ export const FIAT_CURRENCIES = [
 
 export type FiatCurrency = (typeof FIAT_CURRENCIES)[number]["code"];
 
+export function readFiatCurrency(value: string): FiatCurrency | null {
+  const normalized = value.trim().toUpperCase();
+  return FIAT_CURRENCIES.find(({ code }) => code === normalized)?.code ?? null;
+}
+
 /** Both fixed-price listing tables store DECIMAL(10, 2). */
 export function isStorableFixedPrice(amount: number): boolean {
   return amount > 0 && amount < 100_000_000 && Number(amount.toFixed(2)) === amount;
