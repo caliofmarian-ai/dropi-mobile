@@ -120,6 +120,7 @@ export function registerDropiMediaRoutes(app: Express): void {
           productZone: products.zone,
           storeZone: stores.zone,
           storeStatus: stores.status,
+          storeType: stores.type,
           ownerId: stores.ownerId,
         }).from(products).innerJoin(stores, eq(stores.id, products.storeId))
           .where(eq(products.id, productId)).limit(1);
@@ -134,7 +135,8 @@ export function registerDropiMediaRoutes(app: Express): void {
 
         const zone = typeof req.query.zone === "string" ? req.query.zone.trim() : "";
         publicReadable = Boolean(zone && zone.length <= 100 && record.productZone.trim() && record.storeZone.trim() &&
-          record.storeStatus === "active" && evaluateMarketplaceListingVisibility({ ...record, requestedZone: zone }).visible);
+          record.storeStatus === "active" && record.storeType === "internal" &&
+          evaluateMarketplaceListingVisibility({ ...record, requestedZone: zone }).visible);
       }
       if (!publicReadable) {
         const user = await authenticateOptional(req);

@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Keep external partner products out of the C1 catalogue (#71, #175)
+
+- Isolated HTTP/MySQL verifies storefront availability, rejection of external-store product creation, submission and approval, preservation of pending state and audit history, and public visibility across catalogue, detail and product photos. Owner and moderator media previews remain available. The same fixture exercises successful C1 moderation and discovery for the internal store.
+- Verify **Marketplace** and **View store** with authorized synthetic inventory on physical Android separately.
+
 ## M1 — Limit public storefront reads to storefront information (#71)
 
 - Isolated HTTP/MySQL verifies the exact public storefront fields in detail and directory reads, using a synthetic merchant store with private settings populated. Cross-zone and suspended storefronts remain unavailable. Production smoke uses read-only requests without real merchant data.

@@ -690,6 +690,16 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(outsider.api.product.create.mutate({ ...catalogueItem, images: [attachedPhoto] }))
     .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
 
+  const listingBoundaryMessage = "Only stores that sell inside DROPi can list Marketplace products.";
+  await db.update(stores).set({ type: "external" }).where(eq(stores.id, currencyStore.id));
+  await expect(outsider.api.product.create.mutate(catalogueItem))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" }, message: listingBoundaryMessage });
+  await expect(outsider.api.product.submitForReview.mutate({ ...photoInput, expectedStatus: "draft" }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" }, message: listingBoundaryMessage });
+  await expect(outsider.api.product.getOwnedById.query({ id: photoDraft.productId, viewerId: outsider.id }))
+    .resolves.toMatchObject({ status: "draft", images: [attachedPhoto] });
+  await db.update(stores).set({ type: "internal" }).where(eq(stores.id, currencyStore.id));
+
   const submittedPhotoDraft = await outsider.api.product.submitForReview.mutate({ ...photoInput, expectedStatus: "draft" });
   expect(submittedPhotoDraft.action).toBe("pending_review");
   expect(submittedPhotoDraft.violations.some(({ rule }) => rule === "NO_IMAGES")).toBe(false);
@@ -735,6 +745,12 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   };
   const pendingProduct = await readPhotoProduct();
   expect(pendingProduct.status).toBe("pending_review");
+  await db.update(stores).set({ type: "external" }).where(eq(stores.id, currencyStore.id));
+  await expect(admin.api.product.moderate.mutate(photoDecision))
+    .rejects.toMatchObject({ data: { code: "BAD_REQUEST" }, message: listingBoundaryMessage });
+  await expect(readPhotoProduct()).resolves.toEqual(pendingProduct);
+  await expect(readPhotoDecisionAudits()).resolves.toEqual([]);
+  await db.update(stores).set({ type: "internal" }).where(eq(stores.id, currencyStore.id));
   for (const invalidPrice of [
     { price: "0.00", currency: pendingProduct.currency },
     { price: pendingProduct.price, currency: "BTC" },
@@ -782,6 +798,15 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(publicPhoto.status).toBe(200);
   expect(publicPhoto.headers.get("cache-control")).toBe("private, no-store");
   expect((await fetchPhoto(attachedPhoto, undefined, "Outside authorized catalogue zone")).status).toBe(401);
+  await db.update(stores).set({ type: "external" }).where(eq(stores.id, currencyStore.id));
+  await expect(client().product.listActive.query({ zone, storeId: currencyStore.id }))
+    .resolves.toEqual({ products: [], total: 0 });
+  await expect(client().product.getById.query({ id: photoDraft.productId, zone })).resolves.toBeNull();
+  await expect(client().store.getById.query({ id: currencyStore.id, zone })).resolves.toMatchObject({ type: "external" });
+  expect((await fetchPhoto(attachedPhoto)).status).toBe(401);
+  expect((await fetchPhoto(attachedPhoto, outsider.token)).status).toBe(200);
+  expect((await fetchPhoto(attachedPhoto, admin.token)).status).toBe(200);
+  await db.update(stores).set({ type: "internal" }).where(eq(stores.id, currencyStore.id));
   await db.update(stores).set({ status: "suspended" }).where(eq(stores.id, currencyStore.id));
   expect((await fetchPhoto(attachedPhoto)).status).toBe(401);
   await db.update(stores).set({ status: "active" }).where(eq(stores.id, currencyStore.id));

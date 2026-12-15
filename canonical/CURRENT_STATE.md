@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Marketplace** and **View store**, products available for DROPi checkout come from stores that sell inside DROPi. External partner storefront information remains accessible in its zone. The server blocks creation, submission and approval of Marketplace products for external stores, and older product entries and their photos stay out of public discovery. Existing Android product and storefront screens use these responses. Physical acceptance remains tracked in #71.
+
 In **Marketplace → Product details → View store**, public storefront reads return the information used to display the active store in the selected zone. Private merchant settings stay in the merchant area. Store names, branding, the public address and recorded reputation statistics continue to display in the installed Android client. Physical acceptance remains tracked in #71.
 
 In **Cart → Place order**, Marketplace checkout calculates the total in whole minor units from the recorded unit prices. If the total exceeds what one order can store, the customer gets a message to reduce quantities or remove an item. Inventory, orders, audits and merchant notices stay unchanged on rejection. The existing Android client displays the message. Physical acceptance remains tracked in #362 and #103.
