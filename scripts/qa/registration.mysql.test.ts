@@ -1465,6 +1465,34 @@ it("keeps account profiles consistent in the directory and when switching sessio
     ownerId: login.user.id, name: "Synthetic checkout store", type: "internal",
     status: "active", zone: checkoutZone, category: "Other",
   }).$returningId();
+  const [{ id: externalStoreId }] = await store.insert(stores).values({
+    ownerId: login.user.id, name: "Synthetic partner storefront", type: "external",
+    status: "active", zone: checkoutZone, category: "Other", trustScore: 15,
+    description: "Synthetic public details", logoUrl: "https://example.invalid/logo.png",
+    coverImageUrl: "https://example.invalid/cover.png", externalUrl: "https://example.invalid/shop",
+    workingHours: { monday: "09:00–17:00" }, physicalAddress: "Synthetic public storefront",
+    apiKey: "synthetic-store-value", webhookUrl: "https://example.invalid/private-settings",
+    contactPhone: "0000000000", suspensionReason: "Synthetic internal record",
+  }).$returningId();
+  const publicPartner = {
+    id: externalStoreId, type: "external", status: "active", name: "Synthetic partner storefront",
+    zone: checkoutZone, category: "Other", trustScore: 15, totalOrders: 0, totalReviews: 0,
+    description: "Synthetic public details", logoUrl: "https://example.invalid/logo.png",
+    coverImageUrl: "https://example.invalid/cover.png", externalUrl: "https://example.invalid/shop",
+    workingHours: { monday: "09:00–17:00" }, physicalAddress: "Synthetic public storefront",
+  };
+  const storefront = (zone: string) => client().store.getById.query({ zone, id: externalStoreId });
+  const storefronts = (zone: string) => client().store.listActive.query({ zone, limit: 1 });
+  await expect(storefront(checkoutZone)).resolves.toEqual(publicPartner);
+  await expect(storefronts(checkoutZone)).resolves.toEqual({ stores: [publicPartner], total: 2 });
+  const differentZone = "Synthetic unrelated storefront zone";
+  await expect(storefront(differentZone)).resolves.toBeNull();
+  await expect(storefronts(differentZone)).resolves.toEqual({ stores: [], total: 0 });
+  await store.update(stores).set({ status: "suspended" }).where(eq(stores.id, externalStoreId));
+  await expect(storefront(checkoutZone)).resolves.toBeNull();
+  await expect(storefronts(checkoutZone)).resolves.toMatchObject({ stores: [{ id: checkoutStoreId }], total: 1 });
+  await store.delete(stores).where(eq(stores.id, externalStoreId));
+
   const [{ id: checkoutProductId }] = await store.insert(products).values({
     storeId: checkoutStoreId, name: "Synthetic final item", price: "17.50", weight: "300.00",
     category: "Other", zone: checkoutZone, status: "approved", isActive: true, stock: 2, orderCount: 4,
