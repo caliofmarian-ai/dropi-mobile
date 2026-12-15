@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Enforce recorded commercial Marketplace prices (#71, #103)
+
+In the isolated Marketplace fixtures, verify that merchant editing rejects a sub-cent amount. For a pending product with a zero amount or unsupported currency, verify that approval leaves it pending without a decision audit. A previously approved fixture with an invalid price is absent from public lists and details, and a cached cart receives a checkout error before stock changes. Restore a valid price and verify the normal purchase initiation. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Save the actual Marketplace pickup address (#103)
 
 Use isolated checkout fixtures with an absent address, a whitespace-only address and a recorded physical address. Confirm that the customer and merchant order details show unavailable pickup for an absent address and retain the saved stop after a change to the storefront address. The existing Android client can render both results. Record acceptance on an authorized physical device separately.

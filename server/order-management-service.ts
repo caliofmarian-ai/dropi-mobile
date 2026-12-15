@@ -19,6 +19,7 @@ import {
 } from "./order-state-machine";
 import { notifyOrderTransition } from "./order-transition-notifications";
 import { sendPreferenceAwarePush } from "./preference-aware-push";
+import { isStorableFixedPrice, readFiatCurrency } from "../shared/fiat-currency";
 import { evaluateMarketplaceListingVisibility, normalizeMarketplaceZone, readMarketplaceOrderCurrency, sameMarketplaceZone } from "../shared/marketplace-policy";
 import { canActorSeeOwnerQaMission, readOwnerQaMissionMetadata } from "../shared/owner-qa-mission-fixtures";
 import type { CompletionProofInput } from "../shared/operational-trace-policy";
@@ -137,7 +138,14 @@ export async function createMarketplaceOrder(input: {
         throw new Error(`${product.name} does not have enough stock.`);
       }
 
-      const unitPrice = toNumber(product.price);
+      const unitPrice = Number(product.price);
+      const currency = readFiatCurrency(product.currency);
+      if (!isStorableFixedPrice(unitPrice) || !currency) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "An item in your cart has an invalid price or currency. Remove it to continue.",
+        });
+      }
       const unitWeight = toNumber(product.weight);
       totalAmount += unitPrice * line.quantity;
       totalWeightGrams += unitWeight * line.quantity;
@@ -147,7 +155,7 @@ export async function createMarketplaceOrder(input: {
         name: product.name,
         quantity: line.quantity,
         unitPrice,
-        currency: product.currency.toUpperCase(),
+        currency,
         weight: unitWeight / 1000,
       };
     });
@@ -157,7 +165,7 @@ export async function createMarketplaceOrder(input: {
       if (!acceptedPrice) continue;
       const product = productsById.get(productId)!;
       if (acceptedPrice.minor !== Math.round(toNumber(product.price) * 100) ||
-          acceptedPrice.currency !== product.currency.toUpperCase()) {
+          acceptedPrice.currency !== readFiatCurrency(product.currency)) {
         throw new TRPCError({ code: "CONFLICT", message: "Marketplace prices have changed. Review your cart." });
       }
     }

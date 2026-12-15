@@ -457,6 +457,10 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const legacy = await outsider.api.product.create.mutate(catalogueItem);
   await expect(outsider.api.product.getOwnedById.query({ id: legacy.productId }))
     .resolves.toMatchObject({ currency: "RON", price: "250.75" });
+  await expect(outsider.api.product.update.mutate({ productId: legacy.productId, price: 0.001 }))
+    .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
+  await expect(outsider.api.product.getOwnedById.query({ id: legacy.productId }))
+    .resolves.toMatchObject({ price: "250.75", status: "draft" });
   for (const invalid of [{ currency: "BTC" }, { currency: "PHP", price: 250.755 }, { currency: "PHP", price: 100_000_000 }]) {
     await expect(outsider.api.product.create.mutate({ ...catalogueItem, ...invalid }))
       .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
@@ -731,6 +735,19 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   };
   const pendingProduct = await readPhotoProduct();
   expect(pendingProduct.status).toBe("pending_review");
+  for (const invalidPrice of [
+    { price: "0.00", currency: pendingProduct.currency },
+    { price: pendingProduct.price, currency: "BTC" },
+  ]) {
+    await db.update(products).set(invalidPrice).where(eq(products.id, photoDraft.productId));
+    await expect(admin.api.product.moderate.mutate(photoDecision))
+      .rejects.toThrow("A positive price with up to two decimals and a supported currency is required.");
+    await expect(readPhotoProduct()).resolves.toMatchObject({ ...invalidPrice, status: "pending_review", isActive: false });
+    await expect(readPhotoDecisionAudits()).resolves.toEqual([]);
+  }
+  await db.update(products).set({ price: pendingProduct.price, currency: pendingProduct.currency })
+    .where(eq(products.id, photoDraft.productId));
+  const pendingProductWithPrice = await readPhotoProduct();
   await db.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT marketplace_moderation_qa_audit_failure
       CHECK (action <> 'marketplace.product.moderation_decision')
@@ -740,7 +757,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
       data: { code: "INTERNAL_SERVER_ERROR" },
       message: "The decision could not be recorded. Refresh the queue before trying again.",
     });
-    await expect(readPhotoProduct()).resolves.toEqual(pendingProduct);
+    await expect(readPhotoProduct()).resolves.toEqual(pendingProductWithPrice);
     await expect(readPhotoDecisionAudits()).resolves.toEqual([]);
   } finally {
     await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT marketplace_moderation_qa_audit_failure`);
@@ -1495,6 +1512,19 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const readCheckoutNotices = () => store.select().from(inAppNotifications).where(and(
     eq(inAppNotifications.userId, login.user.id), eq(inAppNotifications.title, "New Marketplace order"),
   ));
+  for (const invalidPrice of [{ price: "0.00", currency: "RON" }, { price: "17.50", currency: "BTC" }]) {
+    await store.update(products).set(invalidPrice).where(eq(products.id, checkoutProductId));
+    await expect(browse(0, checkoutStoreId)).resolves.toEqual({ products: [], total: 0 });
+    await expect(client().product.getById.query({ id: checkoutProductId, zone: checkoutZone })).resolves.toBeNull();
+    await expect(checkout()).rejects.toMatchObject({
+      data: { code: "BAD_REQUEST" },
+      message: "An item in your cart has an invalid price or currency. Remove it to continue.",
+    });
+    await expect(readCheckoutStock()).resolves.toEqual([{ stock: 2, orderCount: 4 }]);
+    await expect(customerOrders(true)).resolves.toEqual([]);
+    await expect(readCheckoutNotices()).resolves.toEqual([]);
+  }
+  await store.update(products).set({ price: "17.50", currency: "RON" }).where(eq(products.id, checkoutProductId));
   await store.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT marketplace_checkout_qa_audit_failure
       CHECK (action <> 'order.created' OR userId <> ${sql.raw(String(customer.id))})

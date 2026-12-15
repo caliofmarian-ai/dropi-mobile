@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Enforce recorded commercial Marketplace prices (#71, #103)
+
+- Isolated HTTP/MySQL covers legacy merchant edits, approval of pending products, public list and detail visibility, and checkout for stored zero prices and unsupported currencies. The invalid checkout leaves stock, order rows and notifications untouched. Restoring a supported price permits checkout.
+- Verify catalogue visibility and checkout feedback for authorized synthetic products on physical Android separately.
+
 ## M1 — Keep Marketplace pickup tied to the saved order (#103)
 
 - Isolated HTTP/MySQL checkout covers missing, whitespace-only and recorded shop addresses. Verify a missing pickup persists as null, the existing order API supplies an empty pickup field, the destination is retained and a recorded pickup survives a later storefront edit.

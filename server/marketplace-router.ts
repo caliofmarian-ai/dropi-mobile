@@ -45,6 +45,14 @@ const nextModerationRevision = sql`${products.moderationRevision} + 1`;
 
 const MARKETPLACE_CATEGORY_LABELS = MARKETPLACE_CATEGORY_POLICIES.map((policy) => policy.label);
 
+const commercialPriceWhere = and(
+  gt(products.price, "0.00"),
+  inArray(sql`cast(upper(trim(${products.currency})) as binary)`, FIAT_CURRENCIES.map(({ code }) => code)),
+);
+
+const productPriceSchema = z.number()
+  .refine(isStorableFixedPrice, "Enter a positive price with up to eight whole digits and two decimals.");
+
 const productWeightSchema = z.number()
   .refine(isStorableMarketplaceWeight, "Enter a positive weight below 1,000,000 grams.");
 
@@ -303,7 +311,7 @@ export const productRouter = router({
     .input(z.object({
       name: z.string().min(2).max(300),
       description: z.string().optional(),
-      price: z.number().refine(isStorableFixedPrice, "Enter a positive price with up to eight whole digits and two decimals."),
+      price: productPriceSchema,
       // Earlier standalone builds show Price (RON) and omit the currency field.
       currency: z.string().trim().toUpperCase().pipe(z.enum(FIAT_CURRENCIES.map(({ code }) => code))).default("RON"),
       images: legacyProductImages.optional(),
@@ -382,7 +390,7 @@ export const productRouter = router({
       expectedStatus: z.enum(MARKETPLACE_REVIEWABLE_PRODUCT_STATUSES).optional(),
       name: z.string().min(2).max(300).optional(),
       description: z.string().optional(),
-      price: z.number().positive().optional(),
+      price: productPriceSchema.optional(),
       images: legacyProductImages.optional(),
       category: z.string().optional(),
       subcategory: z.string().optional(),
@@ -401,9 +409,6 @@ export const productRouter = router({
       if (!user) throw new TRPCError({ code: "UNAUTHORIZED" });
       if (input.viewerId !== undefined && user.id !== input.viewerId) {
         throw new TRPCError({ code: "FORBIDDEN", message: "This product edit belongs to another account." });
-      }
-      if (input.expectedStatus && input.price !== undefined && !isStorableFixedPrice(input.price)) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a positive price with up to two decimals." });
       }
 
       return db.transaction(async (tx) => {
@@ -746,6 +751,7 @@ export const productRouter = router({
           eq(stores.zone, zone),
           inArray(products.category, MARKETPLACE_CATEGORY_LABELS),
           or(isNull(products.stock), gt(products.stock, 0)),
+          commercialPriceWhere,
         )).limit(1);
       const product = row?.products;
       if (!product) return null;
@@ -781,6 +787,7 @@ export const productRouter = router({
         eq(stores.zone, zone),
         inArray(products.category, MARKETPLACE_CATEGORY_LABELS),
         or(isNull(products.stock), gt(products.stock, 0)),
+        commercialPriceWhere,
       ];
       if (input.storeId) conditions.push(eq(products.storeId, input.storeId));
       if (input.category) conditions.push(eq(products.category, normalizeMarketplaceCategory(input.category)));
