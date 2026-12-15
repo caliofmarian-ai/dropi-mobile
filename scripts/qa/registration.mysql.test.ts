@@ -1513,12 +1513,17 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const placed = await checkout();
   expect(placed.status).toBe("initiated");
   await expect(readCheckoutStock()).resolves.toEqual([{ stock: 0, orderCount: 5 }]);
-  const [storedCheckout] = await store.select({ items: orders.items, totalAmount: orders.totalAmount })
+  const [storedCheckout] = await store.select({
+    items: orders.items, totalAmount: orders.totalAmount, pickupAddress: orders.pickupAddress,
+  })
     .from(orders).where(eq(orders.id, placed.orderId));
   expect(storedCheckout).toMatchObject({
     items: [expect.objectContaining({ productId: checkoutProductId, quantity: 2 })],
     totalAmount: "35.00",
+    pickupAddress: null,
   });
+  await expect(direct.operations.myOrderById.query({ viewerId: customer.id, id: placed.orderId }))
+    .resolves.toMatchObject({ pickupAddress: "", deliveryAddress: "Synthetic checkout destination" });
   await expect(customerOrders(true)).resolves.toEqual([placed.orderId]);
   await expect(direct.operations.myOrderTimeline.query({ viewerId: customer.id, orderId: placed.orderId }))
     .resolves.toEqual({ events: [expect.objectContaining({
@@ -1540,6 +1545,7 @@ it("keeps account profiles consistent in the directory and when switching sessio
     storeId: checkoutStoreId, zone: checkoutZone, deliveryAddress: "Synthetic checkout destination",
     items: productIds.map((productId) => ({ productId, quantity: 1 })),
   });
+  await store.update(stores).set({ physicalAddress: "   " }).where(eq(stores.id, checkoutStoreId));
   const overlappingCarts = await Promise.all([
     placeCart([checkoutProductId, otherProductId]),
     placeCart([otherProductId, checkoutProductId]),
@@ -1548,8 +1554,13 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(readCheckoutStock()).resolves.toEqual([{ stock: 0, orderCount: 7 }]);
   await expect(store.select({ stock: products.stock, orderCount: products.orderCount })
     .from(products).where(eq(products.id, otherProductId))).resolves.toEqual([{ stock: 0, orderCount: 2 }]);
-  await store.delete(orders).where(inArray(orders.id, overlappingCarts.map(({ orderId }) => orderId)));
+  const overlappingOrderIds = overlappingCarts.map(({ orderId }) => orderId);
+  await expect(store.select({ pickupAddress: orders.pickupAddress })
+    .from(orders).where(inArray(orders.id, overlappingOrderIds)))
+    .resolves.toEqual([{ pickupAddress: null }, { pickupAddress: null }]);
+  await store.delete(orders).where(inArray(orders.id, overlappingOrderIds));
 
+  await store.update(stores).set({ physicalAddress: "  Synthetic pickup lane 7  " }).where(eq(stores.id, checkoutStoreId));
   await store.update(products).set({ stock: 1 }).where(eq(products.id, checkoutProductId));
   let pendingCheckout: Promise<(typeof overlappingCarts)[number] | Error> | undefined;
   await store.transaction(async (catalogueEdit) => {
@@ -1604,8 +1615,9 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const [currencySnapshot] = await store.select({ items: orders.items }).from(orders).where(eq(orders.id, reviewedOrder.orderId));
   expect(currencySnapshot.items).toEqual([expect.objectContaining({ unitPrice: 21.25, currency: "RON" })]);
   await store.update(products).set({ currency: "EUR" }).where(eq(products.id, checkoutProductId));
+  await store.update(stores).set({ physicalAddress: "Synthetic updated store address" }).where(eq(stores.id, checkoutStoreId));
   await expect(direct.operations.myOrderById.query({ viewerId: customer.id, id: reviewedOrder.orderId }))
-    .resolves.toMatchObject({ totalAmount: 21.25, totalCurrency: "RON" });
+    .resolves.toMatchObject({ totalAmount: 21.25, totalCurrency: "RON", pickupAddress: "Synthetic pickup lane 7" });
   await expect(direct.operations.myOrders.query({ viewerId: customer.id, includeCompleted: true }))
     .resolves.toMatchObject({ orders: [expect.objectContaining({
       id: reviewedOrder.orderId, totalAmount: 21.25, totalCurrency: "RON",

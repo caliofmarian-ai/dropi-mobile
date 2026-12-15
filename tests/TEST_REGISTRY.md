@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Keep Marketplace pickup tied to the saved order (#103)
+
+- Isolated HTTP/MySQL checkout covers missing, whitespace-only and recorded shop addresses. Verify a missing pickup persists as null, the existing order API supplies an empty pickup field, the destination is retained and a recorded pickup survives a later storefront edit.
+- Open the new synthetic orders for the customer and merchant on an authorized physical Android device and verify **Pickup from** independently.
+
 ## M1 — Retry unavailable Marketplace catalogue reads (#71, #103)
 
 - Router tests distinguish database unavailability from a confirmed empty product page and an absent store. The Android screen contract checks targeted retries, independent Community Offer state and the successful-read gate for counts and empty states.
