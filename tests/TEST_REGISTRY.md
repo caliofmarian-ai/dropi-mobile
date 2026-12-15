@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check recorded prices when reading published Community Offers (#362, #364)
+
+- Isolated MySQL verifies the zone page, count, offer detail and real photo route for approved rows with missing and zero amounts and blank or unsupported currencies. Restoration returns the exact valid price. The media and food acknowledgement suites verify authorized previews and absence of a new disclosure revision for an invalid priced offer.
+- Verify public **Community offers** and authorized gallery previews on physical Android separately.
+
 ## M1 — Keep external partner products out of the C1 catalogue (#71, #175)
 
 - Isolated HTTP/MySQL verifies storefront availability, rejection of external-store product creation, submission and approval, preservation of pending state and audit history, and public visibility across catalogue, detail and product photos. Owner and moderator media previews remain available. The same fixture exercises successful C1 moderation and discovery for the internal store.

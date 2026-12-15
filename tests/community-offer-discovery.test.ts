@@ -38,7 +38,7 @@ describe("Public Community Offer discovery availability", () => {
     await expect(api.publicCommunityOffers({ zone: "QA zone" })).resolves.toEqual({ offers: [], total: 0 });
   });
 
-  it("adds the selected listing to both reads without dropping zone, approval, or expiry filters", async () => {
+  it("applies the same listing, zone, approval, expiry and fixed-price filters to both reads", async () => {
     const offersQuery = {
       from: () => offersQuery,
       where: vi.fn((_condition: SQL) => offersQuery),
@@ -55,8 +55,11 @@ describe("Public Community Offer discovery availability", () => {
       expect(sql).toContain("`status` = ?");
       expect(sql).toContain("`zone` = ?");
       expect(sql).toContain("`expiresAt` > ?");
+      expect(sql).toContain("`offerType` <> ?");
+      expect(sql).toContain("`fixedPrice` > ?");
+      expect(sql).toContain("cast(upper(trim(`p2pCommunityListings`.`currency`)) as binary) in");
       expect(sql).toContain("`id` = ?");
-      expect(params).toEqual(["approved", "QA zone", expect.any(String), 37]);
+      expect(params).toEqual(["approved", "QA zone", expect.any(String), "fixed_price", "0.00", "PHP", "EUR", "USD", "RON", 37]);
     }
     expect(offersQuery.where).toHaveBeenCalledTimes(1);
     expect(countQuery.where).toHaveBeenCalledTimes(1);

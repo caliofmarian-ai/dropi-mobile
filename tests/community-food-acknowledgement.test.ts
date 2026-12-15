@@ -75,6 +75,8 @@ describe("community food disclosure revisions", () => {
       { ...listing, foodSafety: { ...listing.foodSafety, useByDate: " " } },
       { ...listing, attestedAt: new Date(NaN) },
       { ...listing, attestationData: { ...listing.attestationData, truthfulListing: false } },
+      { ...listing, offerType: "fixed_price" as const, fixedPrice: null, currency: "EUR" },
+      { ...listing, offerType: "fixed_price" as const, fixedPrice: "12.35", currency: "BTC" },
     ]) expect(communityFoodDisclosure(changed)).toBeNull();
   });
 });
