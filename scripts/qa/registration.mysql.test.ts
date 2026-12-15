@@ -617,9 +617,31 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
 
   await db.update(stores).set({ status: "active" }).where(eq(stores.id, currencyStore.id));
   vi.mocked(notifyOwner).mockClear();
+  const reviewSubmissionAudits = () => db.select().from(auditLogs).where(and(
+    eq(auditLogs.action, "marketplace.product.submitted_for_review"),
+    eq(auditLogs.resourceId, String(reviewDraft.productId)),
+  ));
+  const savedDraft = await outsider.api.product.getOwnedById.query(draftDetails);
+  await expect(reviewSubmissionAudits()).resolves.toEqual([]);
+  await db.execute(sql`
+    ALTER TABLE auditLogs ADD CONSTRAINT marketplace_submission_qa_audit_failure
+      CHECK (action <> 'marketplace.product.submitted_for_review')
+  `);
+  try {
+    await expect(outsider.api.product.submitForReview.mutate(reviewInput)).rejects.toMatchObject({
+      data: { code: "INTERNAL_SERVER_ERROR" },
+      message: "The submission could not be recorded. Refresh the product before trying again.",
+    });
+    await expect(outsider.api.product.getOwnedById.query(draftDetails)).resolves.toEqual(savedDraft);
+    await expect(reviewSubmissionAudits()).resolves.toEqual([]);
+    expect(notifyOwner).not.toHaveBeenCalled();
+  } finally {
+    await db.execute(sql`ALTER TABLE auditLogs DROP CHECK marketplace_submission_qa_audit_failure`);
+  }
+
   const reviewAttempts = await Promise.allSettled([
     outsider.api.product.submitForReview.mutate(reviewInput),
-    outsider.api.product.submitForReview.mutate(reviewInput),
+    outsider.api.product.submitForReview.mutate({ productId: reviewDraft.productId }),
   ]);
   expect(reviewAttempts).toContainEqual({
     status: "fulfilled", value: expect.objectContaining({ success: true, action: "pending_review" }),
@@ -628,6 +650,10 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     status: "rejected", reason: expect.objectContaining({ data: expect.objectContaining({ code: "CONFLICT" }) }),
   });
   expect(notifyOwner).toHaveBeenCalledTimes(1);
+  await expect(reviewSubmissionAudits()).resolves.toEqual([expect.objectContaining({
+    userId: outsider.id, channel: "C1", severity: "info",
+    details: { storeId: currencyStore.id, previousStatus: "draft", newStatus: "pending_review" },
+  })]);
   await expect(outsider.api.product.getOwnedById.query(draftDetails))
     .resolves.toMatchObject({ currency: "PHP", price: "250.75", status: "pending_review", isActive: false });
   await expect(client().product.getById.query({ id: reviewDraft.productId, zone })).resolves.toBeNull();
