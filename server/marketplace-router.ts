@@ -932,6 +932,11 @@ export const productRouter = router({
           throw new TRPCError({ code: "CONFLICT", message: "This listing changed. Refresh and review it again." });
         }
 
+        const moderationNote = input.action === "reject" ? input.note?.trim() : input.note;
+        if (input.action === "reject" && !moderationNote) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a reason before rejecting this product." });
+        }
+
         if (input.action === "approve") {
           const [store] = await tx.select().from(stores).where(eq(stores.id, product.storeId)).limit(1);
           if (!store || store.status !== "active") throw new Error("Product store must be active before approval");
@@ -965,7 +970,7 @@ export const productRouter = router({
           status: newStatus,
           moderationRevision: nextModerationRevision,
           isActive: input.action === "approve",
-          moderationNote: input.note || null,
+          moderationNote: moderationNote || null,
           moderatedBy: moderator.id,
           moderatedAt: new Date(),
         }).where(eq(products.id, input.productId));
