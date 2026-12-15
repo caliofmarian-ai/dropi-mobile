@@ -1017,6 +1017,44 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(client().product.getById.query({ id: correction.productId, zone }))
     .resolves.toMatchObject({ status: "approved", images: [correctionPhoto] });
 
+  const withdrawProduct = () => outsider.api.product.remove.mutate({ productId: correction.productId });
+  const withdrawalAudits = () => db.select().from(auditLogs).where(and(
+    eq(auditLogs.action, "marketplace.product.deleted"),
+    eq(auditLogs.resourceId, String(correction.productId)),
+  ));
+  await expect(owner.api.product.remove.mutate({ productId: correction.productId }))
+    .rejects.toMatchObject({ data: { code: "NOT_FOUND" } });
+  await expect(withdrawalAudits()).resolves.toEqual([]);
+  await db.execute(sql`
+    ALTER TABLE auditLogs ADD CONSTRAINT marketplace_withdrawal_qa_audit_failure
+      CHECK (action <> 'marketplace.product.deleted')
+  `);
+  try {
+    await expect(withdrawProduct()).rejects.toMatchObject({
+      data: { code: "INTERNAL_SERVER_ERROR" },
+      message: "The product could not be deactivated. Refresh the product before trying again.",
+    });
+    await expect(client().product.getById.query({ id: correction.productId, zone }))
+      .resolves.toMatchObject({ status: "approved" });
+    await expect(withdrawalAudits()).resolves.toEqual([]);
+  } finally {
+    await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT marketplace_withdrawal_qa_audit_failure`);
+  }
+
+  await expect(Promise.all([withdrawProduct(), withdrawProduct()])).resolves.toEqual([
+    { success: true }, { success: true },
+  ]);
+  await expect(readCorrection()).resolves.toMatchObject({ status: "draft", isActive: false });
+  await expect(client().product.getById.query({ id: correction.productId, zone })).resolves.toBeNull();
+  expect((await fetchPhoto(correctionPhoto)).status).toBe(401);
+  expect((await fetchPhoto(correctionPhoto, outsider.token)).status).toBe(200);
+  await expect(withdrawalAudits()).resolves.toEqual([expect.objectContaining({
+    userId: outsider.id, channel: "C1", severity: "warning",
+    details: {
+      storeId: currencyStore.id, previousStatus: "approved", newStatus: "draft", reason: "merchant_requested",
+    },
+  })]);
+
   // The earlier outside-merchant checks are complete. Reuse that disposable
   // identity as the buyer, without provisioning another QA account.
   await db.update(users).set({ dropiRole: "customer" }).where(eq(users.id, outsider.id));

@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Merchant → Products → Product Details → Delete Product**, a merchant deactivates their own listing and records the change in the Marketplace audit log in the same transaction. The listing and its photo leave public discovery, while the owner retains the draft and photo. Retrying an already completed withdrawal does not add another event. Physical Android acceptance is tracked in #71.
+
 In **Marketplace Overview → Review Pending Products**, the server accepts approval only while the product is awaiting review. Older Android requests use the same state check. Concurrent approval attempts for one pending product produce one decision and one audit event. Physical Android acceptance is tracked in #71.
 
 In **Profile → Saved addresses** and the saved address chooser for private parcels, a missing or invalid historical GPS point leaves the label and address available. The personal account can save a replacement point. A newer valid point saved by another session still blocks a stale edit or removal. Physical Android acceptance is tracked in #362.
