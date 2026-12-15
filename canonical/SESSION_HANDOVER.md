@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Explain storefront changes at checkout (#71, #103)
+
+In isolated HTTP/MySQL, keep a populated Marketplace cart while suspending the store, switching it to external sales or moving its recorded zone. Verify the appropriate recovery message and unchanged stock, orders, audit and notices after each request. Restore the store and run the existing checkout regression. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Show actionable Marketplace stock errors at checkout (#71, #103)
 
 In isolated HTTP/MySQL, keep a two-unit cart while withdrawing the product, selling it out or reducing stock to one. Verify the removal or quantity message and compare stock, orders, audit and notices before and after each request. Restore the fixture, then run the ordinary checkout regression. Record physical Android acceptance separately.

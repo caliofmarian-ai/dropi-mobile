@@ -105,10 +105,18 @@ export async function createMarketplaceOrder(input: {
       .limit(1)
       .for("share");
     const store = storeRows[0];
-    if (!store) throw new Error("Active Marketplace store not found.");
+    if (!store) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This store is no longer available for DROPi orders. Choose another store in Marketplace.",
+      });
+    }
     const requestedZone = normalizeMarketplaceZone(input.zone);
     if (!sameMarketplaceZone(requestedZone, store.zone)) {
-      throw new Error("Selected Marketplace store is outside the requested zone.");
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This store is unavailable in your cart's zone. Browse Marketplace and add products for your zone again.",
+      });
     }
 
     const productRows = await tx

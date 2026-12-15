@@ -1838,6 +1838,30 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const readCheckoutAudits = () => store.select({ id: auditLogs.id }).from(auditLogs).where(and(
     eq(auditLogs.userId, customer.id), eq(auditLogs.action, "order.created"),
   )).orderBy(auditLogs.id);
+  const checkoutStoreAvailabilityCases = [
+    {
+      storeData: { status: "suspended" as const, type: "internal" as const, zone: checkoutZone },
+      message: "This store is no longer available for DROPi orders. Choose another store in Marketplace.",
+    },
+    {
+      storeData: { status: "active" as const, type: "external" as const, zone: checkoutZone },
+      message: "This store is no longer available for DROPi orders. Choose another store in Marketplace.",
+    },
+    {
+      storeData: { status: "active" as const, type: "internal" as const, zone: differentZone },
+      message: "This store is unavailable in your cart's zone. Browse Marketplace and add products for your zone again.",
+    },
+  ];
+  for (const { storeData, message } of checkoutStoreAvailabilityCases) {
+    await store.update(stores).set(storeData).where(eq(stores.id, checkoutStoreId));
+    await expect(checkout()).rejects.toMatchObject({ data: { code: "BAD_REQUEST" }, message });
+    await expect(readCheckoutStock()).resolves.toEqual([{ stock: 2, orderCount: 4 }]);
+    await expect(customerOrders(true)).resolves.toEqual([]);
+    await expect(readCheckoutNotices()).resolves.toEqual([]);
+    await expect(readCheckoutAudits()).resolves.toEqual([]);
+  }
+  await store.update(stores).set({ zone: checkoutZone }).where(eq(stores.id, checkoutStoreId));
+
   const checkoutAvailabilityCases = [
     {
       listing: { status: "draft" as const, isActive: false, stock: 2 },
