@@ -85,6 +85,11 @@ function parseOrderItems(raw: unknown): Array<{ name: string; quantity: number; 
     .filter((item): item is NonNullable<typeof item> => item !== null);
 }
 
+async function readMarketplacePartyNames(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, userIds: number[]) {
+  const people = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds));
+  return new Map(people.map(({ id, name }) => [id, name?.trim() || null]));
+}
+
 function toMarketplacePilotCard(
   row: typeof orders.$inferSelect,
   merchantName: string,
@@ -168,12 +173,11 @@ export const operationsRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace missions unavailable" });
       const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
-      const merchants = await db.select().from(users).where(inArray(users.id, merchantIds));
-      const merchantNames = new Map(merchants.map((merchant) => [merchant.id, merchant.name || merchant.email || `Merchant #${merchant.id}`]));
+      const merchantNames = await readMarketplacePartyNames(db, merchantIds);
 
       return {
         orders: rows.map((row) => toMarketplacePilotCard(
-          row, merchantNames.get(row.merchantId) || `Merchant #${row.merchantId}`, readCourierTransport(row),
+          row, merchantNames.get(row.merchantId) ?? `Merchant #${row.merchantId}`, readCourierTransport(row),
         )),
       };
     }),
@@ -189,16 +193,15 @@ export const operationsRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace deliveries unavailable" });
       const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
-      const [merchants, deliveryByOrderId] = await Promise.all([
-        db.select().from(users).where(inArray(users.id, merchantIds)),
+      const [merchantNames, deliveryByOrderId] = await Promise.all([
+        readMarketplacePartyNames(db, merchantIds),
         loadLatestCourierDeliveries(db, rows.map((row) => row.id)),
       ]);
-      const merchantNames = new Map(merchants.map((merchant) => [merchant.id, merchant.name || merchant.email || `Merchant #${merchant.id}`]));
 
       return {
         orders: rows.map((row) => toMarketplacePilotCard(
           row,
-          merchantNames.get(row.merchantId) || `Merchant #${row.merchantId}`,
+          merchantNames.get(row.merchantId) ?? `Merchant #${row.merchantId}`,
           readCourierTransport(row, deliveryByOrderId.get(row.id)),
         )),
       };
@@ -371,16 +374,11 @@ export const operationsRouter = router({
       const pilotIds = [...new Set(orderRows.map((row) => row.pilotId).filter((id): id is number => typeof id === "number"))];
       const userIds = [...new Set([...merchantIds, ...pilotIds])];
 
-      const [userRows, deliveryRows] = await Promise.all([
-        userIds.length > 0 ? db.select().from(users).where(inArray(users.id, userIds)) : Promise.resolve([]),
+      const [namesByUserId, deliveryRows] = await Promise.all([
+        readMarketplacePartyNames(db, userIds),
         db.select().from(deliveries).where(inArray(deliveries.orderId, orderIds))
           .orderBy(desc(deliveries.updatedAt), desc(deliveries.id)),
       ]);
-
-      const namesByUserId = new Map<number, string>();
-      for (const userRow of userRows) {
-        namesByUserId.set(userRow.id, userRow.name || userRow.email || `User #${userRow.id}`);
-      }
 
       const deliveryByOrderId = new Map<number, (typeof deliveryRows)[number]>();
       for (const deliveryRow of deliveryRows) {
@@ -398,9 +396,9 @@ export const operationsRouter = router({
             orderUid: row.orderUid,
             customerId: row.customerId,
             merchantId: row.merchantId,
-            merchantName: namesByUserId.get(row.merchantId) || `Merchant #${row.merchantId}`,
+            merchantName: namesByUserId.get(row.merchantId) ?? `Merchant #${row.merchantId}`,
             pilotId: row.pilotId,
-            pilotName: row.pilotId ? namesByUserId.get(row.pilotId) || null : null,
+            pilotName: row.pilotId == null ? null : namesByUserId.get(row.pilotId) ?? null,
             status: row.status,
             items: parseOrderItems(row.items),
             totalAmount: toNumber(row.totalAmount, 0),
@@ -441,9 +439,10 @@ export const operationsRouter = router({
         throw new Error("Order not accessible for current user");
       }
 
-      const [merchant, pilot, deliveryRow] = await Promise.all([
-        db.select().from(users).where(eq(users.id, orderRow.merchantId)).limit(1),
-        orderRow.pilotId ? db.select().from(users).where(eq(users.id, orderRow.pilotId)).limit(1) : Promise.resolve([]),
+      const partyIds = [orderRow.merchantId];
+      if (orderRow.pilotId != null) partyIds.push(orderRow.pilotId);
+      const [namesByUserId, deliveryRow] = await Promise.all([
+        readMarketplacePartyNames(db, partyIds),
         db.select().from(deliveries).where(eq(deliveries.orderId, orderRow.id))
           .orderBy(desc(deliveries.updatedAt), desc(deliveries.id)).limit(1),
       ]);
@@ -455,9 +454,9 @@ export const operationsRouter = router({
         orderUid: orderRow.orderUid,
         customerId: orderRow.customerId,
         merchantId: orderRow.merchantId,
-        merchantName: merchant[0]?.name || merchant[0]?.email || `Merchant #${orderRow.merchantId}`,
+        merchantName: namesByUserId.get(orderRow.merchantId) ?? `Merchant #${orderRow.merchantId}`,
         pilotId: orderRow.pilotId,
-        pilotName: pilot[0]?.name || pilot[0]?.email || null,
+        pilotName: orderRow.pilotId == null ? null : namesByUserId.get(orderRow.pilotId) ?? null,
         status: orderRow.status,
         items: parseOrderItems(orderRow.items),
         totalAmount: toNumber(orderRow.totalAmount, 0),

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Use recorded Marketplace participant names (#103)
+
+In the isolated HTTP/MySQL fixtures, compare normal participant names with a blank merchant name and an absent courier name. Check customer and merchant order lists and details, and courier READY and assigned cards. The merchant label falls back to the existing reference. No email address is used as a display name. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Load older Marketplace orders in History (#103, #172)
 
 Use an authorized synthetic Marketplace customer or merchant with more than 100 completed or cancelled orders. Open **History**, scroll down and select **Load older orders**. Interrupt the next page and verify that the displayed rows stay in place and the retry completes after reconnecting. The server continues from the preceding timestamp and order ID. Record the runtime and physical Android acceptance separately.
