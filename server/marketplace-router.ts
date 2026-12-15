@@ -866,7 +866,9 @@ export const productRouter = router({
       return db.transaction(async (tx) => {
         const [product] = await tx.select().from(products).where(eq(products.id, input.productId)).for("update");
         if (!product) throw new Error("Product not found");
-        if ((input.expectedStatus || input.expectedRevision !== undefined) && product.status !== "pending_review") {
+        const requiresPendingReview = input.action === "approve" ||
+          input.expectedStatus !== undefined || input.expectedRevision !== undefined;
+        if (requiresPendingReview && product.status !== "pending_review") {
           throw new TRPCError({ code: "CONFLICT", message: "This product is no longer pending review." });
         }
         if (input.expectedRevision !== undefined && product.moderationRevision !== input.expectedRevision) {

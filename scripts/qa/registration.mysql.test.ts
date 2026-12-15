@@ -754,6 +754,16 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     .resolves.toMatchObject({ status: "draft", images: [attachedPhoto] });
   await db.update(stores).set({ type: "internal" }).where(eq(stores.id, currencyStore.id));
 
+  const approveFromLegacyClient = () => admin.api.product.moderate.mutate({
+    productId: photoDraft.productId, action: "approve",
+  });
+  const draftBeforeReview = await outsider.api.product.getOwnedById.query({ id: photoDraft.productId });
+  await expect(approveFromLegacyClient()).rejects.toMatchObject({
+    data: { code: "CONFLICT" }, message: "This product is no longer pending review.",
+  });
+  await expect(outsider.api.product.getOwnedById.query({ id: photoDraft.productId })).resolves.toEqual(draftBeforeReview);
+  await expect(client().product.getById.query({ id: photoDraft.productId, zone })).resolves.toBeNull();
+
   const submittedPhotoDraft = await outsider.api.product.submitForReview.mutate({ ...photoInput, expectedStatus: "draft" });
   expect(submittedPhotoDraft.action).toBe("pending_review");
   expect(submittedPhotoDraft.violations.some(({ rule }) => rule === "NO_IMAGES")).toBe(false);
@@ -841,7 +851,19 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT marketplace_moderation_qa_audit_failure`);
   }
 
-  await expect(admin.api.product.moderate.mutate(photoDecision)).resolves.toEqual({ success: true });
+  const approvalAttempts = await Promise.allSettled([
+    admin.api.product.moderate.mutate(photoDecision),
+    approveFromLegacyClient(),
+  ]);
+  expect(approvalAttempts.filter((attempt) => attempt.status === "fulfilled")).toEqual([
+    { status: "fulfilled", value: { success: true } },
+  ]);
+  expect(approvalAttempts.filter((attempt) => attempt.status === "rejected")).toEqual([
+    expect.objectContaining({ reason: expect.objectContaining({
+      data: expect.objectContaining({ code: "CONFLICT" }),
+      message: "This product is no longer pending review.",
+    }) }),
+  ]);
   const approvedQueue = await readModerationQueue("approved");
   expect(approvedQueue.products.map(({ id }) => id)).toContain(photoDraft.productId);
   expect(approvedQueue.products.every(({ status }) => status === "approved")).toBe(true);
