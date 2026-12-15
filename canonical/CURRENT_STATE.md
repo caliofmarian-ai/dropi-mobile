@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Cart → Place order**, Marketplace checkout calculates the total in whole minor units from the recorded unit prices. If the total exceeds what one order can store, the customer gets a message to reduce quantities or remove an item. Inventory, orders, audits and merchant notices stay unchanged on rejection. The existing Android client displays the message. Physical acceptance remains tracked in #362 and #103.
+
 Commercial Marketplace listings require a positive price representable with two decimals and a supported fiat currency. Merchant edits validate the amount for existing and current clients. Moderation checks the stored price, and public product lists and details return only eligible prices. Checkout rechecks recorded amounts and currencies before saving an order or reducing stock. The existing Android client uses these responses. Physical acceptance remains tracked in #71 and #103.
 
 New Marketplace orders save the store's recorded physical address as the pickup stop. If that field is missing or blank, order details can display **Pickup from: Unavailable**. The store name remains in the merchant field. An address saved on an order stays with that order after the store edits its address. Android uses the existing response fields. Physical acceptance remains in #103, and authoritative fixed coordinates remain in #426.

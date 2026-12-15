@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-15 — Keep Marketplace order totals within stored precision (#362, #103)
+
+In the isolated Marketplace checkout test, combine EUR 99,999,999.98 and EUR 0.02. Verify that checkout reports the order limit and keeps both stocks, order history, audit history and merchant notices unchanged. Replace the second amount with EUR 0.01 and confirm that the order records EUR 99,999,999.99 exactly. The installed Android cart uses its existing checkout error. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Enforce recorded commercial Marketplace prices (#71, #103)
 
 In the isolated Marketplace fixtures, verify that merchant editing rejects a sub-cent amount. For a pending product with a zero amount or unsupported currency, verify that approval leaves it pending without a decision audit. A previously approved fixture with an invalid price is absent from public lists and details, and a cached cart receives a checkout error before stock changes. Restore a valid price and verify the normal purchase initiation. Record physical Android acceptance separately.

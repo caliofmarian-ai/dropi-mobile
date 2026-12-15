@@ -36,6 +36,9 @@ export type MarketplaceOrderActor = OrderActor & {
   zone?: string | null;
 };
 
+// orders.totalAmount stores DECIMAL(10, 2).
+const MAX_MARKETPLACE_ORDER_TOTAL_MINOR = 9_999_999_999;
+
 function toNumber(value: unknown): number {
   const number = typeof value === "number" ? value : Number(value);
   return Number.isFinite(number) ? number : 0;
@@ -118,7 +121,7 @@ export async function createMarketplaceOrder(input: {
     }
 
     const productsById = new Map(productRows.map((product) => [product.id, product]));
-    let totalAmount = 0;
+    let totalAmountMinor = 0;
     let totalWeightGrams = 0;
     const snapshotItems = normalizedItems.map((line) => {
       const product = productsById.get(line.productId)!;
@@ -147,7 +150,7 @@ export async function createMarketplaceOrder(input: {
         });
       }
       const unitWeight = toNumber(product.weight);
-      totalAmount += unitPrice * line.quantity;
+      totalAmountMinor += Math.round(unitPrice * 100) * line.quantity;
       totalWeightGrams += unitWeight * line.quantity;
 
       return {
@@ -172,6 +175,12 @@ export async function createMarketplaceOrder(input: {
 
     if (!readMarketplaceOrderCurrency(snapshotItems)) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "Marketplace orders require all products to use one recorded currency." });
+    }
+    if (totalAmountMinor > MAX_MARKETPLACE_ORDER_TOTAL_MINOR) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Your cart total is too high for one order. Reduce the quantities or remove an item.",
+      });
     }
 
     // The conditional update prevents concurrent checkouts from selling the same final stock.
@@ -204,7 +213,7 @@ export async function createMarketplaceOrder(input: {
         merchantId: store.ownerId,
         status: "initiated",
         items: snapshotItems,
-        totalAmount: totalAmount.toFixed(2),
+        totalAmount: (totalAmountMinor / 100).toFixed(2),
         deliveryAddress: input.deliveryAddress.trim(),
         pickupAddress: store.physicalAddress?.trim() || null,
         zone: requestedZone,
