@@ -43,6 +43,8 @@ import { FIAT_CURRENCIES, isStorableFixedPrice } from "../shared/fiat-currency";
 
 const nextModerationRevision = sql`${products.moderationRevision} + 1`;
 
+const INTERNAL_CATALOGUE_REQUIRED = "Only stores that sell inside DROPi can list Marketplace products.";
+
 const publicStoreProfile = {
   id: stores.id,
   name: stores.name,
@@ -355,6 +357,9 @@ export const productRouter = router({
         const [store] = await tx.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
         if (!store) throw new Error("You must create a store first");
         if (store.status !== "active") throw new Error("Your store must be active to add products");
+        if (store.type !== "internal") {
+          throw new TRPCError({ code: "FORBIDDEN", message: INTERNAL_CATALOGUE_REQUIRED });
+        }
 
         const normalizedCategory = normalizeMarketplaceCategory(input.category);
         const storeZone = normalizeMarketplaceZone(store.zone);
@@ -595,6 +600,9 @@ export const productRouter = router({
         if (store.status !== "active") {
           throw new TRPCError({ code: "FORBIDDEN", message: "Your store must be active to submit products." });
         }
+        if (store.type !== "internal") {
+          throw new TRPCError({ code: "FORBIDDEN", message: INTERNAL_CATALOGUE_REQUIRED });
+        }
         if (!isMarketplaceReviewableProductStatus(product.status)) {
           throw new TRPCError({ code: "CONFLICT", message: "Only draft or rejected products can be submitted for review." });
         }
@@ -650,6 +658,7 @@ export const productRouter = router({
 
         const activeStore = tx.select({ id: stores.id }).from(stores).where(and(
           eq(stores.id, store.id), eq(stores.ownerId, user.id), eq(stores.status, "active"),
+          eq(stores.type, "internal"),
         ));
         const [write] = await tx.update(products).set({
           status: action,
@@ -766,6 +775,7 @@ export const productRouter = router({
           eq(products.status, "approved"),
           eq(products.isActive, true),
           eq(stores.status, "active"),
+          eq(stores.type, "internal"),
           eq(products.zone, zone),
           eq(stores.zone, zone),
           inArray(products.category, MARKETPLACE_CATEGORY_LABELS),
@@ -802,6 +812,7 @@ export const productRouter = router({
         eq(products.status, "approved"),
         eq(products.isActive, true),
         eq(stores.status, "active"),
+        eq(stores.type, "internal"),
         eq(products.zone, zone),
         eq(stores.zone, zone),
         inArray(products.category, MARKETPLACE_CATEGORY_LABELS),
@@ -862,6 +873,9 @@ export const productRouter = router({
         if (input.action === "approve") {
           const [store] = await tx.select().from(stores).where(eq(stores.id, product.storeId)).limit(1);
           if (!store || store.status !== "active") throw new Error("Product store must be active before approval");
+          if (store.type !== "internal") {
+            throw new TRPCError({ code: "BAD_REQUEST", message: INTERNAL_CATALOGUE_REQUIRED });
+          }
           if (!sameMarketplaceZone(product.zone, store.zone)) throw new Error("Product zone no longer matches its store zone");
           const [rejCount] = await tx.select({ count: sql<number>`count(*)` }).from(products)
             .where(and(eq(products.storeId, store.id), eq(products.status, "rejected")));
