@@ -101,3 +101,13 @@ test("admin overview no longer misuses public product discovery for moderation s
   assert.match(adminOverview, /trpc\.product\.pendingReview\.useQuery/);
   assert.doesNotMatch(adminOverview, /trpc\.product\.listActive\.useQuery/);
 });
+
+
+test("admin overview opens the signed-in, read-only store directory", () => {
+  const view = readFileSync("app/admin/marketplace-stores.tsx", "utf8");
+  assert.match(adminOverview, /router\.push\("\/admin\/marketplace-stores"/);
+  assert.match(view, /"system_administrator"/);
+  assert.match(view, /key=\{user\.id\}/);
+  assert.match(view, /trpc\.store\.adminList\.useQuery\(\{ viewerId, status, limit: PAGE_SIZE, offset \}\)/);
+  assert.doesNotMatch(view, /\.useMutation\(/);
+});

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Open the Marketplace store review directory (#71)
+
+From Marketplace Overview, Review Stores opens the recorded store directory for the signed-in system administrator. Verify status filters, pagination, tied creation dates and unauthorized reads with isolated HTTP/MySQL. The directory reads the existing store records. Verify navigation and filter behavior on an authorized Android build that includes the screen.
+
 ## 2026-12-16 — Save a new draft in the committed Marketplace store zone (#71)
 
 In isolated HTTP/MySQL, hold a store move open until the new product request is waiting for its store row. Commit the move and check that the draft uses the new zone. Repeat with an older client supplying the previous zone and verify that no additional draft is created. Record physical Android acceptance separately.

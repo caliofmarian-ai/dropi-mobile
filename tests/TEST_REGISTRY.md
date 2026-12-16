@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Open the Marketplace store review directory (#71)
+
+- In isolated MySQL, verify the pending filter and stable page order for two stores with the same timestamp, the projected row, and an empty closed list. Check the signed-out, merchant and mismatched-viewer responses.
+- Verify **Admin → Marketplace Overview → Review Stores**, status filters and pages on an authorized physical Android build that includes the route.
+
 ## M1 — Save a new draft in the committed Marketplace store zone (#71)
 
 - In isolated MySQL, commit a store move while the HTTP draft request waits for the store row. Verify one private draft in the committed zone.
