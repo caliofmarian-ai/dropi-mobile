@@ -5,6 +5,8 @@ import { managedProductPhotoSource, publicProductPhotoSource } from "../lib/mark
 
 const marketplaceRouter = readFileSync("server/marketplace-router.ts", "utf8");
 const trustEngine = readFileSync("server/trust-engine.ts", "utf8");
+const home = readFileSync("components/c1-transactional-dashboards.tsx", "utf8");
+const storeSetup = readFileSync("app/merchant/store-setup.tsx", "utf8");
 const merchantDashboard = readFileSync("app/merchant/dashboard.tsx", "utf8");
 const portfolioService = readFileSync("server/merchant-portfolio-service.ts", "utf8");
 
@@ -42,6 +44,19 @@ test("merchant dashboard uses portfolio summary for counts, not first five produ
   assert.match(merchantDashboard, /portfolio\?\.orders\.new/);
   assert.match(merchantDashboard, /portfolio\?\.listingQuality\.needsAttention/);
   assert.doesNotMatch(merchantDashboard, /products\?\.products\.filter\(\(p: any\) => p\.status === "approved"\)/);
+});
+
+test("the normal merchant queue opens its existing store dashboard and keeps the order list", () => {
+  const merchantHome = home.slice(home.indexOf("function MerchantDashboard"), home.indexOf("function DeliveryPartnerDashboard"));
+  assert.match(home, /case "merchant":\s*return <MerchantDashboard viewerId=\{viewerId\}/);
+  assert.match(merchantHome, /view: "merchant_queue", viewerId/);
+  assert.match(merchantHome, /router\.push\("\/merchant\/dashboard"\)[\s\S]*?Manage store/);
+  assert.match(merchantDashboard, /Back to order queue/);
+  assert.match(merchantDashboard, /storeQuery\.isError \|\| storeQuery\.isPaused[\s\S]*?Retry store[\s\S]*?storeQuery\.isSuccess && store === null/);
+  assert.match(merchantDashboard, /accessibilityLabel="Store Setup"/);
+  assert.match(merchantDashboard, /router\.push\("\/merchant\/reviews"\)/);
+  assert.match(storeSetup, /<StoreSetupForm key=\{user.id\} viewerId=\{user.id\}/);
+  assert.match(storeSetup, /storeQuery\.isError \|\| storeQuery\.isPaused[\s\S]*?Retry store[\s\S]*?Create Store/);
 });
 
 test("recent products use the current account and each product’s stored currency", () => {

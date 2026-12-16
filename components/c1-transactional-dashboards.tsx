@@ -122,7 +122,16 @@ function MerchantDashboard({ viewerId }: { viewerId: number }) {
   return (
     <ScreenContainer className="px-4 pt-4">
       <OnboardingNudgeBanner />
-      <Text className="text-2xl font-bold text-foreground mb-1">Order Queue</Text>
+      <View className="mb-1 flex-row flex-wrap items-center justify-between gap-x-4">
+        <Text className="text-2xl font-bold text-foreground">Order Queue</Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          className="min-h-11 justify-center"
+          onPress={() => router.push("/merchant/dashboard")}
+        >
+          <Text className="font-semibold text-primary">Manage store</Text>
+        </TouchableOpacity>
+      </View>
       {showOrders && <Text className="text-sm text-muted mb-4">{allOrders.length} loaded orders</Text>}
       <FlatList
         data={showOrders ? sections : []}

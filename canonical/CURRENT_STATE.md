@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+The merchant **Store** tab keeps the order queue and adds **Manage store**. It opens the existing store dashboard, including **Store Setup**, **Manage Products** and **Customer Reviews**. A failed store read offers retry. **Create Store** follows a successful read confirming the signed-in merchant has no store. This requires an Android bundle with the navigation change. Physical acceptance is tracked in #71.
+
 In **Store → Store Setup**, a merchant can clear **Contact Phone** or **Store Address** and save. Existing orders keep their saved pickup address. This change requires an Android bundle with the updated form. Physical Android acceptance is tracked in #71.
 
 **Store → Reviews** shows the recorded store-wide review total, mean and rating distribution with stable pages. The Android screen requires a bundle with this update. The endpoint keeps each page and its summary in one committed read. Physical Android acceptance is tracked in #71.

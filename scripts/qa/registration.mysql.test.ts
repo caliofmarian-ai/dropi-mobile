@@ -478,6 +478,10 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(savedStores).toEqual([expect.objectContaining({ name: competingDrafts[createdIndex].name, status: "pending" })]);
   const [currencyStore] = savedStores;
   await expect(outsider.api.store.getMyStore.query()).resolves.toMatchObject(currencyStore);
+  await expect(outsider.api.store.getMyStore.query({ viewerId: outsider.id })).resolves.toMatchObject(currencyStore);
+  await expect(outsider.api.store.getMyStore.query({ viewerId: owner.id }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(courier.api.store.getMyStore.query({ viewerId: courier.id })).resolves.toBeNull();
   const reviewTime = new Date("2026-01-03T11:00:00Z");
   await db.update(stores).set({ createdAt: reviewTime }).where(inArray(stores.id, [store.id, currencyStore.id]));
   const storeQueueInput = { viewerId: admin.id, status: "pending" as const, limit: 1 };
