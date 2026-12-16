@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Require a reason to reject a Community Offer (#364)
+
+In isolated MySQL, send an omitted or whitespace-only reason when rejecting a pending Community Offer. Check that the offer stays pending without a decision audit. Then reject it with a reason surrounded by whitespace and check that the offer and audit store the same trimmed text. The existing moderator screen handles server errors. Record physical Android acceptance separately.
+
 ## 2026-12-16 — Explain checkout recovery when the cart has several currencies (#362, #103)
 
 In isolated HTTP/MySQL, keep two products from one store with prices in RON and EUR. Send both the compatible Android request and the current request with a stale accepted currency. Check that the response identifies an item per currency and asks for separate orders. The existing price-change conflict still applies to a cart with one currency. Check the existing stock, orders, audit and notices before retrying with one currency. Record physical Android acceptance separately.

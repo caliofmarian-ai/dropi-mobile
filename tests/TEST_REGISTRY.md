@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Require a reason to reject a Community Offer (#364)
+
+- In isolated MySQL, a missing or blank rejection reason keeps the offer pending and adds no decision audit. A valid reason is trimmed and saved with the decision and the same audit text.
+- Verify the existing rejection form in **Admin → Marketplace Overview → Review P2P Community Offers** on an authorized physical Android device separately.
+
 ## M1 — Explain checkout recovery for several currencies (#362, #103)
 
 - In isolated HTTP/MySQL, send both compatible and stale-price Android requests against two recorded currencies. Both name an item per currency and offer recovery without creating orders, audit entries, stock changes or merchant notices. The single-currency stale-price regression still returns the price-change conflict.
