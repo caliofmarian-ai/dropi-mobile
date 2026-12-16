@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Serialize first-store submissions from the same merchant (#71)
+
+- In isolated HTTP/MySQL, send two simultaneous creation requests from one merchant. Check that the account owns one pending store, receives a conflict for the other request and can reopen the saved store. Check that a courier is refused.
+- Verify **Store → Store Setup** on an authorized physical Android device separately.
+
 ## M1 — Require a reason to reject a Community Offer (#364)
 
 - In isolated MySQL, a missing or blank rejection reason keeps the offer pending and adds no decision audit. A valid reason is trimmed and saved with the decision and the same audit text.

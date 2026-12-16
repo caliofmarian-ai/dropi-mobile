@@ -463,10 +463,23 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(merchantHistory.orders).toHaveLength(50);
   expect(merchantHistory.orders.every(({ status }) => status === "completed")).toBe(true);
 
-  const [currencyStore] = await db.insert(stores).values({
-    ownerId: outsider.id, name: "Synthetic currency store", type: "internal",
-    status: "active", zone, category: "Other",
-  }).$returningId();
+  const storeDraft = { name: "Synthetic currency store", type: "internal" as const, zone, category: "Other" };
+  await expect(courier.api.store.create.mutate(storeDraft)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  const competingDrafts = [storeDraft, { ...storeDraft, name: "Synthetic competing store" }];
+  const submissions = await Promise.allSettled(competingDrafts.map((draft) => outsider.api.store.create.mutate(draft)));
+  const createdIndex = submissions.findIndex(({ status }) => status === "fulfilled");
+  expect(createdIndex).toBeGreaterThanOrEqual(0);
+  expect(submissions.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+  expect(submissions.find(({ status }) => status === "rejected")).toMatchObject({
+    reason: { data: { code: "CONFLICT" }, message: "You already have a store. Reopen Store Setup to edit it." },
+  });
+  const savedStores = await db.select({ id: stores.id, name: stores.name, status: stores.status })
+    .from(stores).where(eq(stores.ownerId, outsider.id));
+  expect(savedStores).toEqual([expect.objectContaining({ name: competingDrafts[createdIndex].name, status: "pending" })]);
+  const [currencyStore] = savedStores;
+  await expect(outsider.api.store.getMyStore.query()).resolves.toMatchObject(currencyStore);
+  // Activate the synthetic store for the existing catalogue scenarios.
+  await db.update(stores).set({ status: "active" }).where(eq(stores.id, currencyStore.id));
   const catalogueItem = { name: "Synthetic currency item", price: 250.75, category: "Other", weight: 300 };
   for (const currency of ["PHP", "EUR", "USD", "RON"]) {
     const saved = await outsider.api.product.create.mutate({ ...catalogueItem, currency });

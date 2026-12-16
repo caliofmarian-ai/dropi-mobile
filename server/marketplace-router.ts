@@ -16,7 +16,7 @@ import { dropiAccountMedia } from "../drizzle/account-media-schema";
 import { isMarketplaceProductPhotoPath, marketplaceProductPhotoKey, marketplaceProductPhotoPath } from "../shared/marketplace-product-photo";
 import { renderMarketplacePhoto } from "./marketplace-photo";
 import { prepareDropiMediaRow } from "./storage";
-import { auditLogs, stores, products, productReviews, sellerBadges, deliveryBadges, storeAnalytics, orders } from "../drizzle/schema";
+import { auditLogs, stores, products, productReviews, sellerBadges, deliveryBadges, storeAnalytics, orders, users } from "../drizzle/schema";
 import { eq, and, desc, sql, like, or, gt, gte, lte, isNull, inArray, exists } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -151,37 +151,42 @@ export const storeRouter = router({
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
 
-      // Check user is a merchant
-      const user = ctx.user as any;
-      if (user.dropiRole !== "merchant") {
-        throw new Error("Only merchants can create stores");
+      const user = ctx.user;
+      if (user?.dropiRole !== "merchant") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only merchants can create stores." });
       }
 
-      // Check if user already has a store
-      const existing = await db.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
-      if (existing.length > 0) {
-        throw new Error("You already have a store. Each merchant can have one store.");
-      }
+      await db.transaction(async (tx) => {
+        // Serialize first-store saves on the owner row, even before a store exists.
+        const [owner] = await tx.select({ isActive: users.isActive, dropiRole: users.dropiRole })
+          .from(users).where(eq(users.id, user.id)).for("update");
+        if (!owner?.isActive || owner.dropiRole !== "merchant") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "An active merchant account is required to create a store." });
+        }
 
-      const normalizedZone = normalizeMarketplaceZone(input.zone);
-      const normalizedCategory = normalizeMarketplaceCategory(input.category);
+        const [existing] = await tx.select({ id: stores.id })
+          .from(stores).where(eq(stores.ownerId, user.id)).limit(1);
+        if (existing) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "You already have a store. Reopen Store Setup to edit it.",
+          });
+        }
 
-      // Generate API key for external stores
-      const apiKey = input.type === "external" ? crypto.randomBytes(32).toString("hex") : null;
-
-      await db.insert(stores).values({
-        ownerId: user.id,
-        name: input.name,
-        description: input.description || null,
-        type: input.type,
-        externalUrl: input.externalUrl || null,
-        apiKey,
-        zone: normalizedZone,
-        category: normalizedCategory,
-        status: "pending",
-        workingHours: input.workingHours || null,
-        physicalAddress: input.physicalAddress || null,
-        contactPhone: input.contactPhone || null,
+        await tx.insert(stores).values({
+          ownerId: user.id,
+          name: input.name,
+          description: input.description || null,
+          type: input.type,
+          externalUrl: input.externalUrl || null,
+          apiKey: input.type === "external" ? crypto.randomBytes(32).toString("hex") : null,
+          zone: normalizeMarketplaceZone(input.zone),
+          category: normalizeMarketplaceCategory(input.category),
+          status: "pending",
+          workingHours: input.workingHours || null,
+          physicalAddress: input.physicalAddress || null,
+          contactPhone: input.contactPhone || null,
+        });
       });
 
       return { success: true, message: "Store created. Pending admin approval." };
