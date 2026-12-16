@@ -184,4 +184,6 @@ test("moderation reloads the queue before showing actions after an unconfirmed d
   assert.match(screen, /result\.data\.some\(\(listing\) => listing\.id === current\.listingId\) \? current : null/);
   assert.match(screen, /catch \(error\) \{[\s\S]*?setDecisionNeedsRefresh\(true\);\s*refreshQueue\(\);[\s\S]*?Alert\.alert\("Decision could not be confirmed"/);
   assert.match(screen, /invalidateQueries\(\{\s*queryKey: getQueryKey\(trpc\.p2p\.pendingCommunityOffers, \{ viewerId \}, "query"\),\s*exact: true/);
+  assert.match(screen, /if \(action === "approve"\) \{[\s\S]*?myCommunityOfferApproval\.query\(\{ viewerId, listingId \}\)[\s\S]*?if \(!canShowDecision\(\)\) return;[\s\S]*?Alert\.alert\("Approval recorded"\)/);
+  assert.equal((screen.match(/moderate\.mutateAsync\(/g) || []).length, 1);
 });

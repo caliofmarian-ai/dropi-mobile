@@ -49,6 +49,11 @@ it("requires the offer photos and records each moderation decision together with
   });
 
   const approve = { viewerId: reviewer.id, listingId: candidate.id, action: "approve" } as const;
+  const receiptScope = { viewerId: reviewer.id, listingId: candidate.id };
+  const confirmation = () => caller.myCommunityOfferApproval(receiptScope);
+  await expect(confirmation()).resolves.toBeNull();
+  await expect(caller.myCommunityOfferApproval({ ...receiptScope, viewerId: seller.id }))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
   await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({ code: "BAD_REQUEST" });
   expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
 
@@ -174,6 +179,17 @@ it("requires the offer photos and records each moderation decision together with
   await db.update(p2pCommunityListings).set({ expiresAt: listing.expiresAt })
     .where(eq(p2pCommunityListings.id, candidate.id));
   await expect(caller.moderateCommunityOffer(approve)).resolves.toEqual({ success: true, status: "approved" });
+  const [storedApproval] = await db.select({ approvedAt: p2pCommunityListings.moderatedAt })
+    .from(p2pCommunityListings).where(eq(p2pCommunityListings.id, candidate.id));
+  expect(storedApproval.approvedAt).toBeInstanceOf(Date);
+  await expect(confirmation()).resolves.toEqual(storedApproval);
+  await expect(confirmation()).resolves.toEqual(storedApproval);
+  await db.update(p2pCommunityListings).set({ expiresAt: new Date(Date.now() - 60_000) }).where(eq(p2pCommunityListings.id, candidate.id));
+  await expect(confirmation()).resolves.toBeNull();
+  await db.update(p2pCommunityListings).set({ expiresAt: listing.expiresAt }).where(eq(p2pCommunityListings.id, candidate.id));
+  await db.update(p2pCommunityListings).set({ moderatedBy: seller.id }).where(eq(p2pCommunityListings.id, candidate.id));
+  await expect(confirmation()).resolves.toBeNull();
+  await db.update(p2pCommunityListings).set({ moderatedBy: reviewer.id }).where(eq(p2pCommunityListings.id, candidate.id));
   const result = await caller.publicCommunityOffers({ zone, listingId: candidate.id });
   expect(result.total).toBe(1);
   expect(result.offers[0]).toMatchObject({ offerType: "fixed_price", fixedPrice: "12.35", currency: "EUR" });

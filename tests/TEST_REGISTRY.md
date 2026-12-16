@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Recover a recorded Community Offer approval (#364)
+
+- In isolated MySQL, read a saved approval twice, compare its timestamp, and verify another reviewer, an expired offer and an undecided offer yield no receipt. Count the domain decision events.
+- On compatible Android, interrupt the response to an isolated approval after it commits. Verify the app reloads the queue, reads the reviewer-scoped receipt and shows **Approval recorded** after one approval request. Record physical Android acceptance separately.
+
 ## M1 — Confirm a saved address edit on retry (#362)
 
 - In isolated HTTP/MySQL, repeat a matching edit with the same earlier address snapshot. Verify both replies show the saved fields and only one update writes to the address table. Test a street change that clears GPS, a newer GPS point, a competing label and a removed address.
