@@ -57,11 +57,22 @@ it("requires the offer photos and records each moderation decision together with
   await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({ code: "BAD_REQUEST" });
 
   await db.update(p2pListingMedia).set({ ownerId: seller.id }).where(eq(p2pListingMedia.mediaUid, photoId));
-  const reject = { viewerId: reviewer.id, listingId: source.id, action: "reject", note: "No photo" } as const;
+  const reject = { viewerId: reviewer.id, listingId: source.id, action: "reject", note: "  No photo.  " } as const;
   const readDecisionAudits = () => db.select().from(auditLogs).where(and(
     eq(auditLogs.resourceType, "p2p_community_offer"),
     eq(auditLogs.userId, reviewer.id),
   ));
+  for (const note of [undefined, "  \t\n  "]) {
+    const { note: _, ...decision } = reject;
+    await expect(caller.moderateCommunityOffer(note === undefined ? decision : { ...decision, note })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Enter a reason before rejecting this Community Offer.",
+    });
+  }
+  expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
+    expect.objectContaining({ id: source.id, status: "pending_review", moderatedBy: null, moderatedAt: null, moderationNote: null }),
+  );
+  expect(await readDecisionAudits()).toHaveLength(0);
   for (const pricing of [
     { fixedPrice: null, currency: "EUR" },
     { fixedPrice: "0.00", currency: "EUR" },
@@ -222,10 +233,13 @@ it("requires the offer photos and records each moderation decision together with
     await db.update(p2pListingMedia).set({ ownerId: seller.id }).where(eq(p2pListingMedia.mediaUid, photoId));
   }
   await expect(caller.moderateCommunityOffer(reject)).resolves.toEqual({ success: true, status: "rejected" });
+  const [rejected] = await db.select({ status: p2pCommunityListings.status, note: p2pCommunityListings.moderationNote })
+    .from(p2pCommunityListings).where(eq(p2pCommunityListings.id, source.id));
+  expect(rejected).toEqual({ status: "rejected", note: "No photo." });
   expect(await readDecisionAudits()).toEqual(expect.arrayContaining([
     expect.objectContaining({ action: "p2p.community_offer.approved", resourceId: String(candidate.id), channel: "C1" }),
     expect.objectContaining({ action: "p2p.community_offer.rejected", resourceId: String(source.id), channel: "C1",
-      details: { note: reject.note, policyVersion: MARKETPLACE_LISTING_POLICY_VERSION } }),
+      details: { note: "No photo.", policyVersion: MARKETPLACE_LISTING_POLICY_VERSION } }),
   ]));
   expect(await readDecisionAudits()).toHaveLength(2);
 }, 20_000);

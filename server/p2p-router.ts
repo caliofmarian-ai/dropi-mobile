@@ -584,7 +584,7 @@ export const p2pRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const status = input.action === "approve" ? "approved" : "rejected";
       const reviewerId = Number(ctx.user?.id);
-      const note = input.note || null;
+      const note = (input.action === "reject" ? input.note?.trim() : input.note) || null;
       const isAIAction = Boolean(ctx.user?.isAIAgent);
       const userRole = ctx.user?.dropiRole || "customer";
 
@@ -594,6 +594,9 @@ export const p2pRouter = router({
         if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
         if (listing.status !== "pending_review") {
           throw new TRPCError({ code: "CONFLICT", message: "This offer is no longer pending review." });
+        }
+        if (input.action === "reject" && !note) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a reason before rejecting this Community Offer." });
         }
         if (input.action === "approve") {
           const approvalBlock = communityOfferApprovalBlock(listing);
