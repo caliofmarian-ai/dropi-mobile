@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Confirm a Marketplace cancellation on customer retry (#103)
+
+- Isolated HTTP/MySQL submits simultaneous cancellations as the customer and retries with a different reason. The stored cancellation has its original reason, one state transition and one merchant notice. The admin path keeps its existing response to a repeated cancellation.
+- Verify the original and a retried cancellation in **My Deliveries → Order details** on an authorized physical Android device separately.
+
 ## M1 — Explain storefront changes at checkout (#71, #103)
 
 - Isolated HTTP/MySQL verifies a suspended or external store prompts the customer to choose another store. A zone mismatch asks the customer to browse for their zone again. Rejected requests write no inventory, order, audit or merchant notice. The checkout regression then uses the restored store.

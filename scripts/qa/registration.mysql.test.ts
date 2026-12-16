@@ -1953,6 +1953,33 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(readCheckoutNotices()).resolves.toEqual([expect.objectContaining({
     body: `${placed.orderUid} is waiting for validation.`,
   })]);
+  const cancellation = {
+    orderId: placed.orderId, newStatus: "cancelled" as const, reason: "Synthetic customer cancellation",
+  };
+  const cancellations = await Promise.all([
+    direct.operations.transitionOrder.mutate(cancellation),
+    direct.operations.transitionOrder.mutate(cancellation),
+  ]);
+  expect(cancellations.map(({ status }) => status)).toEqual(["cancelled", "cancelled"]);
+  expect(cancellations.map(({ previousStatus }) => previousStatus).sort()).toEqual(["cancelled", "initiated"]);
+  await expect(direct.operations.transitionOrder.mutate({ ...cancellation, reason: "Synthetic retry reason" }))
+    .resolves.toMatchObject({ previousStatus: "cancelled", status: "cancelled", readyPilotNotifications: 0 });
+  await expect(admin.operations.transitionOrder.mutate(cancellation))
+    .rejects.toThrow("Transition cancelled → cancelled is not allowed.");
+  const [cancelledOrder] = await store.select({
+    status: orders.status, reason: orders.cancellationReason,
+  }).from(orders).where(eq(orders.id, placed.orderId));
+  expect(cancelledOrder).toEqual({ status: "cancelled", reason: cancellation.reason });
+  const cancelledHistory = await direct.operations.myOrderTimeline.query({ viewerId: customer.id, orderId: placed.orderId });
+  expect(cancelledHistory.events.filter(({ action }) => action === "order.status_transition"))
+    .toEqual([expect.objectContaining({
+      actorRole: "customer",
+      details: expect.objectContaining({ previousStatus: "initiated", newStatus: "cancelled", reason: cancellation.reason }),
+    })]);
+  await expect(store.select({ id: inAppNotifications.id }).from(inAppNotifications).where(and(
+    eq(inAppNotifications.userId, login.user.id),
+    eq(inAppNotifications.body, `${placed.orderUid}: initiated → cancelled.`),
+  ))).resolves.toHaveLength(1);
   await store.delete(orders).where(eq(orders.id, placed.orderId));
 
   const [{ id: otherProductId }] = await store.insert(products).values({
