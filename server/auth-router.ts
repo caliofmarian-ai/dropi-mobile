@@ -782,11 +782,22 @@ export const dropiAuthRouter = router({
         }
         await tx.delete(savedAccountAddresses).where(selected);
       } else {
-        const rows = await tx.select(savedAddressFields).from(savedAccountAddresses).where(owned);
+        const rows = await tx.select(savedAddressFields).from(savedAccountAddresses)
+          .where(owned).orderBy(savedAccountAddresses.label);
         const addresses = rows.map(savedAddressForClient);
         const original = addresses.find(({ id }) => id === input.id);
+        // A retry derives the requested point from the same address the user edited.
+        const previous = input.expectedAddress ?? original;
+        const location = input.capturedLocation === undefined
+          ? (previous?.address === input.address ? previous.location : null)
+          : input.capturedLocation;
+        const desired = { label: input.label, address: input.address, location };
+
         if (input.expectedAddress) {
           if (!input.id) throw new TRPCError({ code: "BAD_REQUEST", message: "An address ID is required for this edit." });
+          if (!sameSavedAddressSnapshot(original, input.expectedAddress) && sameSavedAddressSnapshot(original, desired)) {
+            return addresses;
+          }
           requireUnchangedSavedAddress(original, input.expectedAddress);
         }
         const duplicate = addresses.find(({ label, id }) => id !== input.id && label.toLowerCase() === input.label.toLowerCase());
@@ -804,11 +815,7 @@ export const dropiAuthRouter = router({
           if (!original) {
             throw new TRPCError({ code: "NOT_FOUND", message: "This saved address is unavailable." });
           }
-          // A legacy edit can keep the point only while the stored address is unchanged.
-          const location = input.capturedLocation === undefined
-            ? (original.address === input.address ? original.location : null)
-            : input.capturedLocation;
-          await tx.update(savedAccountAddresses).set({ label: input.label, address: input.address, location })
+          await tx.update(savedAccountAddresses).set(desired)
             .where(and(owned, eq(savedAccountAddresses.id, input.id)));
         } else {
           if (addresses.length >= SAVED_ADDRESS_LIMIT) {

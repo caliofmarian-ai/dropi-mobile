@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Profile → Saved addresses**, retrying an edit after a lost response confirms the saved address when the label, street and GPS point match the request. The server does not write the address again. A different newer edit still requires a fresh review. Compatible clients already send the reviewed address. Physical Android acceptance is tracked in #362.
+
 The merchant **Store** tab keeps the order queue and adds **Manage store**. It opens the existing store dashboard, including **Store Setup**, **Manage Products** and **Customer Reviews**. A failed store read offers retry. **Create Store** follows a successful read confirming the signed-in merchant has no store. This requires an Android bundle with the navigation change. Physical acceptance is tracked in #71.
 
 In **Store → Store Setup**, a merchant can clear **Contact Phone** or **Store Address** and save. Existing orders keep their saved pickup address. This change requires an Android bundle with the updated form. Physical Android acceptance is tracked in #71.

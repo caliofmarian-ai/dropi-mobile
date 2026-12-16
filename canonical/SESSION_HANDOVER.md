@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Confirm a saved address edit on retry (#362)
+
+In isolated HTTP/MySQL, send identical edits with the same reviewed snapshot and verify one address write. Repeat across a street change that clears GPS, and confirm a retry cannot overwrite a newer point or revive a removed address. Verify the existing Profile flow on a compatible authorized Android device.
+
 ## 2026-12-16 — Open store management from the merchant order queue (#71)
 
 Verify **Store → Manage store** and back to the order queue on an authorized Android build. Check settings, products and reviews, then retry a failed store read. HTTP/MySQL verifies owner scope and legacy reads. The router regression distinguishes a failed read from a confirmed absence.
