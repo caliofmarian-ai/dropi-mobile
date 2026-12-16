@@ -1414,8 +1414,24 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const notices = await courierReadyNotices();
   expect(notices).toEqual([expect.objectContaining({ title: "Delivery available", category: "missions" })]);
   expect(JSON.parse(notices[0].data ?? "null")).toMatchObject({ type: "order_ready", orderId: readyOrderId });
-  await expect(courier.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "accepted" }))
-    .resolves.toMatchObject({ previousStatus: "ready", status: "accepted", pilotId: courier.id });
+  const acceptOrder = () => courier.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "accepted" });
+  expect(await Promise.all([acceptOrder(), acceptOrder()])).toEqual(expect.arrayContaining([
+    expect.objectContaining({ previousStatus: "ready", status: "accepted", pilotId: courier.id }),
+    expect.objectContaining({ previousStatus: "accepted", status: "accepted", pilotId: courier.id }),
+  ]));
+  for (const other of [buyer, crossChannel]) {
+    await expect(other.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "accepted" }))
+      .rejects.toThrow("Transition accepted → accepted is not allowed.");
+  }
+  const acceptedAudits = (await readReadyTimeline()).events.filter(({ action, details }) =>
+    action === "order.status_transition" && details && typeof details === "object" &&
+    "newStatus" in details && details.newStatus === "accepted");
+  expect(acceptedAudits).toHaveLength(1);
+  const acceptedNotices = await db.select({ userId: inAppNotifications.userId }).from(inAppNotifications).where(
+    eq(inAppNotifications.body, `${readyOrderUid}: ready → accepted.`),
+  );
+  expect(acceptedNotices.map(({ userId }) => userId).sort((a, b) => a - b))
+    .toEqual([buyer.id, owner.id].sort((a, b) => a - b));
   await expect(markReady()).rejects.toThrow("Transition accepted → ready is not allowed.");
   await expect(readReadyOrder()).resolves.toMatchObject({ status: "accepted" });
   await expect(readyCard()).resolves.toBeUndefined();
@@ -1492,6 +1508,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   })]);
   await expect(courier.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "in_execution" }))
     .resolves.toMatchObject({ previousStatus: "accepted", status: "in_execution" });
+  await expect(acceptOrder()).rejects.toThrow("Transition in_execution → accepted is not allowed.");
   const complete = await courier.api.operations.transitionOrder.mutate({
     orderId: readyOrderId,
     newStatus: "completed",
