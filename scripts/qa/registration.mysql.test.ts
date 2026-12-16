@@ -1197,9 +1197,11 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(readPublicStore()).resolves.toMatchObject({ physicalAddress: "Synthetic pickup lane 7" });
   await expect(updateStore({ description: "Synthetic updated description" })).resolves.toEqual({ success: true });
   await expect(readStore()).resolves.toMatchObject({ physicalAddress: "Synthetic pickup lane 7", contactPhone: "0000000000" });
-  await expect(updateStore({ physicalAddress: null, contactPhone: "  " })).resolves.toEqual({ success: true });
-  await expect(readStore()).resolves.toMatchObject({ physicalAddress: null, contactPhone: null });
+  await expect(updateStore({ physicalAddress: null })).resolves.toEqual({ success: true });
+  await expect(readStore()).resolves.toMatchObject({ physicalAddress: null, contactPhone: "0000000000" });
   await expect(readPublicStore()).resolves.toMatchObject({ physicalAddress: null });
+  await expect(updateStore({ contactPhone: "  " })).resolves.toEqual({ success: true });
+  await expect(readStore()).resolves.toMatchObject({ physicalAddress: null, contactPhone: null });
   await expect(readRelocationProduct(listedProductId)).resolves.toMatchObject({
     zone, status: "approved", isActive: true, moderationRevision: 7,
   });
