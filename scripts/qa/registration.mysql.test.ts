@@ -1196,11 +1196,11 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
       expect(waiting).not.toEqual([]);
     }, { timeout: 3000, interval: 25 });
   });
-  const savedDraft = await pendingDraft;
-  if (!savedDraft || savedDraft instanceof Error) {
-    throw new Error("Draft did not save after the store move", { cause: savedDraft });
+  const relocatedDraft = await pendingDraft;
+  if (!relocatedDraft || relocatedDraft instanceof Error) {
+    throw new Error("Draft did not save after the store move", { cause: relocatedDraft });
   }
-  await expect(readRelocationProduct(savedDraft.productId)).resolves.toMatchObject({
+  await expect(readRelocationProduct(relocatedDraft.productId)).resolves.toMatchObject({
     zone, status: "draft", isActive: false,
   });
   await expect(outsider.api.product.create.mutate({ ...draftDuringMove, zone: newStoreZone }))
@@ -1208,7 +1208,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const matchingDrafts = await db.select({ id: products.id }).from(products).where(and(
     eq(products.storeId, currencyStore.id), eq(products.name, draftDuringMove.name),
   ));
-  expect(matchingDrafts).toEqual([{ id: savedDraft.productId }]);
+  expect(matchingDrafts).toEqual([{ id: relocatedDraft.productId }]);
 
   // The earlier outside-merchant checks are complete. Reuse that disposable
   // identity as the buyer, without provisioning another QA account.
