@@ -29,7 +29,7 @@ import {
 } from "../shared/marketplace-policy";
 import { canActorSeeOwnerQaMission, readOwnerQaMissionMetadata } from "../shared/owner-qa-mission-fixtures";
 import type { CompletionProofInput } from "../shared/operational-trace-policy";
-import { appendOperationalEventWithDb, createDeliveryProofWithDb } from "./operational-trace-service";
+import { appendOperationalEventWithDb, createDeliveryProofWithDb, findMatchingMarketplaceCompletionProof } from "./operational-trace-service";
 
 export type MarketplaceOrderLineInput = {
   productId: number;
@@ -405,6 +405,18 @@ export async function transitionMarketplaceOrder(input: {
         (isCustomerCancellation || isMerchantProgress || isCourierProgress)) {
       return { order, previousStatus, pilotId: order.pilotId ?? null, completionProofId: null, alreadyApplied: true };
     }
+    if (previousStatus === "completed" && input.newStatus === "completed" && input.completionProof &&
+        input.actor.isActive && input.actor.isVerified && actorKind === "delivery_partner" &&
+        order.pilotId === input.actor.id) {
+      const completionProofId = await findMatchingMarketplaceCompletionProof(
+        tx, order.id, input.actor.id, order.customerId, input.completionProof,
+      );
+      if (completionProofId === null) {
+        throw new TRPCError({ code: "CONFLICT", message: "This order is already completed. Open the saved proof to review it." });
+      }
+      return { order, previousStatus, pilotId: order.pilotId, completionProofId, alreadyApplied: true };
+    }
+
     const authorization = assertOrderTransitionAuthorized(
       {
         customerId: order.customerId,
@@ -528,7 +540,7 @@ export async function transitionMarketplaceOrder(input: {
   });
 
   if (alreadyApplied) {
-    return { previousStatus, status: previousStatus, pilotId, readyPilotNotifications: 0, proofId: null };
+    return { previousStatus, status: previousStatus, pilotId, readyPilotNotifications: 0, proofId: completionProofId };
   }
 
   await notifyOrderTransition({
