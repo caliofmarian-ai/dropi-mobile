@@ -2424,6 +2424,9 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const [savedEdit] = await direct.dropiAuth.savedAddresses.query(targetScope);
   expect(savedEdit).toMatchObject({ address: bookAddress.address, location: bookAddress.location });
   await expect(direct.dropiAuth.changeSavedAddress.mutate({
+    ...updateAddress, label: savedEdit.label, expectedAddress,
+  })).resolves.toEqual([savedEdit]);
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({
     ...targetScope, action: "remove", id: bookAddress.id, expectedAddress,
   })).rejects.toMatchObject({ data: { code: "PRECONDITION_FAILED" } });
   await expect(direct.dropiAuth.savedAddresses.query(targetScope)).resolves.toEqual([savedEdit]);
@@ -2432,8 +2435,25 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const updatedAddress = "Synthetic lane 9";
   const moved = { ...updateAddress, address: updatedAddress };
   const movedAddress = { ...bookAddress, label: moved.label, address: moved.address };
-  expect(await direct.dropiAuth.changeSavedAddress.mutate(moved)).toEqual([{ ...movedAddress, location: null }]);
+  const reviewedBeforeMove = { ...expectedAddress, label: updateAddress.label };
+  const move = () => direct.dropiAuth.changeSavedAddress.mutate({ ...moved, expectedAddress: reviewedBeforeMove });
+  const prepareAddressUpdate = MySqlUpdateBase.prototype.prepare;
+  let addressWrites = 0;
+  const inspectAddressWrites = vi.spyOn(MySqlUpdateBase.prototype, "prepare").mockImplementation(function (this: typeof MySqlUpdateBase.prototype) {
+    if (this.toSQL().sql.startsWith("update `savedAccountAddresses`")) addressWrites++;
+    return Reflect.apply(prepareAddressUpdate, this, []);
+  });
+  try {
+    await expect(Promise.all([move(), move()])).resolves.toEqual([
+      [{ ...movedAddress, location: null }],
+      [{ ...movedAddress, location: null }],
+    ]);
+    expect(addressWrites).toBe(1);
+  } finally {
+    inspectAddressWrites.mockRestore();
+  }
   await direct.dropiAuth.changeSavedAddress.mutate({ ...moved, capturedLocation });
+  await expect(move()).rejects.toMatchObject({ data: { code: "PRECONDITION_FAILED" } });
   await expect(direct.dropiAuth.changeSavedAddress.mutate({
     ...moved, capturedLocation: null, expectedAddress: { ...movedAddress, location: null },
   })).rejects.toMatchObject({ data: { code: "PRECONDITION_FAILED" } });
@@ -2472,6 +2492,9 @@ it("keeps account profiles consistent in the directory and when switching sessio
   })).toEqual([movedAddress]);
   await expect(direct.dropiAuth.changeSavedAddress.mutate({
     ...targetScope, action: "remove", id: removable.id, expectedAddress: removable,
+  })).rejects.toMatchObject({ data: { code: "PRECONDITION_FAILED" } });
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({
+    ...saveAddress, id: removable.id, label: removable.label, expectedAddress: removable,
   })).rejects.toMatchObject({ data: { code: "PRECONDITION_FAILED" } });
   const parcel = {
     viewerId: customer.id, pickupAddress: "Synthetic pickup", deliveryAddress: "Synthetic delivery",

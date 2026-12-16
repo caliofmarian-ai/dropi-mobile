@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Confirm a saved address edit on retry (#362)
+
+- In isolated HTTP/MySQL, repeat a matching edit with the same earlier address snapshot. Verify both replies show the saved fields and only one update writes to the address table. Test a street change that clears GPS, a newer GPS point, a competing label and a removed address.
+- On an authorized Android device with the snapshot-aware editor, open **Profile → Saved addresses → Edit**. Use an isolated address and verify the same edit can be confirmed after a lost response. Verify that a different newer edit still prompts a refresh.
+
 ## M1 — Open store management from the merchant order queue (#71)
 
 - In isolated HTTP/MySQL, verify the existing merchant can read their store with and without the account scope, another account scope is denied, and a successful lookup without a store returns null. Verify a database-unavailable read returns an error.
