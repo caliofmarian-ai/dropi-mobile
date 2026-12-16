@@ -201,8 +201,8 @@ export const storeRouter = router({
       zone: z.string().optional(),
       category: z.string().optional(),
       workingHours: z.any().optional(),
-      physicalAddress: z.string().optional(),
-      contactPhone: z.string().optional(),
+      physicalAddress: z.string().trim().nullish(),
+      contactPhone: z.string().trim().nullish(),
       logoUrl: z.string().optional(),
       coverImageUrl: z.string().optional(),
       webhookUrl: z.string().url().optional(),
@@ -219,8 +219,8 @@ export const storeRouter = router({
       if (input.zone) updateData.zone = normalizeMarketplaceZone(input.zone);
       if (input.category) updateData.category = normalizeMarketplaceCategory(input.category);
       if (input.workingHours !== undefined) updateData.workingHours = input.workingHours;
-      if (input.physicalAddress !== undefined) updateData.physicalAddress = input.physicalAddress;
-      if (input.contactPhone !== undefined) updateData.contactPhone = input.contactPhone;
+      if (input.physicalAddress !== undefined) updateData.physicalAddress = input.physicalAddress || null;
+      if (input.contactPhone !== undefined) updateData.contactPhone = input.contactPhone || null;
       if (input.logoUrl !== undefined) updateData.logoUrl = input.logoUrl;
       if (input.coverImageUrl !== undefined) updateData.coverImageUrl = input.coverImageUrl;
       if (input.webhookUrl !== undefined) updateData.webhookUrl = input.webhookUrl;

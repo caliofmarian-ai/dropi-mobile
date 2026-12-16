@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Clear optional Marketplace store details (#71)
+
+In isolated HTTP/MySQL, save and trim the store address and contact phone, verify omitted fields are preserved, then clear both fields. Check that the public address clears, approved products keep their review state and older orders keep the pickup snapshot. Verify the form on an authorized Android build containing the change.
+
 ## 2026-12-16 — Show all recorded Marketplace review totals with stable pages (#71)
 
 In isolated HTTP/MySQL, use one-row pages for two reviews with tied creation dates and opposite ratings. Check newest ID first, the same full store average and histogram on both pages, and owner isolation. The existing Reviews screen uses the server summary, offers paging and distinguishes read failures. Verify it on an authorized Android build containing the screen.

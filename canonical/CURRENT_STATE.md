@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Store → Store Setup**, a merchant can clear **Contact Phone** or **Store Address** and save. Existing orders keep their saved pickup address. This change requires an Android bundle with the updated form. Physical Android acceptance is tracked in #71.
+
 **Store → Reviews** shows the recorded store-wide review total, mean and rating distribution with stable pages. The Android screen requires a bundle with this update. The endpoint keeps each page and its summary in one committed read. Physical Android acceptance is tracked in #71.
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, retrying a rejection with the same reviewer and trimmed reason confirms the recorded decision. The timestamp and domain audit stay as recorded. A different reviewer or reason still gets a refresh conflict. Physical Android acceptance is tracked in #364.

@@ -20,6 +20,7 @@ export default function StoreSetupScreen() {
   const { user } = useDropiAuth();
 
   // Fetch existing store (if editing)
+  const utils = trpc.useUtils();
   const storeQuery = trpc.store.getMyStore.useQuery();
   const createMutation = trpc.store.create.useMutation();
   const updateMutation = trpc.store.update.useMutation();
@@ -73,24 +74,31 @@ export default function StoreSetupScreen() {
 
     setSaving(true);
     try {
-      const payload = {
+      const storeDetails = {
         name: name.trim(),
         description: description.trim(),
-        type: storeType,
         externalUrl: storeType === "external" ? externalUrl.trim() : undefined,
         zone: zone.trim(),
         category,
-        contactPhone: phone.trim() || undefined,
-        physicalAddress: address.trim() || undefined,
       };
+      const contactPhone = phone.trim();
+      const physicalAddress = address.trim();
 
-      if (isEditing && store) {
-        // update identifies store from ctx.user, no storeId needed
-        const { type: _type, ...updatePayload } = payload;
-        await updateMutation.mutateAsync(updatePayload);
+      if (store) {
+        await updateMutation.mutateAsync({
+          ...storeDetails,
+          contactPhone: phone === (store.contactPhone ?? "") ? undefined : contactPhone || null,
+          physicalAddress: address === (store.physicalAddress ?? "") ? undefined : physicalAddress || null,
+        });
       } else {
-        await createMutation.mutateAsync(payload as any);
+        await createMutation.mutateAsync({
+          ...storeDetails,
+          type: storeType,
+          contactPhone: contactPhone || undefined,
+          physicalAddress: physicalAddress || undefined,
+        });
       }
+      await utils.store.getMyStore.invalidate();
 
       Alert.alert("Success", isEditing ? "Store updated!" : "Store created! It will be reviewed by our team.", [
         { text: "OK", onPress: () => safeGoBack(router) },
