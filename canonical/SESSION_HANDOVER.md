@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Read Marketplace orders and their vehicle assignment together (#425)
+
+In isolated HTTP/MySQL, commit a synthetic courier and delivery correction between the order and delivery reads. Verify the in-flight list and detail each keep the earlier matching order and vehicle, then refresh for the new matching data. The existing Android screens use the same responses. Physical acceptance remains open.
+
 ## 2026-12-16 — Recover a recorded Community Offer approval (#364)
 
 In isolated MySQL, verify that the moderator can reread their recorded approval after a lost response. An undecided offer, an expired offer and a decision by another reviewer yield no receipt. The Android moderation queue reloads and reads the approval once after an uncertain result. On a compatible physical build, verify the displayed confirmation and one moderation write.

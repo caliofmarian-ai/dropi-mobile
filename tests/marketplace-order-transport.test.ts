@@ -34,7 +34,7 @@ function useOrder(
     [users, [{ id: 12, name: "Test merchant" }]],
     [deliveries, droneId === undefined ? [] : [{ orderId: 7, droneId, status: deliveryStatus, pilotId: deliveryPilotId }]],
   ]);
-  getDb.mockResolvedValue({
+  const db = {
     select: () => ({
       from: (table: object) => ({
         where: () => {
@@ -45,7 +45,8 @@ function useOrder(
         },
       }),
     }),
-  });
+  };
+  getDb.mockResolvedValue({ ...db, transaction: (read: (tx: typeof db) => unknown) => read(db) });
 }
 
 describe("Marketplace tracking context", () => {

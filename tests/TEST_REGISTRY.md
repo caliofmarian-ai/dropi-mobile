@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Read Marketplace orders and their vehicle assignment together (#425)
+
+- In isolated HTTP/MySQL, change a synthetic completed order's courier and vehicle together after the order row is read. Verify the in-flight **History** and **Order details** each show the earlier matching assignment. The next read must show the corrected assignment.
+- Verify the existing list and details on an authorized phone. Record physical Android acceptance separately.
+
 ## M1 — Recover a recorded Community Offer approval (#364)
 
 - In isolated MySQL, read a saved approval twice, compare its timestamp, and verify another reviewer, an expired offer and an undecided offer yield no receipt. Count the domain decision events.
