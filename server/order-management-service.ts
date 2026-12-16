@@ -25,7 +25,6 @@ import {
   evaluateMarketplaceListingVisibility,
   isStorableMarketplaceWeight,
   normalizeMarketplaceZone,
-  readMarketplaceOrderCurrency,
   sameMarketplaceZone,
 } from "../shared/marketplace-policy";
 import { canActorSeeOwnerQaMission, readOwnerQaMissionMetadata } from "../shared/owner-qa-mission-fixtures";
@@ -195,6 +194,17 @@ export async function createMarketplaceOrder(input: {
       };
     });
 
+    const sampleByCurrency = new Map(snapshotItems.map(({ currency, name }) => [currency, name] as const));
+    if (sampleByCurrency.size > 1) {
+      const pricedItems = [...sampleByCurrency]
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([currency, name]) => `${currency} (${name.slice(0, 60)})`);
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `Current Marketplace prices use ${pricedItems.join(", ")}. Keep items in one currency and order the others separately.`,
+      });
+    }
+
     // Installed clients that supply a price must review any change before checkout can write.
     for (const { productId, acceptedPrice } of input.items) {
       if (!acceptedPrice) continue;
@@ -205,9 +215,6 @@ export async function createMarketplaceOrder(input: {
       }
     }
 
-    if (!readMarketplaceOrderCurrency(snapshotItems)) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "Marketplace orders require all products to use one recorded currency." });
-    }
     if (totalAmountMinor > MAX_MARKETPLACE_ORDER_TOTAL_MINOR) {
       throw new TRPCError({
         code: "BAD_REQUEST",

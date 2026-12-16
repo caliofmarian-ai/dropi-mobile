@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Cart → Place order**, a cart with several recorded currencies names an item per currency and asks the customer to keep one currency per order. The Android cart displays the server message even when it submitted prices before one item changed currencies. A price change that leaves one currency still prompts price review. Rejected requests preserve the cart, inventory and order records. Physical acceptance remains tracked in #362 and #103.
+
 In **Marketplace → Product details → View store**, product reads return the published listing fields, including price, stock and images. The moderation note, reviewer, timestamp and revision are available in authorized merchant and moderator views. The existing Android client uses the public listing fields. Physical acceptance remains tracked in #71.
 
 In **Store → Order Queue**, an active merchant retrying **Validate Order** or **Start Preparation** on their own order confirms the saved status while it still matches the request. The retry adds no second customer notice or audit entry. The existing transition rules preserve a later status. Physical Android acceptance is tracked in #103.

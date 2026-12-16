@@ -1861,7 +1861,6 @@ it("keeps account profiles consistent in the directory and when switching sessio
   }
   await expect(browse(0)).resolves.toMatchObject({ products: [{ id: checkoutProductId }], total: 1 });
   await expect(browse(1)).resolves.toEqual({ products: [], total: 1 });
-  await store.delete(products).where(eq(products.id, tiedProductId));
 
   const checkout = () => direct.operations.placeOrder.mutate({
     storeId: checkoutStoreId, zone: checkoutZone, deliveryAddress: "Synthetic checkout destination",
@@ -1875,6 +1874,33 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const readCheckoutAudits = () => store.select({ id: auditLogs.id }).from(auditLogs).where(and(
     eq(auditLogs.userId, customer.id), eq(auditLogs.action, "order.created"),
   )).orderBy(auditLogs.id);
+  await store.update(products).set({ currency: "EUR", stock: 1 }).where(eq(products.id, tiedProductId));
+  const readMixedCurrencyStock = () => store.select({ stock: products.stock, orderCount: products.orderCount })
+    .from(products).where(inArray(products.id, [checkoutProductId, tiedProductId])).orderBy(products.id);
+  const mixedCurrencyCart = {
+    storeId: checkoutStoreId,
+    zone: checkoutZone,
+    deliveryAddress: "Synthetic checkout destination",
+    items: [{ productId: checkoutProductId, quantity: 1 }, { productId: tiedProductId, quantity: 1 }],
+  };
+  const currencyError = {
+    data: { code: "BAD_REQUEST" },
+    message: "Current Marketplace prices use EUR (Synthetic tied item), RON (Synthetic final item). Keep items in one currency and order the others separately.",
+  };
+  await expect(direct.operations.placeOrder.mutate(mixedCurrencyCart)).rejects.toMatchObject(currencyError);
+  await expect(direct.operations.placeOrder.mutate({
+    ...mixedCurrencyCart,
+    items: [
+      { productId: checkoutProductId, quantity: 1, acceptedPrice: { minor: 1750, currency: "RON" } },
+      { productId: tiedProductId, quantity: 1, acceptedPrice: { minor: 1500, currency: "RON" } },
+    ],
+  })).rejects.toMatchObject(currencyError);
+  await expect(readMixedCurrencyStock()).resolves.toEqual([{ stock: 2, orderCount: 4 }, { stock: 1, orderCount: 4 }]);
+  await expect(customerOrders(true)).resolves.toEqual([]);
+  await expect(readCheckoutNotices()).resolves.toEqual([]);
+  await expect(readCheckoutAudits()).resolves.toEqual([]);
+  await store.delete(products).where(eq(products.id, tiedProductId));
+
   const checkoutStoreAvailabilityCases = [
     {
       storeData: { status: "suspended" as const, type: "internal" as const, zone: checkoutZone },
