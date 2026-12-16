@@ -133,7 +133,7 @@ function storedCompletionProofFields(proof: CompletionProofInput) {
 }
 
 export async function findMatchingMarketplaceCompletionProof(
-  db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">>,
+  db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
   orderId: number,
   courierId: number,
   recipientId: number,
