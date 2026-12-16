@@ -1883,20 +1883,18 @@ it("keeps account profiles consistent in the directory and when switching sessio
     deliveryAddress: "Synthetic checkout destination",
     items: [{ productId: checkoutProductId, quantity: 1 }, { productId: tiedProductId, quantity: 1 }],
   };
-  await expect(direct.operations.placeOrder.mutate(mixedCurrencyCart)).rejects.toMatchObject({
+  const currencyError = {
     data: { code: "BAD_REQUEST" },
-    message: "Your cart contains prices in EUR, RON. Keep items in one currency and order the others separately.",
-  });
+    message: "Current Marketplace prices use EUR (Synthetic tied item), RON (Synthetic final item). Keep items in one currency and order the others separately.",
+  };
+  await expect(direct.operations.placeOrder.mutate(mixedCurrencyCart)).rejects.toMatchObject(currencyError);
   await expect(direct.operations.placeOrder.mutate({
     ...mixedCurrencyCart,
     items: [
       { productId: checkoutProductId, quantity: 1, acceptedPrice: { minor: 1750, currency: "RON" } },
       { productId: tiedProductId, quantity: 1, acceptedPrice: { minor: 1500, currency: "RON" } },
     ],
-  })).rejects.toMatchObject({
-    data: { code: "CONFLICT" },
-    message: "Marketplace prices have changed. Review your cart.",
-  });
+  })).rejects.toMatchObject(currencyError);
   await expect(readMixedCurrencyStock()).resolves.toEqual([{ stock: 2, orderCount: 4 }, { stock: 1, orderCount: 4 }]);
   await expect(customerOrders(true)).resolves.toEqual([]);
   await expect(readCheckoutNotices()).resolves.toEqual([]);

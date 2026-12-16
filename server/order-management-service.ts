@@ -194,6 +194,17 @@ export async function createMarketplaceOrder(input: {
       };
     });
 
+    const sampleByCurrency = new Map(snapshotItems.map(({ currency, name }) => [currency, name] as const));
+    if (sampleByCurrency.size > 1) {
+      const pricedItems = [...sampleByCurrency]
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([currency, name]) => `${currency} (${name.slice(0, 60)})`);
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `Current Marketplace prices use ${pricedItems.join(", ")}. Keep items in one currency and order the others separately.`,
+      });
+    }
+
     // Installed clients that supply a price must review any change before checkout can write.
     for (const { productId, acceptedPrice } of input.items) {
       if (!acceptedPrice) continue;
@@ -204,13 +215,6 @@ export async function createMarketplaceOrder(input: {
       }
     }
 
-    const currencies = [...new Set(snapshotItems.map((item) => item.currency))].sort();
-    if (currencies.length > 1) {
-      throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: `Your cart contains prices in ${currencies.join(", ")}. Keep items in one currency and order the others separately.`,
-      });
-    }
     if (totalAmountMinor > MAX_MARKETPLACE_ORDER_TOTAL_MINOR) {
       throw new TRPCError({
         code: "BAD_REQUEST",

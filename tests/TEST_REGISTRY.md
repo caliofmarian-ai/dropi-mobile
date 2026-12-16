@@ -7,7 +7,7 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ## M1 — Explain checkout recovery for several currencies (#362, #103)
 
-- In isolated HTTP/MySQL, send an earlier Android cart request with two recorded currencies. It names both currencies and offers recovery without creating orders, audit entries, stock changes or merchant notices. The stale accepted-currency request still returns the price-change conflict.
+- In isolated HTTP/MySQL, send both compatible and stale-price Android requests against two recorded currencies. Both name an item per currency and offer recovery without creating orders, audit entries, stock changes or merchant notices. The single-currency stale-price regression still returns the price-change conflict.
 - Verify the notice in **Cart → Place order** on an authorized physical Android device separately.
 
 ## M1 — Keep Marketplace decisions in authorized product views (#71)

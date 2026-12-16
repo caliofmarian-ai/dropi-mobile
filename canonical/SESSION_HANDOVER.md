@@ -8,7 +8,7 @@
 
 ## 2026-12-16 — Explain checkout recovery when the cart has several currencies (#362, #103)
 
-In isolated HTTP/MySQL, keep two products from one store with prices in RON and EUR. Send the earlier Android request and check the response identifies both currencies and asks for separate orders. A request that carries a stale accepted currency still returns the price-change conflict. Check the existing stock, orders, audit and notices before retrying with one currency. Record physical Android acceptance separately.
+In isolated HTTP/MySQL, keep two products from one store with prices in RON and EUR. Send both the compatible Android request and the current request with a stale accepted currency. Check that the response identifies an item per currency and asks for separate orders. The existing price-change conflict still applies to a cart with one currency. Check the existing stock, orders, audit and notices before retrying with one currency. Record physical Android acceptance separately.
 
 ## 2026-12-16 — Keep Marketplace decisions in authorized product views (#71)
 
