@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Marketplace → Product details**, the listing, delivery badges and reviews come from the same committed database snapshot. A concurrent edit is reflected on a later read. The existing Android client uses the same response. Physical Android acceptance is tracked in #71.
+
 **Admin → Marketplace Overview → Review Stores** opens the read-only, administrator-scoped directory with the recorded Pending, Active, Suspended and Closed statuses. The Android screen requires a bundle that includes this route. Store decisions and physical Android acceptance remain separate in #71.
 
 In **Store → Add New Product → Save as Draft**, drafts created during a store move use the committed operating zone. The server waits for the move before reading the zone and rejects a conflicting explicit zone from an older client. Physical Android acceptance is tracked in #71.

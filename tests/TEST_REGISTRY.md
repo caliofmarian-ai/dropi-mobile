@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Read Marketplace product details and badges together (#71)
+
+- In isolated MySQL, commit a product and badge change between the detail queries. Verify that one response contains one committed version, and a later read returns both changed values.
+- Check the weight and delivery badges in **Marketplace → Product details** on an authorized physical Android device separately.
+
 ## M1 — Open the Marketplace store review directory (#71)
 
 - In isolated MySQL, verify the pending filter and stable page order for two stores with the same timestamp, the projected row, and an empty closed list. Check the signed-out, merchant and mismatched-viewer responses.

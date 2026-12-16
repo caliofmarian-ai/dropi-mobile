@@ -886,25 +886,27 @@ export const productRouter = router({
       if (!db) return null;
       const zone = normalizeMarketplaceZone(input.zone);
 
-      const [product] = await db.select(publicProductListing).from(products)
-        .innerJoin(stores, eq(products.storeId, stores.id))
-        .where(and(
-          eq(products.id, input.id),
-          eq(products.status, "approved"),
-          eq(products.isActive, true),
-          eq(stores.status, "active"),
-          eq(stores.type, "internal"),
-          eq(products.zone, zone),
-          eq(stores.zone, zone),
-          inArray(products.category, MARKETPLACE_CATEGORY_LABELS),
-          or(isNull(products.stock), gt(products.stock, 0)),
-          commercialListingWhere,
-        )).limit(1);
-      if (!product) return null;
+      return db.transaction(async (tx) => {
+        const [product] = await tx.select(publicProductListing).from(products)
+          .innerJoin(stores, eq(products.storeId, stores.id))
+          .where(and(
+            eq(products.id, input.id),
+            eq(products.status, "approved"),
+            eq(products.isActive, true),
+            eq(stores.status, "active"),
+            eq(stores.type, "internal"),
+            eq(products.zone, zone),
+            eq(stores.zone, zone),
+            inArray(products.category, MARKETPLACE_CATEGORY_LABELS),
+            or(isNull(products.stock), gt(products.stock, 0)),
+            commercialListingWhere,
+          )).limit(1);
+        if (!product) return null;
 
-      const badges = await db.select().from(deliveryBadges).where(eq(deliveryBadges.productId, input.id));
-      const reviews = await db.select().from(productReviews).where(eq(productReviews.productId, input.id)).orderBy(desc(productReviews.createdAt)).limit(10);
-      return { ...product, deliveryBadges: badges, reviews };
+        const badges = await tx.select().from(deliveryBadges).where(eq(deliveryBadges.productId, input.id));
+        const reviews = await tx.select().from(productReviews).where(eq(productReviews.productId, input.id)).orderBy(desc(productReviews.createdAt)).limit(10);
+        return { ...product, deliveryBadges: badges, reviews };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
 
   // List active products (public marketplace)
