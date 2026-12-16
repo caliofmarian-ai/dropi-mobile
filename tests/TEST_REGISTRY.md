@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Confirm Marketplace validation and preparation on merchant retry (#103)
+
+- In isolated HTTP/MySQL, repeat concurrent merchant requests for VALIDATED and PREPARING. Check that each saved state has one customer notice and one audit event, that customer retries fail, and that PREPARING survives a late VALIDATED request.
+- Check **Store → Order Queue → Validate Order** and **Start Preparation** on an authorized physical Android device separately.
+
 ## M1 — Confirm a Marketplace READY status on merchant retry (#103)
 
 - Isolated HTTP/MySQL verifies a concurrent same-merchant retry acknowledges the stored READY state without a second change, audit or notice. The customer retry and the merchant retry after courier acceptance still fail.
