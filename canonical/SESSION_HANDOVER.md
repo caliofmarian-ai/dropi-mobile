@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Recover a recorded Community Offer approval (#364)
+
+In isolated MySQL, verify that the moderator can reread their recorded approval after a lost response. An undecided offer, an expired offer and a decision by another reviewer yield no receipt. The Android moderation queue reloads and reads the approval once after an uncertain result. On a compatible physical build, verify the displayed confirmation and one moderation write.
+
 ## 2026-12-16 — Confirm a saved address edit on retry (#362)
 
 In isolated HTTP/MySQL, send identical edits with the same reviewed snapshot and verify one address write. Repeat across a street change that clears GPS, and confirm a retry cannot overwrite a newer point or revive a removed address. Verify the existing Profile flow on a compatible authorized Android device.

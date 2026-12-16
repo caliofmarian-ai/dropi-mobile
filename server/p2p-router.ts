@@ -569,6 +569,24 @@ export const p2pRouter = router({
         );
     }),
 
+  myCommunityOfferApproval: adminProcedure
+    .input(z.object({ viewerId: z.number().int().positive(), listingId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      if (input.viewerId !== ctx.user?.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "The moderation decision belongs to the current session." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Approval confirmation is unavailable." });
+      const [approval] = await db.select({ approvedAt: p2pCommunityListings.moderatedAt }).from(p2pCommunityListings)
+        .where(and(
+          eq(p2pCommunityListings.id, input.listingId),
+          eq(p2pCommunityListings.status, "approved"),
+          eq(p2pCommunityListings.moderatedBy, input.viewerId),
+          gt(p2pCommunityListings.expiresAt, new Date()),
+        )).limit(1);
+      return approval?.approvedAt ? { approvedAt: approval.approvedAt } : null;
+    }),
+
   moderateCommunityOffer: adminProcedure
     .input(z.object({
       viewerId: z.number().int().positive().optional(),

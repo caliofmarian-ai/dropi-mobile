@@ -116,6 +116,13 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   const colors = useColors();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const utils = trpc.useUtils();
+  const { isCurrentSession } = useDropiAuth();
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const pending = trpc.p2p.pendingCommunityOffers.useQuery({ viewerId });
   const moderate = trpc.p2p.moderateCommunityOffer.useMutation({ networkMode: "always", retry: false });
   const [rejectionDraft, setRejectionDraft] = useState<{ listingId: number; note: string } | null>(null);
@@ -171,29 +178,41 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
 
   async function moderateListing(listingId: number, action: "approve" | "reject") {
     if (decisionInFlight.current || !queueReady) return;
+    const canShowDecision = () => mounted.current && isCurrentSession(token);
+    if (!canShowDecision()) return;
     const rejectNote = rejectionDraft?.listingId === listingId ? rejectionDraft.note.trim() : "";
     if (action === "reject" && !rejectNote) return Alert.alert("Rejection reason required");
     decisionInFlight.current = true;
     try {
       await moderate.mutateAsync({ viewerId, listingId, action, note: action === "reject" ? rejectNote : "Approved after governed review" });
+      if (!canShowDecision()) return;
       setRejectionDraft((current) => current?.listingId === listingId ? null : current);
       await queryClient.invalidateQueries({
         queryKey: getQueryKey(trpc.p2p.pendingCommunityOffers, { viewerId }, "query"),
         exact: true,
       });
-      Alert.alert(action === "approve" ? "Offer approved" : "Offer rejected");
+      if (canShowDecision()) Alert.alert(action === "approve" ? "Offer approved" : "Offer rejected");
     } catch (error) {
+      if (!canShowDecision()) return;
       const code = error instanceof TRPCClientError ? error.data?.code : undefined;
       if (code === "CONFLICT") {
         setRejectionDraft((current) => current?.listingId === listingId ? null : current);
       }
       setDecisionNeedsRefresh(true);
       refreshQueue();
-      if (error instanceof TRPCClientError && (code === "BAD_REQUEST" || code === "FORBIDDEN" || code === "CONFLICT" || code === "NOT_FOUND")) {
+      if (error instanceof TRPCClientError && (code === "BAD_REQUEST" || code === "FORBIDDEN" || code === "UNAUTHORIZED" || code === "CONFLICT" || code === "NOT_FOUND")) {
         Alert.alert("Moderation blocked", error.message);
-      } else {
-        Alert.alert("Decision could not be confirmed", "Review the refreshed queue before trying again.");
+        return;
       }
+      if (action === "approve") {
+        const approval = await utils.client.p2p.myCommunityOfferApproval.query({ viewerId, listingId }).catch(() => null);
+        if (!canShowDecision()) return;
+        if (approval) {
+          Alert.alert("Approval recorded");
+          return;
+        }
+      }
+      Alert.alert("Decision could not be confirmed", "Review the refreshed queue before trying again.");
     } finally {
       decisionInFlight.current = false;
     }
