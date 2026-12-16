@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Keep Marketplace decisions in authorized product views (#71)
+
+In isolated HTTP/MySQL, retain a note and reviewer on an approved product. Read its public details and store catalogue, then verify the owner and moderator views retain the decision fields. Keep the existing approved, stock, zone and photo checks. Record physical Android acceptance separately.
+
 ## 2026-12-16 — Confirm Marketplace validation and preparation on merchant retry (#103)
 
 In isolated HTTP/MySQL, send simultaneous merchant requests for validation and then for preparation. Check that each pair confirms the saved status with one audit event and one customer notice. Check that customer retries and a late validation request fail. Existing Android builds use the same order endpoints. Record physical Android acceptance separately.

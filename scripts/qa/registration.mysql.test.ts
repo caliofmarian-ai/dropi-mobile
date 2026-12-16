@@ -922,6 +922,29 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const readPublicPhotoCatalogue = () => client().product.listActive.query({
     zone, storeId: currencyStore.id, search: pendingProduct.name,
   });
+  const privateDecision = {
+    moderationRevision: 17,
+    moderationNote: "Synthetic internal review note.",
+    moderatedBy: admin.id,
+    moderatedAt: new Date("2026-01-03T11:00:00Z"),
+  };
+  await db.update(products).set(privateDecision).where(eq(products.id, photoDraft.productId));
+  const [detail, catalogue] = await Promise.all([readPublicPhotoListing(), readPublicPhotoCatalogue()]);
+  const publicListing = {
+    id: photoDraft.productId, status: "approved", images: [attachedPhoto],
+    price: pendingProduct.price, currency: pendingProduct.currency, stock: pendingProduct.stock,
+  };
+  expect(detail).toMatchObject(publicListing);
+  expect(catalogue).toMatchObject({ total: 1, products: [publicListing] });
+  for (const field of Object.keys(privateDecision)) {
+    expect(detail).not.toHaveProperty(field);
+    expect(catalogue.products[0]).not.toHaveProperty(field);
+  }
+  await expect(outsider.api.product.getOwnedById.query({ id: photoDraft.productId }))
+    .resolves.toMatchObject(privateDecision);
+  expect((await readModerationQueue("approved")).products).toContainEqual(
+    expect.objectContaining({ id: photoDraft.productId, ...privateDecision }),
+  );
   for (const unsupported of [{ weight: "0.00" }, { weight: "-5.00" }, { price: "0.00" }, { currency: "BTC" }]) {
     await db.update(products).set(unsupported).where(eq(products.id, photoDraft.productId));
     await expect(readPublicPhotoListing()).resolves.toBeNull();
