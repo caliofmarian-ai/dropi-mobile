@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Read Marketplace product details and badges together (#71)
+
+In isolated HTTP/MySQL, commit changed weight and eligibility after the public listing read and before the badge query. Verify that the in-flight response contains the original weight and badge, and that the next read contains the new values. The existing public product response and visibility rules still apply. Record physical Android acceptance separately.
+
 ## 2026-12-16 — Open the Marketplace store review directory (#71)
 
 From Marketplace Overview, Review Stores opens the recorded store directory for the signed-in system administrator. Verify status filters, pagination, tied creation dates and unauthorized reads with isolated HTTP/MySQL. The directory reads the existing store records. Verify navigation and filter behavior on an authorized Android build that includes the screen.

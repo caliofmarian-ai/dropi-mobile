@@ -9,7 +9,7 @@ import { MySqlSelectBase, MySqlUpdateBase } from "drizzle-orm/mysql-core";
 import { p2pParcelRequests } from "../../drizzle/p2p-schema";
 import { operationalEvidenceEvents } from "../../drizzle/operational-trace-schema";
 import {
-  auditLogs, b2bDeliveries, deliveries, inAppNotifications, notificationPreferences, orders, pilotProfiles, products,
+  auditLogs, b2bDeliveries, deliveries, deliveryBadges, inAppNotifications, notificationPreferences, orders, pilotProfiles, products,
   savedAccountAddresses, stores, users, verifications,
 } from "../../drizzle/schema";
 import bcrypt from "bcryptjs";
@@ -1946,6 +1946,39 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(browse(1, checkoutStoreId)).resolves.toMatchObject({ products: [{ id: checkoutProductId }], total: 2 });
 
   const prepareSelect = MySqlSelectBase.prototype.prepare;
+  const detailBadge = and(eq(deliveryBadges.productId, tiedProductId), eq(deliveryBadges.mode, "drone"));
+  await store.insert(deliveryBadges).values({ productId: tiedProductId, mode: "drone", isEligible: true });
+  const readConcurrentDetail = () => client().product.getById.query({ id: tiedProductId, zone: checkoutZone });
+  let editedDetail = false;
+  const editBeforeBadgeRead = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
+    const prepared: ReturnType<typeof prepareSelect> = Reflect.apply(prepareSelect, this, []);
+    if (this.toSQL().sql.includes(" from `deliveryBadges` where")) {
+      const execute = prepared.execute.bind(prepared);
+      vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
+        await store.transaction(async (edit) => {
+          await edit.update(products).set({ weight: "6000.00" }).where(eq(products.id, tiedProductId));
+          await edit.update(deliveryBadges).set({ isEligible: false }).where(detailBadge);
+        });
+        editedDetail = true;
+        return execute(values);
+      });
+    }
+    return prepared;
+  });
+  try {
+    await expect(readConcurrentDetail()).resolves.toMatchObject({
+      weight: "300.00", deliveryBadges: [{ mode: "drone", isEligible: true }],
+    });
+    expect(editedDetail).toBe(true);
+  } finally {
+    editBeforeBadgeRead.mockRestore();
+  }
+  await expect(readConcurrentDetail()).resolves.toMatchObject({
+    weight: "6000.00", deliveryBadges: [{ mode: "drone", isEligible: false }],
+  });
+  await store.update(products).set({ weight: "300.00" }).where(eq(products.id, tiedProductId));
+  await store.delete(deliveryBadges).where(detailBadge);
+
   let changedStock = false;
   const sellOutBeforeCount = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
     const prepared: ReturnType<typeof prepareSelect> = Reflect.apply(prepareSelect, this, []);
