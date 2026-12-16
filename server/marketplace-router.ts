@@ -63,6 +63,32 @@ const publicStoreProfile = {
   physicalAddress: stores.physicalAddress,
 };
 
+const publicProductListing = {
+  id: products.id,
+  storeId: products.storeId,
+  name: products.name,
+  description: products.description,
+  price: products.price,
+  currency: products.currency,
+  images: products.images,
+  category: products.category,
+  subcategory: products.subcategory,
+  weight: products.weight,
+  dimensions: products.dimensions,
+  deliveryModes: products.deliveryModes,
+  cancellationPolicy: products.cancellationPolicy,
+  stock: products.stock,
+  zone: products.zone,
+  status: products.status,
+  isActive: products.isActive,
+  isFragile: products.isFragile,
+  requiresSpecialPackaging: products.requiresSpecialPackaging,
+  viewCount: products.viewCount,
+  orderCount: products.orderCount,
+  createdAt: products.createdAt,
+  updatedAt: products.updatedAt,
+};
+
 const MARKETPLACE_CATEGORY_LABELS = MARKETPLACE_CATEGORY_POLICIES.map((policy) => policy.label);
 
 const commercialListingWhere = and(
@@ -828,7 +854,7 @@ export const productRouter = router({
       if (!db) return null;
       const zone = normalizeMarketplaceZone(input.zone);
 
-      const [row] = await db.select().from(products)
+      const [product] = await db.select(publicProductListing).from(products)
         .innerJoin(stores, eq(products.storeId, stores.id))
         .where(and(
           eq(products.id, input.id),
@@ -842,7 +868,6 @@ export const productRouter = router({
           or(isNull(products.stock), gt(products.stock, 0)),
           commercialListingWhere,
         )).limit(1);
-      const product = row?.products;
       if (!product) return null;
 
       const badges = await db.select().from(deliveryBadges).where(eq(deliveryBadges.productId, input.id));
@@ -888,7 +913,7 @@ export const productRouter = router({
 
       const where = and(...conditions);
       return db.transaction(async (tx) => {
-        const joined = await tx.select().from(products)
+        const listings = await tx.select(publicProductListing).from(products)
           .innerJoin(stores, eq(products.storeId, stores.id))
           .where(where)
           .orderBy(desc(products.orderCount), desc(products.id))
@@ -898,7 +923,7 @@ export const productRouter = router({
           .innerJoin(stores, eq(products.storeId, stores.id))
           .where(where);
 
-        return { products: joined.map((row) => row.products), total: countResult?.count || 0 };
+        return { products: listings, total: countResult?.count || 0 };
       }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
 

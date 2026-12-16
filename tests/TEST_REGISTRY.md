@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Keep Marketplace decisions in authorized product views (#71)
+
+- In isolated HTTP/MySQL, read an approved listing that retains decision metadata. Public product details and the store catalogue carry the saved price, stock and image without the private decision fields. Owner details and the moderation queue keep those fields.
+- Check **Marketplace → Product details → View store** and the authorized product views on Android separately.
+
 ## M1 — Confirm Marketplace validation and preparation on merchant retry (#103)
 
 - In isolated HTTP/MySQL, repeat concurrent merchant requests for VALIDATED and PREPARING. Check that each saved state has one customer notice and one audit event, that customer retries fail, and that PREPARING survives a late VALIDATED request.
