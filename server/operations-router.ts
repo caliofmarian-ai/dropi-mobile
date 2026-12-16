@@ -8,7 +8,6 @@ import { protectedProcedure, rbacProcedure, router } from "./_core/trpc";
 import {
   createMarketplaceOrder,
   getMarketplaceOrderTimeline,
-  listAssignedMarketplaceOrders,
   listReadyMarketplaceOrders,
   transitionMarketplaceOrder,
 } from "./order-management-service";
@@ -187,17 +186,26 @@ export const operationsRouter = router({
     .input(orderReadViewer.optional())
     .query(async ({ ctx, input }) => {
       assertOrderReadViewer(input?.viewerId, ctx.user!.id);
-      const user = ctx.user as any;
-      const rows = await listAssignedMarketplaceOrders(user);
-      if (rows.length === 0) return { orders: [] };
+      const user = ctx.user!;
+      if (user.dropiRole !== "delivery_partner" || !user.isVerified || !user.isActive) return { orders: [] };
 
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace deliveries unavailable" });
-      const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
-      const [merchantNames, deliveryByOrderId] = await Promise.all([
-        readMarketplacePartyNames(db, merchantIds),
-        loadLatestCourierDeliveries(db, rows.map((row) => row.id)),
-      ]);
+
+      const snapshot = await db.transaction(async (tx) => {
+        const rows = await tx.select().from(orders).where(and(
+          eq(orders.pilotId, user.id),
+          inArray(orders.status, ["accepted", "in_execution", "fallback"]),
+        )).orderBy(desc(orders.updatedAt), desc(orders.id)).limit(100);
+        if (rows.length === 0) return null;
+
+        const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
+        const merchantNames = await readMarketplacePartyNames(tx, merchantIds);
+        const deliveryByOrderId = await loadLatestCourierDeliveries(tx, rows.map((row) => row.id));
+        return { rows, merchantNames, deliveryByOrderId };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
+      if (!snapshot) return { orders: [] };
+      const { rows, merchantNames, deliveryByOrderId } = snapshot;
 
       return {
         orders: rows.map((row) => toMarketplacePilotCard(

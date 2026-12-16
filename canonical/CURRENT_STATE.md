@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In the courier **Active Deliveries** tab, assigned Marketplace order status and its recorded vehicle are read from one committed database snapshot. A concurrent change appears on the next refresh. The existing Android client uses the same response. Physical acceptance remains tracked in #425.
+
 Marketplace order lists and details read the recorded order status, parties and transport assignment from the same committed database snapshot. A concurrent change appears on the next refresh. The existing Android client uses the same responses. Physical acceptance remains tracked in #425.
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, an uncertain approval triggers a private read for the same reviewer. The editor confirms the recorded approval if the offer is still approved and unexpired. The app does not resubmit the decision. This recovery requires an updated Android bundle. Physical acceptance is tracked in #364.
