@@ -1307,10 +1307,11 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   ));
   // Seed reviewed synthetic evidence only in the disposable database. HTTP
   // requests still resolve the courier's eligibility through the normal gate.
-  await db.insert(verifications).values({
+  const courierLicenceExpiry = new Date(Date.now() + 86_400_000);
+  const [{ id: courierLicenceId }] = await db.insert(verifications).values({
     userId: courier.id, documentType: "driving_license", status: "approved",
-    reviewedBy: admin.id, reviewedAt: new Date(), expiryDate: new Date(Date.now() + 86_400_000),
-  });
+    reviewedBy: admin.id, reviewedAt: new Date(), expiryDate: courierLicenceExpiry,
+  }).$returningId();
   await db.insert(pilotProfiles).values({ userId: courier.id, isAvailable: true });
   const readyCard = async () => {
     const result = await courier.api.operations.availableMarketplaceOrders.query({ viewerId: courier.id });
@@ -1520,8 +1521,34 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(assignmentTrace.events).toEqual([expect.objectContaining({
     eventType: "assignment", custodyToUserId: courier.id,
   })]);
-  await expect(courier.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "in_execution" }))
-    .resolves.toMatchObject({ previousStatus: "accepted", status: "in_execution" });
+  const startDelivery = () =>
+    courier.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "in_execution" });
+  expect(await Promise.all([startDelivery(), startDelivery()])).toEqual(expect.arrayContaining([
+    expect.objectContaining({ previousStatus: "accepted", status: "in_execution", pilotId: courier.id }),
+    expect.objectContaining({ previousStatus: "in_execution", status: "in_execution", pilotId: courier.id }),
+  ]));
+  await expect(buyer.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "in_execution" }))
+    .rejects.toThrow("Transition in_execution → in_execution is not allowed.");
+  const licence = eq(verifications.id, courierLicenceId);
+  await db.update(verifications).set({ expiryDate: new Date(Date.now() - 86_400_000) }).where(licence);
+  try {
+    await expect(startDelivery()).rejects.toThrow("Transition in_execution → in_execution is not allowed.");
+  } finally {
+    await db.update(verifications).set({ expiryDate: courierLicenceExpiry }).where(licence);
+  }
+  await expect(readAssignedCard()).resolves.toMatchObject({ status: "in_execution" });
+  const startAudit = (await readReadyTimeline()).events.filter(({ action, details }) =>
+    action === "order.status_transition" && details && typeof details === "object" &&
+    "newStatus" in details && details.newStatus === "in_execution");
+  expect(startAudit).toHaveLength(1);
+  const pickupEvents = (await courier.api.operations.myOrderTrace.query({ viewerId: courier.id, orderId: readyOrderId }))
+    .events.filter(({ eventType }) => eventType === "pickup");
+  expect(pickupEvents).toEqual([expect.objectContaining({ custodyFromUserId: owner.id, custodyToUserId: courier.id })]);
+  const startNotices = await db.select({ userId: inAppNotifications.userId }).from(inAppNotifications).where(
+    eq(inAppNotifications.body, `${readyOrderUid}: accepted → in execution.`),
+  );
+  expect(startNotices.map(({ userId }) => userId).sort((a, b) => a - b))
+    .toEqual([buyer.id, owner.id].sort((a, b) => a - b));
   await expect(acceptOrder()).rejects.toThrow("Transition in_execution → accepted is not allowed.");
   const complete = await courier.api.operations.transitionOrder.mutate({
     orderId: readyOrderId,
@@ -1529,6 +1556,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     completionProof: { receptionMethod: "personal_handover", notes: "Synthetic delivery evidence" },
   });
   expect(complete).toMatchObject({ previousStatus: "in_execution", status: "completed", proofId: expect.any(Number) });
+  await expect(startDelivery()).rejects.toThrow("Transition completed → in_execution is not allowed.");
   const proofId = complete.proofId!;
   const confirm = () => buyer.api.operations.confirmOrderReceipt.mutate({ orderId: readyOrderId, proofId });
   expect(await Promise.all([confirm(), confirm()])).toEqual(expect.arrayContaining([

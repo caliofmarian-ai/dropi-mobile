@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Confirm a saved Marketplace pickup on retry (#103)
+
+In isolated HTTP/MySQL, send simultaneous start requests from the assigned verified courier. Verify two confirmations and one pickup, audit and notice per participant. Reject a buyer, a courier whose verification has expired and a retry after completion. Physical Android acceptance remains open.
+
 ## 2026-12-16 — Confirm saved voluntary Marketplace acceptance on retry (#103)
 
 In isolated HTTP/MySQL, send simultaneous accept requests from the assigned verified courier. Verify one assignment, one transition audit, one notice per participant and both successful responses. A different account or an order already in execution keeps the existing rejection. Physical acceptance remains open.

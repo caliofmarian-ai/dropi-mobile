@@ -399,10 +399,10 @@ export async function transitionMarketplaceOrder(input: {
       actorKind === "customer" && order.customerId === input.actor.id;
     const isMerchantProgress = actorKind === "merchant" && order.merchantId === input.actor.id &&
       (previousStatus === "validated" || previousStatus === "preparing" || previousStatus === "ready");
-    const isCourierAcceptance = previousStatus === "accepted" && actorKind === "delivery_partner" &&
-      input.actor.isVerified && order.pilotId === input.actor.id;
+    const isCourierProgress = actorKind === "delivery_partner" && input.actor.isVerified &&
+      order.pilotId === input.actor.id && (previousStatus === "accepted" || previousStatus === "in_execution");
     if (input.actor.isActive && input.newStatus === previousStatus &&
-        (isCustomerCancellation || isMerchantProgress || isCourierAcceptance)) {
+        (isCustomerCancellation || isMerchantProgress || isCourierProgress)) {
       return { order, previousStatus, pilotId: order.pilotId ?? null, completionProofId: null, alreadyApplied: true };
     }
     const authorization = assertOrderTransitionAuthorized(
