@@ -14,6 +14,7 @@ import { buildAuditAttribution, type AuditSessionLike } from "./audit-policy";
 import { getDb } from "./db";
 import {
   assertOrderTransitionAuthorized,
+  resolveOrderActorKind,
   type OrderActor,
   type OrderStatus,
 } from "./order-state-machine";
@@ -372,12 +373,21 @@ export async function transitionMarketplaceOrder(input: {
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");
 
-  const { order, previousStatus, pilotId, completionProofId } = await db.transaction(async (tx) => {
+  const { order, previousStatus, pilotId, completionProofId, alreadyCancelled } = await db.transaction(async (tx) => {
     // Authorize against the current row while other submissions wait for this transition.
     const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).limit(1).for("update");
     if (!order) throw new Error("Order not found.");
 
     const previousStatus = order.status as OrderStatus;
+    if (
+      input.newStatus === "cancelled" &&
+      previousStatus === "cancelled" &&
+      input.actor.isActive &&
+      resolveOrderActorKind(input.actor) === "customer" &&
+      order.customerId === input.actor.id
+    ) {
+      return { order, previousStatus, pilotId: order.pilotId ?? null, completionProofId: null, alreadyCancelled: true };
+    }
     const ownerQaFixture = readOwnerQaMissionMetadata(order.items);
     if (
       ownerQaFixture &&
@@ -505,8 +515,12 @@ export async function transitionMarketplaceOrder(input: {
         cause,
       });
     }
-    return { order, previousStatus, pilotId, completionProofId };
+    return { order, previousStatus, pilotId, completionProofId, alreadyCancelled: false };
   });
+
+  if (alreadyCancelled) {
+    return { previousStatus, status: previousStatus, pilotId, readyPilotNotifications: 0, proofId: null };
+  }
 
   await notifyOrderTransition({
     orderId: order.id,

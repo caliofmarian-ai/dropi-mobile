@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Confirm saved Marketplace customer cancellation on retry (#103)
+
+In isolated HTTP/MySQL, send simultaneous cancellation requests for an initiated order as its customer, then retry with a different reason. Verify both requests confirm cancellation, the original reason remains, and there is one transition audit and one merchant notice. The existing pre-acceptance and actor rules still govern all state changes. Record physical Android acceptance separately.
+
 ## 2026-12-15 — Explain storefront changes at checkout (#71, #103)
 
 In isolated HTTP/MySQL, keep a populated Marketplace cart while suspending the store, switching it to external sales or moving its recorded zone. Verify the appropriate recovery message and unchanged stock, orders, audit and notices after each request. Restore the store and run the existing checkout regression. Record physical Android acceptance separately.

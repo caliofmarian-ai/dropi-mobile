@@ -1,7 +1,7 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-12-15
+> Updated: 2026-12-16
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
@@ -31,6 +31,8 @@ For a new working session:
 Repository code/contracts remain the implementation source of truth. Canon remains the strategic/governance authority. Conflicts are documented and reconciled rather than silently ignored.
 
 ## 3. Canonical main checkpoint
+
+In **My Deliveries → Order details → Cancel Order**, an active customer repeating cancellation on their own already-cancelled Marketplace order gets the saved status. The Android order details can refresh after an uncertain response. The retry writes no second transition, reason, audit or participant notice. Physical Android acceptance is tracked in #103.
 
 In **Cart → Place order**, a store that no longer accepts DROPi orders prompts the customer to choose another store in Marketplace. If the store is unavailable in the cart's zone, the message asks the customer to browse and add products again for their zone. Rejected requests preserve the cart and write no order, inventory update or merchant notification. Physical Android acceptance is tracked in #71 and #103.
 
