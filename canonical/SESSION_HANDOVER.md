@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Serialize first-store submissions from the same merchant (#71)
+
+In isolated HTTP/MySQL, send simultaneous requests with different store names using the same existing merchant. Check for one pending store and a recoverable conflict on the other request. Reopen the store and verify the winning name. A courier cannot create it. Record physical Android acceptance separately.
+
 ## 2026-12-16 — Require a reason to reject a Community Offer (#364)
 
 In isolated MySQL, send an omitted or whitespace-only reason when rejecting a pending Community Offer. Check that the offer stays pending without a decision audit. Then reject it with a reason surrounded by whitespace and check that the offer and audit store the same trimmed text. The existing moderator screen handles server errors. Record physical Android acceptance separately.
