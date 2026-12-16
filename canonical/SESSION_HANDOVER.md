@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Show all recorded Marketplace review totals with stable pages (#71)
+
+In isolated HTTP/MySQL, use one-row pages for two reviews with tied creation dates and opposite ratings. Check newest ID first, the same full store average and histogram on both pages, and owner isolation. The existing Reviews screen uses the server summary, offers paging and distinguishes read failures. Verify it on an authorized Android build containing the screen.
+
 ## 2026-12-16 — Confirm a saved Community Offer rejection on retry (#364)
 
 In isolated MySQL, send simultaneous rejections with the same reviewer and reason. Verify both return the recorded rejection and there is one decision audit. Check that the reason, reviewer and timestamp are preserved, and that a changed reason or late approval is rejected. Verify different-reviewer conflict in the router regression. Record physical Android acceptance separately.

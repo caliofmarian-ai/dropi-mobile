@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - app/merchant/dashboard.tsx
+      - app/merchant/reviews.tsx
       - server/marketplace-review-policy.ts
       - server/marketplace-router.ts
       - server/merchant-portfolio-service.ts

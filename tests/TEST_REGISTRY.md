@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Show recorded Marketplace review totals with stable pages (#71)
+
+- In isolated MySQL, verify newest-ID-first paging with tied timestamps and the full store summary on each page. Verify a separate owner's summary and refusal of a mismatched account request.
+- On an authorized Android build containing this change, check **Store → Reviews**, the total, distribution, pagination and retry after a read failure. Record physical Android acceptance separately.
+
 ## M1 — Confirm a saved Community Offer rejection on retry (#364)
 
 - In isolated MySQL, repeat and overlap rejections for the same offer and reviewer. Verify that only one decision audit exists, the original timestamp survives a retry, and the offer stays out of public discovery.
