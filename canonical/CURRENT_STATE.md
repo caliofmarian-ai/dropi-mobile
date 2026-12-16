@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+Marketplace order lists and details read the recorded order status, parties and transport assignment from the same committed database snapshot. A concurrent change appears on the next refresh. The existing Android client uses the same responses. Physical acceptance remains tracked in #425.
+
 In **Admin → Marketplace Overview → Review P2P Community Offers**, an uncertain approval triggers a private read for the same reviewer. The editor confirms the recorded approval if the offer is still approved and unexpired. The app does not resubmit the decision. This recovery requires an updated Android bundle. Physical acceptance is tracked in #364.
 
 In **Profile → Saved addresses**, retrying an edit after a lost response confirms the saved address when the label, street and GPS point match the request. The server does not write the address again. A different newer edit still requires a fresh review. Compatible clients already send the reviewed address. Physical Android acceptance is tracked in #362.

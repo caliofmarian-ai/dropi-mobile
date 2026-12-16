@@ -86,7 +86,7 @@ function parseOrderItems(raw: unknown): Array<{ name: string; quantity: number; 
     .filter((item): item is NonNullable<typeof item> => item !== null);
 }
 
-async function readMarketplacePartyNames(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, userIds: number[]) {
+async function readMarketplacePartyNames(db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">, userIds: number[]) {
   const people = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds));
   return new Map(people.map(({ id, name }) => [id, name?.trim() || null]));
 }
@@ -359,27 +359,28 @@ export const operationsRouter = router({
         lt(orders.createdAt, cursor.createdAt),
         and(eq(orders.createdAt, cursor.createdAt), lt(orders.id, cursor.id)),
       ) : undefined;
-      const rows = await db
-        .select()
-        .from(orders)
-        .where(and(...filters, beforeCursor))
-        .orderBy(desc(orders.createdAt), desc(orders.id))
-        .limit(view === "history" ? pageSize + 1 : pageSize);
-      const orderRows = rows.slice(0, pageSize);
-      if (orderRows.length === 0) return { orders: [] };
+      const snapshot = await db.transaction(async (tx) => {
+        const rows = await tx.select().from(orders)
+          .where(and(...filters, beforeCursor))
+          .orderBy(desc(orders.createdAt), desc(orders.id))
+          .limit(view === "history" ? pageSize + 1 : pageSize);
+        const orderRows = rows.slice(0, pageSize);
+        if (orderRows.length === 0) return null;
 
-      const last = orderRows[orderRows.length - 1];
-      const nextCursor = rows.length > pageSize ? { createdAt: last.createdAt, id: last.id } : undefined;
-      const orderIds = orderRows.map((row) => row.id);
-      const merchantIds = [...new Set(orderRows.map((row) => row.merchantId))];
-      const pilotIds = [...new Set(orderRows.map((row) => row.pilotId).filter((id): id is number => typeof id === "number"))];
-      const userIds = [...new Set([...merchantIds, ...pilotIds])];
+        const last = orderRows[orderRows.length - 1];
+        const nextCursor = rows.length > pageSize ? { createdAt: last.createdAt, id: last.id } : undefined;
+        const orderIds = orderRows.map((row) => row.id);
+        const merchantIds = orderRows.map((row) => row.merchantId);
+        const pilotIds = orderRows.map((row) => row.pilotId).filter((id): id is number => typeof id === "number");
+        const userIds = [...new Set([...merchantIds, ...pilotIds])];
 
-      const [namesByUserId, deliveryRows] = await Promise.all([
-        readMarketplacePartyNames(db, userIds),
-        db.select().from(deliveries).where(inArray(deliveries.orderId, orderIds))
-          .orderBy(desc(deliveries.updatedAt), desc(deliveries.id)),
-      ]);
+        const namesByUserId = await readMarketplacePartyNames(tx, userIds);
+        const deliveryRows = await tx.select().from(deliveries).where(inArray(deliveries.orderId, orderIds))
+          .orderBy(desc(deliveries.updatedAt), desc(deliveries.id));
+        return { orderRows, nextCursor, namesByUserId, deliveryRows };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
+      if (!snapshot) return { orders: [] };
+      const { orderRows, nextCursor, namesByUserId, deliveryRows } = snapshot;
 
       const deliveryByOrderId = new Map<number, (typeof deliveryRows)[number]>();
       for (const deliveryRow of deliveryRows) {
@@ -425,31 +426,31 @@ export const operationsRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Order details unavailable" });
 
-      const row = await db.select().from(orders).where(eq(orders.id, input.id)).limit(1);
-      if (row.length === 0) return null;
-      const orderRow = row[0];
+      const snapshot = await db.transaction(async (tx) => {
+        const [orderRow] = await tx.select().from(orders).where(eq(orders.id, input.id)).limit(1);
+        if (!orderRow) return null;
 
-      const user = ctx.user as any;
-      const isOwner =
-        orderRow.customerId === user.id ||
-        orderRow.merchantId === user.id ||
-        orderRow.pilotId === user.id ||
-        user.role === "admin" ||
-        user.dropiRole === "system_administrator";
+        const user = ctx.user!;
+        const isOwner =
+          orderRow.customerId === user.id ||
+          orderRow.merchantId === user.id ||
+          orderRow.pilotId === user.id ||
+          user.role === "admin" ||
+          user.dropiRole === "system_administrator";
 
-      if (!isOwner) {
-        throw new Error("Order not accessible for current user");
-      }
+        if (!isOwner) {
+          throw new Error("Order not accessible for current user");
+        }
 
-      const partyIds = [orderRow.merchantId];
-      if (orderRow.pilotId != null) partyIds.push(orderRow.pilotId);
-      const [namesByUserId, deliveryRow] = await Promise.all([
-        readMarketplacePartyNames(db, partyIds),
-        db.select().from(deliveries).where(eq(deliveries.orderId, orderRow.id))
-          .orderBy(desc(deliveries.updatedAt), desc(deliveries.id)).limit(1),
-      ]);
-
-      const delivery = deliveryRow[0];
+        const partyIds = [orderRow.merchantId];
+        if (orderRow.pilotId != null) partyIds.push(orderRow.pilotId);
+        const namesByUserId = await readMarketplacePartyNames(tx, partyIds);
+        const [delivery] = await tx.select().from(deliveries).where(eq(deliveries.orderId, orderRow.id))
+          .orderBy(desc(deliveries.updatedAt), desc(deliveries.id)).limit(1);
+        return { orderRow, namesByUserId, delivery };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
+      if (!snapshot) return null;
+      const { orderRow, namesByUserId, delivery } = snapshot;
       const totalAmount = toNumber(orderRow.totalAmount, 0);
 
       return {
