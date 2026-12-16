@@ -25,7 +25,6 @@ import {
   evaluateMarketplaceListingVisibility,
   isStorableMarketplaceWeight,
   normalizeMarketplaceZone,
-  readMarketplaceOrderCurrency,
   sameMarketplaceZone,
 } from "../shared/marketplace-policy";
 import { canActorSeeOwnerQaMission, readOwnerQaMissionMetadata } from "../shared/owner-qa-mission-fixtures";
@@ -205,8 +204,12 @@ export async function createMarketplaceOrder(input: {
       }
     }
 
-    if (!readMarketplaceOrderCurrency(snapshotItems)) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "Marketplace orders require all products to use one recorded currency." });
+    const currencies = [...new Set(snapshotItems.map((item) => item.currency))].sort();
+    if (currencies.length > 1) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `Your cart contains prices in ${currencies.join(", ")}. Keep items in one currency and order the others separately.`,
+      });
     }
     if (totalAmountMinor > MAX_MARKETPLACE_ORDER_TOTAL_MINOR) {
       throw new TRPCError({

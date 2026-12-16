@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Explain checkout recovery when the cart has several currencies (#362, #103)
+
+In isolated HTTP/MySQL, keep two products from one store with prices in RON and EUR. Send the earlier Android request and check the response identifies both currencies and asks for separate orders. A request that carries a stale accepted currency still returns the price-change conflict. Check the existing stock, orders, audit and notices before retrying with one currency. Record physical Android acceptance separately.
+
 ## 2026-12-16 — Keep Marketplace decisions in authorized product views (#71)
 
 In isolated HTTP/MySQL, retain a note and reviewer on an approved product. Read its public details and store catalogue, then verify the owner and moderator views retain the decision fields. Keep the existing approved, stock, zone and photo checks. Record physical Android acceptance separately.
