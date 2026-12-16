@@ -1174,26 +1174,40 @@ export const reviewRouter = router({
       return { reviews: results, total: countResult?.count || 0 };
     }),
 
-  // Get reviews for my store (merchant view)
+  // Get reviews and rating totals for the signed-in store owner.
   myStoreReviews: protectedProcedure
     .input(z.object({
-      limit: z.number().min(1).max(50).default(20),
-      offset: z.number().min(0).default(0),
+      viewerId: z.number().int().positive().optional(),
+      limit: z.number().int().min(1).max(50).default(20),
+      offset: z.number().int().min(0).default(0),
     }))
     .query(async ({ ctx, input }) => {
+      const user = ctx.user;
+      if (!user || (input.viewerId !== undefined && input.viewerId !== user.id)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Store reviews belong to the signed-in account." });
+      }
       const db = await getDb();
-      if (!db) return { reviews: [], total: 0 };
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Store reviews could not be loaded." });
 
-      const user = ctx.user as any;
-      const [store] = await db.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
-      if (!store) return { reviews: [], total: 0 };
-
-      const results = await db.select().from(productReviews)
-        .where(eq(productReviews.storeId, store.id))
-        .orderBy(desc(productReviews.createdAt))
-        .limit(input.limit).offset(input.offset);
-      const [countResult] = await db.select({ count: sql<number>`count(*)` }).from(productReviews).where(eq(productReviews.storeId, store.id));
-
-      return { reviews: results, total: countResult?.count || 0 };
+      return db.transaction(async (tx) => {
+        const [store] = await tx.select({ id: stores.id }).from(stores).where(eq(stores.ownerId, user.id)).limit(1);
+        if (!store) {
+          return { reviews: [], total: 0, summary: { averageRating: null, ratedTotal: 0, ratingCounts: [] } };
+        }
+        const where = eq(productReviews.storeId, store.id);
+        const reviews = await tx.select().from(productReviews).where(where)
+          .orderBy(desc(productReviews.createdAt), desc(productReviews.id))
+          .limit(input.limit).offset(input.offset);
+        const groups = await tx.select({
+          rating: productReviews.overallRating, count: sql<number>`count(*)`,
+        }).from(productReviews).where(where).groupBy(productReviews.overallRating);
+        const counts = groups.map(({ rating, count }) => ({ rating, count: Number(count) }));
+        const total = counts.reduce((sum, group) => sum + group.count, 0);
+        const ratingCounts = counts.filter(({ rating }) => rating >= 1 && rating <= 5);
+        const ratedTotal = ratingCounts.reduce((sum, group) => sum + group.count, 0);
+        const ratingSum = ratingCounts.reduce((sum, group) => sum + group.rating * group.count, 0);
+        const averageRating = ratedTotal ? ratingSum / ratedTotal : null;
+        return { reviews, total, summary: { averageRating, ratedTotal, ratingCounts } };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
 });

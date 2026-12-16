@@ -9,7 +9,7 @@ import { MySqlSelectBase, MySqlUpdateBase } from "drizzle-orm/mysql-core";
 import { p2pParcelRequests } from "../../drizzle/p2p-schema";
 import { operationalEvidenceEvents } from "../../drizzle/operational-trace-schema";
 import {
-  auditLogs, b2bDeliveries, deliveries, deliveryBadges, inAppNotifications, notificationPreferences, orders, pilotProfiles, products,
+  auditLogs, b2bDeliveries, deliveries, deliveryBadges, inAppNotifications, notificationPreferences, orders, pilotProfiles, productReviews, products,
   savedAccountAddresses, stores, users, verifications,
 } from "../../drizzle/schema";
 import bcrypt from "bcryptjs";
@@ -511,6 +511,34 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
   await expect(outsider.api.product.getOwnedById.query({ id: legacy.productId }))
     .resolves.toMatchObject({ price: "250.75", status: "draft" });
+  const reviewFixture = {
+    productId: legacy.productId, storeId: currencyStore.id, orderId: olderReady.id, userId: admin.id,
+    qualityRating: 4, createdAt: reviewTime,
+  };
+  const [firstFeedback, secondFeedback, otherStoreFeedback] = await db.insert(productReviews).values([
+    { ...reviewFixture, overallRating: 5 },
+    { ...reviewFixture, overallRating: 1 },
+    { ...reviewFixture, storeId: store.id, overallRating: 4 },
+  ]).$returningId();
+  const reviewPage = (offset: number) => outsider.api.review.myStoreReviews.query({
+    viewerId: outsider.id, limit: 1, offset,
+  });
+  const reviewSummary = { averageRating: 3, ratedTotal: 2, ratingCounts: expect.arrayContaining([
+    { rating: 1, count: 1 }, { rating: 5, count: 1 },
+  ]) };
+  await expect(reviewPage(0)).resolves.toMatchObject({
+    reviews: [{ id: secondFeedback.id }], total: 2, summary: reviewSummary,
+  });
+  await expect(reviewPage(1)).resolves.toMatchObject({
+    reviews: [{ id: firstFeedback.id }], total: 2, summary: reviewSummary,
+  });
+  await expect(owner.api.review.myStoreReviews.query({ viewerId: owner.id })).resolves.toMatchObject({
+    reviews: [{ id: otherStoreFeedback.id }], total: 1, summary: { averageRating: 4, ratedTotal: 1 },
+  });
+  await expect(owner.api.review.myStoreReviews.query({ viewerId: outsider.id }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await db.delete(productReviews).where(inArray(productReviews.id, [firstFeedback.id, secondFeedback.id, otherStoreFeedback.id]));
+
   for (const invalid of [{ currency: "BTC" }, { currency: "PHP", price: 250.755 }, { currency: "PHP", price: 100_000_000 }]) {
     await expect(outsider.api.product.create.mutate({ ...catalogueItem, ...invalid }))
       .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
