@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Clear optional Marketplace store details (#71)
+
+- In isolated HTTP/MySQL, verify a merchant saves trimmed values, omitted fields are preserved and explicit null or whitespace clears the fields. Check the public storefront, approved product state and a previous order’s pickup snapshot.
+- On an authorized Android build containing this change, open **Store → Store Setup**, clear **Contact Phone** or **Store Address**, tap **Save Changes** and reopen the form. Record physical Android acceptance separately.
+
 ## M1 — Show recorded Marketplace review totals with stable pages (#71)
 
 - In isolated MySQL, verify newest-ID-first paging with tied timestamps and the full store summary on each page. Verify a separate owner's summary and refusal of a mismatched account request.

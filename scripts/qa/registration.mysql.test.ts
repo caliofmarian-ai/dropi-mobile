@@ -1188,7 +1188,22 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const draftBeforeMove = await readRelocationProduct(legacy.productId);
   expect(draftBeforeMove).toMatchObject({ zone, status: "draft" });
   if (!draftBeforeMove) throw new Error("Missing synthetic relocation draft");
-  const relocateStore = () => outsider.api.store.update.mutate({ zone: newStoreZone });
+  const updateStore = outsider.api.store.update.mutate;
+  const readStore = () => outsider.api.store.getMyStore.query();
+  const readPublicStore = () => client().store.getById.query({ zone, id: currencyStore.id });
+  await expect(updateStore({ physicalAddress: "  Synthetic pickup lane 7  ", contactPhone: "  0000000000  " }))
+    .resolves.toEqual({ success: true });
+  await expect(readStore()).resolves.toMatchObject({ physicalAddress: "Synthetic pickup lane 7", contactPhone: "0000000000" });
+  await expect(readPublicStore()).resolves.toMatchObject({ physicalAddress: "Synthetic pickup lane 7" });
+  await expect(updateStore({ description: "Synthetic updated description" })).resolves.toEqual({ success: true });
+  await expect(readStore()).resolves.toMatchObject({ physicalAddress: "Synthetic pickup lane 7", contactPhone: "0000000000" });
+  await expect(updateStore({ physicalAddress: null, contactPhone: "  " })).resolves.toEqual({ success: true });
+  await expect(readStore()).resolves.toMatchObject({ physicalAddress: null, contactPhone: null });
+  await expect(readPublicStore()).resolves.toMatchObject({ physicalAddress: null });
+  await expect(readRelocationProduct(listedProductId)).resolves.toMatchObject({
+    zone, status: "approved", isActive: true, moderationRevision: 7,
+  });
+  const relocateStore = () => updateStore({ zone: newStoreZone });
   await db.execute(sql`
     ALTER TABLE products ADD CONSTRAINT marketplace_store_move_qa_failure
       CHECK (name <> 'Synthetic approved relocation item' OR zone <> 'Synthetic relocated Marketplace QA')
@@ -2291,7 +2306,8 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const [currencySnapshot] = await store.select({ items: orders.items }).from(orders).where(eq(orders.id, reviewedOrder.orderId));
   expect(currencySnapshot.items).toEqual([expect.objectContaining({ unitPrice: 21.25, currency: "RON" })]);
   await store.update(products).set({ currency: "EUR" }).where(eq(products.id, checkoutProductId));
-  await store.update(stores).set({ physicalAddress: "Synthetic updated store address" }).where(eq(stores.id, checkoutStoreId));
+  await expect(admin.store.update.mutate({ physicalAddress: null })).resolves.toEqual({ success: true });
+  await expect(admin.store.getMyStore.query()).resolves.toMatchObject({ id: checkoutStoreId, physicalAddress: null });
   await expect(direct.operations.myOrderById.query({ viewerId: customer.id, id: reviewedOrder.orderId }))
     .resolves.toMatchObject({ totalAmount: 21.25, totalCurrency: "RON", pickupAddress: "Synthetic pickup lane 7" });
   await expect(direct.operations.myOrders.query({ viewerId: customer.id, includeCompleted: true }))
