@@ -1146,7 +1146,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const relocateStore = () => outsider.api.store.update.mutate({ zone: newStoreZone });
   await db.execute(sql`
     ALTER TABLE products ADD CONSTRAINT marketplace_store_move_qa_failure
-      CHECK (id <> ${sql.raw(String(listedProductId))} OR zone <> 'Synthetic relocated Marketplace QA')
+      CHECK (name <> 'Synthetic approved relocation item' OR zone <> 'Synthetic relocated Marketplace QA')
   `);
   try {
     await expect(relocateStore()).rejects.toMatchObject({
