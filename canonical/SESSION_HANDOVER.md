@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Confirm a saved Community Offer rejection on retry (#364)
+
+In isolated MySQL, send simultaneous rejections with the same reviewer and reason. Verify both return the recorded rejection and there is one decision audit. Check that the reason, reviewer and timestamp are preserved, and that a changed reason or late approval is rejected. Verify different-reviewer conflict in the router regression. Record physical Android acceptance separately.
+
 ## 2026-12-16 — Read Marketplace product details and badges together (#71)
 
 In isolated HTTP/MySQL, commit changed weight and eligibility after the public listing read and before the badge query. Verify that the in-flight response contains the original weight and badge, and that the next read contains the new values. The existing public product response and visibility rules still apply. Record physical Android acceptance separately.

@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Admin → Marketplace Overview → Review P2P Community Offers**, retrying a rejection with the same reviewer and trimmed reason confirms the recorded decision. The timestamp and domain audit stay as recorded. A different reviewer or reason still gets a refresh conflict. Physical Android acceptance is tracked in #364.
+
 In **Marketplace → Product details**, the listing, delivery badges and reviews come from the same committed database snapshot. A concurrent edit is reflected on a later read. The existing Android client uses the same response. Physical Android acceptance is tracked in #71.
 
 **Admin → Marketplace Overview → Review Stores** opens the read-only, administrator-scoped directory with the recorded Pending, Active, Suspended and Closed statuses. The Android screen requires a bundle that includes this route. Store decisions and physical Android acceptance remain separate in #71.

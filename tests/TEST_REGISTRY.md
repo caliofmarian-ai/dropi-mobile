@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Confirm a saved Community Offer rejection on retry (#364)
+
+- In isolated MySQL, repeat and overlap rejections for the same offer and reviewer. Verify that only one decision audit exists, the original timestamp survives a retry, and the offer stays out of public discovery.
+- Check that a different reviewer, reason or late approval receives a conflict. Record separate physical Android acceptance through **Admin → Marketplace Overview → Review P2P Community Offers**.
+
 ## M1 — Read Marketplace product details and badges together (#71)
 
 - In isolated MySQL, commit a product and badge change between the detail queries. Verify that one response contains one committed version, and a later read returns both changed values.
