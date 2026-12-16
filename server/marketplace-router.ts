@@ -255,14 +255,19 @@ export const storeRouter = router({
     }),
 
   // Get my store (current merchant)
-  getMyStore: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
-    if (!db) return null;
+  getMyStore: protectedProcedure
+    .input(z.object({ viewerId: z.number().int().positive() }).optional())
+    .query(async ({ ctx, input }) => {
+      const ownerId = ctx.user!.id;
+      if (input?.viewerId !== undefined && input.viewerId !== ownerId) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "This store read belongs to another account." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Your store could not be loaded." });
 
-    const user = ctx.user as any;
-    const [store] = await db.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
-    return store || null;
-  }),
+      const [store] = await db.select().from(stores).where(eq(stores.ownerId, ownerId)).limit(1);
+      return store ?? null;
+    }),
 
   // Get store by ID (public marketplace view — active and zone-scoped only)
   getById: publicProcedure

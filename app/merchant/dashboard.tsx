@@ -7,6 +7,8 @@
 import { useState, useCallback } from "react";
 import { Text, View, TouchableOpacity, ScrollView, RefreshControl, ActivityIndicator, Pressable } from "react-native";
 import { useRouter } from "expo-router";
+import { MarketplaceReadError } from "@/components/marketplace-read-error";
+import { safeGoBack } from "@/lib/safe-back";
 import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceCompletedOrderTotals } from "@/components/marketplace-completed-order-totals";
 import { useDropiAuth } from "@/lib/auth-context";
@@ -35,38 +37,71 @@ export default function MerchantDashboardScreen() {
   const { user, loading } = useDropiAuth();
   const [refreshing, setRefreshing] = useState(false);
 
-  // Fetch store data
-  const storeQuery = trpc.store.getMyStore.useQuery();
   const viewerId = user?.id;
-  const canReadCatalogue = !loading && viewerId != null;
-  const productsQuery = trpc.product.myProducts.useQuery({ viewerId, limit: 5 }, { enabled: canReadCatalogue });
-  const canReadPortfolio = canReadCatalogue && user?.dropiRole === "merchant";
-  const portfolioQuery = trpc.store.portfolioSummary.useQuery({ viewerId: viewerId ?? 0 }, { enabled: canReadPortfolio });
-
+  const isMerchant = user?.isAuthenticated && user.channel === "C1" && user.dropiRole === "merchant";
+  const canReadStore = !loading && isMerchant === true && viewerId != null;
+  const storeQuery = trpc.store.getMyStore.useQuery(viewerId == null ? undefined : { viewerId }, { enabled: canReadStore });
   const store = storeQuery.data;
+  const canReadCatalogue = canReadStore && storeQuery.isSuccess && !storeQuery.isPaused && store != null;
+  const productsQuery = trpc.product.myProducts.useQuery({ viewerId, limit: 5 }, { enabled: canReadCatalogue });
+  const portfolioQuery = trpc.store.portfolioSummary.useQuery({ viewerId: viewerId ?? 0 }, { enabled: canReadCatalogue });
+
   const products = canReadCatalogue && productsQuery.isSuccess && !productsQuery.isPaused ? productsQuery.data : undefined;
-  const portfolio = canReadPortfolio ? portfolioQuery.data : undefined;
-  const completedTotals = portfolioQuery.isError || portfolioQuery.isPaused ? undefined : portfolio?.completedOrderTotals;
+  const portfolio = canReadCatalogue && portfolioQuery.isSuccess && !portfolioQuery.isPaused ? portfolioQuery.data : undefined;
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     const reads: Promise<unknown>[] = [storeQuery.refetch()];
-    if (canReadCatalogue) reads.push(productsQuery.refetch());
-    if (canReadPortfolio) reads.push(portfolioQuery.refetch());
+    if (canReadCatalogue) reads.push(productsQuery.refetch(), portfolioQuery.refetch());
     void Promise.allSettled(reads).then(() => setRefreshing(false));
-  }, [storeQuery, productsQuery, portfolioQuery, canReadCatalogue, canReadPortfolio]);
+  }, [storeQuery, productsQuery, portfolioQuery, canReadCatalogue]);
 
-  // No store yet — show setup prompt
-  if (!storeQuery.isLoading && !store) {
+  const backToOrders = (
+    <TouchableOpacity
+      accessibilityRole="button"
+      className="min-h-11 self-start justify-center"
+      onPress={() => safeGoBack(router)}
+    >
+      <Text className="font-semibold text-primary">Back to order queue</Text>
+    </TouchableOpacity>
+  );
+
+  if (loading || (canReadStore && storeQuery.isPending && !storeQuery.isPaused)) {
+    return (
+      <ScreenContainer className="items-center justify-center">
+        <ActivityIndicator size="large" />
+        <Text className="text-muted mt-4">Loading store…</Text>
+      </ScreenContainer>
+    );
+  }
+
+  if (!canReadStore || storeQuery.isError || storeQuery.isPaused) {
+    return (
+      <ScreenContainer className="gap-3 px-6 pt-6">
+        {backToOrders}
+        {canReadStore ? (
+          <MarketplaceReadError
+            message="Your store could not be loaded."
+            retryLabel="Retry store"
+            retrying={storeQuery.isFetching}
+            onRetry={() => void storeQuery.refetch({ cancelRefetch: false })}
+          />
+        ) : <Text className="text-muted">Sign in as a C1 merchant to manage your store.</Text>}
+      </ScreenContainer>
+    );
+  }
+
+  if (storeQuery.isSuccess && store === null) {
     return (
       <ScreenContainer className="px-6 pt-6">
+        {backToOrders}
         <View className="flex-1 items-center justify-center">
-          <Text style={{ fontSize: 48, marginBottom: 16 }}>🏪</Text>
           <Text className="text-2xl font-bold text-foreground text-center mb-2">Set Up Your Store</Text>
           <Text className="text-base text-muted text-center mb-8">
             Create your store to start selling on DROPi marketplace or connect your external shop.
           </Text>
           <TouchableOpacity
+            accessibilityRole="button"
             className="bg-primary px-8 py-4 rounded-2xl"
             activeOpacity={0.8}
             onPress={() => router.push("/merchant/store-setup")}
@@ -78,23 +113,15 @@ export default function MerchantDashboardScreen() {
     );
   }
 
-  if (storeQuery.isLoading) {
-    return (
-      <ScreenContainer className="items-center justify-center">
-        <ActivityIndicator size="large" />
-        <Text className="text-muted mt-4">Loading store...</Text>
-      </ScreenContainer>
-    );
-  }
-
-  // Store exists — show dashboard
-  const trustColor = (store?.trustScore || 0) >= 80 ? "#10B981" : (store?.trustScore || 0) >= 50 ? "#F59E0B" : "#EF4444";
-  const statusColor = store?.status === "active" ? "#10B981" : store?.status === "pending" ? "#F59E0B" : "#EF4444";
-
-  const pendingCount = portfolio?.products.pendingReview || 0;
-  const activeCount = portfolio?.products.live || 0;
-  const draftCount = portfolio?.products.drafts || 0;
-  const needsAttention = portfolio?.listingQuality.needsAttention || 0;
+  const statusBadges = {
+    active: { label: "Active", color: "#10B981" },
+    pending: { label: "Pending Approval", color: "#F59E0B" },
+    suspended: { label: "Suspended", color: "#EF4444" },
+    closed: { label: "Closed", color: "#6B7280" },
+  };
+  const statusBadge = store?.status ? statusBadges[store.status] : { label: "Unavailable", color: "#6B7280" };
+  const trustScore = store?.trustScore;
+  const trustColor = trustScore != null && trustScore >= 80 ? "#10B981" : trustScore != null && trustScore >= 50 ? "#F59E0B" : "#6B7280";
 
   return (
     <ScreenContainer className="px-4 pt-4">
@@ -103,21 +130,24 @@ export default function MerchantDashboardScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         contentContainerStyle={{ paddingBottom: 100 }}
       >
+        {backToOrders}
         {/* Store Header */}
         <View className="flex-row items-center mb-4">
           <View className="flex-1">
             <Text className="text-2xl font-bold text-foreground">{store?.name}</Text>
             <View className="flex-row items-center mt-1">
-              <BadgeChip label={store?.status === "active" ? "Active" : store?.status === "pending" ? "Pending Approval" : "Suspended"} color={statusColor} />
+              <BadgeChip {...statusBadge} />
               <BadgeChip label={store?.type === "internal" ? "Internal Store" : "External Store"} color="#6366F1" />
             </View>
             <Text className="text-xs text-muted mt-2">📍 {portfolio?.store.zone || store?.zone} • {portfolio?.store.category || store?.category}</Text>
           </View>
           <TouchableOpacity
-            style={{ backgroundColor: "#F3F4F6", width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" }}
+            accessibilityRole="button"
+            accessibilityLabel="Store Setup"
+            className="min-h-11 justify-center rounded-xl border border-border px-3"
             onPress={() => router.push("/merchant/store-setup")}
           >
-            <Text style={{ fontSize: 18 }}>⚙️</Text>
+            <Text className="font-semibold text-primary">Store Setup</Text>
           </TouchableOpacity>
         </View>
 
@@ -130,38 +160,48 @@ export default function MerchantDashboardScreen() {
             <View className="flex-row items-center justify-between">
               <View>
                 <Text className="text-sm text-muted">Trust Score</Text>
-                <Text style={{ color: trustColor, fontSize: 32, fontWeight: "800" }}>{store?.trustScore || 0}</Text>
+                <Text style={{ color: trustColor, fontSize: 32, fontWeight: "800" }}>{trustScore ?? "—"}</Text>
               </View>
               <View className="items-end">
                 <Text className="text-sm text-muted">Total Reviews</Text>
-                <Text className="text-lg font-bold text-foreground">{store?.totalReviews || 0}</Text>
+                <Text className="text-lg font-bold text-foreground">{store?.totalReviews ?? "—"}</Text>
               </View>
               <View className="items-end">
                 <Text className="text-sm text-muted">Total Orders</Text>
-                <Text className="text-lg font-bold text-foreground">{portfolio?.orders.total || 0}</Text>
+                <Text className="text-lg font-bold text-foreground">{portfolio?.orders.total ?? "—"}</Text>
               </View>
             </View>
             <Text className="text-primary text-xs text-center mt-2">Tap to view details →</Text>
           </View>
         </Pressable>
 
+        {portfolioQuery.isError || portfolioQuery.isPaused ? (
+          <View className="mb-3">
+            <MarketplaceReadError
+              message="Store statistics could not be loaded."
+              retryLabel="Retry statistics"
+              retrying={portfolioQuery.isFetching}
+              onRetry={() => void portfolioQuery.refetch({ cancelRefetch: false })}
+            />
+          </View>
+        ) : null}
         {/* Quick Stats */}
         <View className="flex-row gap-3 mb-3">
-          <StatCard title="Active Products" value={String(activeCount)} color="#10B981" />
-          <StatCard title="Pending Review" value={String(pendingCount)} color="#F59E0B" />
-          <StatCard title="Drafts" value={String(draftCount)} color="#6B7280" />
+          <StatCard title="Active Products" value={String(portfolio?.products.live ?? "—")} color="#10B981" />
+          <StatCard title="Pending Review" value={String(portfolio?.products.pendingReview ?? "—")} color="#F59E0B" />
+          <StatCard title="Drafts" value={String(portfolio?.products.drafts ?? "—")} color="#6B7280" />
         </View>
         <View className="flex-row gap-3 mb-4">
-          <StatCard title="New Orders" value={String(portfolio?.orders.new || 0)} color="#0066FF" />
-          <StatCard title="Ready" value={String(portfolio?.orders.ready || 0)} color="#10B981" />
-          <StatCard title="Needs Attention" value={String(needsAttention)} color="#EF4444" />
+          <StatCard title="New Orders" value={String(portfolio?.orders.new ?? "—")} color="#0066FF" />
+          <StatCard title="Ready" value={String(portfolio?.orders.ready ?? "—")} color="#10B981" />
+          <StatCard title="Needs Attention" value={String(portfolio?.listingQuality.needsAttention ?? "—")} color="#EF4444" />
         </View>
         <MarketplaceCompletedOrderTotals
-          totals={completedTotals}
-          loading={canReadPortfolio && portfolioQuery.isPending && !portfolioQuery.isPaused}
+          totals={portfolio?.completedOrderTotals}
+          loading={canReadCatalogue && portfolioQuery.isPending && !portfolioQuery.isPaused}
         />
         <View className="bg-surface border border-border rounded-xl p-4 mb-4">
-          <Text className="text-xs text-muted mt-1">Listing approval: {portfolio?.listingQuality.approvalRate == null ? "Not enough reviewed listings" : `${portfolio.listingQuality.approvalRate}%`}</Text>
+          <Text className="text-xs text-muted mt-1">Listing approval: {!portfolio ? "Unavailable" : portfolio.listingQuality.approvalRate == null ? "Not enough reviewed listings" : `${portfolio.listingQuality.approvalRate}%`}</Text>
         </View>
 
         {/* Quick Actions */}

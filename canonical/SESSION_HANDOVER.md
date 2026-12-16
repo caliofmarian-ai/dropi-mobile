@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Open store management from the merchant order queue (#71)
+
+Verify **Store → Manage store** and back to the order queue on an authorized Android build. Check settings, products and reviews, then retry a failed store read. HTTP/MySQL verifies owner scope and legacy reads. The router regression distinguishes a failed read from a confirmed absence.
+
 ## 2026-12-16 — Clear optional Marketplace store details (#71)
 
 In isolated HTTP/MySQL, save and trim the store address and contact phone, verify omitted fields are preserved, then clear both fields. Check that the public address clears, approved products keep their review state and older orders keep the pickup snapshot. Verify the form on an authorized Android build containing the change.
