@@ -6,7 +6,7 @@ import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-rea
 import { useColors } from "@/hooks/use-colors";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { DELIVERY_MODE_INFO, formatMarketplaceOrderStops, formatMarketplaceOrderTotal, formatRecordedPackageWeight } from "@/lib/marketplace-data";
-import { getMarketplaceOrderHistoryLabel } from "@/lib/marketplace-order-history";
+import { MarketplaceOrderHistory } from "@/components/marketplace-order-history";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/shared/types";
 import type { OrderStatus } from "@/shared/types";
 import { safeGoBack } from "@/lib/safe-back";
@@ -281,31 +281,11 @@ export default function OrderDetailScreen() {
           })}
         </View>
 
-        {/* Verified audit history */}
-        <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
-          <Text className="text-base font-semibold text-foreground mb-2">Verified History</Text>
-          {!auditEvents ? (
-            <MarketplaceOrderReadFeedback
-              loading={!timelineQuery.isPaused && (timelineQuery.isPending || timelineQuery.isFetching)}
-              loadingMessage="Loading order history…"
-              unavailableMessage="Order history unavailable"
-              onRetry={() => { void timelineQuery.refetch(); }}
-            />
-          ) : auditEvents.length === 0 ? (
-            <Text className="text-xs text-muted">No audit events recorded yet.</Text>
-          ) : (
-            auditEvents.slice(0, 12).map((event) => (
-              <View key={event.id} className="py-2 border-b border-border">
-                <Text className="text-sm text-foreground">
-                  {getMarketplaceOrderHistoryLabel(event.action, event.details)}
-                </Text>
-                <Text className="text-xs text-muted">
-                  {event.actorRole} • {new Date(event.createdAt).toLocaleString()}
-                </Text>
-              </View>
-            ))
-          )}
-        </View>
+        <MarketplaceOrderHistory
+          events={auditEvents}
+          loading={!timelineQuery.isPaused && (timelineQuery.isPending || timelineQuery.isFetching)}
+          onRetry={() => { void timelineQuery.refetch(); }}
+        />
 
         {/* Items */}
         <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">

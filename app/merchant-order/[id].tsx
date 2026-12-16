@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { Text, View, ScrollView, TouchableOpacity, Alert, RefreshControl } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
+import { MarketplaceOrderHistory } from "@/components/marketplace-order-history";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { useColors } from "@/hooks/use-colors";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
@@ -31,19 +32,25 @@ export default function MerchantOrderDetailScreen() {
     { enabled: canReadOrder },
   );
   const order = orderQuery.data;
-  const transitionOrder = trpc.operations.transitionOrder.useMutation({
-    onSuccess: async () => {
-      await orderQuery.refetch();
-    },
-  });
-
   const unavailable = orderQuery.isError || orderQuery.isPaused;
   const showOrderFeedback = canReadOrder && (unavailable || orderQuery.isPending);
+  const canReadTimeline = canReadOrder && orderQuery.isSuccess && !unavailable &&
+    user?.dropiRole === "merchant" && order?.merchantId === viewerId;
+  const timelineQuery = trpc.operations.myOrderTimeline.useQuery(
+    { orderId, viewerId },
+    { enabled: canReadTimeline },
+  );
 
   const { refetch: refetchOrder } = orderQuery;
-  const refreshOrder = useCallback(() => {
-    void refetchOrder({ cancelRefetch: false });
-  }, [refetchOrder]);
+  const { refetch: refetchTimeline } = timelineQuery;
+  const refreshOrder = useCallback(async () => {
+    await Promise.all([
+      refetchOrder({ cancelRefetch: false }),
+      canReadTimeline ? refetchTimeline({ cancelRefetch: false }) : undefined,
+    ]);
+  }, [refetchOrder, refetchTimeline, canReadTimeline]);
+  const transitionOrder = trpc.operations.transitionOrder.useMutation({ onSuccess: refreshOrder });
+
   useRefreshOnForeground(canReadOrder, refreshOrder);
 
   if (!canReadOrder || showOrderFeedback || !order) {
@@ -101,7 +108,7 @@ export default function MerchantOrderDetailScreen() {
     <ScreenContainer edges={["top", "bottom", "left", "right"]}>
       <ScrollView
         contentContainerStyle={{ paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={orderQuery.isFetching} onRefresh={refreshOrder} />}
+        refreshControl={<RefreshControl refreshing={orderQuery.isFetching || timelineQuery.isFetching} onRefresh={refreshOrder} />}
       >
         {/* Header */}
         <View className="px-4 pt-4 pb-3 flex-row items-center">
@@ -139,6 +146,14 @@ export default function MerchantOrderDetailScreen() {
             <Text className="text-sm text-muted">Transport assignment unavailable</Text>
           )}
         </View>
+
+        {canReadTimeline && (
+          <MarketplaceOrderHistory
+            events={timelineQuery.isSuccess && !timelineQuery.isPaused ? timelineQuery.data.events : undefined}
+            loading={!timelineQuery.isPaused && (timelineQuery.isPending || timelineQuery.isFetching)}
+            onRetry={() => { void refetchTimeline({ cancelRefetch: false }); }}
+          />
+        )}
 
         {/* Items */}
         <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
