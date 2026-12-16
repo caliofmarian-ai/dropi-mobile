@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Store → Order Queue**, an active merchant retrying **Validate Order** or **Start Preparation** on their own order confirms the saved status while it still matches the request. The retry adds no second customer notice or audit entry. The existing transition rules preserve a later status. Physical Android acceptance is tracked in #103.
+
 In **Store → Order Queue → Mark as Ready (Colet)**, a merchant retry of an already READY Marketplace order confirms the saved status. It generates no second transition audit, customer notice or courier alert. If the order has since been accepted, the existing transition rules preserve its current status. Physical Android acceptance is tracked in #103.
 
 In **My Deliveries → Order details → Cancel Order**, an active customer repeating cancellation on their own already-cancelled Marketplace order gets the saved status. The Android order details can refresh after an uncertain response. The retry writes no second transition, reason, audit or participant notice. Physical Android acceptance is tracked in #103.

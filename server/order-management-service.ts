@@ -382,9 +382,9 @@ export async function transitionMarketplaceOrder(input: {
     const actorKind = resolveOrderActorKind(input.actor);
     const isCustomerCancellation = previousStatus === "cancelled" &&
       actorKind === "customer" && order.customerId === input.actor.id;
-    const isMerchantReady = previousStatus === "ready" &&
-      actorKind === "merchant" && order.merchantId === input.actor.id;
-    if (input.actor.isActive && input.newStatus === previousStatus && (isCustomerCancellation || isMerchantReady)) {
+    const isMerchantProgress = actorKind === "merchant" && order.merchantId === input.actor.id &&
+      (previousStatus === "validated" || previousStatus === "preparing" || previousStatus === "ready");
+    if (input.actor.isActive && input.newStatus === previousStatus && (isCustomerCancellation || isMerchantProgress)) {
       return { order, previousStatus, pilotId: order.pilotId ?? null, completionProofId: null, alreadyApplied: true };
     }
     const ownerQaFixture = readOwnerQaMissionMetadata(order.items);

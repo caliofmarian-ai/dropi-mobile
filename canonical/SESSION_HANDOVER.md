@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Confirm Marketplace validation and preparation on merchant retry (#103)
+
+In isolated HTTP/MySQL, send simultaneous merchant requests for validation and then for preparation. Check that each pair confirms the saved status with one audit event and one customer notice. Check that customer retries and a late validation request fail. Existing Android builds use the same order endpoints. Record physical Android acceptance separately.
+
 ## 2026-12-16 — Confirm saved Marketplace READY on merchant retry (#103)
 
 In isolated HTTP/MySQL, send simultaneous READY requests as the merchant after a failed audit write is restored. Verify both responses report READY and there is a single transition, customer notice and courier notice. Check that the customer cannot acknowledge the merchant action and that the merchant cannot move an accepted order back to READY. Record physical Android acceptance separately.

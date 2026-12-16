@@ -1143,8 +1143,22 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     return result.notifications.filter(({ body }) =>
       body === `Order ${readyOrderUid} is READY and available for voluntary acceptance.`);
   };
-  await expect(merchantTransition("validated")).resolves.toMatchObject({ previousStatus: "initiated", status: "validated" });
-  await expect(merchantTransition("preparing")).resolves.toMatchObject({ previousStatus: "validated", status: "preparing" });
+  for (const [from, to] of [["initiated", "validated"], ["validated", "preparing"]] as const) {
+    const attempts = await Promise.all([merchantTransition(to), merchantTransition(to)]);
+    expect(attempts).toEqual(expect.arrayContaining([
+      expect.objectContaining({ previousStatus: from, status: to, readyPilotNotifications: 0 }),
+      expect.objectContaining({ previousStatus: to, status: to, readyPilotNotifications: 0 }),
+    ]));
+    await expect(buyer.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: to }))
+      .rejects.toThrow(`Transition ${to} → ${to} is not allowed.`);
+    const notices = await db.select().from(inAppNotifications).where(and(
+      eq(inAppNotifications.userId, buyer.id),
+      eq(inAppNotifications.body, `${readyOrderUid}: ${from} → ${to}.`),
+    ));
+    expect(notices).toHaveLength(1);
+  }
+  await expect(merchantTransition("validated")).rejects.toThrow("Transition preparing → validated is not allowed.");
+  await expect(readReadyOrder()).resolves.toMatchObject({ status: "preparing" });
   await expect(readyCard()).resolves.toBeUndefined();
   await expect(courierReadyNotices()).resolves.toEqual([]);
   const historyBeforeReady = await readReadyTimeline();
