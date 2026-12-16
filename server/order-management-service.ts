@@ -386,14 +386,6 @@ export async function transitionMarketplaceOrder(input: {
     if (!order) throw new Error("Order not found.");
 
     const previousStatus = order.status as OrderStatus;
-    const actorKind = resolveOrderActorKind(input.actor);
-    const isCustomerCancellation = previousStatus === "cancelled" &&
-      actorKind === "customer" && order.customerId === input.actor.id;
-    const isMerchantProgress = actorKind === "merchant" && order.merchantId === input.actor.id &&
-      (previousStatus === "validated" || previousStatus === "preparing" || previousStatus === "ready");
-    if (input.actor.isActive && input.newStatus === previousStatus && (isCustomerCancellation || isMerchantProgress)) {
-      return { order, previousStatus, pilotId: order.pilotId ?? null, completionProofId: null, alreadyApplied: true };
-    }
     const ownerQaFixture = readOwnerQaMissionMetadata(order.items);
     if (
       ownerQaFixture &&
@@ -401,6 +393,17 @@ export async function transitionMarketplaceOrder(input: {
       ownerQaFixture.targetPilotId !== input.actor.id
     ) {
       throw new Error("Owner QA mission is reserved for its governed TEST HUMAN Delivery Partner.");
+    }
+    const actorKind = resolveOrderActorKind(input.actor);
+    const isCustomerCancellation = previousStatus === "cancelled" &&
+      actorKind === "customer" && order.customerId === input.actor.id;
+    const isMerchantProgress = actorKind === "merchant" && order.merchantId === input.actor.id &&
+      (previousStatus === "validated" || previousStatus === "preparing" || previousStatus === "ready");
+    const isCourierAcceptance = previousStatus === "accepted" && actorKind === "delivery_partner" &&
+      input.actor.isVerified && order.pilotId === input.actor.id;
+    if (input.actor.isActive && input.newStatus === previousStatus &&
+        (isCustomerCancellation || isMerchantProgress || isCourierAcceptance)) {
+      return { order, previousStatus, pilotId: order.pilotId ?? null, completionProofId: null, alreadyApplied: true };
     }
     const authorization = assertOrderTransitionAuthorized(
       {

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Confirm saved voluntary Marketplace acceptance on retry (#103)
+
+In isolated HTTP/MySQL, send simultaneous accept requests from the assigned verified courier. Verify one assignment, one transition audit, one notice per participant and both successful responses. A different account or an order already in execution keeps the existing rejection. Physical acceptance remains open.
+
 ## 2026-12-16 — Read assigned courier deliveries and vehicles together (#425)
 
 In isolated HTTP/MySQL, change a synthetic assigned Marketplace order and its delivery leg between reads. The current Active card keeps the original matching status and aircraft. Refresh returns the new matching status and aircraft. Physical acceptance remains open.
