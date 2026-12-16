@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Read assigned courier deliveries and vehicles together (#425)
+
+In isolated HTTP/MySQL, change a synthetic assigned Marketplace order and its delivery leg between reads. The current Active card keeps the original matching status and aircraft. Refresh returns the new matching status and aircraft. Physical acceptance remains open.
+
 ## 2026-12-16 — Read Marketplace orders and their vehicle assignment together (#425)
 
 In isolated HTTP/MySQL, commit a synthetic courier and delivery correction between the order and delivery reads. Verify the in-flight list and detail each keep the earlier matching order and vehicle, then refresh for the new matching data. The existing Android screens use the same responses. Physical acceptance remains open.

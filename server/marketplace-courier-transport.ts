@@ -53,7 +53,7 @@ export function readCourierTransport(order: CourierOrder, delivery?: DeliveryAss
 }
 
 export async function loadLatestCourierDeliveries(
-  database: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  database: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
   orderIds: number[],
 ) {
   const byOrderId = new Map<number, DeliveryAssignment>();

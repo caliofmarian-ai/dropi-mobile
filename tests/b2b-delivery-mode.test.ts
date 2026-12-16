@@ -157,7 +157,9 @@ describe("B2B delivery mode display", () => {
     const emptyDb = {
       select: () => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [] }) }) }) }),
     };
-    getDb.mockResolvedValueOnce(emptyDb).mockResolvedValueOnce(emptyDb);
+    getDb.mockResolvedValueOnce({
+      transaction: (read: (tx: typeof emptyDb) => unknown) => read(emptyDb),
+    }).mockResolvedValueOnce(emptyDb);
     await expect(api.myMarketplacePilotOrders()).resolves.toEqual({ orders: [] });
     await expect(api.myPilotMissions()).resolves.toEqual({ missions: [] });
   });
@@ -172,10 +174,13 @@ describe("B2B delivery mode display", () => {
   });
 
   it("reports a failed Marketplace assignment enrichment as unavailable", async () => {
-    getDb.mockResolvedValueOnce({
-      select: () => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [{ merchantId: 3 }] }) }) }) }),
-    }).mockResolvedValueOnce(null);
-    await expect(missionReader().myMarketplacePilotOrders()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    const tx = {
+      select: vi.fn()
+        .mockReturnValueOnce({ from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [{ merchantId: 3 }] }) }) }) })
+        .mockImplementationOnce(() => { throw new Error("Assignment lookup failed"); }),
+    };
+    getDb.mockResolvedValueOnce({ transaction: (read: (connection: typeof tx) => unknown) => read(tx) });
+    await expect(missionReader().myMarketplacePilotOrders()).rejects.toThrow("Assignment lookup failed");
   });
 
   it("distinguishes an unavailable mission read from a genuinely missing mission", async () => {

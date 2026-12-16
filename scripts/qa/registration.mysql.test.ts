@@ -1442,6 +1442,50 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     await db.update(users).set({ name: namedMerchant }).where(eq(users.id, owner.id));
     await db.update(users).set({ name: namedCourier }).where(eq(users.id, courier.id));
   }
+  const assignedLegUid = randomUUID();
+  await db.insert(deliveries).values({
+    deliveryUid: assignedLegUid, orderId: readyOrderId, pilotId: courier.id,
+    droneId: "Synthetic original aircraft", status: "pre_flight",
+  });
+  const readAssignedCard = async () => {
+    const { orders: cards } = await courier.api.operations.myMarketplacePilotOrders.query({ viewerId: courier.id });
+    return cards.find(({ id }) => id === readyOrderId);
+  };
+  let assignmentCorrected = false;
+  try {
+    const beforeAssignedDeliveryRead = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
+      const prepared: ReturnType<typeof prepareSelect> = Reflect.apply(prepareSelect, this, []);
+      if (this.toSQL().sql.includes(' from `deliveries` where')) {
+        const execute = prepared.execute.bind(prepared);
+        vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
+          await db.transaction(async (tx) => {
+            await tx.update(orders).set({ status: "in_execution" }).where(eq(orders.id, readyOrderId));
+            await tx.update(deliveries).set({ droneId: "Synthetic replacement aircraft", status: "in_flight" })
+              .where(eq(deliveries.deliveryUid, assignedLegUid));
+          });
+          assignmentCorrected = true;
+          return execute(values);
+        });
+      }
+      return prepared;
+    });
+    try {
+      await expect(readAssignedCard()).resolves.toMatchObject({
+        status: "accepted", vehicleType: "drone", vehicleId: "Synthetic original aircraft",
+      });
+      expect(assignmentCorrected).toBe(true);
+    } finally {
+      beforeAssignedDeliveryRead.mockRestore();
+    }
+    await expect(readAssignedCard()).resolves.toMatchObject({
+      status: "in_execution", vehicleType: "drone", vehicleId: "Synthetic replacement aircraft",
+    });
+    await expect(buyer.api.operations.myMarketplacePilotOrders.query({ viewerId: buyer.id }))
+      .resolves.toEqual({ orders: [] });
+  } finally {
+    await db.update(orders).set({ status: "accepted" }).where(eq(orders.id, readyOrderId));
+    await db.delete(deliveries).where(eq(deliveries.deliveryUid, assignedLegUid));
+  }
   const assignmentTrace = await courier.api.operations.myOrderTrace.query({ viewerId: courier.id, orderId: readyOrderId });
   expect(assignmentTrace.events).toEqual([expect.objectContaining({
     eventType: "assignment", custodyToUserId: courier.id,

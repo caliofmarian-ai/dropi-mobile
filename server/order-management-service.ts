@@ -583,22 +583,3 @@ export async function listReadyMarketplaceOrders(actor: MarketplaceOrderActor) {
     .orderBy(desc(orders.createdAt), desc(orders.id)).limit(100);
   return rows.filter((row) => canActorSeeOwnerQaMission(row.items, actor.id));
 }
-
-export async function listAssignedMarketplaceOrders(actor: MarketplaceOrderActor) {
-  if (actor.dropiRole !== "delivery_partner" || !actor.isVerified || !actor.isActive) return [];
-
-  const db = await getDb();
-  if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace deliveries unavailable" });
-
-  return db
-    .select()
-    .from(orders)
-    .where(
-      and(
-        eq(orders.pilotId, actor.id),
-        inArray(orders.status, ["accepted", "in_execution", "fallback"]),
-      ),
-    )
-    .orderBy(desc(orders.updatedAt), desc(orders.id))
-    .limit(100);
-}
