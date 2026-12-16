@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Save a new draft in the committed Marketplace store zone (#71)
+
+In isolated HTTP/MySQL, hold a store move open until the new product request is waiting for its store row. Commit the move and check that the draft uses the new zone. Repeat with an older client supplying the previous zone and verify that no additional draft is created. Record physical Android acceptance separately.
+
 ## 2026-12-16 — Save a Marketplace store relocation with its catalogue (#71)
 
 In isolated HTTP/MySQL, fail a product write during a store zone change. Verify the store and affected catalogue rows keep the previous zone, revision and visibility. Retry after removing the failure. Approved products move to pending review and disappear from public discovery until approved again. Drafts remain drafts, and each product revision advances once. Record physical Android acceptance separately.

@@ -1177,6 +1177,39 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(relocateStore()).resolves.toEqual({ success: true });
   await expect(readRelocationProduct(listedProductId)).resolves.toMatchObject({ moderationRevision: 8 });
 
+  const draftDuringMove = {
+    name: "Synthetic draft during relocation", price: 15, category: "Other", weight: 300,
+  };
+  let pendingDraft: Promise<{ success: boolean; productId: number } | Error> | undefined;
+  await db.transaction(async (move) => {
+    await move.update(stores).set({ zone }).where(eq(stores.id, currencyStore.id));
+    await move.update(products).set({ zone }).where(eq(products.storeId, currencyStore.id));
+    pendingDraft = outsider.api.product.create.mutate(draftDuringMove).catch((error: Error) => error);
+    // Observe the blocked read on the same store before committing the new zone.
+    await vi.waitFor(async () => {
+      const [waiting] = await move.execute(sql`
+        SELECT ID FROM INFORMATION_SCHEMA.PROCESSLIST
+        WHERE ID <> CONNECTION_ID()
+          AND DB = DATABASE()
+          AND LOWER(INFO) LIKE 'select % from \`stores\`% for update'
+      `);
+      expect(waiting).not.toEqual([]);
+    }, { timeout: 3000, interval: 25 });
+  });
+  const savedDraft = await pendingDraft;
+  if (!savedDraft || savedDraft instanceof Error) {
+    throw new Error("Draft did not save after the store move", { cause: savedDraft });
+  }
+  await expect(readRelocationProduct(savedDraft.productId)).resolves.toMatchObject({
+    zone, status: "draft", isActive: false,
+  });
+  await expect(outsider.api.product.create.mutate({ ...draftDuringMove, zone: newStoreZone }))
+    .rejects.toMatchObject({ message: "Product zone must match the merchant store operating zone." });
+  const matchingDrafts = await db.select({ id: products.id }).from(products).where(and(
+    eq(products.storeId, currencyStore.id), eq(products.name, draftDuringMove.name),
+  ));
+  expect(matchingDrafts).toEqual([{ id: savedDraft.productId }]);
+
   // The earlier outside-merchant checks are complete. Reuse that disposable
   // identity as the buyer, without provisioning another QA account.
   await db.update(users).set({ dropiRole: "customer" }).where(eq(users.id, outsider.id));

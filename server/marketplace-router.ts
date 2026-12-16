@@ -393,7 +393,12 @@ export const productRouter = router({
       if (!user) throw new TRPCError({ code: "UNAUTHORIZED" });
 
       return db.transaction(async (tx) => {
-        const [store] = await tx.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
+        const [ownedStore] = await tx.select({ id: stores.id }).from(stores).where(eq(stores.ownerId, user.id)).limit(1);
+        if (!ownedStore) throw new Error("You must create a store first");
+
+        // Lock only this store and read its zone after any current relocation commits.
+        const [store] = await tx.select({ id: stores.id, type: stores.type, status: stores.status, zone: stores.zone })
+          .from(stores).where(and(eq(stores.id, ownedStore.id), eq(stores.ownerId, user.id))).for("update");
         if (!store) throw new Error("You must create a store first");
         if (store.status !== "active") throw new Error("Your store must be active to add products");
         if (store.type !== "internal") {

@@ -5,6 +5,12 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Save a new draft in the committed Marketplace store zone (#71)
+
+- In isolated MySQL, commit a store move while the HTTP draft request waits for the store row. Verify one private draft in the committed zone.
+- Submit the previous zone explicitly and verify that the request creates no additional draft.
+- Verify **Store → Add New Product → Save as Draft** on an authorized physical Android device separately.
+
 ## M1 — Save a Marketplace store relocation with its catalogue (#71)
 
 - In isolated HTTP/MySQL, fail an approved product write during a zone move and check rollback on the store, draft and approved listing. On retry, verify the new zone, pending review for the formerly approved item, unchanged draft status and one revision increment per listing. Repeating the same zone leaves the revision unchanged.
