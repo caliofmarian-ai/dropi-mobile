@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Store → Add New Product → Save as Draft**, drafts created during a store move use the committed operating zone. The server waits for the move before reading the zone and rejects a conflicting explicit zone from an older client. Physical Android acceptance is tracked in #71.
+
 In **Store → Store Setup → Save Changes**, changing the store zone saves the store and catalogue together. A failed product write keeps the former zone and listings. A successful move sends published products back to review and preserves drafts. Physical Android acceptance is tracked in #71.
 
 In **Store → Store Setup**, simultaneous first-store submissions from the same merchant save one store pending review. The second request directs the merchant to reopen the saved store. Creation still requires an active merchant and the existing approval step. Physical Android acceptance is tracked in #71.
