@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Save a Marketplace store relocation with its catalogue (#71)
+
+In isolated HTTP/MySQL, fail a product write during a store zone change. Verify the store and affected catalogue rows keep the previous zone, revision and visibility. Retry after removing the failure. Approved products move to pending review and disappear from public discovery until approved again. Drafts remain drafts, and each product revision advances once. Record physical Android acceptance separately.
+
 ## 2026-12-16 — Serialize first-store submissions from the same merchant (#71)
 
 In isolated HTTP/MySQL, send simultaneous requests with different store names using the same existing merchant. Check for one pending store and a recoverable conflict on the other request. Reopen the store and verify the winning name. A courier cannot create it. Record physical Android acceptance separately.

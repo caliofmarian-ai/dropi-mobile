@@ -1134,6 +1134,49 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     },
   })]);
 
+  const newStoreZone = "Synthetic relocated Marketplace QA";
+  const [{ id: listedProductId }] = await db.insert(products).values({
+    storeId: currencyStore.id, name: "Synthetic approved relocation item", zone, category: "Other",
+    price: "15.00", currency: "EUR", weight: "300.00", status: "approved", isActive: true, moderationRevision: 7,
+  }).$returningId();
+  const readRelocationProduct = (id: number) => outsider.api.product.getOwnedById.query({ id });
+  const draftBeforeMove = await readRelocationProduct(legacy.productId);
+  expect(draftBeforeMove).toMatchObject({ zone, status: "draft" });
+  if (!draftBeforeMove) throw new Error("Missing synthetic relocation draft");
+  const relocateStore = () => outsider.api.store.update.mutate({ zone: newStoreZone });
+  await db.execute(sql`
+    ALTER TABLE products ADD CONSTRAINT marketplace_store_move_qa_failure
+      CHECK (name <> 'Synthetic approved relocation item' OR zone <> 'Synthetic relocated Marketplace QA')
+  `);
+  try {
+    await expect(relocateStore()).rejects.toMatchObject({
+      data: { code: "INTERNAL_SERVER_ERROR" },
+      message: "Store changes could not be saved. Reopen Store Setup before trying again.",
+    });
+    await expect(outsider.api.store.getMyStore.query()).resolves.toMatchObject({ id: currencyStore.id, zone });
+    await expect(readRelocationProduct(legacy.productId)).resolves.toEqual(draftBeforeMove);
+    await expect(readRelocationProduct(listedProductId)).resolves.toMatchObject({
+      zone, status: "approved", isActive: true, moderationRevision: 7,
+    });
+    await expect(client().product.getById.query({ id: listedProductId, zone })).resolves.toMatchObject({ status: "approved" });
+  } finally {
+    await db.execute(sql`ALTER TABLE products DROP CONSTRAINT marketplace_store_move_qa_failure`);
+  }
+
+  await expect(relocateStore()).resolves.toEqual({ success: true });
+  await expect(outsider.api.store.getMyStore.query()).resolves.toMatchObject({ id: currencyStore.id, zone: newStoreZone });
+  await expect(readRelocationProduct(legacy.productId)).resolves.toMatchObject({
+    zone: newStoreZone, status: "draft", moderationRevision: draftBeforeMove.moderationRevision + 1,
+  });
+  await expect(readRelocationProduct(listedProductId)).resolves.toMatchObject({
+    zone: newStoreZone, status: "pending_review", isActive: false, moderationRevision: 8,
+  });
+  for (const publicZone of [zone, newStoreZone]) {
+    await expect(client().product.getById.query({ id: listedProductId, zone: publicZone })).resolves.toBeNull();
+  }
+  await expect(relocateStore()).resolves.toEqual({ success: true });
+  await expect(readRelocationProduct(listedProductId)).resolves.toMatchObject({ moderationRevision: 8 });
+
   // The earlier outside-merchant checks are complete. Reuse that disposable
   // identity as the buyer, without provisioning another QA account.
   await db.update(users).set({ dropiRole: "customer" }).where(eq(users.id, outsider.id));
