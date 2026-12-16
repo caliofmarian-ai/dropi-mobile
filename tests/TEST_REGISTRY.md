@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Confirm a Marketplace READY status on merchant retry (#103)
+
+- Isolated HTTP/MySQL verifies a concurrent same-merchant retry acknowledges the stored READY state without a second change, audit or notice. The customer retry and the merchant retry after courier acceptance still fail.
+- Check **Store → Order Queue → Mark as Ready (Colet)** on an authorized physical Android device separately.
+
 ## M1 — Confirm a Marketplace cancellation on customer retry (#103)
 
 - Isolated HTTP/MySQL submits simultaneous cancellations as the customer and retries with a different reason. The stored cancellation has its original reason, one state transition and one merchant notice. The admin path keeps its existing response to a repeated cancellation.

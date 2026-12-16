@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Confirm saved Marketplace READY on merchant retry (#103)
+
+In isolated HTTP/MySQL, send simultaneous READY requests as the merchant after a failed audit write is restored. Verify both responses report READY and there is a single transition, customer notice and courier notice. Check that the customer cannot acknowledge the merchant action and that the merchant cannot move an accepted order back to READY. Record physical Android acceptance separately.
+
 ## 2026-12-16 — Confirm saved Marketplace customer cancellation on retry (#103)
 
 In isolated HTTP/MySQL, send simultaneous cancellation requests for an initiated order as its customer, then retry with a different reason. Verify both requests confirm cancellation, the original reason remains, and there is one transition audit and one merchant notice. The existing pre-acceptance and actor rules still govern all state changes. Record physical Android acceptance separately.

@@ -1169,15 +1169,13 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   } finally {
     await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT marketplace_ready_qa_audit_failure`);
   }
-  const readyAttempts = await Promise.allSettled([markReady(), markReady()]);
-  expect(readyAttempts.filter(({ status }) => status === "fulfilled")).toEqual([
-    expect.objectContaining({ value: expect.objectContaining({
-      previousStatus: "preparing", status: "ready", readyPilotNotifications: 1,
-    }) }),
-  ]);
-  expect(readyAttempts.filter(({ status }) => status === "rejected")).toEqual([
-    expect.objectContaining({ reason: expect.objectContaining({ message: "Transition ready → ready is not allowed." }) }),
-  ]);
+  const readyAttempts = await Promise.all([markReady(), markReady()]);
+  expect(readyAttempts).toEqual(expect.arrayContaining([
+    expect.objectContaining({ previousStatus: "preparing", status: "ready", readyPilotNotifications: 1 }),
+    expect.objectContaining({ previousStatus: "ready", status: "ready", readyPilotNotifications: 0 }),
+  ]));
+  await expect(buyer.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "ready" }))
+    .rejects.toThrow("Transition ready → ready is not allowed.");
   await expect(readReadyOrder()).resolves.toMatchObject({ status: "ready" });
   // Force the transition records into the same second independently of runner speed.
   await db.update(auditLogs).set({ createdAt: new Date("2026-01-03T11:00:00Z") }).where(and(
@@ -1226,6 +1224,8 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(JSON.parse(notices[0].data ?? "null")).toMatchObject({ type: "order_ready", orderId: readyOrderId });
   await expect(courier.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "accepted" }))
     .resolves.toMatchObject({ previousStatus: "ready", status: "accepted", pilotId: courier.id });
+  await expect(markReady()).rejects.toThrow("Transition accepted → ready is not allowed.");
+  await expect(readReadyOrder()).resolves.toMatchObject({ status: "accepted" });
   await expect(readyCard()).resolves.toBeUndefined();
   const assignedOrders = await courier.api.operations.myMarketplacePilotOrders.query({ viewerId: courier.id });
   expect(assignedOrders.orders).toEqual(expect.arrayContaining([

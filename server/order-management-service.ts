@@ -373,20 +373,19 @@ export async function transitionMarketplaceOrder(input: {
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");
 
-  const { order, previousStatus, pilotId, completionProofId, alreadyCancelled } = await db.transaction(async (tx) => {
+  const { order, previousStatus, pilotId, completionProofId, alreadyApplied } = await db.transaction(async (tx) => {
     // Authorize against the current row while other submissions wait for this transition.
     const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).limit(1).for("update");
     if (!order) throw new Error("Order not found.");
 
     const previousStatus = order.status as OrderStatus;
-    if (
-      input.newStatus === "cancelled" &&
-      previousStatus === "cancelled" &&
-      input.actor.isActive &&
-      resolveOrderActorKind(input.actor) === "customer" &&
-      order.customerId === input.actor.id
-    ) {
-      return { order, previousStatus, pilotId: order.pilotId ?? null, completionProofId: null, alreadyCancelled: true };
+    const actorKind = resolveOrderActorKind(input.actor);
+    const isCustomerCancellation = previousStatus === "cancelled" &&
+      actorKind === "customer" && order.customerId === input.actor.id;
+    const isMerchantReady = previousStatus === "ready" &&
+      actorKind === "merchant" && order.merchantId === input.actor.id;
+    if (input.actor.isActive && input.newStatus === previousStatus && (isCustomerCancellation || isMerchantReady)) {
+      return { order, previousStatus, pilotId: order.pilotId ?? null, completionProofId: null, alreadyApplied: true };
     }
     const ownerQaFixture = readOwnerQaMissionMetadata(order.items);
     if (
@@ -515,10 +514,10 @@ export async function transitionMarketplaceOrder(input: {
         cause,
       });
     }
-    return { order, previousStatus, pilotId, completionProofId, alreadyCancelled: false };
+    return { order, previousStatus, pilotId, completionProofId, alreadyApplied: false };
   });
 
-  if (alreadyCancelled) {
+  if (alreadyApplied) {
     return { previousStatus, status: previousStatus, pilotId, readyPilotNotifications: 0, proofId: null };
   }
 
