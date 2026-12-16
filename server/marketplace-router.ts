@@ -211,11 +211,8 @@ export const storeRouter = router({
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
 
-      const user = ctx.user as any;
-      const [store] = await db.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
-      if (!store) throw new Error("Store not found");
-
-      const updateData: any = {};
+      const ownerId = ctx.user!.id;
+      const updateData: Partial<typeof stores.$inferInsert> = {};
       if (input.name) updateData.name = input.name;
       if (input.description !== undefined) updateData.description = input.description;
       if (input.externalUrl !== undefined) updateData.externalUrl = input.externalUrl;
@@ -228,21 +225,31 @@ export const storeRouter = router({
       if (input.coverImageUrl !== undefined) updateData.coverImageUrl = input.coverImageUrl;
       if (input.webhookUrl !== undefined) updateData.webhookUrl = input.webhookUrl;
 
-      await db.update(stores).set(updateData).where(eq(stores.id, store.id));
-      if (updateData.zone && !sameMarketplaceZone(updateData.zone, store.zone)) {
-        // Moving a store changes the market in which its listings are visible.
-        // Approved listings must be revalidated before becoming public in the new zone.
-        await db.update(products)
-          .set({ zone: updateData.zone, status: "pending_review", isActive: false, moderationRevision: nextModerationRevision })
-          .where(and(eq(products.storeId, store.id), eq(products.status, "approved")));
-        await db.update(products)
-          .set({ zone: updateData.zone, moderationRevision: nextModerationRevision })
-          .where(and(eq(products.storeId, store.id), or(
-            eq(products.status, "draft"),
-            eq(products.status, "pending_review"),
-            eq(products.status, "rejected"),
-            eq(products.status, "suspended"),
-          )));
+      try {
+        await db.transaction(async (tx) => {
+          const [store] = await tx.select({ id: stores.id, zone: stores.zone }).from(stores)
+            .where(eq(stores.ownerId, ownerId)).limit(1).for("update");
+          if (!store) throw new TRPCError({ code: "NOT_FOUND", message: "Store not found." });
+
+          await tx.update(stores).set(updateData).where(eq(stores.id, store.id));
+          if (updateData.zone && !sameMarketplaceZone(updateData.zone, store.zone)) {
+            // Move current drafts and review records before adding approved products to the queue.
+            // Each affected product advances its review revision once.
+            await tx.update(products)
+              .set({ zone: updateData.zone, moderationRevision: nextModerationRevision })
+              .where(and(eq(products.storeId, store.id), inArray(products.status, ["draft", "pending_review", "rejected", "suspended"])));
+            await tx.update(products)
+              .set({ zone: updateData.zone, status: "pending_review", isActive: false, moderationRevision: nextModerationRevision })
+              .where(and(eq(products.storeId, store.id), eq(products.status, "approved")));
+          }
+        });
+      } catch (cause) {
+        if (cause instanceof TRPCError) throw cause;
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "Store changes could not be saved. Reopen Store Setup before trying again.",
+          cause,
+        });
       }
       return { success: true };
     }),

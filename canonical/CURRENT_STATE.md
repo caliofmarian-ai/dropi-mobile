@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Store → Store Setup → Save Changes**, changing the store zone saves the store and catalogue together. A failed product write keeps the former zone and listings. A successful move sends published products back to review and preserves drafts. Physical Android acceptance is tracked in #71.
+
 In **Store → Store Setup**, simultaneous first-store submissions from the same merchant save one store pending review. The second request directs the merchant to reopen the saved store. Creation still requires an active merchant and the existing approval step. Physical Android acceptance is tracked in #71.
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, the server requires a nonblank reason to reject a pending offer. A rejected request without a reason leaves the offer in the queue. A valid rejection stores the same trimmed reason on the offer and its decision audit. Physical Android acceptance is tracked in #364.
