@@ -67,8 +67,23 @@ describe("canonical Marketplace order integration", () => {
     expect(text).toContain("trpc.operations.myOrderTimeline.useQuery");
     expect(text).toContain("trpc.operations.transitionOrder.useMutation");
     expect(text).toContain('newStatus: "cancelled"');
-    expect(text).toContain("Verified History");
-    expect(text).toContain("getMarketplaceOrderHistoryLabel(event.action, event.details)");
+    expect(text).toContain("<MarketplaceOrderHistory");
+  });
+
+  it("shares verified history with the order's signed-in merchant and refreshes it after a transition", () => {
+    const merchant = source("app/merchant-order/[id].tsx");
+    const history = source("components/marketplace-order-history.tsx");
+    expect(merchant).toMatch(/user\?\.dropiRole === "merchant" && order\?\.merchantId === viewerId/);
+    expect(merchant).toMatch(/myOrderTimeline\.useQuery\(\s*\{ orderId, viewerId \},\s*\{ enabled: canReadTimeline \}/);
+    expect(merchant).toContain("{canReadTimeline && (");
+    expect(merchant).toContain("<MarketplaceOrderHistory");
+    expect(merchant).toContain("onSuccess: refreshOrder");
+    expect(merchant).toContain("timelineQuery.isSuccess && !timelineQuery.isPaused");
+    expect(merchant).toContain("refetchTimeline({ cancelRefetch: false })");
+    expect(history).toContain("Verified History");
+    expect(history).toContain("Order history unavailable");
+    expect(history).toContain("No audit events recorded yet.");
+    expect(history).toContain("getMarketplaceOrderHistoryLabel(event.action, event.details)");
   });
 
   it("labels the exact stored transitions even when a delivery followed a fallback", () => {

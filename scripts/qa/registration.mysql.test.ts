@@ -1684,6 +1684,8 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const [unrelatedOrder] = await db.insert(orders).values({
     orderUid: randomUUID(), createdAt: historyTime, customerId: admin.id, merchantId: crossChannel.id, status: "completed",
   }).$returningId();
+  await expect(owner.api.operations.myOrderTimeline.query({ viewerId: owner.id, orderId: unrelatedOrder.id }))
+    .rejects.toThrow("Order timeline not accessible for current user");
   const expectedFirstPage = [readyOrderId, ...tiedHistory.slice(2).reverse().map(({ id }) => id)];
   const firstPages = await Promise.all([readHistory(buyer), readHistory(owner)]);
   for (const page of firstPages) {

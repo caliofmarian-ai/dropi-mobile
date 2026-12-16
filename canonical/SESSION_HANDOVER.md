@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Show verified Marketplace order history to merchants (#103)
+
+On a compatible Android build, open **Store → Order Queue → Order details → Verified History** as the owning merchant and verify recorded transitions and retry states. The shared section renders the same ordered audit events already used in customer details. HTTP/MySQL verifies owner access and denies a different merchant. Physical acceptance remains open.
+
 ## 2026-12-16 — Confirm a saved Marketplace delivery proof on retry (#103)
 
 In isolated HTTP/MySQL, send simultaneous completion requests with equivalent proof fields. Verify both return the same saved proof ID, with one completion event, one status audit and one notice per participant. Reject changed evidence or a different actor. Physical Android acceptance remains open.

@@ -296,7 +296,9 @@ describe("Marketplace order transport authority", () => {
     const detail = readFileSync("app/order/[id].tsx", "utf8");
     expect(detail).toContain("timelineQuery.isSuccess && !timelineQuery.isPaused");
     expect(detail).toContain("traceQuery.isSuccess && !traceQuery.isPaused");
-    expect(detail).toMatch(/!auditEvents \? \([\s\S]*?Order history unavailable[\s\S]*?timelineQuery\.refetch\(\)[\s\S]*?auditEvents.length === 0/);
+    const history = readFileSync("components/marketplace-order-history.tsx", "utf8");
+    expect(detail).toMatch(/<MarketplaceOrderHistory\s+events=\{auditEvents\}[\s\S]*?timelineQuery\.refetch\(\)/);
+    expect(history).toMatch(/!events \? \([\s\S]*?Order history unavailable[\s\S]*?onRetry=\{onRetry\}[\s\S]*?events.length === 0/);
     expect(detail).toMatch(/!operationalTrace \? \([\s\S]*?Operational evidence unavailable[\s\S]*?traceQuery\.refetch\(\)[\s\S]*?operationalTrace.telemetry.length/);
   });
 
@@ -310,7 +312,12 @@ describe("Marketplace order transport authority", () => {
     expect(source).toMatch(/(?:orders|order)Query\.isError \|\| (?:orders|order)Query\.isPaused/);
     expect(source).toContain("MarketplaceOrderReadFeedback");
     for (const message of messages) expect(source).toContain(message);
-    expect(source).toMatch(/(?:orders|order)Query\.refetch\(\)/);
+    if (path === "app/merchant-order/[id].tsx") {
+      expect(source).toContain("onRetry={refreshOrder}");
+      expect(source).toMatch(/refetch: refetchOrder \} = orderQuery[\s\S]*?refetchOrder\(\{ cancelRefetch: false \}\)/);
+    } else {
+      expect(source).toMatch(/(?:orders|order)Query\.refetch\(\)/);
+    }
   });
 
   it("uses only the persisted assignment in the affected Android views", () => {
@@ -328,8 +335,8 @@ describe("Marketplace order transport authority", () => {
     const merchant = readFileSync("app/merchant-order/[id].tsx", "utf8");
     expect(customer).toMatch(/refreshOrder = useCallback\(\(\) => \{[\s\S]*?refetchOrder\(\{ cancelRefetch: false \}\)[\s\S]*?refetchTimeline\(\{ cancelRefetch: false \}\)[\s\S]*?refetchTrace\(\{ cancelRefetch: false \}\)/);
     expect(customer).toMatch(/<RefreshControl\s+refreshing=\{orderQuery\.isFetching \|\| timelineQuery\.isFetching \|\| traceQuery\.isFetching\}\s+onRefresh=\{refreshOrder\}/);
-    expect(merchant).toMatch(/refreshOrder = useCallback\(\(\) => \{\s*void refetchOrder\(\{ cancelRefetch: false \}\);/);
-    expect(merchant).toMatch(/<RefreshControl refreshing=\{orderQuery\.isFetching\} onRefresh=\{refreshOrder\}/);
+    expect(merchant).toMatch(/refreshOrder = useCallback\(async \(\) => \{[\s\S]*?refetchOrder\(\{ cancelRefetch: false \}\)[\s\S]*?refetchTimeline\(\{ cancelRefetch: false \}\)/);
+    expect(merchant).toMatch(/<RefreshControl refreshing=\{orderQuery\.isFetching \|\| timelineQuery\.isFetching\} onRefresh=\{refreshOrder\}/);
     expect(customer).toContain("useRefreshOnForeground(canReadOrder, refreshOrder)");
     expect(merchant).toContain("useRefreshOnForeground(canReadOrder, refreshOrder)");
     expect(customer).toContain("onRetry={refreshOrder}");
@@ -373,7 +380,7 @@ describe("Marketplace order transport authority", () => {
     expect(steps).not.toMatch(/"cancelled"|"fallback"/);
     expect(detail).toContain('order.status === "completed" ? -1 : TIMELINE_STEPS.indexOf(order.status)');
     expect(detail).toMatch(/currentStep < 0 \? [\s\S]*?ORDER_STATUS_LABELS\[order.status\][\s\S]*?: TIMELINE_STEPS.map/);
-    expect(detail).toContain("Verified History");
+    expect(detail).toContain("<MarketplaceOrderHistory");
     expect(ORDER_STATUS_LABELS.in_execution).toBe("In Delivery");
   });
 });
