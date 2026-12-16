@@ -8,7 +8,6 @@ import {
 } from "../drizzle/operational-trace-schema";
 import {
   ATTESTATION_KINDS,
-  RECEPTION_METHODS,
   TRACE_CHANNELS,
   TRACE_EVENT_TYPES,
   TRACE_TARGET_TYPES,
@@ -20,7 +19,6 @@ import { getDb } from "./db";
 type TraceChannel = (typeof TRACE_CHANNELS)[number];
 type TraceTargetType = (typeof TRACE_TARGET_TYPES)[number];
 type TraceEventType = (typeof TRACE_EVENT_TYPES)[number];
-type ReceptionMethod = (typeof RECEPTION_METHODS)[number];
 type AttestationKind = (typeof ATTESTATION_KINDS)[number];
 
 function canonicalize(value: unknown): unknown {
@@ -121,6 +119,40 @@ export async function recordTelemetrySample(input: {
   return { evidenceHash, recordedAt };
 }
 
+function storedCompletionProofFields(proof: CompletionProofInput) {
+  const coordinate = (value: number | null | undefined) =>
+    value == null ? null : Number(value.toFixed(8)).toFixed(8);
+  return {
+    receptionMethod: proof.receptionMethod,
+    artifactUrl: proof.artifactUrl?.trim() || null,
+    artifactHash: proof.artifactHash?.trim() || null,
+    notes: proof.notes?.trim() || null,
+    latitude: coordinate(proof.latitude),
+    longitude: coordinate(proof.longitude),
+  };
+}
+
+export async function findMatchingMarketplaceCompletionProof(
+  db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
+  orderId: number,
+  courierId: number,
+  recipientId: number,
+  proof: CompletionProofInput,
+): Promise<number | null> {
+  const expected = storedCompletionProofFields(assertCompletionProof(proof));
+  const [saved, extra] = await db.select().from(deliveryProofs).where(and(
+    eq(deliveryProofs.channel, "C1"), eq(deliveryProofs.targetType, "order"), eq(deliveryProofs.targetId, orderId),
+  )).limit(2);
+
+  if (!saved || extra || saved.recordedByUserId !== courierId || saved.recipientUserId !== recipientId) {
+    return null;
+  }
+  return saved.receptionMethod === expected.receptionMethod &&
+    saved.artifactUrl === expected.artifactUrl && saved.artifactHash === expected.artifactHash &&
+    saved.notes === expected.notes && saved.latitude === expected.latitude && saved.longitude === expected.longitude
+    ? saved.id : null;
+}
+
 export async function createDeliveryProofWithDb(db: any, input: {
   channel: TraceChannel;
   targetType: TraceTargetType;
@@ -151,14 +183,9 @@ export async function createDeliveryProofWithDb(db: any, input: {
       channel: input.channel,
       targetType: input.targetType,
       targetId: input.targetId,
-      receptionMethod: proof.receptionMethod as ReceptionMethod,
       recordedByUserId: input.recordedByUserId,
       recipientUserId: input.recipientUserId ?? null,
-      artifactUrl: proof.artifactUrl?.trim() || null,
-      artifactHash: proof.artifactHash?.trim() || null,
-      notes: proof.notes?.trim() || null,
-      latitude: proof.latitude != null ? proof.latitude.toFixed(8) : null,
-      longitude: proof.longitude != null ? proof.longitude.toFixed(8) : null,
+      ...storedCompletionProofFields(proof),
       evidenceHash,
       completedAt,
     })

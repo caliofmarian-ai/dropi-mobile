@@ -1550,14 +1550,44 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(startNotices.map(({ userId }) => userId).sort((a, b) => a - b))
     .toEqual([buyer.id, owner.id].sort((a, b) => a - b));
   await expect(acceptOrder()).rejects.toThrow("Transition in_execution → accepted is not allowed.");
-  const complete = await courier.api.operations.transitionOrder.mutate({
-    orderId: readyOrderId,
-    newStatus: "completed",
-    completionProof: { receptionMethod: "personal_handover", notes: "Synthetic delivery evidence" },
+  const completionProof = {
+    receptionMethod: "personal_handover" as "personal_handover" | "leave_at_door", notes: "Synthetic delivery evidence",
+    artifactUrl: "https://example.invalid/synthetic-proof", artifactHash: "synthetic-hash",
+    latitude: -0.000000001, longitude: 24.12,
+  };
+  const submitCompletion = (proof: typeof completionProof) => courier.api.operations.transitionOrder.mutate({
+    orderId: readyOrderId, newStatus: "completed", completionProof: proof,
   });
-  expect(complete).toMatchObject({ previousStatus: "in_execution", status: "completed", proofId: expect.any(Number) });
+  const completions = await Promise.all([
+    submitCompletion(completionProof),
+    submitCompletion({ ...completionProof, notes: " Synthetic delivery evidence ", latitude: 0 }),
+  ]);
+  const proofId = completions[0].proofId!;
+  expect(proofId).toBeGreaterThan(0);
+  expect(completions).toEqual(expect.arrayContaining([
+    expect.objectContaining({ previousStatus: "in_execution", status: "completed", proofId }),
+    expect.objectContaining({ previousStatus: "completed", status: "completed", proofId }),
+  ]));
+  for (const change of [
+    { notes: "A different note" }, { artifactUrl: "https://example.invalid/another-proof" },
+    { artifactHash: "another-hash" }, { longitude: 24.13 }, { latitude: 0.001 },
+    { receptionMethod: "leave_at_door" as const },
+  ]) {
+    await expect(submitCompletion({ ...completionProof, ...change })).rejects.toMatchObject({ data: { code: "CONFLICT" } });
+  }
+  await expect(buyer.api.operations.transitionOrder.mutate({
+    orderId: readyOrderId, newStatus: "completed", completionProof,
+  })).rejects.toThrow("Transition completed → completed is not allowed.");
+  const finishAudits = (await readReadyTimeline()).events.filter(({ action, details }) =>
+    action === "order.status_transition" && details && typeof details === "object" &&
+    "newStatus" in details && details.newStatus === "completed");
+  expect(finishAudits).toHaveLength(1);
+  const completionNotices = await db.select({ userId: inAppNotifications.userId }).from(inAppNotifications).where(
+    eq(inAppNotifications.body, `${readyOrderUid}: in execution → completed.`),
+  );
+  expect(completionNotices.map(({ userId }) => userId).sort((a, b) => a - b))
+    .toEqual([buyer.id, owner.id].sort((a, b) => a - b));
   await expect(startDelivery()).rejects.toThrow("Transition completed → in_execution is not allowed.");
-  const proofId = complete.proofId!;
   const confirm = () => buyer.api.operations.confirmOrderReceipt.mutate({ orderId: readyOrderId, proofId });
   expect(await Promise.all([confirm(), confirm()])).toEqual(expect.arrayContaining([
     { confirmed: true, alreadyConfirmed: false },
@@ -1572,6 +1602,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     ]),
   })]);
   expect(buyerTrace.proofs[0].attestations).toHaveLength(2);
+  expect(buyerTrace.events.filter(({ eventType }) => eventType === "delivery_completed")).toHaveLength(1);
   await expect(buyer.api.operations.myOrders.query({ viewerId: buyer.id, view: "history" }))
     .resolves.toMatchObject({ orders: [expect.objectContaining({ id: readyOrderId, status: "completed" })] });
 

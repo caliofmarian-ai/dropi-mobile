@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-16 — Confirm a saved Marketplace delivery proof on retry (#103)
+
+In isolated HTTP/MySQL, send simultaneous completion requests with equivalent proof fields. Verify both return the same saved proof ID, with one completion event, one status audit and one notice per participant. Reject changed evidence or a different actor. Physical Android acceptance remains open.
+
 ## 2026-12-16 — Confirm a saved Marketplace pickup on retry (#103)
 
 In isolated HTTP/MySQL, send simultaneous start requests from the assigned verified courier. Verify two confirmations and one pickup, audit and notice per participant. Reject a buyer, a courier whose verification has expired and a retry after completion. Physical Android acceptance remains open.
