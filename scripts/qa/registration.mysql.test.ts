@@ -1419,9 +1419,23 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     expect.objectContaining({ previousStatus: "ready", status: "accepted", pilotId: courier.id }),
     expect.objectContaining({ previousStatus: "accepted", status: "accepted", pilotId: courier.id }),
   ]));
-  for (const other of [buyer, crossChannel]) {
-    await expect(other.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "accepted" }))
-      .rejects.toThrow("Transition accepted → accepted is not allowed.");
+  const acceptAs = (account: typeof courier) =>
+    account.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "accepted" });
+  await expect(acceptAs(buyer)).rejects.toThrow("Transition accepted → accepted is not allowed.");
+  await expect(acceptAs(crossChannel)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+
+  // Reuse the other disposable courier to exercise the assignment check after
+  // the normal role/channel gate, then restore its earlier test role context.
+  const [{ id: otherLicence }] = await db.insert(verifications).values({
+    userId: crossChannel.id, documentType: "driving_license", status: "approved",
+    reviewedBy: admin.id, reviewedAt: new Date(), expiryDate: new Date(Date.now() + 86_400_000),
+  }).$returningId();
+  try {
+    await db.update(users).set({ channel: "C1" }).where(eq(users.id, crossChannel.id));
+    await expect(acceptAs(crossChannel)).rejects.toThrow("Transition accepted → accepted is not allowed.");
+  } finally {
+    await db.update(users).set({ channel: "C2" }).where(eq(users.id, crossChannel.id));
+    await db.delete(verifications).where(eq(verifications.id, otherLicence));
   }
   const acceptedAudits = (await readReadyTimeline()).events.filter(({ action, details }) =>
     action === "order.status_transition" && details && typeof details === "object" &&
