@@ -170,10 +170,10 @@ export default function MarketplaceOverviewScreen() {
             colors={colors}
           />
           <ActionButton
-            title="Manage Stores"
-            subtitle="View, approve, or suspend merchant stores"
+            title="Review Stores"
+            subtitle="See store zones and review status"
             icon="🏬"
-            onPress={() => router.push("/admin/marketplace-overview" as any)}
+            onPress={() => router.push("/admin/marketplace-stores" as any)}
             colors={colors}
           />
           <ActionButton

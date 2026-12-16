@@ -14,6 +14,7 @@ on:
       - app/merchant/store-setup.tsx
       - app/merchant/product/[id].tsx
       - app/admin/marketplace-overview.tsx
+      - app/admin/marketplace-stores.tsx
       - tests/marketplace-policy.test.ts
       - tests/marketplace-controls-contract.test.ts
       - .github/workflows/validate-marketplace-controls-pr.yml

@@ -478,6 +478,23 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(savedStores).toEqual([expect.objectContaining({ name: competingDrafts[createdIndex].name, status: "pending" })]);
   const [currencyStore] = savedStores;
   await expect(outsider.api.store.getMyStore.query()).resolves.toMatchObject(currencyStore);
+  const reviewTime = new Date("2026-01-03T11:00:00Z");
+  await db.update(stores).set({ createdAt: reviewTime }).where(inArray(stores.id, [store.id, currencyStore.id]));
+  const storeQueueInput = { viewerId: admin.id, status: "pending" as const, limit: 1 };
+  await expect(client().store.adminList.query(storeQueueInput)).rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
+  await expect(outsider.api.store.adminList.query(storeQueueInput)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(admin.api.store.adminList.query({ ...storeQueueInput, viewerId: outsider.id }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(admin.api.store.adminList.query(storeQueueInput)).resolves.toEqual({
+    stores: [{ ...currencyStore, type: "internal", zone, category: "Other", trustScore: 0, createdAt: reviewTime }],
+    total: 2,
+  });
+  await expect(admin.api.store.adminList.query({ ...storeQueueInput, offset: 1 })).resolves.toMatchObject({
+    stores: [{ id: store.id, type: "external", status: "pending", zone }], total: 2,
+  });
+  await expect(admin.api.store.adminList.query({ ...storeQueueInput, status: "closed" }))
+    .resolves.toEqual({ stores: [], total: 0 });
+
   // Activate the synthetic store for the existing catalogue scenarios.
   await db.update(stores).set({ status: "active" }).where(eq(stores.id, currencyStore.id));
   const catalogueItem = { name: "Synthetic currency item", price: 250.75, category: "Other", weight: 300 };

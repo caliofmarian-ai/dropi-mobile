@@ -304,22 +304,37 @@ export const storeRouter = router({
       return { stores: results, total: countResult?.count || 0 };
     }),
 
-  // Admin: List all stores (including pending)
+  // Admin: Review the recorded status of Marketplace stores.
   adminList: adminProcedure
     .input(z.object({
+      viewerId: z.number().int().positive().optional(),
       status: z.enum(["pending", "active", "suspended", "closed"]).optional(),
-      limit: z.number().min(1).max(100).default(50),
-      offset: z.number().min(0).default(0),
+      limit: z.number().int().min(1).max(100).default(50),
+      offset: z.number().int().min(0).default(0),
     }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      if (input.viewerId !== undefined && input.viewerId !== ctx.user?.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "This store list belongs to another account." });
+      }
       const db = await getDb();
-      if (!db) return { stores: [], total: 0 };
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace stores could not be loaded." });
 
       const where = input.status ? eq(stores.status, input.status) : undefined;
-      const results = await db.select().from(stores).where(where).orderBy(desc(stores.createdAt)).limit(input.limit).offset(input.offset);
-      const [countResult] = await db.select({ count: sql<number>`count(*)` }).from(stores).where(where);
-
-      return { stores: results, total: countResult?.count || 0 };
+      return db.transaction(async (tx) => {
+        const results = await tx.select({
+          id: stores.id,
+          name: stores.name,
+          type: stores.type,
+          zone: stores.zone,
+          category: stores.category,
+          status: stores.status,
+          trustScore: stores.trustScore,
+          createdAt: stores.createdAt,
+        }).from(stores).where(where)
+          .orderBy(desc(stores.createdAt), desc(stores.id)).limit(input.limit).offset(input.offset);
+        const [countResult] = await tx.select({ count: sql<number>`count(*)` }).from(stores).where(where);
+        return { stores: results, total: Number(countResult?.count ?? 0) };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
 
   // Admin: Approve store
