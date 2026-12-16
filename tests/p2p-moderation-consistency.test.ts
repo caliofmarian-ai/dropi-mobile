@@ -50,6 +50,9 @@ function moderator(id: number) {
 function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSafety"> & {
   attestationData: Partial<typeof listing.attestationData> | null;
   foodSafety: unknown;
+  moderatedBy?: number;
+  moderationNote?: string;
+  moderatedAt?: Date;
 } = listing, photoCount = 1) {
   const where = vi.fn<(condition: SQL) => Promise<[{ affectedRows: number }]>>();
   const set = vi.fn(() => ({ where }));
@@ -153,6 +156,21 @@ describe("Community Offer moderation consistency", () => {
       .resolves.toEqual({ success: true, status: "rejected" });
     expect(where.photoFilter).not.toHaveBeenCalled();
     expect(where.approvalRead).not.toHaveBeenCalled();
+  });
+
+  it("confirms the saved rejection only for its reviewer and original reason", async () => {
+    const where = mockListingStore({
+      ...listing, status: "rejected", moderatedBy: 1, moderationNote: "Missing item photo",
+      moderatedAt: new Date("2026-01-03T11:00:00Z"),
+    });
+    const retry = { listingId: 11, action: "reject", note: "  Missing item photo  " } as const;
+
+    await expect(moderator(1).moderateCommunityOffer(retry)).resolves.toEqual({ success: true, status: "rejected" });
+    await expect(moderator(2).moderateCommunityOffer(retry)).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(moderator(1).moderateCommunityOffer({ ...retry, note: "" })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(moderator(1).moderateCommunityOffer({ ...retry, note: "Different reason" })).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(where).not.toHaveBeenCalled();
+    expect(where.insert).not.toHaveBeenCalled();
   });
 
   it("fails the approval when the final read reports that the listing expired", async () => {

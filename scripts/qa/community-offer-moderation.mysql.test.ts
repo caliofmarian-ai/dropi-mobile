@@ -232,10 +232,27 @@ it("requires the offer photos and records each moderation decision together with
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     await db.update(p2pListingMedia).set({ ownerId: seller.id }).where(eq(p2pListingMedia.mediaUid, photoId));
   }
-  await expect(caller.moderateCommunityOffer(reject)).resolves.toEqual({ success: true, status: "rejected" });
-  const [rejected] = await db.select({ status: p2pCommunityListings.status, note: p2pCommunityListings.moderationNote })
-    .from(p2pCommunityListings).where(eq(p2pCommunityListings.id, source.id));
-  expect(rejected).toEqual({ status: "rejected", note: "No photo." });
+  const expectedRejection = { success: true, status: "rejected" };
+  await expect(Promise.all([
+    caller.moderateCommunityOffer(reject),
+    caller.moderateCommunityOffer({ ...reject, note: "No photo." }),
+  ])).resolves.toEqual([expectedRejection, expectedRejection]);
+  const readRejection = () => db.select({
+    status: p2pCommunityListings.status,
+    note: p2pCommunityListings.moderationNote,
+    reviewerId: p2pCommunityListings.moderatedBy,
+    reviewedAt: p2pCommunityListings.moderatedAt,
+  }).from(p2pCommunityListings).where(eq(p2pCommunityListings.id, source.id));
+  const savedRejection = await readRejection();
+  expect(savedRejection).toEqual([{ status: "rejected", note: "No photo.", reviewerId: reviewer.id, reviewedAt: expect.any(Date) }]);
+  await expect(caller.moderateCommunityOffer(reject)).resolves.toEqual(expectedRejection);
+  await expect(caller.moderateCommunityOffer({ ...reject, note: "Different reason." }))
+    .rejects.toMatchObject({ code: "CONFLICT" });
+  await expect(caller.moderateCommunityOffer({ ...approve, listingId: source.id }))
+    .rejects.toMatchObject({ code: "CONFLICT" });
+  await expect(readRejection()).resolves.toEqual(savedRejection);
+  await expect(caller.publicCommunityOffers({ zone, listingId: source.id }))
+    .resolves.toEqual({ offers: [], total: 0 });
   expect(await readDecisionAudits()).toEqual(expect.arrayContaining([
     expect.objectContaining({ action: "p2p.community_offer.approved", resourceId: String(candidate.id), channel: "C1" }),
     expect.objectContaining({ action: "p2p.community_offer.rejected", resourceId: String(source.id), channel: "C1",
