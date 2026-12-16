@@ -1495,6 +1495,47 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     deliveryMode: "drone", vehicleType: "drone", vehicleId: "Synthetic historical aircraft",
   });
 
+  const oldAircraft = "Synthetic historical aircraft";
+  const correctedAircraft = "Synthetic corrected aircraft";
+  const completedOrder = eq(orders.id, readyOrderId);
+  const completedLeg = eq(deliveries.deliveryUid, deliveryUid);
+  const correctAssignment = (pilotId: number, droneId: string) => db.transaction(async (tx) => {
+    await tx.update(orders).set({ pilotId }).where(completedOrder);
+    await tx.update(deliveries).set({ pilotId, droneId }).where(completedLeg);
+  });
+  const readCompletedDetail = () => buyer.api.operations.myOrderById.query({ viewerId: buyer.id, id: readyOrderId });
+  const readCompletedPage = async () => {
+    const { orders: history } = await owner.api.operations.myOrders.query({ viewerId: owner.id, view: "history" });
+    return history.find(({ id }) => id === readyOrderId);
+  };
+  for (const read of [readCompletedDetail, readCompletedPage]) {
+    let corrected = false;
+    const beforeDeliveryRead = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
+      const prepared: ReturnType<typeof prepareSelect> = Reflect.apply(prepareSelect, this, []);
+      if (this.toSQL().sql.includes(' from `deliveries` where')) {
+        const execute = prepared.execute.bind(prepared);
+        vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
+          await correctAssignment(crossChannel.id, correctedAircraft);
+          corrected = true;
+          return execute(values);
+        });
+      }
+      return prepared;
+    });
+    try {
+      await expect(read()).resolves.toMatchObject({
+        pilotId: courier.id, transportAssignment: { vehicleId: oldAircraft },
+      });
+      expect(corrected).toBe(true);
+    } finally {
+      beforeDeliveryRead.mockRestore();
+    }
+    await expect(read()).resolves.toMatchObject({
+      pilotId: crossChannel.id, transportAssignment: { vehicleId: correctedAircraft },
+    });
+    await correctAssignment(courier.id, oldAircraft);
+  }
+
   // Keep the cursor between tied order timestamps. A new completion should
   // appear on refresh without shifting the older page for either participant.
   const [currentHistoryOrder] = await db.select({ createdAt: orders.createdAt }).from(orders).where(eq(orders.id, readyOrderId));
