@@ -40,3 +40,17 @@ it("distinguishes a failed storefront read from an absent store", async () => {
   getDb.mockResolvedValueOnce({ select: () => query });
   await expect(stores.getById(input)).resolves.toBeNull();
 });
+
+it("distinguishes a failed merchant store read from a confirmed first-store state", async () => {
+  const merchant = storeRouter.createCaller({
+    ...context,
+    user: { id: 11, role: "user", dropiRole: "merchant", channel: "C1", isActive: true } as TrpcContext["user"],
+  });
+  getDb.mockResolvedValueOnce(null);
+  await expect(merchant.getMyStore({ viewerId: 11 })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  await expect(merchant.getMyStore({ viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+  const query = { from: () => query, where: () => query, limit: async () => [] };
+  getDb.mockResolvedValueOnce({ select: () => query });
+  await expect(merchant.getMyStore({ viewerId: 11 })).resolves.toBeNull();
+});

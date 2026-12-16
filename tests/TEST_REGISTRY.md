@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Open store management from the merchant order queue (#71)
+
+- In isolated HTTP/MySQL, verify the existing merchant can read their store with and without the account scope, another account scope is denied, and a successful lookup without a store returns null. Verify a database-unavailable read returns an error.
+- On an authorized Android build containing the change, open **Store → Manage store**, check access to **Store Setup**, products and **Customer Reviews**, then return to the order queue. Check retry after a failed read and the first-store entry separately.
+
 ## M1 — Clear optional Marketplace store details (#71)
 
 - In isolated HTTP/MySQL, verify a merchant saves trimmed values, omitted fields are preserved and explicit null or whitespace clears the fields. Check the public storefront, approved product state and a previous order’s pickup snapshot.
