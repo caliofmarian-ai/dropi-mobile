@@ -81,6 +81,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 - In isolated HTTP/MySQL, read an approved listing that retains decision metadata. Public product details and the store catalogue carry the saved price, stock and image without the private decision fields. Owner details and the moderation queue keep those fields.
 - Check **Marketplace → Product details → View store** and the authorized product views on Android separately.
 
+## M1 — Confirm an already recorded Marketplace pickup (#103)
+
+- In isolated HTTP/MySQL, send simultaneous requests to start the same accepted order. Verify both acknowledge IN_EXECUTION, with one custody transfer, one transition audit and one notice per participant. A buyer, an expired courier verification and a retry after completion are refused.
+- On authorized Android, verify **Mission Radar → Confirm pickup & start delivery** reloads the assigned card after a retry. Record physical verification separately.
+
 ## M1 — Confirm voluntary Marketplace acceptance on courier retry (#103)
 
 - In isolated HTTP/MySQL, send concurrent voluntary accepts from the courier on a READY order. Verify both responses confirm the same assignment, with one custody event, one status audit and one notice per participant. Reject a different account and a late acceptance after execution starts.

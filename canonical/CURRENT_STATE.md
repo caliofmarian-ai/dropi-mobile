@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Mission Radar → Confirm pickup & start delivery**, an active, verified courier can repeat their start request while the assigned order is IN_EXECUTION. DROPi returns the saved state without recording a second pickup, audit entry or participant notice. A completed order cannot be reopened by a late retry. Physical acceptance remains tracked in #103.
+
 In **Mission Radar → Accept Voluntarily**, the same active, verified courier can repeat an acceptance while their order remains ACCEPTED. DROPi returns the saved assignment so the app refreshes the available and assigned lists. The retry adds no assignment event, audit entry or participant notice. Physical acceptance remains tracked in #103.
 
 In the courier **Active Deliveries** tab, assigned Marketplace order status and its recorded vehicle are read from one committed database snapshot. A concurrent change appears on the next refresh. The existing Android client uses the same response. Physical acceptance remains tracked in #425.
