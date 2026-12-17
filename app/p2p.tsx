@@ -234,6 +234,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const [isSubmittingOffer, setIsSubmittingOffer] = useState(false);
   const [isCheckingOfferSubmission, setIsCheckingOfferSubmission] = useState(false);
   const [canCheckOfferSubmission, setCanCheckOfferSubmission] = useState(false);
+  const [recoveredOffer, setRecoveredOffer] = useState<{ listingId: number; token: string | null } | null>(null);
   const [category, setCategory] = useState("");
   const [priceCurrency, setPriceCurrency] = useState<CommunityOfferCurrency>();
   const [pendingPriceCurrency, setPendingPriceCurrency] = useState<CommunityOfferCurrency>();
@@ -345,6 +346,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const offerSubmitDisabled = !offerAttemptKey || photoControlsDisabled || isCheckingOfferSubmission || offerRequirements.length > 0;
   const offerHistoryUnavailable = offersQuery.isError || offersQuery.isPaused;
   const offerHistory = isFocused && offersQuery.isSuccess && !offerHistoryUnavailable && !offersQuery.isFetching ? offersQuery.data : [];
+  const recoveredListingId = recoveredOffer && isCurrentSession(recoveredOffer.token) ? recoveredOffer.listingId : null;
   const ownOffers = offerHistory.filter((offer) => offer.ownerId === user?.id).map((offer) => ({
     offer,
     canClose: offer.status === "pending_review" || offer.status === "approved",
@@ -502,8 +504,9 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       if (!saved) {
         return Alert.alert("No submission confirmed yet", "You can retry with the same draft. If DROPi already saved it, the retry will find the existing offer.");
       }
+      setRecoveredOffer({ listingId: saved.listingId, token });
       void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
-      Alert.alert("Previous submission found", `Offer status: ${OFFER_STATUS_LABELS[saved.status]}. View it in My community offers.`);
+      Alert.alert("Previous submission found", `Offer #${saved.listingId}: ${OFFER_STATUS_LABELS[saved.status]}. Look for Recovered submission in My community offers.`);
     } catch {
       if (isCurrent()) Alert.alert("Submission check unavailable", "Try Check previous submission again.");
     } finally {
@@ -580,8 +583,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       if (!savedOffer.recovered) resetOfferForm();
       void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
       if (savedOffer.recovered) {
-        return Alert.alert("Previous submission found", `Offer status: ${OFFER_STATUS_LABELS[savedOffer.status]}. View it in My community offers. Your current draft is still here.`);
+        setRecoveredOffer({ listingId: savedOffer.listingId, token });
+        return Alert.alert("Previous submission found", `Offer #${savedOffer.listingId}: ${OFFER_STATUS_LABELS[savedOffer.status]}. Look for Recovered submission in My community offers. Your current draft is still here.`);
       }
+      setRecoveredOffer(null);
       Alert.alert("Submitted for moderation", savedPrice ? `Saved price is ${savedPrice}. ${confirmation}` : confirmation);
     } catch (error) {
       if (!isCurrent()) return;
@@ -1127,6 +1132,9 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         {ownOffers.map(({ offer, canClose, expiry, decisionAt }) => (
           <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}>
             <Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text>
+            {offer.id === recoveredListingId && (
+              <Text className="mt-1 text-sm font-semibold text-primary">Recovered submission · Offer #{offer.id}</Text>
+            )}
             <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
               {canClose && expiry?.expired ? "Expired" : OFFER_STATUS_LABELS[offer.status] ?? "Status unavailable"} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"}
             </Text>

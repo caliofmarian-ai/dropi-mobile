@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Identify the recovered Community Offer in its owner's history (#364)
+
+In the authorized test environment with two same-title offers, use **Check previous submission** after an interrupted confirmation. Compare the number in the receipt with the single card marked **Recovered submission**. Repeat by retrying the submission with an edited draft, and check that the draft stays available. A new successful submission clears the marker, and a different session does not display it. Record the authenticated Android result separately.
+
 ## 2026-12-17 — Group the Marketplace and Community Offer receipt fixes in the internal APK (#103, #364)
 
 Use the [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50054214627) for `1755f848074d11ee74b9e7fc0186dfe43573f3a5`. Record the installed revision shown in **Profile → App information** before authenticated device testing. In **Cart → Check previous order**, verify network retry and same-account re-login. In **Shop → P2P → My community offers → Check previous submission**, verify the retry after storage fails and the missing-attempt state. The [emulator result](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50057224080) verifies the packaged revision and guest/demo paths. Keep authenticated device acceptance and Play distribution open.

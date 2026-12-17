@@ -143,9 +143,19 @@ test("the owner can check an uncertain submission after restart without sending 
   assert.match(check, /readMarketplaceSubmissionAttempt\(offerAttemptKey\)[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?myCommunityOfferSubmissionReceipt\.fetch/);
   assert.match(check, /if \(attemptId === null\) \{\s*setCanCheckOfferSubmission\(false\);\s*return Alert\.alert\("No submission to check"[\s\S]*?myCommunityOfferSubmissionReceipt\.fetch/);
   assert.match(check, /No submission confirmed yet/);
+  assert.match(check, /setRecoveredOffer\(\{ listingId: saved\.listingId, token \}\);[\s\S]*?Offer #\$\{saved\.listingId\}/);
   assert.match(check, /Previous submission found/);
   assert.match(check, /Submission check unavailable/);
   assert.doesNotMatch(check, /mutateAsync|getMarketplaceSubmissionAttempt|finishMarketplaceSubmissionAttempt|resetOfferForm/);
+});
+
+test("offer recovery identifies only the recorded listing in the current owner's history", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  assert.match(form, /recoveredOffer && isCurrentSession\(recoveredOffer.token\) \? recoveredOffer.listingId : null/);
+  assert.match(form, /offerHistory\.filter\(\(offer\) => offer\.ownerId === user\?\.id\)/);
+  assert.match(form, /ownOffers\.map\([\s\S]*?offer\.id === recoveredListingId[\s\S]*?Recovered submission · Offer #\{offer\.id\}/);
+  const submit = form.slice(form.indexOf("async function submitOffer()"), form.indexOf("function stopParcelLocation("));
+  assert.match(submit, /if \(savedOffer.recovered\) \{\s*setRecoveredOffer\(\{ listingId: savedOffer\.listingId, token \}\);[\s\S]*?setRecoveredOffer\(null\);/);
 });
 
 test("closing an offer shows the recorded result or asks the owner to check the status", () => {
