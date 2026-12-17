@@ -116,10 +116,10 @@ test("the seller sees the recorded moderation decision without internal notes", 
 test("an offer submission holds the tap guard through photo preparation and expiry validation", () => {
   const form = readFileSync("app/p2p.tsx", "utf8");
   const handler = form.slice(form.indexOf("async function submitOffer()"), form.indexOf("async function submitParcel()"));
-  assert.match(handler, /if \([^\n]*\|\| offerSubmission.current \|\| photoPickerInFlight.current\) return;/);
+  assert.match(handler, /if \([\s\S]*?\|\| offerSubmission.current \|\| photoPickerInFlight.current\) return;/);
   assert.match(handler, /offerSubmission.current = true;[\s\S]*?setIsSubmittingOffer\(true\);[\s\S]*?await Promise\.all/);
   assert.match(handler, /await createOffer\.mutateAsync\([\s\S]*?finally \{\s*offerSubmission.current = false;\s*setIsSubmittingOffer\(false\);/);
-  assert.match(form, /const offerSubmitDisabled = photoControlsDisabled \|\|/);
+  assert.match(form, /const offerSubmitDisabled = !offerAttemptKey \|\| photoControlsDisabled \|\|/);
 });
 
 test("offer drafts and in-flight photo preparation stay with the signed-in customer", () => {
@@ -127,9 +127,22 @@ test("offer drafts and in-flight photo preparation stay with the signed-in custo
   const handler = form.slice(form.indexOf("async function submitOffer()"), form.indexOf("async function submitParcel()"));
   assert.match(form, /<P2pAccountScreen key=\{customer\?\.id \?\? "signed-out"\} user=\{customer\}/);
   assert.match(form, /useLayoutEffect\(\(\) => \{\s*accountScreenActive\.current = true;\s*return \(\) => \{ accountScreenActive\.current = false; \};/);
-  assert.match(form, /createCommunityOffer\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
-  assert.match(handler, /await Promise\.all\(selectedImages[\s\S]*?if \(!accountScreenActive\.current\) return;[\s\S]*?await createOffer\.mutateAsync\(\{\s*viewerId: offerHistoryInput\.viewerId,/);
-  assert.match(handler, /invalidate\(offerHistoryInput\);\s*if \(!accountScreenActive\.current\) return;\s*Alert\.alert\("Submitted/);
+  assert.match(form, /createCommunityOfferWithReceipt\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
+  assert.match(handler, /await Promise\.all\(selectedImages[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?getMarketplaceSubmissionAttempt\(offerAttemptKey\);[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?await createOffer\.mutateAsync\(\{\s*viewerId: offerHistoryInput\.viewerId,/);
+  assert.match(handler, /if \(!isCurrent\(\)\) return;\s*setHasPendingOfferAttempt\(!cleared\);\s*if \(!savedOffer.recovered\) resetOfferForm\(\);[\s\S]*?Alert\.alert\("Submitted/);
+});
+
+test("the owner can check an uncertain submission after restart without sending another offer", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  const check = form.slice(form.indexOf("async function checkPreviousOfferSubmission()"), form.indexOf("async function submitOffer()"));
+  assert.match(form, /@dropi_community_offer_submission_v1:\$\{user.id\}/);
+  assert.match(form, /useEffect\(\(\) => \{\s*if \(!offerAttemptKey\) return;[\s\S]*?readMarketplaceSubmissionAttempt\(offerAttemptKey\)/);
+  assert.match(form, /offerAttemptKey && hasPendingOfferAttempt[\s\S]*?Check previous submission/);
+  assert.match(check, /readMarketplaceSubmissionAttempt\(offerAttemptKey\)[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?myCommunityOfferSubmissionReceipt\.fetch/);
+  assert.match(check, /No submission confirmed yet/);
+  assert.match(check, /Previous submission found/);
+  assert.match(check, /Submission check unavailable/);
+  assert.doesNotMatch(check, /mutateAsync|getMarketplaceSubmissionAttempt|finishMarketplaceSubmissionAttempt|resetOfferForm/);
 });
 
 test("closing an offer shows the recorded result or asks the owner to check the status", () => {

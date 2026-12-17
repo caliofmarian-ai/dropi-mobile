@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Recover a Community Offer submission (#364)
+
+On compatible Android, interrupt the confirmation after an isolated submission commits. Restart, open **Shop → P2P → My community offers → Check previous submission** and verify the recorded status. Check a failed read, an unconfirmed attempt, retry with an edited draft, and the same-device account boundary. Record physical Android acceptance separately. Existing moderation, food declarations and offer limits apply.
+
 ## 2026-12-17 — Check a previous Marketplace order from Cart (#172, #103)
 
 On compatible Android, interrupt the confirmation of an isolated checkout after it commits and restart the app. Open **Cart → Check previous order → View order** without re-entering the address. Check the same order opens, the cart stays available and an unconfirmed attempt offers another read. Test the same-device account boundary and physical acceptance separately.

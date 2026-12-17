@@ -64,7 +64,7 @@ test("the price preview and submission gate use the same validated amount and cu
   const screen = readFileSync("app/p2p.tsx", "utf8");
   assert.match(screen, /const price = offerType === "fixed_price" \? parseCommunityOfferPrice\(fixedPrice\) : undefined/);
   assert.match(screen, /const offerDraft = \{[\s\S]*?offerType, price, currency, pendingPriceCurrency/);
-  assert.match(screen, /const offerSubmitDisabled = photoControlsDisabled \|\| offerRequirements.length > 0;/);
+  assert.match(screen, /const offerSubmitDisabled = !offerAttemptKey \|\| photoControlsDisabled \|\| isCheckingOfferSubmission \|\| offerRequirements.length > 0;/);
   assert.match(screen, /disabled=\{offerSubmitDisabled\}/);
   assert.match(screen, /\x60Offer price \$\{formatCommunityOfferPrice\(price, currency\)\}\x60/);
   assert.match(screen, /currency,\s*fixedPrice: price,/);
@@ -77,7 +77,7 @@ test("changing an entered price currency shows both amounts before applying the 
   assert.match(screen, /onPress=\{\(\) => setPendingPriceCurrency\(undefined\)\}[\s\S]*?Keep \{currency\}/);
   assert.match(screen, /onPress=\{\(\) => \{ setPriceCurrency\(pendingPriceCurrency\); setPendingPriceCurrency\(undefined\); \}\}[\s\S]*?Use \{pendingPriceCurrency\}/);
   assert.match(screen, /offerDraft = \{[\s\S]*?pendingPriceCurrency,[\s\S]*?offerRequirements = communityOfferRequirements\(offerDraft, expiryClock\)/);
-  assert.match(screen, /async function submitOffer\(\) \{\s*if \(!offerHistoryInput \|\| !accountScreenActive.current \|\| offerSubmission.current \|\| photoPickerInFlight.current\) return;/);
+  assert.match(screen, /async function submitOffer\(\) \{\s*if \(!offerAttemptKey \|\| !offerHistoryInput \|\| !accountScreenActive.current \|\| !isCurrentSession\(token\)\s*\|\| offerSubmission.current \|\| photoPickerInFlight.current\) return;/);
   assert.match(screen, /onChangeText=\{\(value\) => \{ setFixedPrice\(value\); setPendingPriceCurrency\(undefined\); \}\}/);
 });
 
@@ -116,7 +116,7 @@ test("the submission confirmation uses only the price acknowledged by the server
   const screen = readFileSync("app/p2p.tsx", "utf8");
   const submit = screen.slice(screen.indexOf("async function submitOffer()"), screen.indexOf("async function submitParcel()"));
   assert.match(submit, /const savedOffer = await createOffer\.mutateAsync/);
-  assert.match(submit, /myCommunityOffers\.invalidate\(offerHistoryInput\);\s*if \(!accountScreenActive\.current\) return;\s*Alert\.alert\("Submitted/);
+  assert.match(submit, /if \(!isCurrent\(\)\) return;\s*setHasPendingOfferAttempt\(!cleared\);[\s\S]*?myCommunityOffers\.invalidate\(offerHistoryInput\);[\s\S]*?Alert\.alert\("Submitted/);
   assert.match(submit, /savedOffer\.savedPrice\s*\? formatStoredCommunityOfferPrice\(savedOffer\.savedPrice\.amount, savedOffer\.savedPrice\.currency\)\s*: undefined/);
   assert.match(submit, /Alert\.alert\("Submitted for moderation", savedPrice \?[^\n]*: confirmation\)/);
 });

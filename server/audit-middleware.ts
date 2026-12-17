@@ -91,6 +91,8 @@ export async function logProcedureCall(opts: {
   const auditInput = [
     "p2p.createPrivateParcel",
     "p2p.createCommunityOffer",
+    "p2p.createCommunityOfferWithReceipt",
+    "p2p.myCommunityOfferSubmissionReceipt",
     "dropiAuth.currencyPreference",
     "dropiAuth.setCurrencyPreference",
     "dropiAuth.savedAddresses",
