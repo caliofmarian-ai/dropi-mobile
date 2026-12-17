@@ -318,7 +318,10 @@ describe("Marketplace order transport authority", () => {
     expect(source).toMatch(/(?:orders|order)Query\.isError \|\| (?:orders|order)Query\.isPaused/);
     expect(source).toContain("MarketplaceOrderReadFeedback");
     for (const message of messages) expect(source).toContain(message);
-    if (path === "app/merchant-order/[id].tsx") {
+    if (path === "app/(tabs)/history.tsx") {
+      expect(source).toContain("onRetry={refreshOrders}");
+      expect(source).toMatch(/refetch: refetchOrders \} = ordersQuery[\s\S]*?refetchOrders\(\{ cancelRefetch: false \}\)/);
+    } else if (path === "app/merchant-order/[id].tsx") {
       expect(source).toContain("onRetry={refreshOrder}");
       expect(source).toMatch(/refetch: refetchOrder \} = orderQuery[\s\S]*?refetchOrder\(\{ cancelRefetch: false \}\)/);
     } else {
@@ -354,6 +357,14 @@ describe("Marketplace order transport authority", () => {
     expect(source).toMatch(/useFocusEffect\(useCallback\(\(\) => \{\s*if \(!enabled\) return;/);
     expect(source).toMatch(/AppState\.addEventListener\("change", \(state\) => \{\s*if \(state === "active"\) refresh\(\);/);
     expect(source).toContain("return () => subscription.remove()");
+  });
+
+  it("uses the same account-scoped history refresh on pull and foreground without cancelling older-page reads", () => {
+    const history = readFileSync("app/(tabs)/history.tsx", "utf8").split("function CourierMissionHistory")[0];
+    expect(history).toContain("useRefreshOnForeground(canReadOrders, refreshOrders)");
+    expect(history).toMatch(/refreshControl=\{canReadOrders \? \(\s*<RefreshControl refreshing=\{ordersQuery\.isRefetching\} onRefresh=\{refreshOrders\}/);
+    expect(history).toContain("ordersQuery.fetchNextPage({ cancelRefetch: false })");
+    expect(history).toContain("ordersQuery.isFetchNextPageError");
   });
 
   it("shows merchant reporting as unavailable while keeping order actions available", () => {

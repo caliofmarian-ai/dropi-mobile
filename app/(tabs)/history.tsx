@@ -36,6 +36,12 @@ export default function HistoryScreen() {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
     },
   );
+  const { refetch: refetchOrders } = ordersQuery;
+  const refreshOrders = useCallback(() => {
+    void refetchOrders({ cancelRefetch: false });
+  }, [refetchOrders]);
+  useRefreshOnForeground(canReadOrders, refreshOrders);
+
   if (role === "delivery_partner") {
     if (!isFocused || loading || !token || viewerId == null) return null;
     return <CourierMissionHistory key={viewerId} viewerId={viewerId} />;
@@ -56,6 +62,9 @@ export default function HistoryScreen() {
         data={showOrderFeedback ? [] : orders}
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={{ paddingBottom: 100 }}
+        refreshControl={canReadOrders ? (
+          <RefreshControl refreshing={ordersQuery.isRefetching} onRefresh={refreshOrders} />
+        ) : undefined}
         renderItem={({ item }) => (
           <View className="bg-surface border border-border rounded-xl p-4 mb-3">
             <View className="flex-row justify-between items-start mb-2">
@@ -101,7 +110,7 @@ export default function HistoryScreen() {
           <MarketplaceOrderReadFeedback
             loading={!unavailable || ordersQuery.isFetching}
             unavailableMessage="Order history unavailable"
-            onRetry={() => { void ordersQuery.refetch(); }}
+            onRetry={refreshOrders}
           />
         ) : (
           <View className="items-center py-12"><Text className="text-muted text-base">No history yet</Text></View>
