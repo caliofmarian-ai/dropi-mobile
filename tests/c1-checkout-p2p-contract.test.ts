@@ -238,9 +238,9 @@ test("Active tab derives delivery work from governed C1 and B2B queries", () => 
   assert.doesNotMatch(file, /Alert\.alert\(/);
 });
 
-test("cart reuses canonical operations.placeOrder and has no simulated checkout", () => {
+test("cart uses the canonical checkout service through the recovery-capable route", () => {
   const file = source("app/cart.tsx");
-  assert.match(file, /trpc\.operations\.placeOrder\.useMutation/);
+  assert.match(file, /trpc\.operations\.placeOrderWithRecovery\.useMutation/);
   assert.match(file, /deliveryAddress/);
   assert.doesNotMatch(file, /DEMO_CART|Simulated cart|deliveryCost|estimatedTime/);
 });
@@ -254,6 +254,20 @@ test("cart refreshes prices after a checkout conflict and waits for another tap"
   assert.match(checkout, /refreshMarketplaceCartPrices\(cart\.items, refreshedItems\)/);
   assert.match(checkout, /tap Place order again/);
   assert.equal((checkout.match(/placeOrder\.mutateAsync\(/g) ?? []).length, 1);
+});
+
+test("cart persists an account-scoped attempt before sending and retires it after confirmation", () => {
+  const file = source("app/cart.tsx");
+  const storage = source("lib/marketplace-cart.ts");
+  const operations = source("server/operations-router.ts");
+  assert.match(operations, /placeOrderWithRecovery: protectedProcedure[\s\S]*?checkoutAttempt: z.object/);
+  assert.match(operations, /assertOrderReadViewer\(checkoutAttempt.viewerId, ctx.user!.id\)/);
+
+  assert.match(storage, /@dropi_marketplace_checkout_v1:\$\{viewerId\}/);
+  assert.match(storage, /await AsyncStorage\.setItem\(key, id\)/);
+  assert.match(file, /await getMarketplaceCheckoutAttempt\(viewerId\)[\s\S]*?checkoutAttempt: \{ id: attemptId, viewerId \}/);
+  assert.match(file, /if \(!result.recovery \|\| result.recovery.cartMatches\) \{[\s\S]*?clearMarketplaceCart\(cart.items\)[\s\S]*?finishMarketplaceCheckoutAttempt\(viewerId, attemptId\)/);
+  assert.match(file, /Checkout not confirmed/);
 });
 
 test("canonical checkout atomically consumes finite stock before order creation", () => {

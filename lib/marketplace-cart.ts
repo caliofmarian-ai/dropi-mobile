@@ -107,10 +107,46 @@ export async function refreshMarketplaceCartPrices(
   await persist();
 }
 
-export async function clearMarketplaceCart() {
+const pendingAttempts = new Map<number, Promise<string>>();
+
+function checkoutAttemptStorageKey(viewerId: number) {
+  return `@dropi_marketplace_checkout_v1:${viewerId}`;
+}
+
+export async function getMarketplaceCheckoutAttempt(viewerId: number): Promise<string> {
+  const running = pendingAttempts.get(viewerId);
+  if (running) return running;
+  const key = checkoutAttemptStorageKey(viewerId);
+  const attempt = (async () => {
+    const saved = await AsyncStorage.getItem(key);
+    if (saved && /^[a-z0-9-]{24,64}$/.test(saved)) return saved;
+
+    // This identifier only distinguishes attempts. The server authorizes by session.
+    const suffix = Array.from({ length: 3 }, () =>
+      Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, "0")).join("");
+    const id = `${Date.now().toString(36)}-${suffix}`;
+    await AsyncStorage.setItem(key, id);
+    return id;
+  })();
+  pendingAttempts.set(viewerId, attempt);
+  try {
+    return await attempt;
+  } finally {
+    pendingAttempts.delete(viewerId);
+  }
+}
+
+export async function finishMarketplaceCheckoutAttempt(viewerId: number, id: string) {
+  const key = checkoutAttemptStorageKey(viewerId);
+  if (await AsyncStorage.getItem(key) === id) await AsyncStorage.removeItem(key);
+}
+
+export async function clearMarketplaceCart(expectedItems: MarketplaceCartItem[]) {
+  if (state.items !== expectedItems) return false;
   state = { hydrated: true, items: [] };
   emit();
   await AsyncStorage.removeItem(CART_KEY);
+  return true;
 }
 
 export function useMarketplaceCart() {

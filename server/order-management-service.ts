@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import {
@@ -59,6 +59,12 @@ function transitionSeverity(status: OrderStatus): "info" | "warning" | "critical
   return "info";
 }
 
+function marketplaceCheckoutOrderUid(customerId: number, attemptId: string): string {
+  const hex = createHash("sha256").update(`dropi:marketplace-checkout:v1:${customerId}:${attemptId}`).digest("hex");
+  // Use a separate UUID version from the random IDs used by existing clients.
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
 export async function createMarketplaceOrder(input: {
   actor: MarketplaceOrderActor;
   storeId: number;
@@ -66,7 +72,11 @@ export async function createMarketplaceOrder(input: {
   deliveryAddress: string;
   zone: string;
   auditSession?: AuditSessionLike;
-}): Promise<{ orderId: number; orderUid: string; status: "initiated" }> {
+  checkoutAttemptId?: string;
+}): Promise<{
+  orderId: number; orderUid: string; status: "initiated";
+  recovery?: { cartMatches: boolean };
+}> {
   if (input.actor.dropiRole !== "customer") {
     throw new Error("Only customer accounts can place Marketplace orders.");
   }
@@ -94,10 +104,34 @@ export async function createMarketplaceOrder(input: {
   }
   const normalizedItems = Array.from(quantityByProduct, ([productId, quantity]) => ({ productId, quantity }));
   const productIds = [...quantityByProduct.keys()];
-  const orderUid = randomUUID();
+  const requestedZone = normalizeMarketplaceZone(input.zone);
+  const deliveryAddress = input.deliveryAddress.trim();
+  const attempt = input.checkoutAttemptId;
+  const orderUid = attempt ? marketplaceCheckoutOrderUid(input.actor.id, attempt) : randomUUID();
+  const checkoutFingerprint = attempt ? createHash("sha256").update(JSON.stringify([
+    attempt, input.storeId, requestedZone, deliveryAddress,
+    input.items.map(({ productId, quantity, acceptedPrice }) => [
+      productId, quantity, acceptedPrice?.minor ?? null, acceptedPrice?.currency ?? null,
+    ]),
+  ])).digest("hex") : undefined;
   // Acquire product locks in the same order across overlapping carts.
   const stockUpdates = [...normalizedItems].sort((a, b) => a.productId - b.productId);
-  const { orderId, merchantId } = await db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
+    if (checkoutFingerprint) {
+      // Serialize retries for the account before the first snapshot read.
+      const [customer] = await tx.select({ isActive: users.isActive }).from(users)
+        .where(eq(users.id, input.actor.id)).for("update");
+      if (!customer?.isActive) throw new TRPCError({ code: "FORBIDDEN", message: "Inactive accounts cannot place orders." });
+      const [existing] = await tx.select({ id: orders.id }).from(orders)
+        .where(and(eq(orders.orderUid, orderUid), eq(orders.customerId, input.actor.id))).limit(1);
+      if (existing) {
+        const [audit] = await tx.select({ fingerprint: sql<string | null>`JSON_UNQUOTE(JSON_EXTRACT(${auditLogs.details}, '$.checkoutFingerprint'))` })
+          .from(auditLogs).where(and(eq(auditLogs.userId, input.actor.id), eq(auditLogs.action, "order.created"),
+            eq(auditLogs.resourceType, "order"), eq(auditLogs.resourceId, String(existing.id)))).limit(1);
+        return { orderId: existing.id, recovery: { cartMatches: audit?.fingerprint === checkoutFingerprint } };
+      }
+    }
+
     const storeRows = await tx
       .select()
       .from(stores)
@@ -111,7 +145,6 @@ export async function createMarketplaceOrder(input: {
         message: "This store is no longer available for DROPi orders. Choose another store in Marketplace.",
       });
     }
-    const requestedZone = normalizeMarketplaceZone(input.zone);
     if (!sameMarketplaceZone(requestedZone, store.zone)) {
       throw new TRPCError({
         code: "BAD_REQUEST",
@@ -261,7 +294,7 @@ export async function createMarketplaceOrder(input: {
         status: "initiated",
         items: snapshotItems,
         totalAmount: (totalAmountMinor / 100).toFixed(2),
-        deliveryAddress: input.deliveryAddress.trim(),
+        deliveryAddress,
         pickupAddress: store.physicalAddress?.trim() || null,
         zone: requestedZone,
         packageWeight: packageWeightKg > 0 ? packageWeightKg.toFixed(2) : null,
@@ -279,7 +312,10 @@ export async function createMarketplaceOrder(input: {
         action: "order.created",
         resourceType: "order",
         resourceId: String(createdOrderId),
-        details: { orderUid, storeId: store.id, status: "initiated", itemCount: snapshotItems.length },
+        details: {
+          orderUid, storeId: store.id, status: "initiated", itemCount: snapshotItems.length,
+          ...(checkoutFingerprint ? { checkoutFingerprint } : {}),
+        },
         severity: "info",
         retentionClass: "operational",
         channel: attribution.channel,
@@ -297,6 +333,10 @@ export async function createMarketplaceOrder(input: {
     return { orderId: createdOrderId, merchantId: store.ownerId };
   });
 
+  const { orderId } = result;
+  if (result.recovery) return { orderId, orderUid, status: "initiated", recovery: result.recovery };
+
+  const { merchantId } = result;
   await sendPreferenceAwarePush({
     userId: merchantId,
     preference: "pushOrders",

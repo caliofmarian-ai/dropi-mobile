@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Recover a committed Marketplace checkout (#172, #103)
+
+- In isolated HTTP/MySQL, submit the same attempt concurrently and discard the first response. Read the saved order after a catalogue change. Assert one stock adjustment, creation audit and merchant notice. Try a mismatched account and edited address. A separate attempt must create a distinct order.
+- On compatible Android, retry **Cart → Place order** after a lost response. Verify **View order**, a preserved edited cart and a deliberate new checkout separately. Record physical Android acceptance.
+
 ## M1 — Open an order from its Android Marketplace status push (#173)
 
 - Verify the dispatch plan carries the intended account and role for customer and merchant status alerts, with actor exclusion and pilot notifications preserved. Test FCM string and Expo numeric fields, missing recipient and stale or malformed payloads.
