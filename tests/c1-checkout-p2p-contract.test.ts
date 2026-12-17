@@ -10,6 +10,17 @@ function source(path: string) {
   return readFileSync(resolve(process.cwd(), path), "utf8");
 }
 
+test("an uncertain offer closure confirms only the matching closed offer in the current owner's history", () => {
+  const screen = source("app/p2p.tsx");
+  const close = screen.split("async function closeCommunityOffer(")[1].split("function selectPriceCurrency(")[0];
+  assert.match(close, /accountScreenActive\.current && isCurrentSession\(token\)/);
+  assert.match(close, /code === "CONFLICT"[\s\S]*?return Alert\.alert\("Offer status changed"/);
+  assert.match(close, /await refetchOfferHistory\(\{ cancelRefetch: true \}\)[\s\S]*?if \(!isCurrent\(\)\) return;/);
+  assert.match(close, /history\?\.isSuccess && !history\.isPaused && history\.data\?\.some[\s\S]*?offer\.id === listingId && offer\.ownerId === offerHistoryInput\.viewerId && offer\.status === "closed"/);
+  assert.match(close, /publicCommunityOffers\.invalidate\(\);\s*return Alert\.alert\("Offer closed"/);
+  assert.equal(close.match(/closeOffer\.mutateAsync\(/g)?.length, 1);
+});
+
 test("Private parcel confirms current location before replacing an attached point", () => {
   const screen = source("app/p2p.tsx");
   const view = screen.slice(screen.indexOf("function renderParcelLocation("), screen.indexOf("async function cancelPrivateParcel("));
