@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Standalone Android APK verification (#468, #103)
+
+Use the existing emulator workflow for the exact successful standalone APK run on main. Check the GitHub archive digest, APK hash, package and signing certificate in its evidence. Repeat the emulator smoke on the grouped APK when storage and runner quota permit. Record signed-in physical Android acceptance on the exact APK separately.
+
 ## 2026-12-17 — Recover a Community Offer submission (#364)
 
 On compatible Android, interrupt the confirmation after an isolated submission commits. Restart, open **Shop → P2P → My community offers → Check previous submission** and verify the recorded status. Check a failed read, an unconfirmed attempt, retry with an edited draft, and the same-device account boundary. Record physical Android acceptance separately. Existing moderation, food declarations and offer limits apply.
