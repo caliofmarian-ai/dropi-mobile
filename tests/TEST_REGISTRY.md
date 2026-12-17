@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Find a merchant's Marketplace orders in delivery (#103)
+
+- In isolated HTTP/MySQL, page through the merchant's accepted, in-execution and fallback orders across tied timestamps. Verify isolation by merchant and viewer ID, rejection for a courier, and separation from the preparation queue and terminal history.
+- On compatible Android, open **Store → Order Queue → In delivery**. Check status and details against the recorded order, retry a failed page and return to **Preparation**. Record physical Android acceptance separately.
+
 ## M1 — Read Marketplace orders and their vehicle assignment together (#425)
 
 - In isolated HTTP/MySQL, change a synthetic completed order's courier and vehicle together after the order row is read. Verify the in-flight **History** and **Order details** each show the earlier matching assignment. The next read must show the corrected assignment.

@@ -49,7 +49,11 @@ test("merchant dashboard uses portfolio summary for counts, not first five produ
 test("the normal merchant queue opens its existing store dashboard and keeps the order list", () => {
   const merchantHome = home.slice(home.indexOf("function MerchantDashboard"), home.indexOf("function DeliveryPartnerDashboard"));
   assert.match(home, /case "merchant":\s*return <MerchantDashboard viewerId=\{viewerId\}/);
-  assert.match(merchantHome, /view: "merchant_queue", viewerId/);
+  assert.match(merchantHome, /useState<[^>]+>\("merchant_queue"\)/);
+  assert.match(merchantHome, /myOrders\.useInfiniteQuery\(\s*\{ view, viewerId \}/);
+  assert.match(merchantHome, /value: "merchant_delivery", label: "In delivery"/);
+  assert.match(merchantHome, /getNextPageParam: \(lastPage\) => lastPage\.nextCursor/);
+  assert.match(merchantHome, /router\.push\(`\/merchant-order\/\$\{order\.id\}`\)/);
   assert.match(merchantHome, /router\.push\("\/merchant\/dashboard"\)[\s\S]*?Manage store/);
   assert.match(merchantDashboard, /Back to order queue/);
   assert.match(merchantDashboard, /storeQuery\.isError \|\| storeQuery\.isPaused[\s\S]*?Retry store[\s\S]*?storeQuery\.isSuccess && store === null/);

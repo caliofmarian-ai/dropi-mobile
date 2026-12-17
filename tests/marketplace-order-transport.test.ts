@@ -215,7 +215,7 @@ describe("Marketplace order transport authority", () => {
     expect(dashboards).toContain("<CustomerDashboard viewerId={viewerId} />");
     expect(dashboards).toContain("<MerchantDashboard viewerId={viewerId} />");
     expect(dashboards).toContain("myOrders.useQuery({ includeCompleted: false, viewerId })");
-    expect(dashboards).toContain('myOrders.useQuery({ view: "merchant_queue", viewerId })');
+    expect(dashboards).toMatch(/myOrders\.useInfiniteQuery\(\s*\{ view, viewerId \}/);
     expect(history).toContain("const canReadOrders = viewerId != null");
     expect(history).toMatch(/myOrders\.useInfiniteQuery\(\s*\{ view: "history", viewerId \},\s*\{\s*enabled: canReadOrders,/);
   });

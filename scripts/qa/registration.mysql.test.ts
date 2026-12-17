@@ -447,13 +447,13 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const [olderReady] = await db.insert(orders).values({
     ...newOrder, orderUid: randomUUID(), status: "ready", createdAt: new Date("2026-01-03T09:00:00Z"),
   }).$returningId();
-  await db.insert(orders).values([
+  const existingOrders = await db.insert(orders).values([
     ...Array.from({ length: 100 }, (_, index) => ({
       ...newOrder, orderUid: randomUUID(), status: index % 2 === 0 ? "completed" as const : "in_execution" as const,
       createdAt: new Date("2026-01-03T10:00:00Z"),
     })),
     { ...newOrder, merchantId: outsider.id, orderUid: randomUUID(), status: "ready", createdAt: new Date("2026-01-03T10:00:00Z") },
-  ]);
+  ]).$returningId();
   const merchantQueue = await owner.api.operations.myOrders.query({ viewerId: owner.id, view: "merchant_queue" });
   expect(merchantQueue.orders.map(({ id }) => id)).toEqual([olderReady.id]);
   const legacyMerchant = await owner.api.operations.myOrders.query({ viewerId: owner.id, includeCompleted: true });
@@ -462,6 +462,38 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const merchantHistory = await owner.api.operations.myOrders.query({ viewerId: owner.id, view: "history" });
   expect(merchantHistory.orders).toHaveLength(50);
   expect(merchantHistory.orders.every(({ status }) => status === "completed")).toBe(true);
+
+  const deliveryStatuses = ["accepted", "in_execution", "fallback"] as const;
+  const [foreignDelivery] = await db.insert(orders).values({
+    ...newOrder, merchantId: outsider.id, orderUid: randomUUID(), status: "accepted",
+  }).$returningId();
+  const tiedTime = new Date("2026-01-03T10:00:00Z");
+  const extraDeliveries = await db.insert(orders).values(Array.from({ length: 51 }, (_, index) => ({
+    ...newOrder, orderUid: randomUUID(), status: deliveryStatuses[index % deliveryStatuses.length], createdAt: tiedTime,
+  }))).$returningId();
+  const readDeliveries = (cursor?: { createdAt: Date; id: number }) => owner.api.operations.myOrders.query({
+    viewerId: owner.id, view: "merchant_delivery", cursor,
+  });
+  const firstDeliveryPage = await readDeliveries();
+  expect(firstDeliveryPage.orders).toHaveLength(100);
+  expect(firstDeliveryPage.nextCursor).toBeDefined();
+  const secondDeliveryPage = await readDeliveries(firstDeliveryPage.nextCursor);
+  expect(secondDeliveryPage.nextCursor).toBeUndefined();
+  const visibleDeliveries = [...firstDeliveryPage.orders, ...secondDeliveryPage.orders];
+  expect(visibleDeliveries.map(({ id }) => id)).toEqual([
+    marketplaceOrder.id,
+    ...extraDeliveries.map(({ id }) => id).reverse(),
+    ...existingOrders.slice(0, 100).filter((_, index) => index % 2 === 1).map(({ id }) => id).reverse(),
+  ]);
+  expect(new Set(visibleDeliveries.map(({ status }) => status))).toEqual(new Set(deliveryStatuses));
+  await expect(owner.api.operations.myOrderById.query({ viewerId: owner.id, id: extraDeliveries[0].id }))
+    .resolves.toMatchObject({ status: "accepted", merchantId: owner.id });
+  await expect(owner.api.operations.myOrderById.query({ viewerId: owner.id, id: foreignDelivery.id }))
+    .rejects.toThrow("Order not accessible for current user");
+  await expect(courier.api.operations.myOrders.query({ viewerId: courier.id, view: "merchant_delivery" }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(owner.api.operations.myOrders.query({ viewerId: outsider.id, view: "merchant_delivery" }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
 
   const storeDraft = { name: "Synthetic currency store", type: "internal" as const, zone, category: "Other" };
   await expect(courier.api.store.create.mutate(storeDraft)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
