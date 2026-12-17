@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Recheck the Community Offer moderation queue on foreground return (#364)
+
+In the authorized test environment, open **Admin → Marketplace Overview → Review P2P Community Offers**. Enter a rejection reason for an isolated pending offer and background Android. Return after the offer is resolved by an authorized moderator. Verify the queue checks its current contents before presenting decisions again and discards the obsolete draft. Interrupt a read to verify **Retry**. Repeat with an offer that remains pending to confirm its draft is retained. Record the authenticated device result and the exact installed revision. The previously delivered [grouped APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50175664641/artifacts/17175210086) includes #725 and #726. This queue change needs a later compatible Android bundle.
+
 ## 2026-12-17 — Confirm an interrupted private parcel cancellation (#362)
 
 On a compatible Android build, open **Shop → P2P → My private parcels** with an authorized customer and an isolated initiated request. Interrupt the reply after the server saves cancellation. Verify **Parcel request cancelled** and the recorded cancelled status. Repeat with an unavailable history read and with a known status conflict. Check that the app sends one cancellation, a different session receives no earlier confirmation, and the draft stays intact. Record the authenticated Android result and the installed revision.

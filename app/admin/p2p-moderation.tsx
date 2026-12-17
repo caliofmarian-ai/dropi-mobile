@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, Modal, RefreshControl, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Modal, RefreshControl, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -7,6 +7,7 @@ import { TRPCClientError } from "@trpc/client";
 import { getQueryKey } from "@trpc/react-query";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
 import { formatStoredCommunityOfferPrice } from "@/lib/community-offer-pricing";
 import { getApiBaseUrl } from "@/constants/oauth";
@@ -123,7 +124,11 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
-  const pending = trpc.p2p.pendingCommunityOffers.useQuery({ viewerId });
+  const pending = trpc.p2p.pendingCommunityOffers.useQuery({ viewerId }, {
+    networkMode: "always",
+    retry: false,
+  });
+  const { refetch: refetchPending } = pending;
   const moderate = trpc.p2p.moderateCommunityOffer.useMutation({ networkMode: "always", retry: false });
   const [rejectionDraft, setRejectionDraft] = useState<{ listingId: number; note: string } | null>(null);
   const decisionInFlight = useRef(false);
@@ -132,7 +137,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   const [expandedDeclarationsId, setExpandedDeclarationsId] = useState<number | null>(null);
   const [clock, setClock] = useState(Date.now);
   const queueUnavailable = pending.isError || pending.isPaused || decisionNeedsRefresh;
-  const queueReady = pending.isSuccess && !queueUnavailable;
+  const queueReady = pending.isSuccess && !queueUnavailable && !pending.isFetching;
   const offers = queueReady ? pending.data : [];
   const hasOffers = offers.length > 0;
   const previewAvailable = preview !== null && offers.some((listing) =>
@@ -153,28 +158,23 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   }, [clock, hasOffers, nextExpiry]);
 
   useEffect(() => {
-    if (!hasOffers) return;
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") setClock(Date.now());
-    });
-    return () => subscription.remove();
-  }, [hasOffers]);
-
-  useEffect(() => {
     if (!previewAvailable) setPreview(null);
   }, [previewAvailable]);
 
-  function refreshQueue() {
+  const refreshQueue = useCallback(() => {
+    const canApplyRefresh = () => mounted.current && isCurrentSession(token);
+    if (!canApplyRefresh()) return;
     setClock(Date.now());
     // Start a new read so an older request cannot resolve an uncertain decision.
-    void pending.refetch({ cancelRefetch: true }).then((result) => {
-      if (!result.isSuccess || result.isPaused) return;
+    void refetchPending({ cancelRefetch: true }).then((result) => {
+      if (!canApplyRefresh() || !result.isSuccess || result.isPaused || result.isFetching) return;
       setDecisionNeedsRefresh(false);
       setRejectionDraft((current) =>
         current && result.data.some((listing) => listing.id === current.listingId) ? current : null,
       );
     });
-  }
+  }, [isCurrentSession, refetchPending, token]);
+  useRefreshOnForeground(token !== null, refreshQueue);
 
   async function moderateListing(listingId: number, action: "approve" | "reject") {
     if (decisionInFlight.current || !queueReady) return;
@@ -228,7 +228,9 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
         <Text style={{ color: colors.foreground, fontSize: 25, fontWeight: "800", marginTop: 14 }}>P2P Community Moderation</Text>
         <Text style={{ color: colors.muted, marginTop: 5 }}>Review item evidence, classification, declarations and category-specific safety information before approval.</Text>
 
-        {pending.isPending && !queueUnavailable ? <ActivityIndicator accessibilityLabel="Loading moderation queue" color={colors.primary} style={{ marginTop: 30 }} /> : null}
+        {(pending.isPending || pending.isFetching) && !queueUnavailable ? (
+          <ActivityIndicator accessibilityLabel="Checking moderation queue" color={colors.primary} style={{ marginTop: 30 }} />
+        ) : null}
         {queueUnavailable && (
           <View style={{ marginTop: 28, alignItems: "center" }}>
             <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontWeight: "700" }}>
