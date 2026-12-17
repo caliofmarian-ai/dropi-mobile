@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Group Marketplace and B2B history improvements in the Android APK (#103)
+
+Use the [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50115880009/artifacts/17145283213) for `8cee55ae74b0088ab3739b5820afee6720ff38ea`. The [emulator result](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50119336602/artifacts/17145738131) verifies the installed revision and guest/demo paths. Use existing isolated Marketplace customer and merchant roles to check pull-to-refresh and foreground return in **History**. With an authorized delivery partner test history spanning more than one page, open **History → Mission History**, use **Load older missions**, and verify the loaded rows remain after a next-page error. Record the APK SHA-256, device model, Android version, test role and results. Authenticated physical acceptance has its own evidence.
+
 ## 2026-12-17 — Page older completed B2B missions (#103)
 
 In the authorized test environment, open **History → Mission History** with a delivery partner account that has more than one page of completed B2B missions. Use **Load older missions** and verify that equal timestamps are ordered by mission ID. Interrupt the next page, confirm the visible rows remain, and use **Retry older missions**. Record the authenticated Android result and the installed revision.
