@@ -48,6 +48,8 @@ A confirmed Community Offer receipt or a recovered submission retry identifies t
 
 In **History**, signed-in Marketplace customers and merchants can pull to refresh completed and cancelled orders. The focused screen also rechecks when the app returns to the foreground. Refresh shares the existing account-scoped pagination and leaves an in-flight older-page request running. Physical Android acceptance is tracked in #103.
 
+In **History → Mission History**, the delivery partner can load older completed B2B missions. The server pages the current account's delivered records by recorded date and mission ID. A failed next page leaves the loaded missions visible with **Retry older missions**. The first page remains compatible with existing APKs. Physical Android acceptance is tracked in #103.
+
 In **Shop → P2P**, the **Offer expiry** field and the owner's history show the local time with its UTC offset. The offset is evaluated at the selected or saved instant, including daylight-saving changes. The stored deadline and the server's future-only validation remain authoritative. Physical Android acceptance is tracked in #362.
 
 In **Cart → Check previous order**, a signed-in customer can reopen a saved Marketplace checkout on the same Android device after restarting the app. The read uses the retained account-specific attempt and takes no delivery address. It creates no order and changes no stock or merchant notice. The action distinguishes an unconfirmed attempt from an unavailable read and leaves the cart intact. Physical acceptance is tracked in #172 and #103.

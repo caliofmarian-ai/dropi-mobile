@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { deliveries, orders, users, type Delivery } from "../drizzle/schema";
+import { b2bDeliveries, deliveries, orders, stores, users, type Delivery } from "../drizzle/schema";
 import type { SQL } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { TrpcContext } from "../server/_core/context";
@@ -93,6 +93,65 @@ describe("Marketplace tracking context", () => {
     getDb.mockClear();
     await expect(trackingReader("merchant").myMarketplaceTrackingStops({ orderId: 7, viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(trackingReader("customer", 12).myMarketplaceTrackingStops({ orderId: 7, viewerId: 11 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(getDb).not.toHaveBeenCalled();
+  });
+});
+
+describe("Courier completed mission history", () => {
+  it("keeps the existing first page and uses a date and ID cursor for older delivered missions", async () => {
+    const recordedAt = new Date("2026-12-17T10:00:00.000Z");
+    const rows = Array.from({ length: 101 }, (_, index) => ({
+      id: 101 - index,
+      storeId: 7,
+      status: "delivered",
+      pickupAddress: "Synthetic pickup",
+      deliveryAddress: "Synthetic destination",
+      actualPickupAt: null,
+      actualDeliveryAt: index < 99 ? recordedAt : null,
+      updatedAt: recordedAt,
+    }));
+    const limit = vi.fn()
+      .mockResolvedValueOnce(rows)
+      .mockResolvedValueOnce(rows.slice(100));
+    const orderBy = vi.fn((_date: SQL, _id: SQL) => ({ limit }));
+    const where = vi.fn((_scope: SQL) => ({ orderBy }));
+    getDb.mockResolvedValue({
+      select: () => ({ from: (table: typeof b2bDeliveries | typeof stores) =>
+        table === b2bDeliveries ? { where } : { where: async () => [{ id: 7, name: "Synthetic store" }] },
+      }),
+    });
+
+    const api = caller(21, "delivery_partner");
+    const first = await api.myPilotMissionHistory({ viewerId: 21 });
+    expect(first.missions).toHaveLength(100);
+    expect(first.missions[0]).toMatchObject({ id: 101, merchantName: "Synthetic store" });
+    expect(first.missions[99]).toMatchObject({ id: 2, completedAt: null, date: recordedAt.toISOString() });
+    expect(first.nextCursor).toEqual({ recordedAt, id: 2 });
+    const second = await api.myPilotMissionHistory({ viewerId: 21, cursor: first.nextCursor });
+    expect(second.missions.map((row) => row.id)).toEqual([1]);
+    expect(second.nextCursor).toBeUndefined();
+    expect(limit.mock.calls).toEqual([[101], [101]]);
+
+    const dialect = new MySqlDialect();
+    const scope = dialect.sqlToQuery(where.mock.calls[1][0]);
+    expect(scope.sql).toContain("`b2bDeliveries`.`assignedPilotId` = ? and `b2bDeliveries`.`status` = ?");
+    expect(scope.sql).toContain("coalesce(`b2bDeliveries`.`actualDeliveryAt`, `b2bDeliveries`.`updatedAt`) < ?");
+    expect(scope.sql).toContain("`b2bDeliveries`.`id` < ?");
+    const boundDate = b2bDeliveries.updatedAt.mapToDriverValue(recordedAt);
+    expect(scope.params).toEqual([21, "delivered", boundDate, boundDate, 2]);
+    expect(orderBy.mock.calls[1].map((column) => dialect.sqlToQuery(column).sql)).toEqual([
+      "coalesce(`b2bDeliveries`.`actualDeliveryAt`, `b2bDeliveries`.`updatedAt`) desc",
+      "`b2bDeliveries`.`id` desc",
+    ]);
+  });
+
+  it("keeps completed missions scoped to the current delivery partner before reading the database", async () => {
+    getDb.mockClear();
+    const cursor = { recordedAt: new Date("2026-12-17T10:00:00.000Z"), id: 2 };
+    await expect(caller(21, "delivery_partner").myPilotMissionHistory({ viewerId: 22, cursor }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller(21, "merchant").myPilotMissionHistory({ viewerId: 21, cursor }))
+      .resolves.toEqual({ missions: [] });
     expect(getDb).not.toHaveBeenCalled();
   });
 });
