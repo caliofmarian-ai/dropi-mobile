@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Identify the running Android bundle (#103)
+
+In **Profile → App information**, compare the running bundle revision with the APK build SHA or the downloaded update ID with its EAS manifest. Check that the standalone APK labels its built-in bundle and that a compatible OTA labels a downloaded update. Record those observations separately from physical acceptance.
+
 ## 2026-12-17 — Standalone Android APK verification (#468, #103)
 
 Use the existing emulator workflow for the exact successful standalone APK run on main. Check the GitHub archive digest, APK hash, package and signing certificate in its evidence. Repeat the emulator smoke on the grouped APK when storage and runner quota permit. Record signed-in physical Android acceptance on the exact APK separately.
