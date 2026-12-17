@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Group the recovered offer marker and expiry time zone in the Android APK (#362, #364)
+
+Use the [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50077656158/artifacts/17129431653) for `4e6e1a2073d71c068883390410d948ce213f0a9e`. The [emulator result](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50081954088/artifacts/17130278418) verifies the installed revision and guest/demo paths. In the authorized test environment, open **Shop → P2P → My community offers → Check previous submission**, then match the receipt number to the card marked **Recovered submission**. Compare a saved offer's expiry in two device time zones and confirm the displayed local time and UTC offset refer to the same saved instant. Record the APK SHA-256, device model, Android version, existing test role and results. Authenticated physical acceptance has its own evidence.
+
 ## 2026-12-17 — Show the time zone for Community Offer expiry (#362)
 
 In **Shop → P2P**, choose an expiry date and check the local time and UTC offset in the field. For a saved test offer, change the device time zone and reopen **My community offers**. The displayed time and offset should follow the device while the saved expiry instant stays fixed. Record the authenticated Android result and the two time zones.
