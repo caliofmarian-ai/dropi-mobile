@@ -2581,6 +2581,15 @@ it("keeps account profiles consistent in the directory and when switching sessio
     checkoutAttempt: { id: randomUUID(), viewerId: customer.id },
     items: [{ productId: checkoutProductId, quantity: 1, acceptedPrice: { minor: 2125, currency: "RON" } }],
   };
+  const attemptScope = attempt.checkoutAttempt;
+  const readCheckoutReceipt = () => direct.operations.myMarketplaceCheckoutReceipt.query(attemptScope);
+  await expect(client().operations.myMarketplaceCheckoutReceipt.query(attemptScope))
+    .rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
+  await expect(direct.operations.myMarketplaceCheckoutReceipt.query({ ...attemptScope, viewerId: login.user.id }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(admin.operations.myMarketplaceCheckoutReceipt.query({ ...attemptScope, viewerId: login.user.id }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(readCheckoutReceipt()).resolves.toBeNull();
   await expect(direct.operations.placeOrderWithRecovery.mutate({
     ...attempt, checkoutAttempt: { ...attempt.checkoutAttempt, viewerId: login.user.id },
   })).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
@@ -2598,6 +2607,14 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(readCheckoutNotices()).resolves.toHaveLength(noticesBeforeRetry.length + 1);
 
   await store.update(products).set({ stock: 0, price: "40.00" }).where(eq(products.id, checkoutProductId));
+  await expect(readCheckoutReceipt()).resolves.toEqual({ orderId: savedOrderId });
+  await expect(readCheckoutReceipt()).resolves.toEqual({ orderId: savedOrderId });
+  await expect(direct.operations.myMarketplaceCheckoutReceipt.query({ ...attemptScope, id: randomUUID() }))
+    .resolves.toBeNull();
+  await expect(customerOrders(true)).resolves.toEqual([savedOrderId]);
+  await expect(readCheckoutStock()).resolves.toEqual([{ stock: 0, orderCount: stockBeforeRetry[0].orderCount + 1 }]);
+  await expect(readCheckoutAudits()).resolves.toHaveLength(auditsBeforeRetry.length + 1);
+  await expect(readCheckoutNotices()).resolves.toHaveLength(noticesBeforeRetry.length + 1);
   const recovered = await direct.operations.placeOrderWithRecovery.mutate(attempt);
   expect(recovered).toMatchObject({ orderId: savedOrderId, recovery: { cartMatches: true } });
   await expect(direct.operations.placeOrderWithRecovery.mutate({ ...attempt, deliveryAddress: "Another synthetic destination" }))
@@ -2822,6 +2839,8 @@ it("keeps account profiles consistent in the directory and when switching sessio
   expectAccountProfile(viewing.user, email);
   expect(viewing.user).toMatchObject({ id: customer.id, dropiRole: "customer", channel: "C1" });
   const phantom = client(viewing.token);
+  await expect(phantom.operations.myMarketplaceCheckoutReceipt.query(attemptScope))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(phantom.operations.myMarketplaceTrackingStops.query(trackingScope))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await store.delete(orders).where(eq(orders.id, tracked.id));

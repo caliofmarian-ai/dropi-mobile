@@ -113,13 +113,18 @@ function checkoutAttemptStorageKey(viewerId: number) {
   return `@dropi_marketplace_checkout_v1:${viewerId}`;
 }
 
+export async function readMarketplaceCheckoutAttempt(viewerId: number): Promise<string | null> {
+  const saved = await AsyncStorage.getItem(checkoutAttemptStorageKey(viewerId));
+  return saved && /^[a-z0-9-]{24,64}$/.test(saved) ? saved : null;
+}
+
 export async function getMarketplaceCheckoutAttempt(viewerId: number): Promise<string> {
   const running = pendingAttempts.get(viewerId);
   if (running) return running;
   const key = checkoutAttemptStorageKey(viewerId);
   const attempt = (async () => {
-    const saved = await AsyncStorage.getItem(key);
-    if (saved && /^[a-z0-9-]{24,64}$/.test(saved)) return saved;
+    const saved = await readMarketplaceCheckoutAttempt(viewerId);
+    if (saved) return saved;
 
     // This identifier only distinguishes attempts. The server authorizes by session.
     const suffix = Array.from({ length: 3 }, () =>

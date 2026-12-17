@@ -9,6 +9,7 @@ import {
   clearMarketplaceCart,
   finishMarketplaceCheckoutAttempt,
   getMarketplaceCheckoutAttempt,
+  readMarketplaceCheckoutAttempt,
   refreshMarketplaceCartPrices,
   removeMarketplaceCartItem,
   setMarketplaceCartQuantity,
@@ -26,13 +27,26 @@ export default function CartScreen() {
     ? user.id
     : undefined;
   const currentViewer = useRef(viewerId);
-  useLayoutEffect(() => {
-    currentViewer.current = viewerId;
-    return () => { currentViewer.current = undefined; };
-  }, [viewerId]);
-  const checkoutInFlight = useRef(false);
+  const cartActionInFlight = useRef(false);
+  const [checkoutAttempt, setCheckoutAttempt] = useState<{ viewerId: number; available: boolean } | null>(null);
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const [isCheckingReceipt, setIsCheckingReceipt] = useState(false);
+  useLayoutEffect(() => {
+    currentViewer.current = viewerId;
+    let active = true;
+    if (viewerId != null) {
+      const showAttempt = (available: boolean) => {
+        if (active && !cartActionInFlight.current) setCheckoutAttempt({ viewerId, available });
+      };
+      void readMarketplaceCheckoutAttempt(viewerId)
+        .then((id) => showAttempt(id !== null), () => showAttempt(true));
+    }
+    return () => {
+      active = false;
+      currentViewer.current = undefined;
+    };
+  }, [viewerId]);
   const placeOrder = trpc.operations.placeOrderWithRecovery.useMutation();
   const utils = trpc.useUtils();
 
@@ -43,17 +57,53 @@ export default function CartScreen() {
     [cart.items],
   );
 
+  function openCheckoutOrder(orderId: number) {
+    if (viewerId != null && currentViewer.current === viewerId) router.replace(`/order/${orderId}`);
+  }
+
+  async function handleCheckPreviousOrder() {
+    if (viewerId == null || cartActionInFlight.current) return;
+    cartActionInFlight.current = true;
+    setIsCheckingReceipt(true);
+    try {
+      const id = await readMarketplaceCheckoutAttempt(viewerId);
+      if (currentViewer.current !== viewerId) return;
+      if (id === null) {
+        setCheckoutAttempt({ viewerId, available: false });
+        Alert.alert("No checkout to check", "There is no saved checkout attempt for this account on this device.");
+        return;
+      }
+      const receipt = await utils.operations.myMarketplaceCheckoutReceipt.fetch({ id, viewerId }, { staleTime: 0 });
+      if (currentViewer.current !== viewerId) return;
+      if (receipt === null) {
+        Alert.alert("No order confirmed yet", "Check again shortly or use Place order to retry the same checkout.");
+        return;
+      }
+      Alert.alert("Previous order found", "Open the saved order to see its current status.", [
+        { text: "View order", onPress: () => openCheckoutOrder(receipt.orderId) },
+      ]);
+    } catch {
+      if (currentViewer.current === viewerId) {
+        Alert.alert("Could not check previous order", "Tap Check previous order to try again.");
+      }
+    } finally {
+      cartActionInFlight.current = false;
+      setIsCheckingReceipt(false);
+    }
+  }
+
   async function handleCheckout() {
-    if (!first || checkoutInFlight.current || viewerId == null) return;
+    if (!first || cartActionInFlight.current || viewerId == null) return;
     if (deliveryAddress.trim().length < 3) {
       Alert.alert("Delivery address required", "Enter the actual delivery address before placing the order.");
       return;
     }
-    checkoutInFlight.current = true;
+    cartActionInFlight.current = true;
     setIsCheckingOut(true);
     try {
       const attemptId = await getMarketplaceCheckoutAttempt(viewerId);
       if (currentViewer.current !== viewerId) return;
+      setCheckoutAttempt({ viewerId, available: true });
       const result = await placeOrder.mutateAsync({
         checkoutAttempt: { id: attemptId, viewerId },
         storeId: first.storeId,
@@ -73,6 +123,7 @@ export default function CartScreen() {
           cartKept = !await clearMarketplaceCart(cart.items);
         }
         await finishMarketplaceCheckoutAttempt(viewerId, attemptId);
+        if (currentViewer.current === viewerId) setCheckoutAttempt({ viewerId, available: false });
       } catch {
         // Keep the durable attempt if local cleanup fails after a saved order.
       }
@@ -82,9 +133,7 @@ export default function CartScreen() {
         cartKept
           ? "Your current cart was kept. Open the saved order to check its status."
           : "Open the saved order to check its status.",
-        [{ text: "View order", onPress: () => {
-          if (currentViewer.current === viewerId) router.replace(`/order/${result.orderId}` as any);
-        } }],
+        [{ text: "View order", onPress: () => openCheckoutOrder(result.orderId) }],
       );
     } catch (error) {
       if (currentViewer.current !== viewerId) return;
@@ -92,7 +141,7 @@ export default function CartScreen() {
         if (error instanceof TRPCClientError && error.data?.code === "NOT_FOUND") {
           Alert.alert("Checkout temporarily unavailable", "Try placing the order again shortly.");
         } else if (error instanceof TRPCClientError && (!error.data?.code || error.data.code === "INTERNAL_SERVER_ERROR")) {
-          Alert.alert("Checkout not confirmed", "Tap Place order again to check the same attempt.");
+          Alert.alert("Checkout not confirmed", "Use Check previous order to see whether it was saved.");
         } else {
           Alert.alert("Order could not be placed", error instanceof Error ? error.message : "Checkout failed.");
         }
@@ -113,7 +162,7 @@ export default function CartScreen() {
         Alert.alert("Prices could not be refreshed", refreshError instanceof Error ? refreshError.message : "Try again.");
       }
     } finally {
-      checkoutInFlight.current = false;
+      cartActionInFlight.current = false;
       setIsCheckingOut(false);
     }
   }
@@ -127,6 +176,20 @@ export default function CartScreen() {
           </TouchableOpacity>
           <Text style={{ fontSize: 22, fontWeight: "800", color: colors.foreground, marginLeft: 16 }}>Cart ({cart.items.length})</Text>
         </View>
+
+        {viewerId != null && checkoutAttempt?.viewerId === viewerId && checkoutAttempt.available && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ busy: isCheckingReceipt, disabled: isCheckingReceipt || isCheckingOut }}
+            disabled={isCheckingReceipt || isCheckingOut}
+            onPress={() => void handleCheckPreviousOrder()}
+            style={{ marginHorizontal: 20, marginTop: 16, minHeight: 44, justifyContent: "center" }}
+          >
+            <Text style={{ color: colors.primary, fontWeight: "600" }}>
+              {isCheckingReceipt ? "Checking previous order…" : "Check previous order"}
+            </Text>
+          </TouchableOpacity>
+        )}
 
         {!cart.hydrated ? (
           <ActivityIndicator style={{ marginTop: 40 }} />
@@ -204,8 +267,8 @@ export default function CartScreen() {
         <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.background, borderTopWidth: 0.5, borderTopColor: colors.border, paddingHorizontal: 20, paddingVertical: 16, paddingBottom: 34 }}>
           <TouchableOpacity
             onPress={() => void handleCheckout()}
-            disabled={isCheckingOut || viewerId == null || !oneCurrency || deliveryAddress.trim().length < 3}
-            style={{ backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 16, alignItems: "center", opacity: isCheckingOut || viewerId == null || !oneCurrency || deliveryAddress.trim().length < 3 ? 0.5 : 1 }}
+            disabled={isCheckingOut || isCheckingReceipt || viewerId == null || !oneCurrency || deliveryAddress.trim().length < 3}
+            style={{ backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 16, alignItems: "center", opacity: isCheckingOut || isCheckingReceipt || viewerId == null || !oneCurrency || deliveryAddress.trim().length < 3 ? 0.5 : 1 }}
           >
             {isCheckingOut ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 16 }}>Place order</Text>}
           </TouchableOpacity>

@@ -65,6 +65,24 @@ function marketplaceCheckoutOrderUid(customerId: number, attemptId: string): str
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+async function findMarketplaceCheckoutOrderId(
+  db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
+  customerId: number,
+  orderUid: string,
+) {
+  const [order] = await db.select({ id: orders.id }).from(orders)
+    .where(and(eq(orders.orderUid, orderUid), eq(orders.customerId, customerId))).limit(1);
+  return order?.id ?? null;
+}
+
+export async function readMarketplaceCheckoutReceipt(customerId: number, attemptId: string) {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Checkout receipt unavailable" });
+
+  const orderId = await findMarketplaceCheckoutOrderId(db, customerId, marketplaceCheckoutOrderUid(customerId, attemptId));
+  return orderId === null ? null : { orderId };
+}
+
 export async function createMarketplaceOrder(input: {
   actor: MarketplaceOrderActor;
   storeId: number;
@@ -122,13 +140,12 @@ export async function createMarketplaceOrder(input: {
       const [customer] = await tx.select({ isActive: users.isActive }).from(users)
         .where(eq(users.id, input.actor.id)).for("update");
       if (!customer?.isActive) throw new TRPCError({ code: "FORBIDDEN", message: "Inactive accounts cannot place orders." });
-      const [existing] = await tx.select({ id: orders.id }).from(orders)
-        .where(and(eq(orders.orderUid, orderUid), eq(orders.customerId, input.actor.id))).limit(1);
-      if (existing) {
+      const previousOrderId = await findMarketplaceCheckoutOrderId(tx, input.actor.id, orderUid);
+      if (previousOrderId !== null) {
         const [audit] = await tx.select({ fingerprint: sql<string | null>`JSON_UNQUOTE(JSON_EXTRACT(${auditLogs.details}, '$.checkoutFingerprint'))` })
           .from(auditLogs).where(and(eq(auditLogs.userId, input.actor.id), eq(auditLogs.action, "order.created"),
-            eq(auditLogs.resourceType, "order"), eq(auditLogs.resourceId, String(existing.id)))).limit(1);
-        return { orderId: existing.id, recovery: { cartMatches: audit?.fingerprint === checkoutFingerprint } };
+            eq(auditLogs.resourceType, "order"), eq(auditLogs.resourceId, String(previousOrderId)))).limit(1);
+        return { orderId: previousOrderId, recovery: { cartMatches: audit?.fingerprint === checkoutFingerprint } };
       }
     }
 
