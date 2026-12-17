@@ -162,13 +162,14 @@ async function findCommunityOfferSubmission(
     amount: p2pCommunityListings.fixedPrice,
     currency: p2pCommunityListings.currency,
   }).from(auditLogs).innerJoin(p2pCommunityListings, and(
-    eq(auditLogs.resourceId, sql`cast(${p2pCommunityListings.id} as char)`),
+    // IDs and attempt fingerprints use byte equality across database collations.
+    sql`cast(${auditLogs.resourceId} as binary) = cast(${p2pCommunityListings.id} as binary)`,
     eq(p2pCommunityListings.ownerId, ownerId),
   )).where(and(
     eq(auditLogs.userId, ownerId),
     eq(auditLogs.action, "p2p.community_offer.created"),
     eq(auditLogs.resourceType, "p2p_community_offer"),
-    sql`JSON_UNQUOTE(JSON_EXTRACT(${auditLogs.details}, '$.attemptHash')) = ${attemptHash}`,
+    sql`cast(JSON_UNQUOTE(JSON_EXTRACT(${auditLogs.details}, '$.attemptHash')) as binary) = cast(${attemptHash} as binary)`,
   )).limit(1);
   if (!offer) return null;
   const { listingId, status, amount, currency } = offer;

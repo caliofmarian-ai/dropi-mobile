@@ -56,13 +56,21 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
     },
   } as const;
 
+  const attempt = { viewerId: ownerId, attemptId: randomUUID() };
+  const submitWithReceipt = () => personal.createCommunityOfferWithReceipt({
+    ...draft, ...attempt, title: "Recover missing response", offerType: "fixed_price",
+    fixedPrice: 15.75, currency: "RON", images: [...draft.images],
+  });
+  const readReceipt = () => personal.myCommunityOfferSubmissionReceipt(attempt);
+
   await db.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT community_submit_qa_audit_failure
     CHECK (userId <> ${sql.raw(String(ownerId))} OR action <> 'p2p.community_offer.created')
   `);
   try {
-    await expect(caller.createCommunityOffer({ ...draft, title: "First draft", images: [...draft.images] }))
+    await expect(submitWithReceipt())
       .rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR", message: "The offer submission could not be recorded. Try again." });
+    await expect(readReceipt()).resolves.toBeNull();
     const history = await caller.myCommunityOffers({ viewerId: ownerId });
     expect(history).toHaveLength(4);
     expect(await db.select().from(p2pListingMedia).where(eq(p2pListingMedia.ownerId, ownerId))).toHaveLength(0);
@@ -134,12 +142,6 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   expect(history.find((offer) => offer.id === first.id)?.status).toBe("closed");
   expect(history.find((offer) => offer.id === second.id)?.status).toBe("pending_review");
   await caller.closeCommunityOffer({ listingId: second.id, viewerId: ownerId });
-  const attempt = { viewerId: ownerId, attemptId: randomUUID() };
-  const submitWithReceipt = () => personal.createCommunityOfferWithReceipt({
-    ...draft, ...attempt, title: "Recover missing response", offerType: "fixed_price",
-    fixedPrice: 15.75, currency: "RON", images: [...draft.images],
-  });
-  const readReceipt = () => personal.myCommunityOfferSubmissionReceipt(attempt);
   await expect(readReceipt()).resolves.toBeNull();
   const receipts = await Promise.all([submitWithReceipt(), submitWithReceipt()]);
   const { listingId } = receipts[0];
