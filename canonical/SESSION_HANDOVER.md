@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Page older completed B2B missions (#103)
+
+In the authorized test environment, open **History → Mission History** with a delivery partner account that has more than one page of completed B2B missions. Use **Load older missions** and verify that equal timestamps are ordered by mission ID. Interrupt the next page, confirm the visible rows remain, and use **Retry older missions**. Record the authenticated Android result and the installed revision.
+
 ## 2026-12-17 — Refresh Marketplace order history (#103)
 
 In the authorized test environment, open **History** as a Marketplace customer or merchant. Pull the list down to refresh, then background and reopen the focused screen after a test order reaches a terminal state. Verify the current order appears and repeat while **Load older orders** is in flight. Record the authenticated Android result and the installed revision.

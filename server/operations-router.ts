@@ -698,7 +698,9 @@ export const operationsRouter = router({
     }),
 
   myPilotMissionHistory: protectedProcedure
-    .input(orderReadViewer.optional())
+    .input(orderReadViewer.extend({
+      cursor: z.object({ recordedAt: z.date(), id: z.number().int().positive() }).optional(),
+    }).optional())
     .query(async ({ ctx, input }) => {
       const user = ctx.user!;
       assertOrderReadViewer(input?.viewerId, user.id);
@@ -707,22 +709,40 @@ export const operationsRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Mission history unavailable" });
 
+      const pageSize = 100;
+      const recordedAt = sql`coalesce(${b2bDeliveries.actualDeliveryAt}, ${b2bDeliveries.updatedAt})`;
+      const cursor = input?.cursor;
+      let beforeCursor;
+      if (cursor) {
+        const cursorDate = sql.param(cursor.recordedAt, b2bDeliveries.updatedAt);
+        beforeCursor = or(
+          lt(recordedAt, cursorDate),
+          and(eq(recordedAt, cursorDate), lt(b2bDeliveries.id, cursor.id)),
+        );
+      }
+
       // Installed Android clients label every row in this feed as Completed.
       const rows = await db
         .select()
         .from(b2bDeliveries)
-        .where(and(eq(b2bDeliveries.assignedPilotId, user.id), eq(b2bDeliveries.status, "delivered")))
-        .orderBy(desc(sql`coalesce(${b2bDeliveries.actualDeliveryAt}, ${b2bDeliveries.updatedAt})`), desc(b2bDeliveries.id))
-        .limit(100);
+        .where(and(eq(b2bDeliveries.assignedPilotId, user.id), eq(b2bDeliveries.status, "delivered"), beforeCursor))
+        .orderBy(desc(recordedAt), desc(b2bDeliveries.id))
+        .limit(pageSize + 1);
 
       if (rows.length === 0) return { missions: [] };
 
-      const storeIds = [...new Set(rows.map((row) => row.storeId))];
+      const missionRows = rows.slice(0, pageSize);
+      const last = missionRows[missionRows.length - 1];
+      const nextCursor = rows.length > pageSize
+        ? { recordedAt: last.actualDeliveryAt ?? last.updatedAt, id: last.id }
+        : undefined;
+      const storeIds = [...new Set(missionRows.map((row) => row.storeId))];
       const storeRows = await db.select().from(stores).where(inArray(stores.id, storeIds));
       const storeNameById = new Map(storeRows.map((store) => [store.id, store.name]));
 
       return {
-        missions: rows.map((row) => {
+        ...(nextCursor ? { nextCursor } : {}),
+        missions: missionRows.map((row) => {
           const durationMs = row.actualDeliveryAt && row.actualPickupAt
             ? row.actualDeliveryAt.getTime() - row.actualPickupAt.getTime() : 0;
           return {

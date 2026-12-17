@@ -121,13 +121,14 @@ export default function HistoryScreen() {
 }
 
 function CourierMissionHistory({ viewerId }: { viewerId: number }) {
-  const historyQuery = trpc.operations.myPilotMissionHistory.useQuery({ viewerId }, {
+  const historyQuery = trpc.operations.myPilotMissionHistory.useInfiniteQuery({ viewerId }, {
     gcTime: 0,
     staleTime: 0,
     refetchOnMount: "always",
     networkMode: "always",
     retry: false,
     trpc: { abortOnUnmount: true },
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
   });
   const { refetch } = historyQuery;
   const refresh = useCallback(() => {
@@ -135,10 +136,11 @@ function CourierMissionHistory({ viewerId }: { viewerId: number }) {
   }, [refetch]);
   useRefreshOnForeground(true, refresh);
 
-  const unavailable = historyQuery.isError || historyQuery.isPaused;
-  const loadingHistory = !historyQuery.isPaused && (historyQuery.isFetching || historyQuery.isPending);
-  const completedMissions = historyQuery.isSuccess && !unavailable && !loadingHistory
-    ? historyQuery.data.missions : [];
+  const nextPageFailed = historyQuery.isFetchNextPageError;
+  const unavailable = !nextPageFailed && (historyQuery.isError || historyQuery.isPaused);
+  const loadingHistory = !historyQuery.isPaused && (historyQuery.isRefetching || historyQuery.isPending);
+  const completedMissions = !unavailable && !loadingHistory
+    ? historyQuery.data?.pages.flatMap((page) => page.missions) ?? [] : [];
 
   return (
     <ScreenContainer className="px-4 pt-4">
@@ -168,6 +170,21 @@ function CourierMissionHistory({ viewerId }: { viewerId: number }) {
             </View>
           </View>
         )}
+        ListFooterComponent={!unavailable && !loadingHistory && historyQuery.hasNextPage ? (
+          <View className="items-center gap-2 py-4">
+            {nextPageFailed && <Text className="text-sm text-muted">Older missions could not be loaded.</Text>}
+            <TouchableOpacity
+              accessibilityRole="button"
+              disabled={historyQuery.isFetching}
+              onPress={() => { void historyQuery.fetchNextPage({ cancelRefetch: false }); }}
+              className="min-h-11 justify-center rounded-lg bg-primary/10 px-4"
+            >
+              <Text className="text-sm font-medium text-primary">
+                {historyQuery.isFetchingNextPage ? "Loading older missions…" : nextPageFailed ? "Retry older missions" : "Load older missions"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
         ListEmptyComponent={unavailable || loadingHistory ? (
           <MarketplaceOrderReadFeedback
             loading={loadingHistory}

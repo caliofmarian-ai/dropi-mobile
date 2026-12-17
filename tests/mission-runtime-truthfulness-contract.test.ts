@@ -122,9 +122,13 @@ test("courier mission history distinguishes failure from an empty read and uses 
   const screen = readFileSync("app/(tabs)/history.tsx", "utf8");
   const history = screen.split("function CourierMissionHistory")[1];
   assert.match(screen, /!isFocused \|\| loading \|\| !token \|\| viewerId == null[\s\S]*?<CourierMissionHistory key=\{viewerId\}/);
-  assert.match(history, /myPilotMissionHistory\.useQuery\(\{ viewerId \}/);
+  assert.match(history, /myPilotMissionHistory\.useInfiniteQuery\(\{ viewerId \}/);
   assert.match(history, /useRefreshOnForeground\(true, refresh\)/);
-  assert.match(history, /historyQuery\.isSuccess && !unavailable && !loadingHistory/);
+  assert.match(history, /getNextPageParam: \(lastPage\) => lastPage\.nextCursor/);
+  assert.match(history, /const completedMissions = !unavailable && !loadingHistory\s*\? historyQuery\.data\?\.pages\.flatMap/);
+  assert.match(history, /const unavailable = !nextPageFailed/);
+  assert.match(history, /historyQuery\.fetchNextPage\(\{ cancelRefetch: false \}\)/);
+  assert.match(history, /Retry older missions/);
   assert.match(history, /ListEmptyComponent=\{unavailable \|\| loadingHistory \? \([\s\S]*?Mission history unavailable[\s\S]*?No completed missions/);
   assert.match(history, /item\.completedAt\s*\? new Date\(item\.completedAt\)/);
   assert.doesNotMatch(history, /item\.(distance|date)\b/);
