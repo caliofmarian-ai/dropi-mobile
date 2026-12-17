@@ -525,6 +525,8 @@ test("the open saved address picker rechecks before applying a selection after f
   assert.match(picker, /addressesReady = addresses\.isSuccess && !addresses\.isFetching && !unavailable/);
   assert.match(picker, /function apply[\s\S]*?if \(refreshingAddresses\.current\) return;[\s\S]*?onUse\(/);
   assert.match(picker, /unavailable \? \([\s\S]*?onPress=\{\(\) => void refresh\(\)\}[\s\S]*?Retry saved addresses/);
+  assert.match(picker, /const showSearch = Boolean\(addresses\.data\?\.length \|\| query\.length\);/);
+  assert.match(picker, /\{showSearch && \(\s*<TextInput[\s\S]*?\)\}\s*\{unavailable \? \(/);
 });
 
 test("refreshing a selected saved address requires reviewing any changed text or coordinates", () => {
@@ -541,7 +543,9 @@ test("refreshing a selected saved address requires reviewing any changed text or
   assert.match(picker, /matches\.find\(\(item\) => item.id === selection.id && sameSavedAddressSnapshot\(item, selection\)\)/);
   assert.match(picker, /setSelection\(item\);/);
   assert.match(picker, /savedAddresses\.getData\(scope\)\?\.find[\s\S]*?if \(!sameSavedAddressSnapshot\(current, selected\)\) return;[\s\S]*?onUse\(/);
-  assert.match(picker, /selectionChanged && \([\s\S]*?Select an address again\./);
+  assert.match(picker, /if \(!selectionChanged\) return;\s*setSelection\(null\);\s*setNeedsReselection\(true\);/);
+  assert.match(picker, /\(selectionChanged \|\| needsReselection\) && \([\s\S]*?Select an address again\./);
+  assert.match(picker, /setSelection\(item\);\s*setNeedsReselection\(false\);/);
 });
 
 test("saved parcel addresses disclose replacement and removal for the selected endpoint", () => {

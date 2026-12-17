@@ -48,7 +48,7 @@ A confirmed Community Offer receipt or a recovered submission retry identifies t
 
 In **History**, signed-in Marketplace customers and merchants can pull to refresh completed and cancelled orders. The focused screen also rechecks when the app returns to the foreground. Refresh shares the existing account-scoped pagination and leaves an in-flight older-page request running. Physical Android acceptance is tracked in #103.
 
-In **Shop → P2P → Private parcel**, an open saved-address chooser rechecks the signed-in address book when the app returns to the foreground. A paused or failed read offers a retry. The chooser keeps the search and parcel draft and requires a fresh selection if the label, address or GPS point has changed. Physical Android acceptance is tracked in #362.
+In **Shop → P2P → Private parcel**, an open saved-address chooser rechecks the signed-in address book when the app returns to the foreground. The search field remains available while reading or retrying. The chooser keeps the parcel draft and clears a selection invalidated by a changed or removed address. The user must select again even if a later read restores the prior address. Physical Android acceptance is tracked in #362.
 
 In **History → Mission History**, the delivery partner can load older completed B2B missions. The server pages the current account's delivered records by recorded date and mission ID. A failed next page leaves the loaded missions visible with **Retry older missions**. The first page remains compatible with existing APKs. Physical Android acceptance is tracked in #103.
 
