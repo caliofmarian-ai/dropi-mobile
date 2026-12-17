@@ -120,37 +120,39 @@ function publicOrderTimelineDetails(details: unknown): unknown {
   return publicDetails;
 }
 
+const marketplaceCheckoutInput = z.object({
+  storeId: z.number().int().positive(),
+  items: z.array(z.object({
+    productId: z.number().int().positive(),
+    quantity: z.number().int().positive(),
+    acceptedPrice: z.object({
+      minor: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+      currency: z.string().trim().length(3).toUpperCase(),
+    }).optional(),
+  })).min(1),
+  deliveryAddress: z.string().trim().min(3).max(1000),
+  zone: z.string().trim().min(1).max(100),
+});
+
 export const operationsRouter = router({
   placeOrder: protectedProcedure
-    .input(
-      z.object({
-        storeId: z.number().int().positive(),
-        items: z.array(z.object({
-          productId: z.number().int().positive(),
-          quantity: z.number().int().positive(),
-          acceptedPrice: z.object({
-            minor: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-            currency: z.string().trim().length(3).toUpperCase(),
-          }).optional(),
-        })).min(1),
-        deliveryAddress: z.string().trim().min(3).max(1000),
-        zone: z.string().trim().min(1).max(100),
-        checkoutAttempt: z.object({
-          id: z.string().regex(/^[a-z0-9-]{24,64}$/),
-          viewerId: z.number().int().positive(),
-        }).optional(),
+    .input(marketplaceCheckoutInput)
+    .mutation(async ({ ctx, input }) => createMarketplaceOrder({
+      ...input, actor: ctx.user!, auditSession: ctx.session,
+    })),
+
+  // Older servers must reject this request until they can guarantee recovery.
+  placeOrderWithRecovery: protectedProcedure
+    .input(marketplaceCheckoutInput.extend({
+      checkoutAttempt: z.object({
+        id: z.string().regex(/^[a-z0-9-]{24,64}$/),
+        viewerId: z.number().int().positive(),
       }),
-    )
-    .mutation(async ({ ctx, input }) => {
-      assertOrderReadViewer(input.checkoutAttempt?.viewerId, ctx.user!.id);
+    }))
+    .mutation(async ({ ctx, input: { checkoutAttempt, ...checkout } }) => {
+      assertOrderReadViewer(checkoutAttempt.viewerId, ctx.user!.id);
       return createMarketplaceOrder({
-        actor: ctx.user as any,
-        storeId: input.storeId,
-        items: input.items,
-        deliveryAddress: input.deliveryAddress,
-        zone: input.zone,
-        auditSession: ctx.session,
-        checkoutAttemptId: input.checkoutAttempt?.id,
+        ...checkout, actor: ctx.user!, auditSession: ctx.session, checkoutAttemptId: checkoutAttempt.id,
       });
     }),
 

@@ -33,7 +33,7 @@ export default function CartScreen() {
   const checkoutInFlight = useRef(false);
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [isCheckingOut, setIsCheckingOut] = useState(false);
-  const placeOrder = trpc.operations.placeOrder.useMutation();
+  const placeOrder = trpc.operations.placeOrderWithRecovery.useMutation();
   const utils = trpc.useUtils();
 
   const first = cart.items[0];
@@ -89,7 +89,9 @@ export default function CartScreen() {
     } catch (error) {
       if (currentViewer.current !== viewerId) return;
       if (!(error instanceof TRPCClientError) || error.data?.code !== "CONFLICT") {
-        if (error instanceof TRPCClientError && (!error.data?.code || error.data.code === "INTERNAL_SERVER_ERROR")) {
+        if (error instanceof TRPCClientError && error.data?.code === "NOT_FOUND") {
+          Alert.alert("Checkout temporarily unavailable", "Try placing the order again shortly.");
+        } else if (error instanceof TRPCClientError && (!error.data?.code || error.data.code === "INTERNAL_SERVER_ERROR")) {
           Alert.alert("Checkout not confirmed", "Tap Place order again to check the same attempt.");
         } else {
           Alert.alert("Order could not be placed", error instanceof Error ? error.message : "Checkout failed.");

@@ -238,9 +238,9 @@ test("Active tab derives delivery work from governed C1 and B2B queries", () => 
   assert.doesNotMatch(file, /Alert\.alert\(/);
 });
 
-test("cart reuses canonical operations.placeOrder and has no simulated checkout", () => {
+test("cart uses the canonical checkout service through the recovery-capable route", () => {
   const file = source("app/cart.tsx");
-  assert.match(file, /trpc\.operations\.placeOrder\.useMutation/);
+  assert.match(file, /trpc\.operations\.placeOrderWithRecovery\.useMutation/);
   assert.match(file, /deliveryAddress/);
   assert.doesNotMatch(file, /DEMO_CART|Simulated cart|deliveryCost|estimatedTime/);
 });
@@ -259,6 +259,10 @@ test("cart refreshes prices after a checkout conflict and waits for another tap"
 test("cart persists an account-scoped attempt before sending and retires it after confirmation", () => {
   const file = source("app/cart.tsx");
   const storage = source("lib/marketplace-cart.ts");
+  const operations = source("server/operations-router.ts");
+  assert.match(operations, /placeOrderWithRecovery: protectedProcedure[\s\S]*?checkoutAttempt: z.object/);
+  assert.match(operations, /assertOrderReadViewer\(checkoutAttempt.viewerId, ctx.user!.id\)/);
+
   assert.match(storage, /@dropi_marketplace_checkout_v1:\$\{viewerId\}/);
   assert.match(storage, /await AsyncStorage\.setItem\(key, id\)/);
   assert.match(file, /await getMarketplaceCheckoutAttempt\(viewerId\)[\s\S]*?checkoutAttempt: \{ id: attemptId, viewerId \}/);
