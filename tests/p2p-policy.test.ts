@@ -144,12 +144,14 @@ test("moderation reads distinguish an unavailable queue and share the approval r
   assert.match(screen, /queueUnavailable && \([\s\S]*?Moderation queue unavailable[\s\S]*?onPress=\{refreshQueue\}/);
   assert.match(screen, /queueReady && !hasOffers[\s\S]*?Queue empty/);
   assert.match(screen, /<RefreshControl refreshing=\{pending\.isFetching\} onRefresh=\{refreshQueue\}/);
-  assert.match(screen, /pending\.refetch\(\{ cancelRefetch: true \}\)/);
+  assert.match(screen, /refetchPending\(\{ cancelRefetch: true \}\)/);
   assert.match(screen, /const approvalBlock = communityOfferApprovalBlock\(listing, reviewTime\)/);
   assert.match(screen, /expiry > reviewTime\.getTime\(\) \? Math\.min\(next, expiry\) : next/);
   assert.match(screen, /const delay = Math\.min\(15_000, Math\.max\(0, nextExpiry - Date\.now\(\)\)\)/);
   assert.match(screen, /setTimeout\(\(\) => setClock\(Date\.now\(\)\), delay\)[\s\S]*?clearTimeout\(timer\)/);
-  assert.match(screen, /AppState\.addEventListener\("change"[\s\S]*?if \(state === "active"\) setClock\(Date\.now\(\)\)[\s\S]*?subscription\.remove\(\)/);
+  const refreshHook = readFileSync("hooks/use-refresh-on-foreground.ts", "utf8");
+  assert.match(screen, /useRefreshOnForeground\(token !== null, refreshQueue\)/);
+  assert.match(refreshHook, /AppState\.addEventListener\("change"[\s\S]*?if \(state === "active"\) refresh\(\)[\s\S]*?subscription\.remove\(\)/);
   assert.match(screen, /const approveDisabled = moderate\.isPending \|\| approvalBlock !== null/);
   assert.match(screen, /disabled=\{approveDisabled\}/);
   assert.match(screen, /View seller declarations/);
@@ -160,7 +162,7 @@ test("the moderation views do not reuse another reviewer's pending queue or form
   const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
   const overview = readFileSync("app/admin/marketplace-overview.tsx", "utf8");
   assert.match(screen, /<ModerationQueue key=\{user.id\} viewerId=\{user.id\}/);
-  assert.match(screen, /pendingCommunityOffers\.useQuery\(\{ viewerId \}\)/);
+  assert.match(screen, /pendingCommunityOffers\.useQuery\(\{ viewerId \},\s*\{/);
   assert.match(screen, /moderate\.mutateAsync\(\{ viewerId, listingId, action,/);
   assert.match(overview, /pendingCommunityOffers\.useQuery\(\s*user \? \{ viewerId: user.id \} : undefined/);
   assert.match(overview, /pendingP2p.isSuccess && !pendingP2p.isPaused \? String\(pendingP2p.data.length\) : "Unavailable"/);
@@ -180,7 +182,7 @@ test("moderation reloads the queue before showing actions after an unconfirmed d
   const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
   assert.match(screen, /queueUnavailable = pending\.isError \|\| pending\.isPaused \|\| decisionNeedsRefresh/);
   assert.match(screen, /const offers = queueReady \? pending\.data : \[\]/);
-  assert.match(screen, /pending\.refetch\(\{ cancelRefetch: true \}\)\.then\(\(result\) => \{\s*if \(!result\.isSuccess \|\| result\.isPaused\) return;\s*setDecisionNeedsRefresh\(false\)/);
+  assert.match(screen, /refetchPending\(\{ cancelRefetch: true \}\)\.then\(\(result\) => \{\s*if \(!canApplyRefresh\(\) \|\| !result\.isSuccess \|\| result\.isPaused \|\| result\.isFetching\) return;\s*setDecisionNeedsRefresh\(false\)/);
   assert.match(screen, /result\.data\.some\(\(listing\) => listing\.id === current\.listingId\) \? current : null/);
   assert.match(screen, /catch \(error\) \{[\s\S]*?setDecisionNeedsRefresh\(true\);\s*refreshQueue\(\);[\s\S]*?Alert\.alert\("Decision could not be confirmed"/);
   assert.match(screen, /invalidateQueries\(\{\s*queryKey: getQueryKey\(trpc\.p2p\.pendingCommunityOffers, \{ viewerId \}, "query"\),\s*exact: true/);
