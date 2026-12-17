@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Reopen completed and cancelled Marketplace orders as a merchant (#103)
+
+On a compatible Android build, open **History → View order** for completed and cancelled Marketplace cards with the owning merchant account. Check the recorded items and Verified History. The customer uses the existing customer detail route and the courier uses Mission History. HTTP/MySQL verifies merchant access to both closed statuses and denies another order. Physical acceptance remains open.
+
 ## 2026-12-16 — Show verified Marketplace order history to merchants (#103)
 
 On a compatible Android build, open **Store → Order Queue → Order details → Verified History** as the owning merchant and verify recorded transitions and retry states. The shared section renders the same ordered audit events already used in customer details. HTTP/MySQL verifies owner access and denies a different merchant. Physical acceptance remains open.

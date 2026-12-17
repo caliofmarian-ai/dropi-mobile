@@ -220,13 +220,19 @@ describe("Marketplace order transport authority", () => {
     expect(history).toMatch(/myOrders\.useInfiniteQuery\(\s*\{ view: "history", viewerId \},\s*\{\s*enabled: canReadOrders,/);
   });
 
-  it("opens the selected customer order from completed and cancelled Android history rows", () => {
+  it("opens the role-specific details from scoped completed and cancelled history rows", () => {
     const history = readFileSync("app/(tabs)/history.tsx", "utf8");
     expect(history).toContain("getNextPageParam: (lastPage) => lastPage.nextCursor");
     expect(history).toContain("ordersQuery.data?.pages.flatMap((page) => page.orders)");
     expect(history).toContain("const unavailable = !nextPageFailed");
     expect(history).toContain('"Retry older orders" : "Load older orders"');
-    expect(history).toMatch(/\{role === "customer" && \(\s*<Link href=\{\{ pathname: "\/order\/\[id\]", params: \{ id: String\(item\.id\) \} \}\} asChild>/);
+    expect(history).toContain('role === "merchant" ? "/merchant-order/[id]" : "/order/[id]"');
+    expect(history).toMatch(/\{canReadOrders && \(\s*<Link href=\{\{ pathname: orderDetailsRoute, params: \{ id: String\(item\.id\) \} \}\} asChild>/);
+    expect(history).toContain('return <CourierMissionHistory key={viewerId} viewerId={viewerId} />');
+    const details = readFileSync("app/merchant-order/[id].tsx", "utf8");
+    expect(details).toContain('const isClosed = currentStatus === "completed" || currentStatus === "cancelled"');
+    expect(details).toContain('{isClosed ? "Items" : "Items to Prepare"}');
+    expect(details).toMatch(/\{!isClosed && \([\s\S]*?Instructions Packaging/);
     expect(history).toContain('accessibilityRole="button"');
     expect(history).toContain(">View order</Text>");
   });

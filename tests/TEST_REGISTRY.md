@@ -384,6 +384,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 - Run the existing isolated merchant and courier scenario in `scripts/qa/registration.mysql.test.ts`. Check availability and the courier's in-app notifications during preparation, failed READY and successful READY retry. Require one notice and confirm that voluntary acceptance removes the order from the available list, adds it to the assigned list and records custody. This verifies HTTP and persistence with disposable data. Keep push delivery and physical Android acceptance separate.
 
+## M1 — Open closed Marketplace orders from merchant History (#103)
+
+- In isolated HTTP/MySQL, read completed and cancelled details as the owning merchant and deny an unrelated order. Verify the Android History action routes merchants to merchant details, customers to customer details and preserves the courier Mission History entry.
+- On authorized Android, enter **History → View order → Verified History** on completed and cancelled orders, confirm the recorded items and return to History. Record physical verification separately.
+
 ## M1 — Show Verified History on merchant order details (#103)
 
 - In isolated HTTP/MySQL, confirm the recorded timeline is returned to the owning merchant in database order and denied for an order owned by another merchant. The client contract checks account-scoped reads, refresh on transition and independent retry states.
