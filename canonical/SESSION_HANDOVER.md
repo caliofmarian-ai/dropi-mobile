@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Keep Marketplace checkout confirmation in its initiating session (#103)
+
+In the authorized test environment, start **Cart → Check previous order**, then change sessions while the read is pending. A result from the old session must not open an order or display an alert, even after signing back into the same account. Repeat after **View order** is offered and verify a current-session receipt still opens the saved order. If a read fails offline, reconnect and check again with the same attempt. Keep the existing cart and account-scoped attempt. Record physical Android acceptance separately.
+
 ## 2026-12-17 — Compare the installed bundle revision on Android (#103)
 
 Reuse the [grouped standalone APK build](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50016102488) for `92072987afb9a418087df993432d1041b1645225`. The emulator starts the Customer visual demo, opens **Profil → App information**, checks **Built-in bundle** and compares the displayed revision with the APK build source. Historical owner APKs without a revision continue to run the original smoke steps and report that the panel comparison was skipped. The emulator acceptance does not require a new APK, QA account, or write to customer data. Record authenticated physical Android acceptance separately.

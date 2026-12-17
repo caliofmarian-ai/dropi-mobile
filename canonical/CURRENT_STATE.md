@@ -44,6 +44,8 @@ After a Community Offer submission loses its confirmation, **Shop → P2P → My
 
 In **Cart → Check previous order**, a signed-in customer can reopen a saved Marketplace checkout on the same Android device after restarting the app. The read uses the retained account-specific attempt and takes no delivery address. It creates no order and changes no stock or merchant notice. The action distinguishes an unconfirmed attempt from an unavailable read and leaves the cart intact. Physical acceptance is tracked in #172 and #103.
 
+The cart binds a checkout or receipt result and its **View order** action to the session that initiated it, including when a customer signs out and signs back into the same account. If the receipt read fails while offline, the action can be retried after reconnecting with the same saved attempt. See #103.
+
 In **Cart → Place order**, retrying a Marketplace checkout after a lost response can recover the same saved order. The client keeps the attempt ID for the signed-in customer. If the cart or address changed after the first request, DROPi confirms the earlier order and leaves the edited cart available. Retrying adds no second stock change, order or merchant notice. Compatible Android and physical acceptance are tracked in #172 and #103.
 
 Tapping a new Marketplace status push on Android opens the saved order for the intended C1 customer or merchant after their session is restored. The notification matches the signed-in recipient and role, and the details still use the server's participant access check. Earlier pushes without a recipient still open the app normally. Physical acceptance with an authorized device remains tracked in #173.

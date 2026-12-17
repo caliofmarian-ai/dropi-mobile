@@ -278,10 +278,21 @@ test("cart checks a saved checkout through a read and leaves the attempt and car
   assert.match(receipt, /protectedProcedure[\s\S]*?\.query\(/);
   assert.match(receipt, /assertOrderReadViewer\(input.viewerId, user.id\)/);
   assert.match(receipt, /session.isPhantom/);
-  assert.match(check, /await readMarketplaceCheckoutAttempt\(viewerId\)[\s\S]*?myMarketplaceCheckoutReceipt.fetch\(\{ id, viewerId \}/);
-  assert.match(check, /currentViewer.current !== viewerId/);
+  assert.match(check, /await readMarketplaceCheckoutAttempt\(viewerId\)\s*;\s*if \(!isCurrentCheckoutSession\(\)\) return;[\s\S]*?myMarketplaceCheckoutReceipt\.fetch\(\s*\{ id, viewerId \}/);
+  assert.match(check, /networkMode: "always"[\s\S]*?\);\s*if \(!isCurrentCheckoutSession\(\)\) return;/);
   assert.match(check, /openCheckoutOrder\(receipt.orderId\)/);
   assert.doesNotMatch(check, /mutate|clearMarketplaceCart|finishMarketplaceCheckoutAttempt|deliveryAddress/);
+});
+
+test("checkout results and order links stay in the initiating authenticated session", () => {
+  const file = source("app/cart.tsx");
+  const guard = file.slice(file.indexOf("function isCurrentCheckoutSession()"), file.indexOf("async function handleCheckPreviousOrder()"));
+  const checkout = file.slice(file.indexOf("async function handleCheckout()"), file.indexOf("return (\n    <ScreenContainer"));
+  assert.match(guard, /viewerId != null && currentViewer\.current === viewerId && isCurrentSession\(token\)/);
+  assert.match(guard, /if \(isCurrentCheckoutSession\(\)\) router\.replace\(/);
+  assert.match(checkout, /await getMarketplaceCheckoutAttempt\(viewerId\);\s*if \(!isCurrentCheckoutSession\(\)\) return;/);
+  assert.match(checkout, /await placeOrder\.mutateAsync\([\s\S]*?\}\);\s*if \(!isCurrentCheckoutSession\(\)\) return;/);
+  assert.match(checkout, /await refreshMarketplaceCartPrices\(cart\.items, refreshedItems\);\s*if \(!isCurrentCheckoutSession\(\)\) return;/);
 });
 
 test("canonical checkout atomically consumes finite stock before order creation", () => {
