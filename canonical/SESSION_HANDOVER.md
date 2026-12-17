@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Group Marketplace and courier history recovery in the internal APK (#103)
+
+Use the [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50152598197/artifacts/17163975702) for `814341b071ae87860f69fe3f4d6276c54d44f075`. Compare **Profile → App information** to that revision. The [emulator result](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50155962164/artifacts/17164701632) verifies installation, the built-in revision and guest/demo paths. With existing authorized roles and isolated data, verify **History** as a Marketplace customer and merchant, and **History → Mission History** as a delivery partner. Interrupt a refresh after loading rows, match the retained-data message and use **Try again**. Test older-page retry and access rejection separately. Record authenticated physical-device evidence.
+
 ## 2026-12-17 — Retain Marketplace history after a failed refresh (#103)
 
 In the authorized test environment, open **History** with existing Marketplace customer and merchant roles and a synthetic completed or cancelled order. Pull to refresh or return from the background with the connection interrupted. Check that the already loaded rows are labeled and **Try again** restores the correct **View order** links and older-page actions. A failed older-page read still offers **Retry older orders**, and an access rejection or account switch clears the retained list. Record the authenticated Android result and the installed revision.
