@@ -137,7 +137,7 @@ jobs:
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
           adb install --abi "$primary_abi" "$RUNNER_TEMP/dropi-owner.apk"
-          python3 scripts/qa/android-owner-smoke.py evidence
+          python3 scripts/qa/android-owner-smoke.py evidence "$RUNNER_TEMP/dropi-owner.apk"
 
       - name: Upload emulator evidence
         if: always() && github.event_name != 'pull_request'

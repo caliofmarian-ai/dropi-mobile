@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Compare the installed bundle revision on Android (#103)
+
+Reuse the [grouped standalone APK build](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50016102488) for `92072987afb9a418087df993432d1041b1645225`. The emulator starts the Customer visual demo, opens **Profil → App information**, checks **Built-in bundle** and compares the displayed revision with the APK build source. Historical owner APKs without a revision continue to run the original smoke steps and report that the panel comparison was skipped. The emulator acceptance does not require a new APK, QA account, or write to customer data. Record authenticated physical Android acceptance separately.
+
 ## 2026-12-17 — Verify the revision embedded in the standalone Android APK (#103)
 
 Check the build log for **Verified embedded app revision**. The build compares `assets/app.config` inside the compiled APK with the GitHub source commit before upload. For device acceptance, compare the revision shown in **Profile → App information** and record the result on the exact APK.

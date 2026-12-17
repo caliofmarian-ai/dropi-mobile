@@ -1,11 +1,13 @@
 """Exercise the installed standalone DROPi APK through Android's accessibility UI."""
 
+import json
 import re
 import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from zipfile import ZipFile
 
 PACKAGE = "space.manus.dropi.mobile.t20260627"
 UI_PATH = "/sdcard/dropi-smoke.xml"
@@ -15,7 +17,14 @@ def adb(*args):
     return subprocess.check_output(["adb", *args], timeout=20)
 
 
-def wait_for_label(label, evidence, screen):
+def bounds_of(node):
+    bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+    if bounds is None:
+        raise ValueError(f"Android did not report usable bounds for {node.attrib!r}")
+    return tuple(map(int, bounds.groups()))
+
+
+def wait_for_label(label, evidence, screen, *, scroll=False):
     deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
         try:
@@ -33,6 +42,16 @@ def wait_for_label(label, evidence, screen):
                 (evidence / f"{screen}.png").write_bytes(adb("exec-out", "screencap", "-p"))
                 (evidence / f"{screen}.xml").write_bytes(xml)
                 return node
+            if scroll:
+                for node in root.iter("node"):
+                    if (node.get("package") == PACKAGE and node.get("scrollable") == "true"
+                            and node.get("class") == "android.widget.ScrollView"):
+                        left, top, right, bottom = bounds_of(node)
+                        x = (left + right) // 2
+                        height = bottom - top
+                        adb("shell", "input", "swipe", str(x), str(top + height * 4 // 5),
+                            str(x), str(top + height // 5), "400")
+                        break
         except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
             pass
         time.sleep(1)
@@ -41,10 +60,7 @@ def wait_for_label(label, evidence, screen):
 
 def tap_label(label, evidence, screen):
     node = wait_for_label(label, evidence, screen)
-    bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
-    if bounds is None:
-        raise ValueError(f"Android did not report the bounds for {label!r}")
-    left, top, right, bottom = map(int, bounds.groups())
+    left, top, right, bottom = bounds_of(node)
     adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
 
@@ -65,6 +81,24 @@ def capture_failure(evidence):
         (evidence / "failure-screen.xml").write_bytes(adb("exec-out", "cat", UI_PATH))
     except (OSError, subprocess.SubprocessError) as error:
         print(f"Could not capture failure UI: {error}", file=sys.stderr)
+
+
+def check_profile_bundle(evidence, apk):
+    with ZipFile(apk) as archive:
+        expo = json.loads(archive.read("assets/app.config"))
+    revision = expo.get("extra", {}).get("bundleRevision")
+    if revision is None:
+        print("Profile bundle check skipped: this owner APK predates the embedded revision.")
+        return
+    expected = json.loads((evidence / "build.json").read_text())["source"]
+    if not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{40}", revision) or revision != expected:
+        raise ValueError("The installed APK revision does not match the recorded build commit.")
+    tap_label("Profil", evidence, "09a-profile-tab")
+    wait_for_label("Profile", evidence, "09b-profile")
+    wait_for_label("App information", evidence, "09c-app-information", scroll=True)
+    wait_for_label("Built-in bundle", evidence, "09d-app-bundle-source", scroll=True)
+    wait_for_label(revision, evidence, "09e-app-bundle-revision", scroll=True)
+    print(f"Android verified Profile → App information: Built-in bundle, {revision}.")
 
 
 def check_logistics(evidence, launch_args):
@@ -119,6 +153,7 @@ def main():
         adb("shell", "am", "force-stop", PACKAGE)
         (evidence / "demo-relaunch.txt").write_bytes(adb(*launch_args))
         wait_for_label("My Deliveries", evidence, "09-restored-demo-dashboard")
+        check_profile_bundle(evidence, Path(sys.argv[2]))
         check_logistics(evidence, launch_args)
     except Exception:
         capture_failure(evidence)

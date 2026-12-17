@@ -34,6 +34,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 The standalone Android build checks the bundle revision stored inside the APK before uploading it. This links **Profile → App information** to the GitHub build commit. The APK signature and emulator result remain separate evidence. See #103.
 
+The current internal standalone APK embeds `92072987afb9a418087df993432d1041b1645225`. The [build ZIP](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50016102488/artifacts/17099885128) and [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50018691957/artifacts/17098809000) record the exact artifact. The APK SHA-256 is `e9cdb9e87d6ac881ed08ebc7cc6172fbdaa186f2aed14ea5649b025c58dc528d`. The emulator smoke now compares the built-in revision shown in **Profile → App information** with the source commit of the installed, stamped APK. Authenticated physical Android, downloaded OTA acceptance and Play distribution still require their own evidence. See #103 and #468.
+
 In Android **Profile → App information**, use the running bundle's version, update channel, source, revision and update ID to identify a QA observation. The panel displays a GitHub revision when the running bundle carries it. An unknown value is shown as unavailable. Match the panel to the APK or live manifest before recording a device result. See #103.
 
 The standalone Android smoke job verifies the GitHub artifact ID and archive SHA-256 before extraction. It records the APK SHA-256, package, target SDK and signing certificate alongside the source commit. Emulator results still cover the downloaded build. Physical acceptance and the separately signed Play bundle have their own evidence. See #468 and #103.
