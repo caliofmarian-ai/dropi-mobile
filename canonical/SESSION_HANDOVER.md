@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Continue searching during a parcel address recheck (#362)
+
+In **Shop → P2P → Private parcel**, open the pickup or delivery saved addresses and type a search. On return from the background, check that the search remains editable during loading and an interrupted read, and that results and use actions wait for a successful read. With an authorized QA session, change or remove the selected address, confirm its selection clears, then restore it in a later read. Confirm the current address must be selected explicitly and the existing draft stays available. Record Android physical acceptance separately.
+
 ## 2026-12-17 — Recheck an open parcel address chooser on foreground return (#362)
 
 Using an authorized test account, select a saved pickup or delivery address in **Shop → P2P → Private parcel** and leave the chooser open. Edit that saved address in another test session while Android is in the background. On return, confirm the prior selection cannot be applied, the parcel draft stays in place, and the changed address must be selected again. Repeat when the recheck fails and verify **Retry saved addresses**. Record the authenticated Android result and the installed revision.

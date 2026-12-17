@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Keyboard, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
@@ -23,6 +23,7 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
   const [open, setOpen] = useState(false);
   const [selection, setSelection] = useState<(SavedAddressSnapshot & { id: string }) | null>(null);
   const [query, setQuery] = useState("");
+  const [needsReselection, setNeedsReselection] = useState(false);
   const refreshingAddresses = useRef(false);
   const scope = { expectedUserId: userId };
   const utils = trpc.useUtils();
@@ -48,7 +49,14 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
   const matches = addressesReady
     ? filterSavedParcelAddresses(addresses.data, query) : [];
   const selected = selection && matches.find((item) => item.id === selection.id && sameSavedAddressSnapshot(item, selection));
-  const selectionChanged = selection && addressesReady && !selected;
+  const selectionChanged = !!selection && addressesReady && !selected;
+  // Keep the search mounted across refetches so Android retains the typed text and focus.
+  const showSearch = Boolean(addresses.data?.length || query.length);
+  useEffect(() => {
+    if (!selectionChanged) return;
+    setSelection(null);
+    setNeedsReselection(true);
+  }, [selectionChanged]);
   const savedLocation = allowLocation ? selected?.location : undefined;
   const replacesPoint = parcelPointChange(draftLocation, savedLocation) === "replace";
   const addressOnlyHint = draftLocation ? `Removes the attached ${endpoint} GPS point.` : undefined;
@@ -60,6 +68,7 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
     setOpen(false);
     setQuery("");
     setSelection(null);
+    setNeedsReselection(false);
   }
 
   function changeSearch(value: string) {
@@ -86,10 +95,23 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
       </TouchableOpacity>
       {open && token && (
         <View className="border border-border rounded-lg p-2 mb-2">
-          {selectionChanged && (
+          {(selectionChanged || needsReselection) && (
             <Text accessibilityLiveRegion="polite" className="text-muted mb-2">
               This saved address changed or was removed. Select an address again.
             </Text>
+          )}
+          {showSearch && (
+            <TextInput
+              accessibilityLabel={`Search saved ${endpoint} addresses`}
+              placeholder="Search saved addresses"
+              placeholderTextColor={colors.muted}
+              value={query}
+              onChangeText={changeSearch}
+              editable={!disabled}
+              autoCorrect={false}
+              returnKeyType="search"
+              className="text-foreground min-h-11 px-2 border border-border rounded-lg"
+            />
           )}
           {unavailable ? (
             <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={disabled} onPress={() => void refresh()}>
@@ -101,17 +123,6 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
             <Text className="text-muted">Add an address in Profile → Saved addresses.</Text>
           ) : (
             <>
-              <TextInput
-                accessibilityLabel={`Search saved ${endpoint} addresses`}
-                placeholder="Search saved addresses"
-                placeholderTextColor={colors.muted}
-                value={query}
-                onChangeText={changeSearch}
-                editable={!disabled}
-                autoCorrect={false}
-                returnKeyType="search"
-                className="text-foreground min-h-11 px-2 border border-border rounded-lg"
-              />
               {matches.length === 0 && (
                 <View>
                   <Text accessibilityLiveRegion="polite" className="text-muted mt-2">No matching saved addresses.</Text>
@@ -125,6 +136,7 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
                 <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityState={{ selected: selected?.id === item.id }}
                   className={ACTION_STYLE} disabled={disabled} onPress={() => {
                     setSelection(item);
+                    setNeedsReselection(false);
                     Keyboard.dismiss();
                   }}>
                   <Text className="text-foreground font-semibold">{item.label}</Text>
