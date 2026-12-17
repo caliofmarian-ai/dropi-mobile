@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+The standalone Android build checks the bundle revision stored inside the APK before uploading it. This links **Profile → App information** to the GitHub build commit. The APK signature and emulator result remain separate evidence. See #103.
+
 In Android **Profile → App information**, use the running bundle's version, update channel, source, revision and update ID to identify a QA observation. The panel displays a GitHub revision when the running bundle carries it. An unknown value is shown as unavailable. Match the panel to the APK or live manifest before recording a device result. See #103.
 
 The standalone Android smoke job verifies the GitHub artifact ID and archive SHA-256 before extraction. It records the APK SHA-256, package, target SDK and signing certificate alongside the source commit. Emulator results still cover the downloaded build. Physical acceptance and the separately signed Play bundle have their own evidence. See #468 and #103.

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Verify the revision embedded in the standalone Android APK (#103)
+
+Check the build log for **Verified embedded app revision**. The build compares `assets/app.config` inside the compiled APK with the GitHub source commit before upload. For device acceptance, compare the revision shown in **Profile → App information** and record the result on the exact APK.
+
 ## 2026-12-17 — Identify the running Android bundle (#103)
 
 In **Profile → App information**, compare the running bundle revision with the APK build SHA or the downloaded update ID with its EAS manifest. Check that the standalone APK labels its built-in bundle and that a compatible OTA labels a downloaded update. Record those observations separately from physical acceptance.
