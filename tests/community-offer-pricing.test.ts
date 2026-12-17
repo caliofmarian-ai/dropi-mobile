@@ -116,7 +116,7 @@ test("the submission confirmation uses only the price acknowledged by the server
   const screen = readFileSync("app/p2p.tsx", "utf8");
   const submit = screen.slice(screen.indexOf("async function submitOffer()"), screen.indexOf("async function submitParcel()"));
   assert.match(submit, /const savedOffer = await createOffer\.mutateAsync/);
-  assert.match(submit, /if \(!isCurrent\(\)\) return;\s*setHasPendingOfferAttempt\(!cleared\);[\s\S]*?myCommunityOffers\.invalidate\(offerHistoryInput\);[\s\S]*?Alert\.alert\("Submitted/);
+  assert.match(submit, /if \(!isCurrent\(\)\) return;\s*setCanCheckOfferSubmission\(!cleared\);[\s\S]*?myCommunityOffers\.invalidate\(offerHistoryInput\);[\s\S]*?Alert\.alert\("Submitted/);
   assert.match(submit, /savedOffer\.savedPrice\s*\? formatStoredCommunityOfferPrice\(savedOffer\.savedPrice\.amount, savedOffer\.savedPrice\.currency\)\s*: undefined/);
   assert.match(submit, /Alert\.alert\("Submitted for moderation", savedPrice \?[^\n]*: confirmation\)/);
 });
