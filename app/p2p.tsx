@@ -334,6 +334,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation({ networkMode: "always", retry: false });
   const parcelSubmissionInFlight = useRef(false);
   const parcelCancellationInFlight = useRef(false);
+  const [cancellingParcelId, setCancellingParcelId] = useState<number | null>(null);
   const isFood = category === "Food & Groceries";
   const price = offerType === "fixed_price" ? parseCommunityOfferPrice(fixedPrice) : undefined;
   const currency = offerType === "fixed_price" ? priceCurrency : undefined;
@@ -813,21 +814,46 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   }
 
   async function cancelPrivateParcel(requestId: number) {
-    if (!accountScreenActive.current || !parcelHistoryInput || parcelCancellationInFlight.current
+    const isCurrent = () => accountScreenActive.current && isCurrentSession(token);
+    if (!isCurrent() || !parcelHistoryReady || !parcelHistoryInput || parcelCancellationInFlight.current
       || parcelToCancel?.requestId !== requestId || parcelToCancel.viewerId !== parcelHistoryInput.viewerId) return;
     parcelCancellationInFlight.current = true;
+    setCancellingParcelId(requestId);
     setParcelToCancel(null);
+    let rereadHistory = false;
     try {
       await cancelParcel.mutateAsync({ requestId, ...parcelHistoryInput });
+      if (!isCurrent()) return;
       utils.p2p.myPrivateParcels.setData(parcelHistoryInput, (parcels) =>
-        parcels?.map((parcel) => parcel.id === requestId ? { ...parcel, status: "cancelled" } : parcel),
+        parcels?.map((parcel) =>
+          parcel.id === requestId && parcel.ownerId === parcelHistoryInput.viewerId
+            ? { ...parcel, status: "cancelled" }
+            : parcel,
+        ),
       );
-    } catch {
-      if (!accountScreenActive.current) return;
+    } catch (error) {
+      if (!isCurrent()) return;
+      const code = error instanceof TRPCClientError ? error.data?.code : undefined;
+      if (code === "CONFLICT") {
+        return Alert.alert("Parcel status changed", "Check the refreshed status in My private parcels.");
+      }
+      if (!code || code === "INTERNAL_SERVER_ERROR" || code === "TIMEOUT" || code === "SERVICE_UNAVAILABLE") {
+        rereadHistory = true;
+        const history = await refetchPrivateParcels({ cancelRefetch: true }).catch(() => undefined);
+        if (!isCurrent()) return;
+        if (history?.isSuccess && !history.isPaused && history.data?.some((parcel) =>
+          parcel.id === requestId && parcel.ownerId === parcelHistoryInput.viewerId && parcel.status === "cancelled",
+        )) {
+          return Alert.alert("Parcel request cancelled", "My private parcels confirms the saved cancellation.");
+        }
+      }
       Alert.alert("Parcel cancellation could not be confirmed", "Check the request status in My private parcels before trying again.");
     } finally {
-      void utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput, { exact: true });
+      if (isCurrent() && !rereadHistory) {
+        void utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput, { exact: true });
+      }
       parcelCancellationInFlight.current = false;
+      if (accountScreenActive.current) setCancellingParcelId(null);
     }
   }
 
@@ -1285,7 +1311,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           const expanded = expandedParcelId === parcel.id;
           const confirmingCancellation = parcelToCancel?.requestId === parcel.id
             && parcelToCancel.viewerId === parcel.ownerId;
-          const cancelling = cancelParcel.isPending && cancelParcel.variables?.requestId === parcel.id;
+          const cancelling = cancellingParcelId === parcel.id;
           return (
             <View key={parcel.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}>
               <Text style={{ color: colors.foreground, fontWeight: "700" }}>{parcel.requestUid}</Text>
@@ -1379,7 +1405,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                       </TouchableOpacity>
                       <TouchableOpacity
                         accessibilityRole="button"
-                        disabled={cancelParcel.isPending}
+                        disabled={cancellingParcelId !== null}
                         onPress={() => void cancelPrivateParcel(parcel.id)}
                         style={{ minHeight: 44, justifyContent: "center" }}
                       >
@@ -1390,12 +1416,12 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                 ) : (
                   <TouchableOpacity
                     accessibilityRole="button"
-                    accessibilityState={{ disabled: cancelParcel.isPending, busy: cancelling }}
-                    disabled={cancelParcel.isPending}
+                    accessibilityState={{ disabled: cancellingParcelId !== null, busy: cancelling }}
+                    disabled={cancellingParcelId !== null}
                     onPress={() => setParcelToCancel({ requestId: parcel.id, viewerId: parcel.ownerId })}
                     style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
                   >
-                    <Text style={{ color: cancelParcel.isPending ? colors.muted : colors.error, fontWeight: "600", fontSize: 12 }}>
+                    <Text style={{ color: cancellingParcelId !== null ? colors.muted : colors.error, fontWeight: "600", fontSize: 12 }}>
                       {cancelling ? "Cancelling…" : "Cancel request"}
                     </Text>
                   </TouchableOpacity>
