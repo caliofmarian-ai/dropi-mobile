@@ -125,8 +125,12 @@ test("courier mission history distinguishes failure from an empty read and uses 
   assert.match(history, /myPilotMissionHistory\.useInfiniteQuery\(\{ viewerId \}/);
   assert.match(history, /useRefreshOnForeground\(true, refresh\)/);
   assert.match(history, /getNextPageParam: \(lastPage\) => lastPage\.nextCursor/);
-  assert.match(history, /const completedMissions = !unavailable && !loadingHistory\s*\? historyQuery\.data\?\.pages\.flatMap/);
-  assert.match(history, /const unavailable = !nextPageFailed/);
+  assert.match(history, /const errorCode = historyQuery.error\?\.data\?\.code/);
+  assert.match(history, /const accessRejected = errorCode === "UNAUTHORIZED" \|\| errorCode === "FORBIDDEN"/);
+  assert.match(history, /const completedMissions = !accessRejected\s*\? historyQuery\.data\?\.pages\.flatMap/);
+  assert.match(history, /const unavailable = accessRejected \|\| historyQuery\.isPaused \|\| \(!nextPageFailed && historyQuery\.isError\)/);
+  assert.match(history, /ListHeaderComponent=\{unavailable && completedMissions.length > 0[\s\S]*?Showing previously loaded missions\.[\s\S]*?onRetry=\{refresh\}/);
+  assert.match(history, /ListFooterComponent=\{!unavailable && historyQuery.hasNextPage[\s\S]*?disabled=\{historyQuery.isFetching\}/);
   assert.match(history, /historyQuery\.fetchNextPage\(\{ cancelRefetch: false \}\)/);
   assert.match(history, /Retry older missions/);
   assert.match(history, /ListEmptyComponent=\{unavailable \|\| loadingHistory \? \([\s\S]*?Mission history unavailable[\s\S]*?No completed missions/);

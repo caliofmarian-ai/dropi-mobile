@@ -137,9 +137,11 @@ function CourierMissionHistory({ viewerId }: { viewerId: number }) {
   useRefreshOnForeground(true, refresh);
 
   const nextPageFailed = historyQuery.isFetchNextPageError;
-  const unavailable = !nextPageFailed && (historyQuery.isError || historyQuery.isPaused);
-  const loadingHistory = !historyQuery.isPaused && (historyQuery.isRefetching || historyQuery.isPending);
-  const completedMissions = !unavailable && !loadingHistory
+  const errorCode = historyQuery.error?.data?.code;
+  const accessRejected = errorCode === "UNAUTHORIZED" || errorCode === "FORBIDDEN";
+  const unavailable = accessRejected || historyQuery.isPaused || (!nextPageFailed && historyQuery.isError);
+  const loadingHistory = !unavailable && (historyQuery.isRefetching || historyQuery.isPending);
+  const completedMissions = !accessRejected
     ? historyQuery.data?.pages.flatMap((page) => page.missions) ?? [] : [];
 
   return (
@@ -151,6 +153,14 @@ function CourierMissionHistory({ viewerId }: { viewerId: number }) {
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={{ paddingBottom: 100 }}
         refreshControl={<RefreshControl refreshing={historyQuery.isRefetching} onRefresh={refresh} />}
+        ListHeaderComponent={unavailable && completedMissions.length > 0 ? (
+          <MarketplaceOrderReadFeedback
+            loading={historyQuery.isFetching}
+            loadingMessage="Refreshing missions…"
+            unavailableMessage="Could not refresh. Showing previously loaded missions."
+            onRetry={refresh}
+          />
+        ) : null}
         renderItem={({ item }) => (
           <View className="bg-surface border border-border rounded-xl p-4 mb-3">
             <View className="flex-row justify-between items-start mb-2">
@@ -170,7 +180,7 @@ function CourierMissionHistory({ viewerId }: { viewerId: number }) {
             </View>
           </View>
         )}
-        ListFooterComponent={!unavailable && !loadingHistory && historyQuery.hasNextPage ? (
+        ListFooterComponent={!unavailable && historyQuery.hasNextPage ? (
           <View className="items-center gap-2 py-4">
             {nextPageFailed && <Text className="text-sm text-muted">Older missions could not be loaded.</Text>}
             <TouchableOpacity
