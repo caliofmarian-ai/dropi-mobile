@@ -42,6 +42,8 @@ The standalone Android smoke job verifies the GitHub artifact ID and archive SHA
 
 After a Community Offer submission loses its confirmation, **Shop → P2P → My community offers → Check previous submission** can show the status recorded for that attempt on the same Android device. The owner can also retry and recover the same listing without adding another offer, photo or creation audit. The read leaves the draft in place. Android requires a bundle with this change. Physical acceptance remains tracked in #364 and #103.
 
+If local storage cannot be read after restart, **Check previous submission** stays available for the active session. A later successful read distinguishes a missing local attempt from an attempt the server has yet to confirm. The check never creates a new attempt or changes the draft. See #364 and #103.
+
 In **Cart → Check previous order**, a signed-in customer can reopen a saved Marketplace checkout on the same Android device after restarting the app. The read uses the retained account-specific attempt and takes no delivery address. It creates no order and changes no stock or merchant notice. The action distinguishes an unconfirmed attempt from an unavailable read and leaves the cart intact. Physical acceptance is tracked in #172 and #103.
 
 The cart binds a checkout or receipt result and its **View order** action to the session that initiated it, including when a customer signs out and signs back into the same account. If the receipt read fails while offline, the action can be retried after reconnecting with the same saved attempt. See #103.

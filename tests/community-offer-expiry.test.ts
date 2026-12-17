@@ -129,7 +129,7 @@ test("offer drafts and in-flight photo preparation stay with the signed-in custo
   assert.match(form, /useLayoutEffect\(\(\) => \{\s*accountScreenActive\.current = true;\s*return \(\) => \{ accountScreenActive\.current = false; \};/);
   assert.match(form, /createCommunityOfferWithReceipt\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
   assert.match(handler, /await Promise\.all\(selectedImages[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?getMarketplaceSubmissionAttempt\(offerAttemptKey\);[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?await createOffer\.mutateAsync\(\{\s*viewerId: offerHistoryInput\.viewerId,/);
-  assert.match(handler, /if \(!isCurrent\(\)\) return;\s*setHasPendingOfferAttempt\(!cleared\);\s*if \(!savedOffer.recovered\) resetOfferForm\(\);[\s\S]*?Alert\.alert\("Submitted/);
+  assert.match(handler, /if \(!isCurrent\(\)\) return;\s*setCanCheckOfferSubmission\(!cleared\);\s*if \(!savedOffer.recovered\) resetOfferForm\(\);[\s\S]*?Alert\.alert\("Submitted/);
 });
 
 test("the owner can check an uncertain submission after restart without sending another offer", () => {
@@ -137,8 +137,11 @@ test("the owner can check an uncertain submission after restart without sending 
   const check = form.slice(form.indexOf("async function checkPreviousOfferSubmission()"), form.indexOf("async function submitOffer()"));
   assert.match(form, /@dropi_community_offer_submission_v1:\$\{user.id\}/);
   assert.match(form, /useEffect\(\(\) => \{\s*if \(!offerAttemptKey\) return;[\s\S]*?readMarketplaceSubmissionAttempt\(offerAttemptKey\)/);
-  assert.match(form, /offerAttemptKey && hasPendingOfferAttempt[\s\S]*?Check previous submission/);
+  assert.match(form, /offerAttemptKey && canCheckOfferSubmission[\s\S]*?Check previous submission/);
+  assert.match(form, /if \(!cancelled && !offerSubmission.current && isCurrentSession\(token\)\) \{\s*setCanCheckOfferSubmission\(available\);/);
+  assert.match(form, /readMarketplaceSubmissionAttempt\(offerAttemptKey\)\.then\(\s*\(attemptId\) => showCheck\(attemptId !== null\),\s*\(\) => showCheck\(true\),/);
   assert.match(check, /readMarketplaceSubmissionAttempt\(offerAttemptKey\)[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?myCommunityOfferSubmissionReceipt\.fetch/);
+  assert.match(check, /if \(attemptId === null\) \{\s*setCanCheckOfferSubmission\(false\);\s*return Alert\.alert\("No submission to check"[\s\S]*?myCommunityOfferSubmissionReceipt\.fetch/);
   assert.match(check, /No submission confirmed yet/);
   assert.match(check, /Previous submission found/);
   assert.match(check, /Submission check unavailable/);

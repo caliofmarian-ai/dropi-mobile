@@ -233,7 +233,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const [offerToClose, setOfferToClose] = useState<{ listingId: number; viewerId: number } | null>(null);
   const [isSubmittingOffer, setIsSubmittingOffer] = useState(false);
   const [isCheckingOfferSubmission, setIsCheckingOfferSubmission] = useState(false);
-  const [hasPendingOfferAttempt, setHasPendingOfferAttempt] = useState(false);
+  const [canCheckOfferSubmission, setCanCheckOfferSubmission] = useState(false);
   const [category, setCategory] = useState("");
   const [priceCurrency, setPriceCurrency] = useState<CommunityOfferCurrency>();
   const [pendingPriceCurrency, setPendingPriceCurrency] = useState<CommunityOfferCurrency>();
@@ -281,14 +281,17 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   useEffect(() => {
     if (!offerAttemptKey) return;
     let cancelled = false;
+    const showCheck = (available: boolean) => {
+      if (!cancelled && !offerSubmission.current && isCurrentSession(token)) {
+        setCanCheckOfferSubmission(available);
+      }
+    };
     void readMarketplaceSubmissionAttempt(offerAttemptKey).then(
-      (attemptId) => {
-        if (!cancelled && !offerSubmission.current) setHasPendingOfferAttempt(attemptId !== null);
-      },
-      () => undefined,
+      (attemptId) => showCheck(attemptId !== null),
+      () => showCheck(true),
     );
     return () => { cancelled = true; };
-  }, [offerAttemptKey]);
+  }, [isCurrentSession, offerAttemptKey, token]);
   const offersQuery = trpc.p2p.myCommunityOffers.useQuery(offerHistoryInput, {
     enabled: isFocused && offerHistoryInput !== undefined,
     staleTime: 0,
@@ -487,13 +490,16 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     try {
       const attemptId = await readMarketplaceSubmissionAttempt(offerAttemptKey);
       if (!isCurrent()) return;
-      const saved = attemptId ? await utils.p2p.myCommunityOfferSubmissionReceipt.fetch({
+      if (attemptId === null) {
+        setCanCheckOfferSubmission(false);
+        return Alert.alert("No submission to check", "There is no saved attempt for this account on this device.");
+      }
+      const saved = await utils.p2p.myCommunityOfferSubmissionReceipt.fetch({
         viewerId: offerHistoryInput.viewerId,
         attemptId,
-      }, { staleTime: 0, retry: false, networkMode: "always" }) : null;
+      }, { staleTime: 0, retry: false, networkMode: "always" });
       if (!isCurrent()) return;
       if (!saved) {
-        setHasPendingOfferAttempt(attemptId !== null);
         return Alert.alert("No submission confirmed yet", "You can retry with the same draft. If DROPi already saved it, the retry will find the existing offer.");
       }
       void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
@@ -531,7 +537,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       if (!isCurrent()) return;
       const attemptId = await getMarketplaceSubmissionAttempt(offerAttemptKey);
       if (!isCurrent()) return;
-      setHasPendingOfferAttempt(true);
+      setCanCheckOfferSubmission(true);
       if (!isFutureCommunityOfferExpiry(expiresAt, new Date())) {
         setExpiryClock(new Date());
         return Alert.alert("Offer expiry passed", "Choose a new expiry date before submitting.");
@@ -570,7 +576,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       const confirmation = "The item, photos and declarations are now available to moderation. The offer is not public until approved.";
       const cleared = await finishMarketplaceSubmissionAttempt(offerAttemptKey, attemptId).then(() => true, () => false);
       if (!isCurrent()) return;
-      setHasPendingOfferAttempt(!cleared);
+      setCanCheckOfferSubmission(!cleared);
       if (!savedOffer.recovered) resetOfferForm();
       void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
       if (savedOffer.recovered) {
@@ -1082,7 +1088,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
 
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, marginTop: 18, marginBottom: 6 }}>
           <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700" }}>My community offers</Text>
-          {offerAttemptKey && hasPendingOfferAttempt && (
+          {offerAttemptKey && canCheckOfferSubmission && (
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityState={{ busy: isCheckingOfferSubmission, disabled: isSubmittingOffer || isCheckingOfferSubmission }}

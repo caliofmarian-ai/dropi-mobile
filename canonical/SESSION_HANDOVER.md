@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Keep the Community Offer receipt check available after a storage error (#364)
+
+In the authorized test environment, fail the first read of the saved submission attempt on reopening **Shop → P2P**. Under **My community offers**, retry **Check previous submission**. A recovered local attempt reads its server receipt without submitting again. If storage confirms that no attempt exists, DROPi hides the check and explains that there is no attempt on this device. The draft stays intact. Record physical Android acceptance separately.
+
 ## 2026-12-17 — Keep Marketplace checkout confirmation in its initiating session (#103)
 
 In the authorized test environment, start **Cart → Check previous order**, then change sessions while the read is pending. A result from the old session must not open an order or display an alert, even after signing back into the same account. Repeat after **View order** is offered and verify a current-session receipt still opens the saved order. If a read fails offline, reconnect and check again with the same attempt. Keep the existing cart and account-scoped attempt. Record physical Android acceptance separately.
