@@ -48,10 +48,13 @@ export default function HistoryScreen() {
   }
 
   const nextPageFailed = ordersQuery.isFetchNextPageError;
-  const unavailable = !nextPageFailed && (ordersQuery.isError || ordersQuery.isPaused);
-  const showOrderFeedback = canReadOrders && (unavailable || ordersQuery.isPending);
-  const orders = canReadOrders ? ordersQuery.data?.pages.flatMap((page) => page.orders) ?? [] : [];
-  const showOlderOrders = canReadOrders && !showOrderFeedback && ordersQuery.hasNextPage;
+  const errorCode = ordersQuery.error?.data?.code;
+  const accessRejected = errorCode === "UNAUTHORIZED" || errorCode === "FORBIDDEN";
+  const unavailable = accessRejected || ordersQuery.isPaused || (!nextPageFailed && ordersQuery.isError);
+  const showOrderFeedback = canReadOrders && (unavailable || ordersQuery.isPending || ordersQuery.isRefetching);
+  const orders = canReadOrders && !accessRejected
+    ? ordersQuery.data?.pages.flatMap((page) => page.orders) ?? [] : [];
+  const showOlderOrders = canReadOrders && !unavailable && ordersQuery.hasNextPage;
   const orderDetailsRoute = role === "merchant" ? "/merchant-order/[id]" : "/order/[id]";
 
   return (
@@ -59,12 +62,20 @@ export default function HistoryScreen() {
       <Text className="text-2xl font-bold text-foreground mb-1">History</Text>
       <Text className="text-sm text-muted mb-4">Past orders and deliveries</Text>
       <FlatList
-        data={showOrderFeedback ? [] : orders}
+        data={orders}
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={{ paddingBottom: 100 }}
         refreshControl={canReadOrders ? (
           <RefreshControl refreshing={ordersQuery.isRefetching} onRefresh={refreshOrders} />
         ) : undefined}
+        ListHeaderComponent={canReadOrders && unavailable && orders.length > 0 ? (
+          <MarketplaceOrderReadFeedback
+            loading={ordersQuery.isFetching}
+            loadingMessage="Refreshing orders…"
+            unavailableMessage="Could not refresh. Showing previously loaded orders."
+            onRetry={refreshOrders}
+          />
+        ) : null}
         renderItem={({ item }) => (
           <View className="bg-surface border border-border rounded-xl p-4 mb-3">
             <View className="flex-row justify-between items-start mb-2">
@@ -78,7 +89,7 @@ export default function HistoryScreen() {
               <Text className="text-xs text-muted">{new Date(item.createdAt).toLocaleDateString()}</Text>
               <Text className="text-sm font-medium text-foreground">{formatMarketplaceOrderTotal(item)}</Text>
             </View>
-            {canReadOrders && (
+            {canReadOrders && !unavailable && (
               <Link href={{ pathname: orderDetailsRoute, params: { id: String(item.id) } }} asChild>
                 <TouchableOpacity
                   accessibilityRole="button"

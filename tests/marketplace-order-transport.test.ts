@@ -283,10 +283,10 @@ describe("Marketplace order transport authority", () => {
     const history = readFileSync("app/(tabs)/history.tsx", "utf8");
     expect(history).toContain("getNextPageParam: (lastPage) => lastPage.nextCursor");
     expect(history).toContain("ordersQuery.data?.pages.flatMap((page) => page.orders)");
-    expect(history).toContain("const unavailable = !nextPageFailed");
+    expect(history).toContain("(!nextPageFailed && ordersQuery.isError)");
     expect(history).toContain('"Retry older orders" : "Load older orders"');
     expect(history).toContain('role === "merchant" ? "/merchant-order/[id]" : "/order/[id]"');
-    expect(history).toMatch(/\{canReadOrders && \(\s*<Link href=\{\{ pathname: orderDetailsRoute, params: \{ id: String\(item\.id\) \} \}\} asChild>/);
+    expect(history).toMatch(/\{canReadOrders && !unavailable && \(\s*<Link href=\{\{ pathname: orderDetailsRoute, params: \{ id: String\(item\.id\) \} \}\} asChild>/);
     expect(history).toContain('return <CourierMissionHistory key={viewerId} viewerId={viewerId} />');
     const details = readFileSync("app/merchant-order/[id].tsx", "utf8");
     expect(details).toContain('const isClosed = currentStatus === "completed" || currentStatus === "cancelled"');
@@ -374,7 +374,11 @@ describe("Marketplace order transport authority", () => {
     ["app/merchant-order/[id].tsx", "Order details unavailable"],
   ])("routes failed reads in %s to retry feedback", (path, ...messages) => {
     const source = readFileSync(path, "utf8");
-    expect(source).toMatch(/(?:orders|order)Query\.isError \|\| (?:orders|order)Query\.isPaused/);
+    if (path === "app/(tabs)/history.tsx") {
+      expect(source).toMatch(/const unavailable = accessRejected \|\| ordersQuery\.isPaused \|\| \(!nextPageFailed && ordersQuery\.isError\)/);
+    } else {
+      expect(source).toMatch(/(?:orders|order)Query\.isError \|\| (?:orders|order)Query\.isPaused/);
+    }
     expect(source).toContain("MarketplaceOrderReadFeedback");
     for (const message of messages) expect(source).toContain(message);
     if (path === "app/(tabs)/history.tsx") {
@@ -424,6 +428,11 @@ describe("Marketplace order transport authority", () => {
     expect(history).toMatch(/refreshControl=\{canReadOrders \? \(\s*<RefreshControl refreshing=\{ordersQuery\.isRefetching\} onRefresh=\{refreshOrders\}/);
     expect(history).toContain("ordersQuery.fetchNextPage({ cancelRefetch: false })");
     expect(history).toContain("ordersQuery.isFetchNextPageError");
+    expect(history).toMatch(/const orders = canReadOrders && !accessRejected\s*\? ordersQuery\.data\?\.pages\.flatMap/);
+    expect(history).toContain('errorCode === "UNAUTHORIZED" || errorCode === "FORBIDDEN"');
+    expect(history).toContain("data={orders}");
+    expect(history).toMatch(/ListHeaderComponent=\{canReadOrders && unavailable && orders.length > 0[\s\S]*?Showing previously loaded orders\.[\s\S]*?onRetry=\{refreshOrders\}/);
+    expect(history).toContain("canReadOrders && !unavailable && ordersQuery.hasNextPage");
   });
 
   it("shows merchant reporting as unavailable while keeping order actions available", () => {

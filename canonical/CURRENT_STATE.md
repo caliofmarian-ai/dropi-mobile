@@ -46,7 +46,7 @@ If local storage cannot be read after restart, **Check previous submission** sta
 
 A confirmed Community Offer receipt or a recovered submission retry identifies the saved offer number. **My community offers** labels the matching card **Recovered submission** for that session, even when two offers have the same title. See #364 and #103.
 
-In **History**, signed-in Marketplace customers and merchants can pull to refresh completed and cancelled orders. The focused screen also rechecks when the app returns to the foreground. Refresh shares the existing account-scoped pagination and leaves an in-flight older-page request running. Physical Android acceptance is tracked in #103.
+In **History**, signed-in Marketplace customers and merchants can pull to refresh completed and cancelled orders. The focused screen also rechecks when the app returns to the foreground. A failed refresh labels previously loaded orders and offers **Try again**. Order details and older-page actions resume after a successful refresh. An access rejection hides the retained list. A failed older page still offers **Retry older orders**. Physical Android acceptance is tracked in #103.
 
 In **Shop → P2P → Private parcel**, an open saved-address chooser rechecks the signed-in address book when the app returns to the foreground. The search field remains available while reading or retrying. The chooser keeps the parcel draft and clears a selection invalidated by a changed or removed address. The user must select again even if a later read restores the prior address. Physical Android acceptance is tracked in #362.
 
