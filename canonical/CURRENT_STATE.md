@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+After a Community Offer submission loses its confirmation, **Shop → P2P → My community offers → Check previous submission** can show the status recorded for that attempt on the same Android device. The owner can also retry and recover the same listing without adding another offer, photo or creation audit. The read leaves the draft in place. Android requires a bundle with this change. Physical acceptance remains tracked in #364 and #103.
+
 In **Cart → Check previous order**, a signed-in customer can reopen a saved Marketplace checkout on the same Android device after restarting the app. The read uses the retained account-specific attempt and takes no delivery address. It creates no order and changes no stock or merchant notice. The action distinguishes an unconfirmed attempt from an unavailable read and leaves the cart intact. Physical acceptance is tracked in #172 and #103.
 
 In **Cart → Place order**, retrying a Marketplace checkout after a lost response can recover the same saved order. The client keeps the attempt ID for the signed-in customer. If the cart or address changed after the first request, DROPi confirms the earlier order and leaves the edited cart available. Retrying adds no second stock change, order or merchant notice. Compatible Android and physical acceptance are tracked in #172 and #103.

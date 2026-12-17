@@ -1,5 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
+import {
+  finishMarketplaceSubmissionAttempt,
+  getMarketplaceSubmissionAttempt,
+  readMarketplaceSubmissionAttempt,
+} from "./marketplace-submission-attempt";
 
 const CART_KEY = "@dropi_marketplace_cart_v1";
 
@@ -107,43 +112,20 @@ export async function refreshMarketplaceCartPrices(
   await persist();
 }
 
-const pendingAttempts = new Map<number, Promise<string>>();
-
 function checkoutAttemptStorageKey(viewerId: number) {
   return `@dropi_marketplace_checkout_v1:${viewerId}`;
 }
 
-export async function readMarketplaceCheckoutAttempt(viewerId: number): Promise<string | null> {
-  const saved = await AsyncStorage.getItem(checkoutAttemptStorageKey(viewerId));
-  return saved && /^[a-z0-9-]{24,64}$/.test(saved) ? saved : null;
+export function readMarketplaceCheckoutAttempt(viewerId: number) {
+  return readMarketplaceSubmissionAttempt(checkoutAttemptStorageKey(viewerId));
 }
 
-export async function getMarketplaceCheckoutAttempt(viewerId: number): Promise<string> {
-  const running = pendingAttempts.get(viewerId);
-  if (running) return running;
-  const key = checkoutAttemptStorageKey(viewerId);
-  const attempt = (async () => {
-    const saved = await readMarketplaceCheckoutAttempt(viewerId);
-    if (saved) return saved;
-
-    // This identifier only distinguishes attempts. The server authorizes by session.
-    const suffix = Array.from({ length: 3 }, () =>
-      Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, "0")).join("");
-    const id = `${Date.now().toString(36)}-${suffix}`;
-    await AsyncStorage.setItem(key, id);
-    return id;
-  })();
-  pendingAttempts.set(viewerId, attempt);
-  try {
-    return await attempt;
-  } finally {
-    pendingAttempts.delete(viewerId);
-  }
+export function getMarketplaceCheckoutAttempt(viewerId: number) {
+  return getMarketplaceSubmissionAttempt(checkoutAttemptStorageKey(viewerId));
 }
 
-export async function finishMarketplaceCheckoutAttempt(viewerId: number, id: string) {
-  const key = checkoutAttemptStorageKey(viewerId);
-  if (await AsyncStorage.getItem(key) === id) await AsyncStorage.removeItem(key);
+export function finishMarketplaceCheckoutAttempt(viewerId: number, id: string) {
+  return finishMarketplaceSubmissionAttempt(checkoutAttemptStorageKey(viewerId), id);
 }
 
 export async function clearMarketplaceCart(expectedItems: MarketplaceCartItem[]) {

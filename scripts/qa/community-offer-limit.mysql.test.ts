@@ -22,6 +22,14 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   const caller = p2pRouter.createCaller({
     user, req: { headers: {}, ip: "127.0.0.1" }, res: {},
   } as TrpcContext);
+  const personalContext = {
+    user, req: { headers: {}, ip: "127.0.0.1" }, res: {},
+    session: { userId: ownerId, isPhantom: false, phantomAdminId: null },
+  } as TrpcContext;
+  const personal = p2pRouter.createCaller(personalContext);
+  const phantom = p2pRouter.createCaller({
+    ...personalContext, session: { ...personalContext.session!, isPhantom: true, phantomAdminId: ownerId },
+  });
   const expiresAt = new Date(Date.now() + 3_600_000);
   const [first, second] = await db.insert(p2pCommunityListings).values([
     { ownerId, zone, title: "Existing approved fixture", offerType: "donation", status: "approved", category: "Other", expiresAt },
@@ -125,6 +133,34 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   const history = await caller.myCommunityOffers({ viewerId: ownerId });
   expect(history.find((offer) => offer.id === first.id)?.status).toBe("closed");
   expect(history.find((offer) => offer.id === second.id)?.status).toBe("pending_review");
+  await caller.closeCommunityOffer({ listingId: second.id, viewerId: ownerId });
+  const attempt = { viewerId: ownerId, attemptId: randomUUID() };
+  const submitWithReceipt = () => personal.createCommunityOfferWithReceipt({
+    ...draft, ...attempt, title: "Recover missing response", offerType: "fixed_price",
+    fixedPrice: 15.75, currency: "RON", images: [...draft.images],
+  });
+  const readReceipt = () => personal.myCommunityOfferSubmissionReceipt(attempt);
+  await expect(readReceipt()).resolves.toBeNull();
+  const receipts = await Promise.all([submitWithReceipt(), submitWithReceipt()]);
+  const { listingId } = receipts[0];
+  const receipt = { listingId, status: "pending_review", savedPrice: { amount: "15.75", currency: "RON" } };
+  expect(receipts).toEqual(expect.arrayContaining([receipt, { ...receipt, recovered: true }]));
+  await expect(readReceipt()).resolves.toEqual(receipt);
+  await expect(submitWithReceipt()).resolves.toEqual({ ...receipt, recovered: true });
+  await expect(personal.myCommunityOfferSubmissionReceipt({ ...attempt, attemptId: randomUUID() })).resolves.toBeNull();
+  await expect(personal.myCommunityOfferSubmissionReceipt({ ...attempt, viewerId: ownerId + 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(caller.myCommunityOfferSubmissionReceipt(attempt)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(phantom.myCommunityOfferSubmissionReceipt(attempt)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  const anonymous = p2pRouter.createCaller({ ...personalContext, user: null, session: null });
+  await expect(anonymous.myCommunityOfferSubmissionReceipt(attempt)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  await expect(caller.publicCommunityOffers({ zone, listingId })).resolves.toEqual({ offers: [], total: 0 });
+  expect(await db.select().from(p2pListingMedia).where(eq(p2pListingMedia.listingId, listingId))).toHaveLength(1);
+  expect(await db.select().from(auditLogs).where(and(
+    eq(auditLogs.userId, ownerId), eq(auditLogs.action, "p2p.community_offer.created"),
+  ))).toHaveLength(3);
+  await caller.closeCommunityOffer({ listingId, viewerId: ownerId });
+  await expect(readReceipt()).resolves.toEqual({ ...receipt, status: "closed" });
+  await expect(submitWithReceipt()).resolves.toEqual({ ...receipt, status: "closed", recovered: true });
   await db.update(users).set({ isActive: false }).where(eq(users.id, ownerId));
   await expect(caller.createCommunityOffer({ ...draft, title: "Inactive seller draft", images: [...draft.images] }))
     .rejects.toMatchObject({ code: "FORBIDDEN" });

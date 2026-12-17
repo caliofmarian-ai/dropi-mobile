@@ -12,6 +12,11 @@ import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
+import {
+  finishMarketplaceSubmissionAttempt,
+  getMarketplaceSubmissionAttempt,
+  readMarketplaceSubmissionAttempt,
+} from "@/lib/marketplace-submission-attempt";
 import { PARCEL_LOCATION_FIELDS, planParcelAddressReuse, selectRecordedParcelPoints, type ParcelAddressDraft, type ParcelAddressField, type ParcelAddresses } from "@/lib/private-parcel-addresses";
 import {
   communityOfferExpiryOn,
@@ -227,6 +232,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const offerCloseInFlight = useRef(false);
   const [offerToClose, setOfferToClose] = useState<{ listingId: number; viewerId: number } | null>(null);
   const [isSubmittingOffer, setIsSubmittingOffer] = useState(false);
+  const [isCheckingOfferSubmission, setIsCheckingOfferSubmission] = useState(false);
+  const [hasPendingOfferAttempt, setHasPendingOfferAttempt] = useState(false);
   const [category, setCategory] = useState("");
   const [priceCurrency, setPriceCurrency] = useState<CommunityOfferCurrency>();
   const [pendingPriceCurrency, setPendingPriceCurrency] = useState<CommunityOfferCurrency>();
@@ -270,6 +277,18 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const parcelFormTop = useRef(0);
 
   const offerHistoryInput = user ? { viewerId: user.id } : undefined;
+  const offerAttemptKey = user && canUseSavedAddresses ? `@dropi_community_offer_submission_v1:${user.id}` : null;
+  useEffect(() => {
+    if (!offerAttemptKey) return;
+    let cancelled = false;
+    void readMarketplaceSubmissionAttempt(offerAttemptKey).then(
+      (attemptId) => {
+        if (!cancelled && !offerSubmission.current) setHasPendingOfferAttempt(attemptId !== null);
+      },
+      () => undefined,
+    );
+    return () => { cancelled = true; };
+  }, [offerAttemptKey]);
   const offersQuery = trpc.p2p.myCommunityOffers.useQuery(offerHistoryInput, {
     enabled: isFocused && offerHistoryInput !== undefined,
     staleTime: 0,
@@ -304,7 +323,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     setAddressReplacement(null);
   }, [parcelHistoryReady]);
 
-  const createOffer = trpc.p2p.createCommunityOffer.useMutation({ networkMode: "always", retry: false });
+  const createOffer = trpc.p2p.createCommunityOfferWithReceipt.useMutation({ networkMode: "always", retry: false });
   const closeOffer = trpc.p2p.closeCommunityOffer.useMutation({ networkMode: "always", retry: false });
   const createParcel = trpc.p2p.createPrivateParcel.useMutation({ networkMode: "always", retry: false });
   const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation({ networkMode: "always", retry: false });
@@ -320,7 +339,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     ingredients, allergens, storageInstructions, useByDate,
   };
   const offerRequirements = communityOfferRequirements(offerDraft, expiryClock);
-  const offerSubmitDisabled = photoControlsDisabled || offerRequirements.length > 0;
+  const offerSubmitDisabled = !offerAttemptKey || photoControlsDisabled || isCheckingOfferSubmission || offerRequirements.length > 0;
   const offerHistoryUnavailable = offersQuery.isError || offersQuery.isPaused;
   const offerHistory = isFocused && offersQuery.isSuccess && !offerHistoryUnavailable && !offersQuery.isFetching ? offersQuery.data : [];
   const ownOffers = offerHistory.filter((offer) => offer.ownerId === user?.id).map((offer) => ({
@@ -460,8 +479,37 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     setAttestation({ rulesAccepted: false, truthfulListing: false, authorizedToOffer: false, notProhibitedRestricted: false, moderationAcknowledged: false });
   }
 
+  async function checkPreviousOfferSubmission() {
+    if (!offerAttemptKey || !offerHistoryInput || offerSubmission.current || !accountScreenActive.current || !isCurrentSession(token)) return;
+    const isCurrent = () => accountScreenActive.current && isCurrentSession(token);
+    offerSubmission.current = true;
+    setIsCheckingOfferSubmission(true);
+    try {
+      const attemptId = await readMarketplaceSubmissionAttempt(offerAttemptKey);
+      if (!isCurrent()) return;
+      const saved = attemptId ? await utils.p2p.myCommunityOfferSubmissionReceipt.fetch({
+        viewerId: offerHistoryInput.viewerId,
+        attemptId,
+      }, { staleTime: 0, retry: false, networkMode: "always" }) : null;
+      if (!isCurrent()) return;
+      if (!saved) {
+        setHasPendingOfferAttempt(attemptId !== null);
+        return Alert.alert("No submission confirmed yet", "You can retry with the same draft. If DROPi already saved it, the retry will find the existing offer.");
+      }
+      void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
+      Alert.alert("Previous submission found", `Offer status: ${OFFER_STATUS_LABELS[saved.status]}. View it in My community offers.`);
+    } catch {
+      if (isCurrent()) Alert.alert("Submission check unavailable", "Try Check previous submission again.");
+    } finally {
+      offerSubmission.current = false;
+      setIsCheckingOfferSubmission(false);
+    }
+  }
+
   async function submitOffer() {
-    if (!offerHistoryInput || !accountScreenActive.current || offerSubmission.current || photoPickerInFlight.current) return;
+    if (!offerAttemptKey || !offerHistoryInput || !accountScreenActive.current || !isCurrentSession(token)
+      || offerSubmission.current || photoPickerInFlight.current) return;
+    const isCurrent = () => accountScreenActive.current && isCurrentSession(token);
     const now = new Date();
     const expiresAt = expiryDate;
     const requirements = communityOfferRequirements(offerDraft, now);
@@ -473,19 +521,25 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     offerSubmission.current = true;
     setIsSubmittingOffer(true);
     setShowExpiryCalendar(false);
+    let requestStarted = false;
     try {
       const images = await Promise.all(selectedImages.map(async (image) => ({
         fileBase64: await imageToBase64(image),
         contentType: image.contentType,
         fileName: image.fileName,
       })));
-      if (!accountScreenActive.current) return;
+      if (!isCurrent()) return;
+      const attemptId = await getMarketplaceSubmissionAttempt(offerAttemptKey);
+      if (!isCurrent()) return;
+      setHasPendingOfferAttempt(true);
       if (!isFutureCommunityOfferExpiry(expiresAt, new Date())) {
         setExpiryClock(new Date());
         return Alert.alert("Offer expiry passed", "Choose a new expiry date before submitting.");
       }
+      requestStarted = true;
       const savedOffer = await createOffer.mutateAsync({
         viewerId: offerHistoryInput.viewerId,
+        attemptId,
         title: title.trim(),
         description: description.trim() || undefined,
         offerType,
@@ -514,13 +568,22 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         ? formatStoredCommunityOfferPrice(savedOffer.savedPrice.amount, savedOffer.savedPrice.currency)
         : undefined;
       const confirmation = "The item, photos and declarations are now available to moderation. The offer is not public until approved.";
-      if (accountScreenActive.current) resetOfferForm();
-      await utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
-      if (!accountScreenActive.current) return;
+      const cleared = await finishMarketplaceSubmissionAttempt(offerAttemptKey, attemptId).then(() => true, () => false);
+      if (!isCurrent()) return;
+      setHasPendingOfferAttempt(!cleared);
+      if (!savedOffer.recovered) resetOfferForm();
+      void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
+      if (savedOffer.recovered) {
+        return Alert.alert("Previous submission found", `Offer status: ${OFFER_STATUS_LABELS[savedOffer.status]}. View it in My community offers. Your current draft is still here.`);
+      }
       Alert.alert("Submitted for moderation", savedPrice ? `Saved price is ${savedPrice}. ${confirmation}` : confirmation);
     } catch (error) {
-      if (!accountScreenActive.current) return;
+      if (!isCurrent()) return;
       setExpiryClock(new Date());
+      const code = error instanceof TRPCClientError ? error.data?.code : undefined;
+      if (requestStarted && (!code || code === "INTERNAL_SERVER_ERROR")) {
+        return Alert.alert("Submission not confirmed", "Use Check previous submission under My community offers, or retry with the same draft.");
+      }
       Alert.alert("Offer could not be created", error instanceof Error ? error.message : "Request failed.");
     } finally {
       offerSubmission.current = false;
@@ -1019,6 +1082,19 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
 
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, marginTop: 18, marginBottom: 6 }}>
           <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700" }}>My community offers</Text>
+          {offerAttemptKey && hasPendingOfferAttempt && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ busy: isCheckingOfferSubmission, disabled: isSubmittingOffer || isCheckingOfferSubmission }}
+              disabled={isSubmittingOffer || isCheckingOfferSubmission}
+              onPress={() => void checkPreviousOfferSubmission()}
+              style={{ minHeight: 44, justifyContent: "center" }}
+            >
+              <Text style={{ color: colors.primary, fontWeight: "600" }}>
+                {isCheckingOfferSubmission ? "Checking submission…" : "Check previous submission"}
+              </Text>
+            </TouchableOpacity>
+          )}
           {(!offersQuery.isPending || offerHistoryUnavailable) && (
             <TouchableOpacity
               accessibilityRole="button"

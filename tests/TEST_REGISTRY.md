@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check and recover a Community Offer submission (#364, #103)
+
+- In isolated MySQL, check the exact attempt before saving. Submit it concurrently, then check the saved ID and price, verify that the retry uses no additional offer slot, and confirm one photo and one creation audit for the attempt. Confirm that withdrawal changes the status returned by the receipt, the retry cannot reopen it, and anonymous, mismatched and phantom sessions cannot read it.
+- On compatible Android, restart after a lost response and open **Shop → P2P → My community offers → Check previous submission**. Verify the recorded status, the unavailable and unconfirmed states, the edited draft and the same-device account boundary. Record physical acceptance separately.
+
 ## M1 — Check a saved Marketplace attempt from Cart (#172, #103)
 
 - In isolated HTTP/MySQL, read a known attempt before and after commit and repeat the read after changing the catalogue. Assert absence before commit and the same order ID afterwards, with order, stock, creation audit and merchant notice counts unchanged. Deny anonymous, mismatched and phantom sessions.

@@ -6,17 +6,22 @@ const { createAuditLog } = vi.hoisted(() => ({ createAuditLog: vi.fn() }));
 vi.mock("../server/db", () => ({ createAuditLog }));
 
 describe("P2P audit minimization", () => {
-  it.each([true, false])("omits original Community Offer uploads when success is %s", async (success) => {
-    await logProcedureCall({
-      ctx: { user: { id: 41, channel: "C1", dropiRole: "customer" }, req: { headers: {} } } as TrpcContext,
-      path: "p2p.createCommunityOffer", procedureType: "mutation", startTime: Date.now(), success,
-      input: { images: [{ fileBase64: "synthetic-photo", fileName: "synthetic-device.jpg" }] },
-    });
-    expect(createAuditLog).toHaveBeenLastCalledWith(expect.objectContaining({
-      userId: 41,
-      action: "p2p.createCommunityOffer",
-      details: expect.objectContaining({ accessKind: "WRITE", input: null, decision: null, success }),
-    }));
+  it.each([
+    ["p2p.createCommunityOffer", "mutation", "WRITE"],
+    ["p2p.createCommunityOfferWithReceipt", "mutation", "WRITE"],
+    ["p2p.myCommunityOfferSubmissionReceipt", "query", "READ"],
+  ] as const)("omits Community Offer upload and attempt input for %s", async (path, procedureType, accessKind) => {
+    for (const success of [true, false]) {
+      await logProcedureCall({
+        ctx: { user: { id: 41, channel: "C1", dropiRole: "customer" }, req: { headers: {} } } as TrpcContext,
+        path, procedureType, startTime: Date.now(), success,
+        input: { attemptId: "synthetic-attempt", images: [{ fileBase64: "synthetic-photo", fileName: "synthetic-device.jpg" }] },
+      });
+      expect(createAuditLog).toHaveBeenLastCalledWith(expect.objectContaining({
+        userId: 41, action: path,
+        details: expect.objectContaining({ accessKind, input: null, decision: null, success }),
+      }));
+    }
   });
 
   it("omits a private address mutation's label, id, address and point from generic audit details", async () => {
