@@ -50,7 +50,7 @@ In **History**, signed-in Marketplace customers and merchants can pull to refres
 
 In **Shop → P2P → Private parcel**, an open saved-address chooser rechecks the signed-in address book when the app returns to the foreground. The search field remains available while reading or retrying. The chooser keeps the parcel draft and clears a selection invalidated by a changed or removed address. The user must select again even if a later read restores the prior address. Physical Android acceptance is tracked in #362.
 
-In **History → Mission History**, the delivery partner can load older completed B2B missions. The server pages the current account's delivered records by recorded date and mission ID. A failed next page leaves the loaded missions visible with **Retry older missions**. The first page remains compatible with existing APKs. Physical Android acceptance is tracked in #103.
+In **History → Mission History**, the delivery partner can load older completed B2B missions. The server pages the current account's delivered records by recorded date and mission ID. Already loaded missions stay visible during refresh. If a refresh fails, DROPi labels the previously loaded results and offers **Try again**. A failed next page offers **Retry older missions**. An access rejection hides the retained list. Physical Android acceptance is tracked in #103.
 
 In **Shop → P2P**, the **Offer expiry** field and the owner's history show the local time with its UTC offset. The offset is evaluated at the selected or saved instant, including daylight-saving changes. The stored deadline and the server's future-only validation remain authoritative. Physical Android acceptance is tracked in #362.
 

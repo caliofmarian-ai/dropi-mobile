@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Keep completed courier missions available during refresh (#103)
+
+In the authorized test environment, open **History → Mission History** with a delivery partner account that has completed B2B missions. Pull to refresh or return from the background. Check that the already loaded rows stay visible. Interrupt the refresh, confirm the previous results are labeled, and use **Try again**. Confirm that a failed older page offers **Retry older missions**, and an access rejection or account switch clears the visible results. Record the authenticated Android result and the installed revision.
+
 ## 2026-12-17 — Group private parcel saved-address fixes in the internal APK (#362)
 
 Use the [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50128330592/artifacts/17152740030) for `cdb3a045e43769b0ed854bef1784bab60b4bd215`. Compare **Profile → App information** to the revision. The [emulator result](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50131264927/artifacts/17150209711) verifies installation, the built-in revision and guest/demo paths. In an authorized isolated environment, verify **Shop → P2P → Private parcel** for pickup and delivery, including a failed read, a changed address and explicit selection after a later read restores that address. Record authenticated physical-device evidence separately.
