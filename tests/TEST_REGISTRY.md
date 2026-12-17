@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Open an order from its Android Marketplace status push (#173)
+
+- Verify the dispatch plan carries the intended account and role for customer and merchant status alerts, with actor exclusion and pilot notifications preserved. Test FCM string and Expo numeric fields, missing recipient and stale or malformed payloads.
+- Simulate live and cold-start notification responses, replay, logout and account replacement. On an authorized Android device with existing QA roles, verify push receipt and the destination separately for warm and cold launch.
+
 ## M1 — Find a merchant's Marketplace orders in delivery (#103)
 
 - In isolated HTTP/MySQL, page through the merchant's accepted, in-execution and fallback orders across tied timestamps. Verify isolation by merchant and viewer ID, rejection for a courier, and separation from the preparation queue and terminal history.

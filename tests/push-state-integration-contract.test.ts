@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { getMarketplaceNotificationLink } from "../lib/marketplace-notification-link";
+import { describe, expect, it, vi } from "vitest";
+import type { NotificationResponse } from "expo-notifications";
+import {
+  getMarketplaceNotificationLink,
+  getMarketplacePushOrderLink,
+  listenForMarketplacePushOrderTaps,
+} from "../lib/marketplace-notification-link";
 
 function source(relativePath: string): string {
   return fs.readFileSync(path.join(process.cwd(), relativePath), "utf8");
@@ -108,5 +113,103 @@ describe("Marketplace notification order links", () => {
       '{"orderId":9007199254740992}', '{"orderId":42,"target":"b2b"}', '{"orderUid":"QA-42"}']) {
       expect(getMarketplaceNotificationLink({ ...notice, data }, "customer")).toBeNull();
     }
+  });
+});
+
+describe("Android Marketplace push taps", () => {
+  const viewer = { id: 20, role: "merchant" } as const;
+  const data = {
+    type: "order_status", target: "order", orderId: 42, recipientUserId: 20, recipientRole: "merchant",
+  };
+  const expected = { pathname: "/merchant-order/[id]", params: { id: "42" } };
+  const action = "expo.modules.notifications.actions.DEFAULT";
+
+  function response(identifier: string, payload: Record<string, unknown> = data, actionIdentifier = action) {
+    return { actionIdentifier, notification: { request: { identifier, content: { data: payload } } } } as NotificationResponse;
+  }
+
+  function notificationsHarness() {
+    let dispatch: ((response: NotificationResponse) => void) | undefined;
+    let resolveLastResponse!: (response: NotificationResponse | null) => void;
+    const lastResponse = new Promise<NotificationResponse | null>((resolve) => { resolveLastResponse = resolve; });
+    const remove = vi.fn();
+    const notifications = {
+      DEFAULT_ACTION_IDENTIFIER: action as typeof action,
+      addNotificationResponseReceivedListener(listener: (response: NotificationResponse) => void) {
+        dispatch = listener;
+        return { remove };
+      },
+      getLastNotificationResponseAsync: () => lastResponse,
+      clearLastNotificationResponse: vi.fn(),
+    };
+    return {
+      notifications,
+      resolveLastResponse,
+      remove,
+      deliver: (tap: NotificationResponse) => dispatch?.(tap),
+    };
+  }
+
+  it("uses the current recipient and role for Expo and FCM payloads", () => {
+    expect(getMarketplacePushOrderLink(data, viewer)).toEqual(expected);
+    const fcm = { ...data, orderId: "42", recipientUserId: "20", recipientRole: "customer" };
+    expect(getMarketplacePushOrderLink(fcm, { id: 20, role: "customer" })).toEqual({
+      pathname: "/order/[id]", params: { id: "42" },
+    });
+    expect(getMarketplacePushOrderLink(fcm, viewer)).toBeNull();
+    expect(getMarketplacePushOrderLink(data, { ...viewer, id: 10 })).toBeNull();
+    for (const patch of [
+      { recipientUserId: undefined }, { recipientUserId: "020" }, { target: "b2b" }, { type: "delivery_status" },
+      { orderId: 0 }, { orderId: "0042" }, { orderId: "4e1" }, { orderId: "9007199254740992" },
+    ]) {
+      expect(getMarketplacePushOrderLink({ ...data, ...patch }, viewer)).toBeNull();
+    }
+  });
+
+  it("opens a cold-start response once and clears it after matching the account", async () => {
+    const native = notificationsHarness();
+    const open = vi.fn();
+    const stop = listenForMarketplacePushOrderTaps(native.notifications, viewer, open);
+    const coldTap = response("cold");
+    native.resolveLastResponse(coldTap);
+    await Promise.resolve();
+    native.deliver(coldTap);
+    expect(open.mock.calls).toEqual([[expected]]);
+    expect(native.notifications.clearLastNotificationResponse).toHaveBeenCalledTimes(1);
+    stop();
+    expect(native.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("prefers an arriving live tap and ignores responses after logout or account change", async () => {
+    const native = notificationsHarness();
+    const open = vi.fn();
+    const stop = listenForMarketplacePushOrderTaps(native.notifications, viewer, open);
+    native.deliver(response("foreign", { ...data, recipientUserId: 999 }));
+    native.deliver(response("custom", data, "archive"));
+    expect(open).not.toHaveBeenCalled();
+    native.deliver(response("live", { ...data, orderId: "57" }));
+    native.resolveLastResponse(response("previous"));
+    await Promise.resolve();
+    expect(open.mock.calls).toEqual([[{ ...expected, params: { id: "57" } }]]);
+    stop();
+    native.deliver(response("late"));
+    expect(open).toHaveBeenCalledTimes(1);
+
+    const exiting = notificationsHarness();
+    const onExit = vi.fn();
+    const close = listenForMarketplacePushOrderTaps(exiting.notifications, viewer, onExit);
+    close();
+    exiting.resolveLastResponse(response("pending"));
+    await Promise.resolve();
+    expect(onExit).not.toHaveBeenCalled();
+  });
+
+  it("waits for the real C1 session and the mounted Android navigator", () => {
+    const root = source("app/_layout.tsx");
+    const hook = source("hooks/use-push-notifications.ts");
+    expect(root).toContain('!loading && token && user?.isAuthenticated && user.channel === "C1" && !isDemo && !isPhantom');
+    expect(root).toContain("useMarketplacePushOrderNavigation(viewer?.id, viewer?.dropiRole)");
+    expect(hook).toContain("useRootNavigationState()?.key");
+    expect(hook).toContain('Platform.OS !== "android" || !navigationReady');
   });
 });

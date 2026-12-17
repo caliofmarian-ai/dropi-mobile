@@ -74,7 +74,7 @@ export function buildOrderTransitionPushPlan(input: OrderTransitionInput): Order
     message: {
       title: `Order ${nextLabel}`,
       body: `${input.orderUid}: ${previousLabel} → ${nextLabel}.`,
-      data: payload,
+      data: { ...payload, recipientUserId: input.customerId, recipientRole: "customer" },
       channelId: "orders",
       priority: urgent || input.newStatus === "completed" ? "high" : "normal",
     },
@@ -87,7 +87,7 @@ export function buildOrderTransitionPushPlan(input: OrderTransitionInput): Order
     message: {
       title: `Order ${nextLabel}`,
       body: `${input.orderUid}: ${previousLabel} → ${nextLabel}.`,
-      data: payload,
+      data: { ...payload, recipientUserId: input.merchantId, recipientRole: "merchant" },
       channelId: "orders",
       priority: urgent ? "high" : "normal",
     },
