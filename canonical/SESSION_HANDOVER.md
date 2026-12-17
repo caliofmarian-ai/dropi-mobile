@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Group the Marketplace and Community Offer receipt fixes in the internal APK (#103, #364)
+
+Use the [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50054214627) for `1755f848074d11ee74b9e7fc0186dfe43573f3a5`. Record the installed revision shown in **Profile → App information** before authenticated device testing. In **Cart → Check previous order**, verify network retry and same-account re-login. In **Shop → P2P → My community offers → Check previous submission**, verify the retry after storage fails and the missing-attempt state. The [emulator result](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50057224080) verifies the packaged revision and guest/demo paths. Keep authenticated device acceptance and Play distribution open.
+
 ## 2026-12-17 — Keep the Community Offer receipt check available after a storage error (#364)
 
 In the authorized test environment, fail the first read of the saved submission attempt on reopening **Shop → P2P**. Under **My community offers**, retry **Check previous submission**. A recovered local attempt reads its server receipt without submitting again. If storage confirms that no attempt exists, DROPi hides the check and explains that there is no attempt on this device. The draft stays intact. Record physical Android acceptance separately.
