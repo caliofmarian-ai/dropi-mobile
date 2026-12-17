@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Keyboard, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
 import { filterSavedParcelAddresses, parcelPointChange } from "@/lib/private-parcel-addresses";
 import { trpc } from "@/lib/trpc";
@@ -22,16 +23,32 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
   const [open, setOpen] = useState(false);
   const [selection, setSelection] = useState<(SavedAddressSnapshot & { id: string }) | null>(null);
   const [query, setQuery] = useState("");
+  const refreshingAddresses = useRef(false);
   const scope = { expectedUserId: userId };
   const utils = trpc.useUtils();
+  const canRead = open && !disabled && Boolean(token);
   const addresses = trpc.dropiAuth.savedAddresses.useQuery(
     scope,
-    { enabled: open && !disabled, staleTime: 0, networkMode: "always" },
+    { enabled: canRead, staleTime: 0, networkMode: "always" },
   );
-  const matches = addresses.isSuccess && !addresses.isFetching
+  const { refetch } = addresses;
+  const refresh = useCallback(async () => {
+    if (refreshingAddresses.current) return;
+    refreshingAddresses.current = true;
+    try {
+      await refetch({ cancelRefetch: false });
+    } finally {
+      refreshingAddresses.current = false;
+    }
+  }, [refetch]);
+  useRefreshOnForeground(canRead, refresh);
+
+  const unavailable = addresses.isError || addresses.isPaused;
+  const addressesReady = addresses.isSuccess && !addresses.isFetching && !unavailable;
+  const matches = addressesReady
     ? filterSavedParcelAddresses(addresses.data, query) : [];
   const selected = selection && matches.find((item) => item.id === selection.id && sameSavedAddressSnapshot(item, selection));
-  const selectionChanged = selection && addresses.isSuccess && !addresses.isFetching && !selected;
+  const selectionChanged = selection && addressesReady && !selected;
   const savedLocation = allowLocation ? selected?.location : undefined;
   const replacesPoint = parcelPointChange(draftLocation, savedLocation) === "replace";
   const addressOnlyHint = draftLocation ? `Removes the attached ${endpoint} GPS point.` : undefined;
@@ -52,6 +69,7 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
 
   function apply(includeLocation: boolean) {
     if (!selected || disabled || !isCurrentSession(token)) return;
+    if (refreshingAddresses.current) return;
     const current = utils.dropiAuth.savedAddresses.getData(scope)?.find(({ id }) => id === selected.id);
     if (!sameSavedAddressSnapshot(current, selected)) return;
     if (includeLocation && !savedLocation) return;
@@ -66,15 +84,15 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
         onPress={() => { if (open) close(); else setOpen(true); }}>
         <Text className="text-primary font-semibold">{open ? "Hide saved addresses" : `Choose saved ${endpoint} address`}</Text>
       </TouchableOpacity>
-      {open && (
+      {open && token && (
         <View className="border border-border rounded-lg p-2 mb-2">
           {selectionChanged && (
             <Text accessibilityLiveRegion="polite" className="text-muted mb-2">
               This saved address changed or was removed. Select an address again.
             </Text>
           )}
-          {addresses.isError ? (
-            <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={disabled} onPress={() => void addresses.refetch()}>
+          {unavailable ? (
+            <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={disabled} onPress={() => void refresh()}>
               <Text className="text-primary">Retry saved addresses</Text>
             </TouchableOpacity>
           ) : addresses.isPending || addresses.isFetching ? (
