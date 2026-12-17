@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Group private parcel saved-address fixes in the internal APK (#362)
+
+Use the [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50128330592/artifacts/17152740030) for `cdb3a045e43769b0ed854bef1784bab60b4bd215`. Compare **Profile → App information** to the revision. The [emulator result](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50131264927/artifacts/17150209711) verifies installation, the built-in revision and guest/demo paths. In an authorized isolated environment, verify **Shop → P2P → Private parcel** for pickup and delivery, including a failed read, a changed address and explicit selection after a later read restores that address. Record authenticated physical-device evidence separately.
+
 ## 2026-12-17 — Continue searching during a parcel address recheck (#362)
 
 In **Shop → P2P → Private parcel**, open the pickup or delivery saved addresses and type a search. On return from the background, check that the search remains editable during loading and an interrupted read, and that results and use actions wait for a successful read. With an authorized QA session, change or remove the selected address, confirm its selection clears, then restore it in a later read. Confirm the current address must be selected explicitly and the existing draft stays available. Record Android physical acceptance separately.
