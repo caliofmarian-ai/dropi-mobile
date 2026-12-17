@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Open the Marketplace order from its Android status push (#173)
+
+On compatible Android, tap a new Marketplace status push with the intended customer or merchant's signed-in session. Check the existing order details on a warm and cold launch. Repeat after changing accounts and verify the link stays closed. Automated tests cover response replay, account binding, provider data formats and session cleanup. Physical push receipt and navigation remain open.
+
 ## 2026-12-17 — Find Marketplace orders after the courier accepts (#103)
 
 On compatible Android, open **Store → Order Queue → In delivery** with the owning merchant account. Check Accepted, In Delivery and Fallback against their saved order details. Use **Load older orders** and switch back to **Preparation**. The backing HTTP/MySQL test covers account isolation, cursor order and separation from ready and completed orders. Physical acceptance remains open.

@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+Tapping a new Marketplace status push on Android opens the saved order for the intended C1 customer or merchant after their session is restored. The notification matches the signed-in recipient and role, and the details still use the server's participant access check. Earlier pushes without a recipient still open the app normally. Physical acceptance with an authorized device remains tracked in #173.
+
 In **Store → Order Queue → In delivery**, merchants can find their accepted, in-delivery and fallback Marketplace orders and open the existing details and Verified History. **Preparation** remains the default queue. The delivery view has its own cursor and account scope. Existing Android builds need an updated client to use this view. Physical acceptance remains tracked in #103.
 
 In **History → View order**, a merchant can reopen a completed or cancelled Marketplace order from their own history and see its verified transitions. Closed orders list the recorded items without preparation instructions. This Android navigation requires a bundle with the update. Physical acceptance remains tracked in #103.

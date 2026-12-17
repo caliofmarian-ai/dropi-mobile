@@ -20,7 +20,7 @@ import { ThemeProvider } from "@/lib/theme-provider";
 import { AuthProvider, useDropiAuth } from "@/lib/auth-context";
 import { PhantomSessionBanner } from "@/components/phantom-session-banner";
 import { useColors } from "@/hooks/use-colors";
-import { usePushNotifications } from "@/hooks/use-push-notifications";
+import { useMarketplacePushOrderNavigation, usePushNotifications } from "@/hooks/use-push-notifications";
 import { useWSNotifications } from "@/hooks/use-ws-notifications";
 import { useNotificationSound } from "@/lib/notification-sound";
 import {
@@ -89,8 +89,12 @@ export const unstable_settings = {
  * registered as the impersonated target identity.
  */
 function PushNotificationRegistrar() {
-  const { user, isDemo, isPhantom } = useDropiAuth();
+  const { user, loading, token, isDemo, isPhantom } = useDropiAuth();
   usePushNotifications(!!user && !isPhantom, isDemo || isPhantom);
+  const viewer = !loading && token && user?.isAuthenticated && user.channel === "C1" && !isDemo && !isPhantom
+    ? user
+    : undefined;
+  useMarketplacePushOrderNavigation(viewer?.id, viewer?.dropiRole);
   return null;
 }
 
