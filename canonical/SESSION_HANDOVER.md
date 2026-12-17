@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Show the time zone for Community Offer expiry (#362)
+
+In **Shop → P2P**, choose an expiry date and check the local time and UTC offset in the field. For a saved test offer, change the device time zone and reopen **My community offers**. The displayed time and offset should follow the device while the saved expiry instant stays fixed. Record the authenticated Android result and the two time zones.
+
 ## 2026-12-17 — Identify the recovered Community Offer in its owner's history (#364)
 
 In the authorized test environment with two same-title offers, use **Check previous submission** after an interrupted confirmation. Compare the number in the receipt with the single card marked **Recovered submission**. Repeat by retrying the submission with an edited draft, and check that the draft stays available. A new successful submission clears the marker, and a different session does not display it. Record the authenticated Android result separately.

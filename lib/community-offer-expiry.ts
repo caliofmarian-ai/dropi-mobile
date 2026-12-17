@@ -8,6 +8,17 @@ export function isFutureCommunityOfferExpiry(expiry: Date | null, now: Date): ex
   return expiry !== null && expiry.getTime() > now.getTime();
 }
 
+export function formatCommunityOfferExpiry(expiry: Date): string {
+  const localTime = expiry.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const offsetMinutes = -expiry.getTimezoneOffset();
+  if (offsetMinutes === 0) return `${localTime} (UTC)`;
+
+  const sign = offsetMinutes > 0 ? "+" : "-";
+  const hours = String(Math.floor(Math.abs(offsetMinutes) / 60)).padStart(2, "0");
+  const minutes = String(Math.abs(offsetMinutes) % 60).padStart(2, "0");
+  return `${localTime} (UTC${sign}${hours}:${minutes})`;
+}
+
 export function communityOfferExpiryRefreshDelay(nextExpiry: number, now: number): number {
   return Math.min(30_000, Math.max(0, nextExpiry - now));
 }
