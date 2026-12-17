@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Retain Marketplace history after a failed refresh (#103)
+
+In the authorized test environment, open **History** with existing Marketplace customer and merchant roles and a synthetic completed or cancelled order. Pull to refresh or return from the background with the connection interrupted. Check that the already loaded rows are labeled and **Try again** restores the correct **View order** links and older-page actions. A failed older-page read still offers **Retry older orders**, and an access rejection or account switch clears the retained list. Record the authenticated Android result and the installed revision.
+
 ## 2026-12-17 — Keep completed courier missions available during refresh (#103)
 
 In the authorized test environment, open **History → Mission History** with a delivery partner account that has completed B2B missions. Pull to refresh or return from the background. Check that the already loaded rows stay visible. Interrupt the refresh, confirm the previous results are labeled, and use **Try again**. Confirm that a failed older page offers **Retry older missions**, and an access rejection or account switch clears the visible results. Record the authenticated Android result and the installed revision.
