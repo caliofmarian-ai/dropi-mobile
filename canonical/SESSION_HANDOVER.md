@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Recover a Marketplace order after losing the checkout response (#172, #103)
+
+On compatible Android, interrupt the response to an isolated checkout after it commits. Reopen **Cart**, enter the same delivery address if the app restarted, tap **Place order** and confirm the same order opens. Repeat with edited details and verify the edited cart is kept. The isolated HTTP/MySQL test checks simultaneous requests, account scope, stock, audit and merchant notices. Physical acceptance remains open.
+
 ## 2026-12-17 — Open the Marketplace order from its Android status push (#173)
 
 On compatible Android, tap a new Marketplace status push with the intended customer or merchant's signed-in session. Check the existing order details on a warm and cold launch. Repeat after changing accounts and verify the link stays closed. Automated tests cover response replay, account binding, provider data formats and session cleanup. Physical push receipt and navigation remain open.

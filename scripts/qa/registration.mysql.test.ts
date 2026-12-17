@@ -2569,6 +2569,54 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .resolves.toEqual([{ packageWeight: null, items: [expect.objectContaining({ weight: 0.00499 })] }]);
   await store.delete(orders).where(eq(orders.id, lightOrder.orderId));
 
+  // Treat one successful response as lost and recover it from the same
+  // account and request. The other simultaneous request must also recover.
+  await store.update(products).set({ price: "21.25", currency: "RON", stock: 2, weight: "300.00" })
+    .where(eq(products.id, checkoutProductId));
+  const stockBeforeRetry = await readCheckoutStock();
+  const noticesBeforeRetry = await readCheckoutNotices();
+  const auditsBeforeRetry = await readCheckoutAudits();
+  const attempt = {
+    storeId: checkoutStoreId, zone: checkoutZone, deliveryAddress: "Synthetic retry destination",
+    checkoutAttempt: { id: randomUUID(), viewerId: customer.id },
+    items: [{ productId: checkoutProductId, quantity: 1, acceptedPrice: { minor: 2125, currency: "RON" } }],
+  };
+  await expect(direct.operations.placeOrder.mutate({
+    ...attempt, checkoutAttempt: { ...attempt.checkoutAttempt, viewerId: login.user.id },
+  })).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  const attempts = await Promise.all([
+    direct.operations.placeOrder.mutate(attempt),
+    direct.operations.placeOrder.mutate(attempt),
+  ]);
+  const [savedOrderId] = await customerOrders(true);
+  expect(await customerOrders(true)).toEqual([savedOrderId]);
+  expect(attempts.map(({ orderId }) => orderId)).toEqual([savedOrderId, savedOrderId]);
+  expect(attempts.filter(({ recovery }) => recovery?.cartMatches === true)).toHaveLength(1);
+  expect(attempts.filter(({ recovery }) => !recovery)).toHaveLength(1);
+  await expect(readCheckoutStock()).resolves.toEqual([{ stock: 1, orderCount: stockBeforeRetry[0].orderCount + 1 }]);
+  await expect(readCheckoutAudits()).resolves.toHaveLength(auditsBeforeRetry.length + 1);
+  await expect(readCheckoutNotices()).resolves.toHaveLength(noticesBeforeRetry.length + 1);
+
+  await store.update(products).set({ stock: 0, price: "40.00" }).where(eq(products.id, checkoutProductId));
+  const recovered = await direct.operations.placeOrder.mutate(attempt);
+  expect(recovered).toMatchObject({ orderId: savedOrderId, recovery: { cartMatches: true } });
+  await expect(direct.operations.placeOrder.mutate({ ...attempt, deliveryAddress: "Another synthetic destination" }))
+    .resolves.toMatchObject({ orderId: savedOrderId, recovery: { cartMatches: false } });
+  await expect(readCheckoutAudits()).resolves.toHaveLength(auditsBeforeRetry.length + 1);
+  await expect(readCheckoutNotices()).resolves.toHaveLength(noticesBeforeRetry.length + 1);
+  const retryTimeline = await direct.operations.myOrderTimeline.query({ viewerId: customer.id, orderId: savedOrderId });
+  expect(retryTimeline.events[0].details).not.toHaveProperty("checkoutFingerprint");
+  await store.update(products).set({ price: "21.25", stock: 1 }).where(eq(products.id, checkoutProductId));
+  const secondOrder = await direct.operations.placeOrder.mutate({
+    ...attempt, checkoutAttempt: { ...attempt.checkoutAttempt, id: randomUUID() },
+  });
+  expect(secondOrder.orderId).not.toBe(savedOrderId);
+  expect(secondOrder.recovery).toBeUndefined();
+  await expect(readCheckoutStock()).resolves.toEqual([{ stock: 0, orderCount: stockBeforeRetry[0].orderCount + 2 }]);
+  await expect(readCheckoutAudits()).resolves.toHaveLength(auditsBeforeRetry.length + 2);
+  await expect(readCheckoutNotices()).resolves.toHaveLength(noticesBeforeRetry.length + 2);
+  await store.delete(orders).where(inArray(orders.id, [savedOrderId, secondOrder.orderId]));
+
   const [tracked] = await store.insert(orders).values({
     orderUid: randomUUID(), customerId: customer.id, merchantId: login.user.id,
     status: "in_execution", pickupAddress: " Synthetic pickup ", deliveryAddress: "Synthetic destination", totalAmount: "5.00",

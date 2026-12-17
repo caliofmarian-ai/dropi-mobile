@@ -114,6 +114,12 @@ function toMarketplacePilotCard(
   };
 }
 
+function publicOrderTimelineDetails(details: unknown): unknown {
+  if (!details || typeof details !== "object" || !("checkoutFingerprint" in details)) return details;
+  const { checkoutFingerprint: _privateFingerprint, ...publicDetails } = details;
+  return publicDetails;
+}
+
 export const operationsRouter = router({
   placeOrder: protectedProcedure
     .input(
@@ -129,18 +135,24 @@ export const operationsRouter = router({
         })).min(1),
         deliveryAddress: z.string().trim().min(3).max(1000),
         zone: z.string().trim().min(1).max(100),
+        checkoutAttempt: z.object({
+          id: z.string().regex(/^[a-z0-9-]{24,64}$/),
+          viewerId: z.number().int().positive(),
+        }).optional(),
       }),
     )
-    .mutation(async ({ ctx, input }) =>
-      createMarketplaceOrder({
+    .mutation(async ({ ctx, input }) => {
+      assertOrderReadViewer(input.checkoutAttempt?.viewerId, ctx.user!.id);
+      return createMarketplaceOrder({
         actor: ctx.user as any,
         storeId: input.storeId,
         items: input.items,
         deliveryAddress: input.deliveryAddress,
         zone: input.zone,
         auditSession: ctx.session,
-      }),
-    ),
+        checkoutAttemptId: input.checkoutAttempt?.id,
+      });
+    }),
 
   transitionOrder: protectedProcedure
     .input(
@@ -242,7 +254,7 @@ export const operationsRouter = router({
           id: event.id,
           action: event.action,
           actorRole: event.userRole,
-          details: event.details,
+          details: publicOrderTimelineDetails(event.details),
           severity: event.severity,
           createdAt: event.createdAt.toISOString(),
         })),

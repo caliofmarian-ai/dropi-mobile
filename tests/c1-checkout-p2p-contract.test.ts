@@ -256,6 +256,16 @@ test("cart refreshes prices after a checkout conflict and waits for another tap"
   assert.equal((checkout.match(/placeOrder\.mutateAsync\(/g) ?? []).length, 1);
 });
 
+test("cart persists an account-scoped attempt before sending and retires it after confirmation", () => {
+  const file = source("app/cart.tsx");
+  const storage = source("lib/marketplace-cart.ts");
+  assert.match(storage, /@dropi_marketplace_checkout_v1:\$\{viewerId\}/);
+  assert.match(storage, /await AsyncStorage\.setItem\(key, id\)/);
+  assert.match(file, /await getMarketplaceCheckoutAttempt\(viewerId\)[\s\S]*?checkoutAttempt: \{ id: attemptId, viewerId \}/);
+  assert.match(file, /if \(!result.recovery \|\| result.recovery.cartMatches\) \{[\s\S]*?clearMarketplaceCart\(cart.items\)[\s\S]*?finishMarketplaceCheckoutAttempt\(viewerId, attemptId\)/);
+  assert.match(file, /Checkout not confirmed/);
+});
+
 test("canonical checkout atomically consumes finite stock before order creation", () => {
   const file = source("server/order-management-service.ts");
   assert.match(file, /db\.transaction\(async \(tx\)/);
