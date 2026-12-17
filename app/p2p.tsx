@@ -394,25 +394,39 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   }, [expiryClock, nextExpiry, watchExpiry]);
 
   async function closeCommunityOffer(listingId: number) {
-    if (!offerHistoryInput || !accountScreenActive.current || offerCloseInFlight.current
+    const isCurrent = () => accountScreenActive.current && isCurrentSession(token);
+    if (!offerHistoryInput || !isCurrent() || offerCloseInFlight.current
       || offerToClose?.listingId !== listingId || offerToClose.viewerId !== offerHistoryInput.viewerId) return;
     offerCloseInFlight.current = true;
     setOfferToClose(null);
+    let rereadHistory = false;
     try {
       await closeOffer.mutateAsync({ listingId, viewerId: offerHistoryInput.viewerId });
+      if (!isCurrent()) return;
       utils.p2p.myCommunityOffers.setData(offerHistoryInput, (offers) =>
         offers?.map((offer) => offer.id === listingId ? { ...offer, status: "closed" } : offer),
       );
       void utils.p2p.publicCommunityOffers.invalidate();
     } catch (error) {
-      if (!accountScreenActive.current) return;
-      if (error instanceof TRPCClientError && error.data?.code === "CONFLICT") {
-        Alert.alert("Offer status changed", "Check the refreshed status in My community offers.");
-      } else {
-        Alert.alert("Offer closure could not be confirmed", "Check the offer status in My community offers before trying again.");
+      if (!isCurrent()) return;
+      const code = error instanceof TRPCClientError ? error.data?.code : undefined;
+      if (code === "CONFLICT") {
+        return Alert.alert("Offer status changed", "Check the refreshed status in My community offers.");
       }
+      if (!code || code === "INTERNAL_SERVER_ERROR" || code === "TIMEOUT" || code === "SERVICE_UNAVAILABLE") {
+        rereadHistory = true;
+        const history = await refetchOfferHistory({ cancelRefetch: true }).catch(() => undefined);
+        if (!isCurrent()) return;
+        if (history?.isSuccess && !history.isPaused && history.data?.some((offer) =>
+          offer.id === listingId && offer.ownerId === offerHistoryInput.viewerId && offer.status === "closed",
+        )) {
+          void utils.p2p.publicCommunityOffers.invalidate();
+          return Alert.alert("Offer closed", "My community offers confirms the saved closure.");
+        }
+      }
+      Alert.alert("Offer closure could not be confirmed", "Check the offer status in My community offers before trying again.");
     } finally {
-      void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
+      if (isCurrent() && !rereadHistory) void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
       offerCloseInFlight.current = false;
     }
   }
