@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Find Marketplace orders after the courier accepts (#103)
+
+On compatible Android, open **Store → Order Queue → In delivery** with the owning merchant account. Check Accepted, In Delivery and Fallback against their saved order details. Use **Load older orders** and switch back to **Preparation**. The backing HTTP/MySQL test covers account isolation, cursor order and separation from ready and completed orders. Physical acceptance remains open.
+
 ## 2026-12-17 — Reopen completed and cancelled Marketplace orders as a merchant (#103)
 
 On a compatible Android build, open **History → View order** for completed and cancelled Marketplace cards with the owning merchant account. Check the recorded items and Verified History. The customer uses the existing customer detail route and the courier uses Mission History. HTTP/MySQL verifies merchant access to both closed statuses and denies another order. Physical acceptance remains open.

@@ -1,6 +1,6 @@
 import { FlatList, RefreshControl, Text, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { OnboardingNudgeBanner } from "@/components/onboarding-nudge-banner";
@@ -103,21 +103,36 @@ function CustomerDashboard({ viewerId }: { viewerId: number }) {
 
 function MerchantDashboard({ viewerId }: { viewerId: number }) {
   const router = useRouter();
-  const ordersQuery = trpc.operations.myOrders.useQuery({ view: "merchant_queue", viewerId });
-  const unavailable = ordersQuery.isError || ordersQuery.isPaused;
+  const [view, setView] = useState<"merchant_queue" | "merchant_delivery">("merchant_queue");
+  const isDelivery = view === "merchant_delivery";
+  const ordersQuery = trpc.operations.myOrders.useInfiniteQuery(
+    { view, viewerId },
+    {
+      networkMode: "always",
+      retry: false,
+      trpc: { abortOnUnmount: true },
+      getNextPageParam: (lastPage) => lastPage.nextCursor,
+    },
+  );
+  const nextPageFailed = ordersQuery.isFetchNextPageError;
+  const unavailable = ordersQuery.isPaused || (!nextPageFailed && ordersQuery.isError);
   const showOrders = !unavailable && !ordersQuery.isPending;
-  const allOrders = ordersQuery.data?.orders ?? [];
-  const newOrders = allOrders.filter((o) => o.status === "initiated" || o.status === "validated");
-  const preparingOrders = allOrders.filter((o) => o.status === "preparing");
-  const readyOrders = allOrders.filter((o) => o.status === "ready");
+  const allOrders = ordersQuery.data?.pages.flatMap((page) => page.orders) ?? [];
+  const { refetch } = ordersQuery;
   const onRefresh = useCallback(async () => {
-    await ordersQuery.refetch();
-  }, [ordersQuery]);
-  const sections = [
-    { title: "New Orders", data: newOrders, color: "#0066FF" },
-    { title: "Preparing", data: preparingOrders, color: "#F59E0B" },
-    { title: "Ready for Pickup", data: readyOrders, color: "#10B981" },
-  ];
+    await refetch({ cancelRefetch: false });
+  }, [refetch]);
+  const sections = isDelivery
+    ? (["accepted", "in_execution", "fallback"] as const).map((status) => ({
+        title: ORDER_STATUS_LABELS[status],
+        data: allOrders.filter((order) => order.status === status),
+        color: ORDER_STATUS_COLORS[status],
+      }))
+    : [
+        { title: "New Orders", data: allOrders.filter((order) => order.status === "initiated" || order.status === "validated"), color: "#0066FF" },
+        { title: "Preparing", data: allOrders.filter((order) => order.status === "preparing"), color: "#F59E0B" },
+        { title: "Ready for Pickup", data: allOrders.filter((order) => order.status === "ready"), color: "#10B981" },
+      ];
 
   return (
     <ScreenContainer className="px-4 pt-4">
@@ -132,6 +147,24 @@ function MerchantDashboard({ viewerId }: { viewerId: number }) {
           <Text className="font-semibold text-primary">Manage store</Text>
         </TouchableOpacity>
       </View>
+      <View className="mb-3 flex-row flex-wrap gap-2">
+        {([
+          { value: "merchant_queue", label: "Preparation" },
+          { value: "merchant_delivery", label: "In delivery" },
+        ] as const).map(({ value, label }) => (
+          <TouchableOpacity
+            key={value}
+            accessibilityRole="button"
+            accessibilityState={{ selected: view === value }}
+            className={view === value
+              ? "min-h-11 justify-center rounded-lg border border-primary bg-primary/10 px-3"
+              : "min-h-11 justify-center rounded-lg border border-border px-3"}
+            onPress={() => setView(value)}
+          >
+            <Text className="text-sm font-semibold text-foreground">{label}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
       {showOrders && <Text className="text-sm text-muted mb-4">{allOrders.length} loaded orders</Text>}
       <FlatList
         data={showOrders ? sections : []}
@@ -141,10 +174,22 @@ function MerchantDashboard({ viewerId }: { viewerId: number }) {
         ListEmptyComponent={(
           <MarketplaceOrderReadFeedback
             loading={!unavailable || ordersQuery.isFetching}
-            unavailableMessage="Order queue unavailable"
+            unavailableMessage={isDelivery ? "Delivery orders unavailable" : "Order queue unavailable"}
             onRetry={onRefresh}
           />
         )}
+        ListFooterComponent={showOrders && ordersQuery.hasNextPage ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            className="min-h-11 self-start justify-center rounded-lg border border-border px-3"
+            disabled={ordersQuery.isFetching}
+            onPress={() => void ordersQuery.fetchNextPage({ cancelRefetch: false })}
+          >
+            <Text className="text-sm font-semibold text-primary">
+              {ordersQuery.isFetchingNextPage ? "Loading orders…" : nextPageFailed ? "Retry older orders" : "Load older orders"}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
         renderItem={({ item: section }) => (
           <View className="mb-5">
             <View className="flex-row items-center mb-2">
@@ -153,7 +198,14 @@ function MerchantDashboard({ viewerId }: { viewerId: number }) {
               <Text className="text-sm text-muted ml-2">({section.data.length})</Text>
             </View>
             {section.data.map((order) => (
-              <TouchableOpacity key={order.id} className="bg-surface border border-border rounded-xl p-4 mb-2" activeOpacity={0.7} onPress={() => router.push(`/merchant-order/${order.id}`)}>
+              <TouchableOpacity
+                key={order.id}
+                accessibilityRole="button"
+                accessibilityLabel={`View order ${order.orderUid}`}
+                className="bg-surface border border-border rounded-xl p-4 mb-2"
+                activeOpacity={0.7}
+                onPress={() => router.push(`/merchant-order/${order.id}`)}
+              >
                 <View className="flex-row justify-between items-center">
                   <View className="flex-1">
                     <Text className="text-sm font-medium text-foreground">{order.orderUid}</Text>

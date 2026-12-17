@@ -122,6 +122,6 @@ describe("canonical Marketplace order integration", () => {
 
   it("shows initiated orders to merchants instead of hiding them before validation", () => {
     const text = source("components/c1-transactional-dashboards.tsx");
-    expect(text).toContain('o.status === "initiated" || o.status === "validated"');
+    expect(text).toContain('order.status === "initiated" || order.status === "validated"');
   });
 });

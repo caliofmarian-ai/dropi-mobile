@@ -329,14 +329,14 @@ export const operationsRouter = router({
   myOrders: protectedProcedure
     .input(orderReadViewer.extend({
       includeCompleted: z.boolean().optional(),
-      view: z.enum(["history", "merchant_queue"]).optional(),
+      view: z.enum(["history", "merchant_queue", "merchant_delivery"]).optional(),
       cursor: z.object({ createdAt: z.date(), id: z.number().int().positive() }).optional(),
     }).optional())
     .query(async ({ ctx, input }) => {
       const user = ctx.user!;
       assertOrderReadViewer(input?.viewerId, user.id);
       const view = input?.view;
-      if (view === "merchant_queue" && user.dropiRole !== "merchant") {
+      if ((view === "merchant_queue" || view === "merchant_delivery") && user.dropiRole !== "merchant") {
         throw new TRPCError({ code: "FORBIDDEN", message: "Order queue requires a merchant account" });
       }
 
@@ -355,6 +355,8 @@ export const operationsRouter = router({
       const filters = [roleFilter];
       if (view === "merchant_queue") {
         filters.push(inArray(orders.status, ["initiated", "validated", "preparing", "ready"]));
+      } else if (view === "merchant_delivery") {
+        filters.push(inArray(orders.status, ["accepted", "in_execution", "fallback"]));
       } else if (view === "history") {
         filters.push(inArray(orders.status, ["completed", "cancelled"]));
       } else if (input?.includeCompleted === false) {
@@ -362,7 +364,8 @@ export const operationsRouter = router({
       }
 
       const pageSize = 100;
-      const cursor = view === "history" ? input?.cursor : undefined;
+      const paginated = view === "history" || view === "merchant_delivery";
+      const cursor = paginated ? input?.cursor : undefined;
       const beforeCursor = cursor ? or(
         lt(orders.createdAt, cursor.createdAt),
         and(eq(orders.createdAt, cursor.createdAt), lt(orders.id, cursor.id)),
@@ -371,7 +374,7 @@ export const operationsRouter = router({
         const rows = await tx.select().from(orders)
           .where(and(...filters, beforeCursor))
           .orderBy(desc(orders.createdAt), desc(orders.id))
-          .limit(view === "history" ? pageSize + 1 : pageSize);
+          .limit(paginated ? pageSize + 1 : pageSize);
         const orderRows = rows.slice(0, pageSize);
         if (orderRows.length === 0) return null;
 
