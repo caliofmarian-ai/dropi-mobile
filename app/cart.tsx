@@ -22,7 +22,7 @@ export default function CartScreen() {
   const colors = useColors();
   const router = useRouter();
   const cart = useMarketplaceCart();
-  const { user, loading, token, isDemo, isPhantom } = useDropiAuth();
+  const { user, loading, token, isDemo, isPhantom, isCurrentSession } = useDropiAuth();
   const viewerId = !loading && token && !isDemo && !isPhantom && user?.channel === "C1" && user.dropiRole === "customer"
     ? user.id
     : undefined;
@@ -37,7 +37,9 @@ export default function CartScreen() {
     let active = true;
     if (viewerId != null) {
       const showAttempt = (available: boolean) => {
-        if (active && !cartActionInFlight.current) setCheckoutAttempt({ viewerId, available });
+        if (active && !cartActionInFlight.current && isCurrentSession(token)) {
+          setCheckoutAttempt({ viewerId, available });
+        }
       };
       void readMarketplaceCheckoutAttempt(viewerId)
         .then((id) => showAttempt(id !== null), () => showAttempt(true));
@@ -46,7 +48,7 @@ export default function CartScreen() {
       active = false;
       currentViewer.current = undefined;
     };
-  }, [viewerId]);
+  }, [isCurrentSession, token, viewerId]);
   const placeOrder = trpc.operations.placeOrderWithRecovery.useMutation();
   const utils = trpc.useUtils();
 
@@ -57,24 +59,31 @@ export default function CartScreen() {
     [cart.items],
   );
 
+  function isCurrentCheckoutSession() {
+    return viewerId != null && currentViewer.current === viewerId && isCurrentSession(token);
+  }
+
   function openCheckoutOrder(orderId: number) {
-    if (viewerId != null && currentViewer.current === viewerId) router.replace(`/order/${orderId}`);
+    if (isCurrentCheckoutSession()) router.replace(`/order/${orderId}`);
   }
 
   async function handleCheckPreviousOrder() {
-    if (viewerId == null || cartActionInFlight.current) return;
+    if (viewerId == null || cartActionInFlight.current || !isCurrentCheckoutSession()) return;
     cartActionInFlight.current = true;
     setIsCheckingReceipt(true);
     try {
       const id = await readMarketplaceCheckoutAttempt(viewerId);
-      if (currentViewer.current !== viewerId) return;
+      if (!isCurrentCheckoutSession()) return;
       if (id === null) {
         setCheckoutAttempt({ viewerId, available: false });
         Alert.alert("No checkout to check", "There is no saved checkout attempt for this account on this device.");
         return;
       }
-      const receipt = await utils.operations.myMarketplaceCheckoutReceipt.fetch({ id, viewerId }, { staleTime: 0 });
-      if (currentViewer.current !== viewerId) return;
+      const receipt = await utils.operations.myMarketplaceCheckoutReceipt.fetch(
+        { id, viewerId },
+        { staleTime: 0, retry: false, networkMode: "always" },
+      );
+      if (!isCurrentCheckoutSession()) return;
       if (receipt === null) {
         Alert.alert("No order confirmed yet", "Check again shortly or use Place order to retry the same checkout.");
         return;
@@ -83,7 +92,7 @@ export default function CartScreen() {
         { text: "View order", onPress: () => openCheckoutOrder(receipt.orderId) },
       ]);
     } catch {
-      if (currentViewer.current === viewerId) {
+      if (isCurrentCheckoutSession()) {
         Alert.alert("Could not check previous order", "Tap Check previous order to try again.");
       }
     } finally {
@@ -93,7 +102,7 @@ export default function CartScreen() {
   }
 
   async function handleCheckout() {
-    if (!first || cartActionInFlight.current || viewerId == null) return;
+    if (!first || cartActionInFlight.current || viewerId == null || !isCurrentCheckoutSession()) return;
     if (deliveryAddress.trim().length < 3) {
       Alert.alert("Delivery address required", "Enter the actual delivery address before placing the order.");
       return;
@@ -102,7 +111,7 @@ export default function CartScreen() {
     setIsCheckingOut(true);
     try {
       const attemptId = await getMarketplaceCheckoutAttempt(viewerId);
-      if (currentViewer.current !== viewerId) return;
+      if (!isCurrentCheckoutSession()) return;
       setCheckoutAttempt({ viewerId, available: true });
       const result = await placeOrder.mutateAsync({
         checkoutAttempt: { id: attemptId, viewerId },
@@ -115,7 +124,7 @@ export default function CartScreen() {
           acceptedPrice: { minor: Math.round(item.unitPriceDisplay * 100), currency: item.currency },
         })),
       });
-      if (currentViewer.current !== viewerId) return;
+      if (!isCurrentCheckoutSession()) return;
 
       let cartKept = true;
       try {
@@ -123,11 +132,11 @@ export default function CartScreen() {
           cartKept = !await clearMarketplaceCart(cart.items);
         }
         await finishMarketplaceCheckoutAttempt(viewerId, attemptId);
-        if (currentViewer.current === viewerId) setCheckoutAttempt({ viewerId, available: false });
+        if (isCurrentCheckoutSession()) setCheckoutAttempt({ viewerId, available: false });
       } catch {
         // Keep the durable attempt if local cleanup fails after a saved order.
       }
-      if (currentViewer.current !== viewerId) return;
+      if (!isCurrentCheckoutSession()) return;
       Alert.alert(
         result.recovery ? "Previous order confirmed" : "Order placed",
         cartKept
@@ -136,7 +145,7 @@ export default function CartScreen() {
         [{ text: "View order", onPress: () => openCheckoutOrder(result.orderId) }],
       );
     } catch (error) {
-      if (currentViewer.current !== viewerId) return;
+      if (!isCurrentCheckoutSession()) return;
       if (!(error instanceof TRPCClientError) || error.data?.code !== "CONFLICT") {
         if (error instanceof TRPCClientError && error.data?.code === "NOT_FOUND") {
           Alert.alert("Checkout temporarily unavailable", "Try placing the order again shortly.");
@@ -155,10 +164,12 @@ export default function CartScreen() {
           }
           return { ...item, currency: product.currency, unitPriceDisplay: Number(product.price), stock: product.stock };
         }));
-        if (currentViewer.current !== viewerId) return;
+        if (!isCurrentCheckoutSession()) return;
         await refreshMarketplaceCartPrices(cart.items, refreshedItems);
+        if (!isCurrentCheckoutSession()) return;
         Alert.alert("Prices updated", "Review the updated prices in your cart, then tap Place order again.");
       } catch (refreshError) {
+        if (!isCurrentCheckoutSession()) return;
         Alert.alert("Prices could not be refreshed", refreshError instanceof Error ? refreshError.message : "Try again.");
       }
     } finally {
