@@ -149,7 +149,9 @@ test("moderation reads distinguish an unavailable queue and share the approval r
   assert.match(screen, /expiry > reviewTime\.getTime\(\) \? Math\.min\(next, expiry\) : next/);
   assert.match(screen, /const delay = Math\.min\(15_000, Math\.max\(0, nextExpiry - Date\.now\(\)\)\)/);
   assert.match(screen, /setTimeout\(\(\) => setClock\(Date\.now\(\)\), delay\)[\s\S]*?clearTimeout\(timer\)/);
-  assert.match(screen, /AppState\.addEventListener\("change"[\s\S]*?if \(state === "active"\) setClock\(Date\.now\(\)\)[\s\S]*?subscription\.remove\(\)/);
+  const refreshHook = readFileSync("hooks/use-refresh-on-foreground.ts", "utf8");
+  assert.match(screen, /useRefreshOnForeground\(token !== null, refreshQueue\)/);
+  assert.match(refreshHook, /AppState\.addEventListener\("change"[\s\S]*?if \(state === "active"\) refresh\(\)[\s\S]*?subscription\.remove\(\)/);
   assert.match(screen, /const approveDisabled = moderate\.isPending \|\| approvalBlock !== null/);
   assert.match(screen, /disabled=\{approveDisabled\}/);
   assert.match(screen, /View seller declarations/);
