@@ -516,6 +516,17 @@ test("a chosen saved address changes one editable private parcel field after con
   assert.match(screen, /\[PARCEL_LOCATION_FIELDS\[field\]\]: canAttachParcelLocation \? location : undefined/);
 });
 
+test("the open saved address picker rechecks before applying a selection after foreground return", () => {
+  const picker = source("components/parcel-saved-address-picker.tsx");
+  assert.match(picker, /const canRead = open && !disabled && Boolean\(token\)/);
+  assert.match(picker, /useRefreshOnForeground\(canRead, refresh\)/);
+  assert.match(picker, /refreshingAddresses\.current = true;\s*try \{\s*await refetch\(\{ cancelRefetch: false \}\);[\s\S]*?finally \{\s*refreshingAddresses\.current = false/);
+  assert.match(picker, /const unavailable = addresses\.isError \|\| addresses\.isPaused/);
+  assert.match(picker, /addressesReady = addresses\.isSuccess && !addresses\.isFetching && !unavailable/);
+  assert.match(picker, /function apply[\s\S]*?if \(refreshingAddresses\.current\) return;[\s\S]*?onUse\(/);
+  assert.match(picker, /unavailable \? \([\s\S]*?onPress=\{\(\) => void refresh\(\)\}[\s\S]*?Retry saved addresses/);
+});
+
 test("refreshing a selected saved address requires reviewing any changed text or coordinates", () => {
   const original = { label: "Home", address: "Synthetic street", location: { latitude: 0, longitude: 10 } };
   assert.equal(sameSavedAddressSnapshot({ ...original, location: { ...original.location } }, original), true);

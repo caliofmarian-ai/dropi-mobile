@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Recheck an open parcel address chooser on foreground return (#362)
+
+Using an authorized test account, select a saved pickup or delivery address in **Shop → P2P → Private parcel** and leave the chooser open. Edit that saved address in another test session while Android is in the background. On return, confirm the prior selection cannot be applied, the parcel draft stays in place, and the changed address must be selected again. Repeat when the recheck fails and verify **Retry saved addresses**. Record the authenticated Android result and the installed revision.
+
 ## 2026-12-17 — Group Marketplace and B2B history improvements in the Android APK (#103)
 
 Use the [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50115880009/artifacts/17145283213) for `8cee55ae74b0088ab3739b5820afee6720ff38ea`. The [emulator result](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50119336602/artifacts/17145738131) verifies the installed revision and guest/demo paths. Use existing isolated Marketplace customer and merchant roles to check pull-to-refresh and foreground return in **History**. With an authorized delivery partner test history spanning more than one page, open **History → Mission History**, use **Load older missions**, and verify the loaded rows remain after a next-page error. Record the APK SHA-256, device model, Android version, test role and results. Authenticated physical acceptance has its own evidence.
