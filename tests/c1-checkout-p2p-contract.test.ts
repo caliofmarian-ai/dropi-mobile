@@ -489,11 +489,17 @@ test("reuse both endpoints only supplies two valid recorded points and preserves
 test("private parcel cancellation confirms the server result and refreshes owner history", () => {
   const file = source("app/p2p.tsx");
   assert.match(file, /cancelPrivateParcel\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
-  assert.match(file, /await cancelParcel\.mutateAsync\(\{ requestId, \.\.\.parcelHistoryInput \}\);[\s\S]*?myPrivateParcels\.setData\(parcelHistoryInput,[\s\S]*?status: "cancelled"/);
-  assert.match(file, /catch \{\s*if \(!accountScreenActive.current\) return;\s*Alert\.alert\("Parcel cancellation could not be confirmed"[\s\S]*?myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\)/);
+  const handler = file.split("async function cancelPrivateParcel(")[1].split('if (user?.dropiRole !== "customer")')[0];
+  assert.equal(handler.split("cancelParcel.mutateAsync(").length - 1, 1);
+  assert.match(handler, /isCurrentSession\(token\)/);
+  assert.match(handler, /await cancelParcel\.mutateAsync\(\{ requestId, \.\.\.parcelHistoryInput \}\);\s*if \(!isCurrent\(\)\) return;\s*utils\.p2p\.myPrivateParcels\.setData/);
+  assert.match(handler, /code === "CONFLICT"[\s\S]*?Alert\.alert\("Parcel status changed"/);
+  assert.match(handler, /await refetchPrivateParcels\(\{ cancelRefetch: true \}\)[^\n]*\n\s*if \(!isCurrent\(\)\) return;\s*if \(history\?\.isSuccess && !history\.isPaused/);
+  assert.match(handler, /parcel\.id === requestId && parcel\.ownerId === parcelHistoryInput\.viewerId && parcel\.status === "cancelled"[\s\S]*?Alert\.alert\("Parcel request cancelled"/);
+  assert.match(handler, /Alert\.alert\("Parcel cancellation could not be confirmed"[\s\S]*?if \(isCurrent\(\) && !rereadHistory\)[\s\S]*?myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\)/);
   assert.match(file, /parcelToCancel\?\.requestId !== requestId \|\| parcelToCancel\.viewerId !== parcelHistoryInput\.viewerId/);
   assert.match(file, /confirmingCancellation \? \([\s\S]*?onPress=\{\(\) => setParcelToCancel\(null\)\}[\s\S]*?Keep request/);
-  assert.match(file, /disabled=\{cancelParcel\.isPending\}\s*onPress=\{\(\) => void cancelPrivateParcel\(parcel.id\)\}[\s\S]*?Confirm cancellation/);
+  assert.match(file, /disabled=\{cancellingParcelId !== null\}\s*onPress=\{\(\) => void cancelPrivateParcel\(parcel.id\)\}[\s\S]*?Confirm cancellation/);
   assert.match(file, /onPress=\{\(\) => setParcelToCancel\(\{ requestId: parcel\.id, viewerId: parcel\.ownerId \}\)\}[\s\S]*?Cancel request/);
 });
 

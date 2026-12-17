@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-17 — Confirm an interrupted private parcel cancellation (#362)
+
+On a compatible Android build, open **Shop → P2P → My private parcels** with an authorized customer and an isolated initiated request. Interrupt the reply after the server saves cancellation. Verify **Parcel request cancelled** and the recorded cancelled status. Repeat with an unavailable history read and with a known status conflict. Check that the app sends one cancellation, a different session receives no earlier confirmation, and the draft stays intact. Record the authenticated Android result and the installed revision.
+
 ## 2026-12-17 — Confirm an interrupted Community Offer closure (#364)
 
 In the authorized test environment, open **Shop → P2P → My community offers** and confirm closure of an isolated eligible offer. Interrupt the reply after the server saves the closure. Check that the existing owner history confirms **Offer closed** for that offer and the public listing disappears after refresh. Repeat with an unavailable history read and with a known status conflict. Verify one closure transaction and isolated session handling. Record the authenticated Android result and the installed revision.
