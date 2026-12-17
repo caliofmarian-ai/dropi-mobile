@@ -46,6 +46,7 @@ export default function HistoryScreen() {
   const showOrderFeedback = canReadOrders && (unavailable || ordersQuery.isPending);
   const orders = canReadOrders ? ordersQuery.data?.pages.flatMap((page) => page.orders) ?? [] : [];
   const showOlderOrders = canReadOrders && !showOrderFeedback && ordersQuery.hasNextPage;
+  const orderDetailsRoute = role === "merchant" ? "/merchant-order/[id]" : "/order/[id]";
 
   return (
     <ScreenContainer className="px-4 pt-4">
@@ -68,8 +69,8 @@ export default function HistoryScreen() {
               <Text className="text-xs text-muted">{new Date(item.createdAt).toLocaleDateString()}</Text>
               <Text className="text-sm font-medium text-foreground">{formatMarketplaceOrderTotal(item)}</Text>
             </View>
-            {role === "customer" && (
-              <Link href={{ pathname: "/order/[id]", params: { id: String(item.id) } }} asChild>
+            {canReadOrders && (
+              <Link href={{ pathname: orderDetailsRoute, params: { id: String(item.id) } }} asChild>
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel={`View order ${item.orderUid}`}

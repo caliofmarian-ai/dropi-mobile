@@ -1,7 +1,7 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-12-16
+> Updated: 2026-12-17
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
@@ -31,6 +31,8 @@ For a new working session:
 Repository code/contracts remain the implementation source of truth. Canon remains the strategic/governance authority. Conflicts are documented and reconciled rather than silently ignored.
 
 ## 3. Canonical main checkpoint
+
+In **History → View order**, a merchant can reopen a completed or cancelled Marketplace order from their own history and see its verified transitions. Closed orders list the recorded items without preparation instructions. This Android navigation requires a bundle with the update. Physical acceptance remains tracked in #103.
 
 In **Store → Order Queue → Order details → Verified History**, merchants can see recorded transitions for their own Marketplace orders. The screen refreshes the history after a transition, on return and on request. A failed history read can be retried independently. The Android screen requires a bundle with this update. Physical acceptance remains tracked in #103.
 

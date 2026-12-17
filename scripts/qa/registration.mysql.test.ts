@@ -1686,6 +1686,12 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   }).$returningId();
   await expect(owner.api.operations.myOrderTimeline.query({ viewerId: owner.id, orderId: unrelatedOrder.id }))
     .rejects.toThrow("Order timeline not accessible for current user");
+  for (const [id, status] of [[readyOrderId, "completed"], [tiedHistory[1].id, "cancelled"]] as const) {
+    await expect(owner.api.operations.myOrderById.query({ viewerId: owner.id, id }))
+      .resolves.toMatchObject({ id, status, merchantId: owner.id });
+  }
+  await expect(owner.api.operations.myOrderById.query({ viewerId: owner.id, id: unrelatedOrder.id }))
+    .rejects.toThrow("Order not accessible for current user");
   const expectedFirstPage = [readyOrderId, ...tiedHistory.slice(2).reverse().map(({ id }) => id)];
   const firstPages = await Promise.all([readHistory(buyer), readHistory(owner)]);
   for (const page of firstPages) {

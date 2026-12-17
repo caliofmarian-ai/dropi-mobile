@@ -73,6 +73,7 @@ export default function MerchantOrderDetailScreen() {
   }
 
   const currentStatus = order.status;
+  const isClosed = currentStatus === "completed" || currentStatus === "cancelled";
   const stops = formatMarketplaceOrderStops(order);
   const assignment = order.transportAssignment;
   const modeInfo = assignment ? DELIVERY_MODE_INFO[assignment.deliveryMode] : null;
@@ -157,7 +158,7 @@ export default function MerchantOrderDetailScreen() {
 
         {/* Items */}
         <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
-          <Text className="text-base font-semibold text-foreground mb-2">Items to Prepare</Text>
+          <Text className="text-base font-semibold text-foreground mb-2">{isClosed ? "Items" : "Items to Prepare"}</Text>
           {order.items.map((item, idx) => (
             <View key={idx} className="flex-row justify-between py-2 border-b border-border">
               <Text className="text-sm text-foreground">{item.quantity}x {item.name}</Text>
@@ -170,19 +171,20 @@ export default function MerchantOrderDetailScreen() {
           </View>
         </View>
 
-        {/* Packaging Instructions based on delivery mode */}
-        <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
-          <Text className="text-sm font-semibold text-foreground mb-2">Instructions Packaging</Text>
-          {assignment?.deliveryMode === "drone" ? (
-            <View className="gap-1.5">
-              <Text className="text-xs text-muted">• Package must be secured for flight (vibrations)</Text>
-              <Text className="text-xs text-muted">• Package must fit the drone compartment</Text>
-              <Text className="text-xs text-muted">• QR label mandatory on package</Text>
-            </View>
-          ) : (
-            <Text className="text-xs text-muted">Protect the item with suitable packaging. Transport-specific instructions require a recorded delivery mode.</Text>
-          )}
-        </View>
+        {!isClosed && (
+          <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
+            <Text className="text-sm font-semibold text-foreground mb-2">Instructions Packaging</Text>
+            {assignment?.deliveryMode === "drone" ? (
+              <View className="gap-1.5">
+                <Text className="text-xs text-muted">• Package must be secured for flight (vibrations)</Text>
+                <Text className="text-xs text-muted">• Package must fit the drone compartment</Text>
+                <Text className="text-xs text-muted">• QR label mandatory on package</Text>
+              </View>
+            ) : (
+              <Text className="text-xs text-muted">Protect the item with suitable packaging. Transport-specific instructions require a recorded delivery mode.</Text>
+            )}
+          </View>
+        )}
 
         {/* Actions */}
         <View className="mx-4 gap-3">
