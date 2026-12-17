@@ -22,6 +22,7 @@ import {
   communityOfferExpiryOn,
   communityOfferExpiryRefreshDelay,
   communityOfferHistoryExpiry,
+  formatCommunityOfferExpiry,
   isFutureCommunityOfferExpiry,
 } from "@/lib/community-offer-expiry";
 import { safeGoBack } from "@/lib/safe-back";
@@ -337,6 +338,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const price = offerType === "fixed_price" ? parseCommunityOfferPrice(fixedPrice) : undefined;
   const currency = offerType === "fixed_price" ? priceCurrency : undefined;
   const hasFutureExpiry = isFutureCommunityOfferExpiry(expiryDate, expiryClock);
+  const expiryLabel = expiryDate ? formatCommunityOfferExpiry(expiryDate) : null;
   const offerDraft = {
     title, description, zone, category, itemCondition, photoCount: selectedImages.length, attestation,
     expiresAt: expiryDate, offerType, price, currency, pendingPriceCurrency,
@@ -999,7 +1001,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 14 }}>Offer expiry *</Text>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel={expiryDate ? `Offer expiry, ${expiryDate.toLocaleString()}` : "Choose offer expiry date"}
+            accessibilityLabel={expiryLabel ? `Offer expiry, ${expiryLabel}` : "Choose offer expiry date"}
             aria-expanded={showExpiryCalendar}
             accessibilityState={{ expanded: showExpiryCalendar, disabled: isSubmittingOffer }}
             disabled={isSubmittingOffer}
@@ -1011,7 +1013,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             style={inputStyle}
           >
             <Text style={{ color: colors.foreground }}>
-              {expiryDate ? expiryDate.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Choose expiry date"}
+              {expiryLabel ?? "Choose expiry date"}
             </Text>
           </TouchableOpacity>
           <Text style={{ color: expiryDate && !hasFutureExpiry ? colors.error : colors.muted, fontSize: 11, marginTop: 4 }}>
@@ -1148,7 +1150,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             )}
             <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
               {expiry
-                ? `Offer expiry: ${expiry.date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`
+                ? `Offer expiry: ${formatCommunityOfferExpiry(expiry.date)}`
                 : "Offer expiry unavailable"}
             </Text>
             {offer.offerType === "fixed_price" && (

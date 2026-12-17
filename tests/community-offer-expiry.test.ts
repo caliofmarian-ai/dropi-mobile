@@ -6,6 +6,7 @@ import {
   communityOfferExpiryOn,
   communityOfferExpiryRefreshDelay,
   communityOfferHistoryExpiry,
+  formatCommunityOfferExpiry,
   isFutureCommunityOfferExpiry,
 } from "../lib/community-offer-expiry";
 
@@ -54,7 +55,33 @@ test("the form uses the calendar and rechecks the selected instant after prepari
   assert.match(calendar, /disabled=\{disabled\}/);
   assert.match(calendar, /aria-pressed=\{selected\}/);
   assert.match(form, /aria-expanded=\{showExpiryCalendar\}/);
+  assert.match(form, /expiryLabel = expiryDate \? formatCommunityOfferExpiry\(expiryDate\) : null/);
+  assert.match(form, /accessibilityLabel=\{expiryLabel \? `Offer expiry, \$\{expiryLabel\}/);
   assert.match(form, /await Promise\.all\(selectedImages[\s\S]*?!isFutureCommunityOfferExpiry\(expiresAt, new Date\(\)\)[\s\S]*?await createOffer\.mutateAsync\(/);
+});
+
+test("the expiry label uses the offset at the saved instant in the viewer's time zone", () => {
+  const saved = "2026-03-29T22:59:59.000Z";
+  const expiry = new Date(saved);
+  const previousTimezone = process.env.TZ;
+  try {
+    for (const [timezone, offset] of [
+      ["UTC", "UTC"],
+      ["Europe/Dublin", "UTC+01:00"],
+      ["Asia/Manila", "UTC+08:00"],
+      ["America/St_Johns", "UTC-02:30"],
+    ]) {
+      process.env.TZ = timezone;
+      const localTime = expiry.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+      assert.equal(formatCommunityOfferExpiry(expiry), `${localTime} (${offset})`);
+      assert.equal(expiry.toISOString(), saved);
+    }
+    process.env.TZ = "Europe/Dublin";
+    assert.match(formatCommunityOfferExpiry(new Date("2026-03-28T23:59:59.000Z")), /\(UTC\)$/);
+  } finally {
+    if (previousTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTimezone;
+  }
 });
 
 test("offer history keeps the saved instant and expires at the server boundary", () => {
@@ -73,7 +100,7 @@ test("offer history uses the persisted expiry and updates with the screen clock"
   assert.match(form, /showExpiryCalendar && isFutureCommunityOfferExpiry\(todayExpiry, expiryClock\)\s*\? Math.min\(nextOfferExpiry, todayExpiry.getTime\(\)\)/);
   assert.match(form, /setTimeout\(\(\) => setExpiryClock\(new Date\(\)\), communityOfferExpiryRefreshDelay\(nextExpiry, Date.now\(\)\)\)/);
   assert.match(form, /canClose && expiry\?\.expired \? "Expired" : OFFER_STATUS_LABELS\[offer.status\]/);
-  assert.match(form, /expiry.date.toLocaleString\(undefined, \{ dateStyle: "medium", timeStyle: "short" \}\)/);
+  assert.match(form, /Offer expiry: \$\{formatCommunityOfferExpiry\(expiry.date\)\}/);
 });
 
 test("the expiry clock waits at most until the next deadline or periodic recheck", () => {
