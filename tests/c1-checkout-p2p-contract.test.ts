@@ -260,7 +260,7 @@ test("cart persists an account-scoped attempt before sending and retires it afte
   const file = source("app/cart.tsx");
   const storage = source("lib/marketplace-cart.ts");
   const operations = source("server/operations-router.ts");
-  assert.match(operations, /placeOrderWithRecovery: protectedProcedure[\s\S]*?checkoutAttempt: z.object/);
+  assert.match(operations, /placeOrderWithRecovery: protectedProcedure[\s\S]*?checkoutAttempt: marketplaceCheckoutAttemptInput/);
   assert.match(operations, /assertOrderReadViewer\(checkoutAttempt.viewerId, ctx.user!.id\)/);
 
   assert.match(storage, /@dropi_marketplace_checkout_v1:\$\{viewerId\}/);
@@ -268,6 +268,20 @@ test("cart persists an account-scoped attempt before sending and retires it afte
   assert.match(file, /await getMarketplaceCheckoutAttempt\(viewerId\)[\s\S]*?checkoutAttempt: \{ id: attemptId, viewerId \}/);
   assert.match(file, /if \(!result.recovery \|\| result.recovery.cartMatches\) \{[\s\S]*?clearMarketplaceCart\(cart.items\)[\s\S]*?finishMarketplaceCheckoutAttempt\(viewerId, attemptId\)/);
   assert.match(file, /Checkout not confirmed/);
+});
+
+test("cart checks a saved checkout through a read and leaves the attempt and cart intact", () => {
+  const file = source("app/cart.tsx");
+  const check = file.slice(file.indexOf("async function handleCheckPreviousOrder()"), file.indexOf("async function handleCheckout()"));
+  const operations = source("server/operations-router.ts");
+  const receipt = operations.slice(operations.indexOf("myMarketplaceCheckoutReceipt:"), operations.indexOf("  transitionOrder:"));
+  assert.match(receipt, /protectedProcedure[\s\S]*?\.query\(/);
+  assert.match(receipt, /assertOrderReadViewer\(input.viewerId, user.id\)/);
+  assert.match(receipt, /session.isPhantom/);
+  assert.match(check, /await readMarketplaceCheckoutAttempt\(viewerId\)[\s\S]*?myMarketplaceCheckoutReceipt.fetch\(\{ id, viewerId \}/);
+  assert.match(check, /currentViewer.current !== viewerId/);
+  assert.match(check, /openCheckoutOrder\(receipt.orderId\)/);
+  assert.doesNotMatch(check, /mutate|clearMarketplaceCart|finishMarketplaceCheckoutAttempt|deliveryAddress/);
 });
 
 test("canonical checkout atomically consumes finite stock before order creation", () => {

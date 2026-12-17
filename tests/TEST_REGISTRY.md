@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check a saved Marketplace attempt from Cart (#172, #103)
+
+- In isolated HTTP/MySQL, read a known attempt before and after commit and repeat the read after changing the catalogue. Assert absence before commit and the same order ID afterwards, with order, stock, creation audit and merchant notice counts unchanged. Deny anonymous, mismatched and phantom sessions.
+- On compatible Android, restart after a lost response and use **Cart → Check previous order → View order** without entering the address. Check the no-confirmation and retry states, the cart and the same-device account boundary.
+
 ## M1 — Recover a committed Marketplace checkout (#172, #103)
 
 - In isolated HTTP/MySQL, submit the same attempt concurrently and discard the first response. Read the saved order after a catalogue change. Assert one stock adjustment, creation audit and merchant notice. Try a mismatched account and edited address. A separate attempt must create a distinct order.

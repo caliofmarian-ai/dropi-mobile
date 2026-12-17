@@ -9,6 +9,7 @@ import {
   createMarketplaceOrder,
   getMarketplaceOrderTimeline,
   listReadyMarketplaceOrders,
+  readMarketplaceCheckoutReceipt,
   transitionMarketplaceOrder,
 } from "./order-management-service";
 import { B2B_IN_PROGRESS_STATUSES, isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
@@ -120,6 +121,11 @@ function publicOrderTimelineDetails(details: unknown): unknown {
   return publicDetails;
 }
 
+const marketplaceCheckoutAttemptInput = z.object({
+  id: z.string().regex(/^[a-z0-9-]{24,64}$/),
+  viewerId: z.number().int().positive(),
+});
+
 const marketplaceCheckoutInput = z.object({
   storeId: z.number().int().positive(),
   items: z.array(z.object({
@@ -144,16 +150,25 @@ export const operationsRouter = router({
   // Older servers must reject this request until they can guarantee recovery.
   placeOrderWithRecovery: protectedProcedure
     .input(marketplaceCheckoutInput.extend({
-      checkoutAttempt: z.object({
-        id: z.string().regex(/^[a-z0-9-]{24,64}$/),
-        viewerId: z.number().int().positive(),
-      }),
+      checkoutAttempt: marketplaceCheckoutAttemptInput,
     }))
     .mutation(async ({ ctx, input: { checkoutAttempt, ...checkout } }) => {
       assertOrderReadViewer(checkoutAttempt.viewerId, ctx.user!.id);
       return createMarketplaceOrder({
         ...checkout, actor: ctx.user!, auditSession: ctx.session, checkoutAttemptId: checkoutAttempt.id,
       });
+    }),
+
+  myMarketplaceCheckoutReceipt: protectedProcedure
+    .input(marketplaceCheckoutAttemptInput)
+    .query(async ({ ctx, input }) => {
+      const { user, session } = ctx;
+      if (!user || user.dropiRole !== "customer" || user.channel !== "C1" ||
+          !session || session.userId !== user.id || session.isPhantom) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Checkout receipts require your own customer session." });
+      }
+      assertOrderReadViewer(input.viewerId, user.id);
+      return readMarketplaceCheckoutReceipt(user.id, input.id);
     }),
 
   transitionOrder: protectedProcedure
