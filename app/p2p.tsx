@@ -752,29 +752,40 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     const draftKey = JSON.stringify(draft);
     const attemptId = parcelSubmissionAttempts.get(draftKey) ?? newMarketplaceSubmissionAttemptId();
     parcelSubmissionAttempts.set(draftKey, attemptId);
+    const historyAction = {
+      text: "View private parcels",
+      onPress: () => {
+        if (isCurrent()) screenScroll.current?.scrollTo({ y: parcelHistoryTop.current, animated: true });
+      },
+    };
     parcelSubmissionInFlight.current = true;
     try {
-      const { requestId, requestUid } = await createParcel.mutateAsync({ ...draft, attemptId });
+      const { requestId, requestUid, status } = await createParcel.mutateAsync({ ...draft, attemptId });
       if (!isCurrent()) return;
       parcelSubmissionAttempts.delete(draftKey);
       setLastParcelSubmission({ requestId, requestUid, token });
       setParcelAddresses(null);
       setPackageDescription("");
       setWeightGrams("");
-      Alert.alert("Private parcel initiated", `Request ${requestUid} was saved. You can check its status in My private parcels.`, [
-        { text: "OK" },
-        {
-          text: "View private parcels",
-          onPress: () => {
-            if (isCurrent()) screenScroll.current?.scrollTo({ y: parcelHistoryTop.current, animated: true });
-          },
-        },
-      ]);
+      if (status === "cancelled") {
+        Alert.alert(
+          "Private parcel already cancelled",
+          `Request ${requestUid} is cancelled in My private parcels.`,
+          [{ text: "OK" }, historyAction],
+        );
+      } else {
+        Alert.alert(
+          "Private parcel initiated",
+          `Request ${requestUid} was saved. You can check its status in My private parcels.`,
+          [{ text: "OK" }, historyAction],
+        );
+      }
     } catch {
       if (!isCurrent()) return;
       Alert.alert(
         "Parcel submission could not be confirmed",
         "Your draft has been kept. If you retry with the same details on this screen, DROPi reuses the request reference. Check My private parcels before sending different details.",
+        [{ text: "OK" }, historyAction],
       );
     } finally {
       if (isCurrent()) void utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput, { exact: true });

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Show the recorded status on a recovered private-parcel receipt (#362)
+
+On a compatible Android build with an authorized isolated account, interrupt a successful submission reply. Check that the draft stays intact and **View private parcels** opens its history. Cancel that same request in a second authorized session, then retry the unchanged draft in the first. Verify **Private parcel already cancelled**, the original reference, and one saved request. Also check a normal initiation and a history button pressed after switching accounts.
+
 ## 2026-12-18 — Verify private parcel replay over HTTP and MySQL (#362)
 
 The existing account-lifecycle CI scenario uses its isolated customer fixture. It rolls back parcel creation when the audit write fails, discards a successful HTTP reply at the client transport, then checks two concurrent retries against the single stored request and creation audit. It also checks changed details, anonymous and delegated sessions, and a replay after cancellation. This coverage runs against the migrated disposable database. Physical Android acceptance still requires the installed build and authorized testing.
