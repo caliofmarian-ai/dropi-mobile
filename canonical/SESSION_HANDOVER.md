@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Confirm public approval of a Community Offer (#364)
+
+On an authorized Android build, open **Admin → Marketplace Overview → Review P2P Community Offers** and use an isolated pending offer. Verify that **Approve** opens the explanation and leaves the offer pending. Check **Cancel approval**, queue refresh, navigation away and expiry. On an eligible test offer, choose **Confirm approval** and verify one saved decision and visibility to an eligible isolated buyer in the same operating zone. Physical acceptance stays open.
+
 ## 2026-12-18 — Recover a private parcel receipt after reopening the app (#362)
 
 On an authorized Android build, discard a successful private parcel response after an isolated write. Close the app, reopen it with the same personal C1 account and use **Shop → P2P → Check parcel submission**. Compare the receipt to **My private parcels** and verify that the lookup creates no request. Verify the action remains useful after a transient local read failure, sessions for other owners cannot access the saved reference, and no addresses, package details or coordinates are restored into a new draft. Physical verification stays open.

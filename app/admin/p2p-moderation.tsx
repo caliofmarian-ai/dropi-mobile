@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Modal, RefreshControl, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Image } from "expo-image";
+import { useIsFocused } from "@react-navigation/native";
 import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { TRPCClientError } from "@trpc/client";
@@ -161,6 +162,12 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   });
   const { refetch: refetchPending } = pending;
   const moderate = trpc.p2p.moderateCommunityOffer.useMutation({ networkMode: "always", retry: false });
+  const isFocused = useIsFocused();
+  const [approvalConfirmation, setApprovalConfirmation] = useState<{
+    listingId: number;
+    queueUpdatedAt: number;
+    token: string | null;
+  } | null>(null);
   const [rejectionDraft, setRejectionDraft] = useState<{ listingId: number; note: string } | null>(null);
   const decisionInFlight = useRef(false);
   const [decisionNeedsRefresh, setDecisionNeedsRefresh] = useState(false);
@@ -182,6 +189,10 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   const apiBaseUrl = getApiBaseUrl();
 
   useEffect(() => {
+    if (!isFocused || !queueReady) setApprovalConfirmation(null);
+  }, [isFocused, queueReady]);
+
+  useEffect(() => {
     if (!hasOffers) return;
     const delay = Math.min(15_000, Math.max(0, nextExpiry - Date.now()));
     const timer = setTimeout(() => setClock(Date.now()), delay);
@@ -201,6 +212,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   const refreshQueue = useCallback(() => {
     const canApplyRefresh = () => mounted.current && isCurrentSession(token);
     if (!canApplyRefresh()) return;
+    setApprovalConfirmation(null);
     setClock(Date.now());
     // Start a new read so an older request cannot resolve an uncertain decision.
     void refetchPending({ cancelRefetch: true }).then((result) => {
@@ -301,6 +313,8 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
             : undefined;
           const approvalBlock = communityOfferApprovalBlock(listing, reviewTime);
           const approveDisabled = moderate.isPending || approvalBlock !== null;
+          const confirmingApproval = isFocused && !approvalBlock && approvalConfirmation?.listingId === listing.id
+            && approvalConfirmation.queueUpdatedAt === pending.dataUpdatedAt && approvalConfirmation.token === token;
           const expiresAt = new Date(listing.expiresAt);
           const declarationsExpanded = expandedDeclarationsId === listing.id;
           const draft = rejectionDraft?.listingId === listing.id ? rejectionDraft : null;
@@ -368,6 +382,12 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
 
               {listing.foodSafety ? <View style={{ backgroundColor: colors.background, borderRadius: 10, padding: 10, marginTop: 10 }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>Food / consumption declarations</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 5 }}>Ingredients: {listing.foodSafety.ingredients}</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>Allergens: {listing.foodSafety.allergens}</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>Storage: {listing.foodSafety.storageInstructions}</Text>{listing.foodSafety.useByDate ? <Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>Use-by / consumption: {listing.foodSafety.useByDate}</Text> : null}</View> : null}
 
+              {confirmingApproval && (
+                <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground, marginTop: 12 }}>
+                  Approving makes this offer available to eligible Marketplace buyers in its operating zone.
+                </Text>
+              )}
+
               {draft ? (
                 <View style={{ marginTop: 12 }}>
                   <TextInput
@@ -390,24 +410,42 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
                 </View>
               ) : (
                 <View style={{ flexDirection: "row", marginTop: 12 }}>
-                  <TouchableOpacity disabled={moderate.isPending} onPress={() => setRejectionDraft({ listingId: listing.id, note: "" })} style={{ flex: 1, borderWidth: 1, borderColor: colors.error, borderRadius: 10, padding: 11, alignItems: "center", marginRight: 8 }}>
-                    <Text style={{ color: colors.error, fontWeight: "700" }}>Reject</Text>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    disabled={moderate.isPending}
+                    onPress={() => {
+                      setApprovalConfirmation(null);
+                      if (!confirmingApproval) setRejectionDraft({ listingId: listing.id, note: "" });
+                    }}
+                    style={{ flex: 1, borderWidth: 1, borderColor: confirmingApproval ? colors.border : colors.error, borderRadius: 10, padding: 11, alignItems: "center", marginRight: 8 }}
+                  >
+                    <Text style={{ color: confirmingApproval ? colors.foreground : colors.error, fontWeight: "700" }}>
+                      {confirmingApproval ? "Cancel approval" : "Reject"}
+                    </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityState={{ disabled: approveDisabled }}
                     disabled={approveDisabled}
                     onPress={() => {
+                      if (!isFocused || !queueReady || !isCurrentSession(token) || decisionInFlight.current) return;
                       const block = communityOfferApprovalBlock(listing);
                       if (block) {
                         setClock(Date.now());
                         return Alert.alert("Moderation blocked", block);
                       }
+                      if (!confirmingApproval) {
+                        setApprovalConfirmation({ listingId: listing.id, queueUpdatedAt: pending.dataUpdatedAt, token });
+                        return;
+                      }
+                      setApprovalConfirmation(null);
                       void moderateListing(listing.id, "approve");
                     }}
                     style={{ flex: 1, backgroundColor: colors.success, borderRadius: 10, padding: 11, alignItems: "center", opacity: approveDisabled ? 0.45 : 1 }}
                   >
-                    <Text style={{ color: "#fff", fontWeight: "700" }}>Approve</Text>
+                    <Text style={{ color: "#fff", fontWeight: "700" }}>
+                      {confirmingApproval ? "Confirm approval" : "Approve"}
+                    </Text>
                   </TouchableOpacity>
                 </View>
               )}
