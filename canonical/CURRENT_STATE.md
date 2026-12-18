@@ -1,7 +1,7 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-12-17
+> Updated: 2026-12-18
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
@@ -31,6 +31,8 @@ For a new working session:
 Repository code/contracts remain the implementation source of truth. Canon remains the strategic/governance authority. Conflicts are documented and reconciled rather than silently ignored.
 
 ## 3. Canonical main checkpoint
+
+In **Shop → P2P → Private parcel**, a successful submission displays the saved request reference and offers **View private parcels**. The matching record in the signed-in customer’s refreshed history is marked **Last confirmed submission** for that session. An interrupted reply still leaves the draft available for review. Physical Android acceptance is tracked in #362.
 
 The standalone Android build checks the bundle revision stored inside the APK before uploading it. This links **Profile → App information** to the GitHub build commit. The APK signature and emulator result remain separate evidence. See #103.
 

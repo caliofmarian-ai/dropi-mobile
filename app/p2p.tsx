@@ -274,9 +274,15 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const [weightGrams, setWeightGrams] = useState("");
   const [addressReplacement, setAddressReplacement] = useState<{ requestId: number; field?: ParcelAddressField; withLocation: boolean; pointChange?: "replace" | "remove" } | null>(null);
   const [expandedParcelId, setExpandedParcelId] = useState<number | null>(null);
+  const [lastParcelSubmission, setLastParcelSubmission] = useState<{
+    requestId: number;
+    requestUid: string;
+    token: string | null;
+  } | null>(null);
   const [parcelToCancel, setParcelToCancel] = useState<{ requestId: number; viewerId: number } | null>(null);
   const screenScroll = useRef<ScrollView>(null);
   const parcelFormTop = useRef(0);
+  const parcelHistoryTop = useRef(0);
 
   const offerHistoryInput = user ? { viewerId: user.id } : undefined;
   const offerAttemptKey = user && canUseSavedAddresses ? `@dropi_community_offer_submission_v1:${user.id}` : null;
@@ -322,6 +328,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const parcelHistoryUnavailable = parcelsQuery.isError || parcelsQuery.isPaused;
   const parcelHistoryReady = isFocused && parcelsQuery.isSuccess && !parcelHistoryUnavailable && !parcelsQuery.isFetching;
   const ownParcels = parcelHistoryReady ? parcelsQuery.data.filter((parcel) => parcel.ownerId === user?.id) : [];
+  const recentParcel = lastParcelSubmission && isCurrentSession(lastParcelSubmission.token) ? lastParcelSubmission : null;
 
   useEffect(() => {
     if (parcelHistoryReady) return;
@@ -717,7 +724,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   }
 
   async function submitParcel() {
-    if (!accountScreenActive.current || !parcelHistoryInput || parcelSubmissionInFlight.current) return;
+    const isCurrent = () => accountScreenActive.current && isCurrentSession(token);
+    if (!isCurrent() || !parcelHistoryInput || parcelSubmissionInFlight.current) return;
     if (parcelLocationRequest.current) return;
     if (!zone) return Alert.alert("Operating zone required");
     if (!pickupAddress.trim() || !deliveryAddress.trim()) {
@@ -732,7 +740,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     setDevicePointReplacement(null);
     parcelSubmissionInFlight.current = true;
     try {
-      await createParcel.mutateAsync({
+      const { requestId, requestUid } = await createParcel.mutateAsync({
         ...parcelHistoryInput,
         pickupAddress: pickupAddress.trim(), deliveryAddress: deliveryAddress.trim(),
         pickupLocation: canAttachParcelLocation && parcelAddresses?.ownerId === parcelHistoryInput.viewerId
@@ -741,15 +749,25 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           ? parcelAddresses.deliveryLocation : undefined,
         packageDescription: packageDescription.trim(), weightGrams: weight, zone,
       });
-      if (!accountScreenActive.current) return;
+      if (!isCurrent()) return;
+      setLastParcelSubmission({ requestId, requestUid, token });
       setParcelAddresses(null);
-      setPackageDescription(""); setWeightGrams("");
-      Alert.alert("Private parcel initiated", "This request is private and is not published in Marketplace discovery.");
+      setPackageDescription("");
+      setWeightGrams("");
+      Alert.alert("Private parcel initiated", `Request ${requestUid} was saved. You can check its status in My private parcels.`, [
+        { text: "OK" },
+        {
+          text: "View private parcels",
+          onPress: () => {
+            if (isCurrent()) screenScroll.current?.scrollTo({ y: parcelHistoryTop.current, animated: true });
+          },
+        },
+      ]);
     } catch {
-      if (!accountScreenActive.current) return;
+      if (!isCurrent()) return;
       Alert.alert("Parcel submission could not be confirmed", "Your draft has been kept. Check My private parcels before sending it again.");
     } finally {
-      void utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput, { exact: true });
+      if (isCurrent()) void utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput, { exact: true });
       parcelSubmissionInFlight.current = false;
     }
   }
@@ -1288,7 +1306,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           </TouchableOpacity>
         </View>
 
-        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, marginTop: 18, marginBottom: 6 }}>
+        <View
+          onLayout={(event) => { parcelHistoryTop.current = event.nativeEvent.layout.y; }}
+          style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, marginTop: 18, marginBottom: 6 }}
+        >
           <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700" }}>My private parcels</Text>
           {(!parcelsQuery.isPending || parcelHistoryUnavailable) && (
             <TouchableOpacity
@@ -1314,6 +1335,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           <Text style={{ color: colors.muted }}>No private parcels yet.</Text>
         )}
         {ownParcels.map((parcel) => {
+          const justSubmitted = recentParcel?.requestId === parcel.id && recentParcel.requestUid === parcel.requestUid;
           const expanded = expandedParcelId === parcel.id;
           const confirmingCancellation = parcelToCancel?.requestId === parcel.id
             && parcelToCancel.viewerId === parcel.ownerId;
@@ -1321,6 +1343,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           return (
             <View key={parcel.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}>
               <Text style={{ color: colors.foreground, fontWeight: "700" }}>{parcel.requestUid}</Text>
+              {justSubmitted && <Text style={{ color: colors.primary, fontWeight: "600" }}>Last confirmed submission</Text>}
               <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{parcel.status} • {parcel.weightGrams} g • {parcel.zone}</Text>
               <TouchableOpacity
                 accessibilityRole="button"
