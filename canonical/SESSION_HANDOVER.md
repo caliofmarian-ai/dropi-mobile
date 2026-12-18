@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Keep malformed samples out of subscriber position (#396)
+
+In the isolated tracking regression, a missing or out-of-range coordinate and a non-text timestamp cannot replace a valid sample or advance the position clock. Zero remains valid. On an authorized Android build, verify the waiting state, the last valid sample and its timestamp, and the next valid broadcast on the isolated mission. Device verification remains separate.
+
 ## 2026-12-18 — Align Node setup in the remaining validation workflows (#274)
 
 Use the existing setup-node v7 action in the six workflows for account lifecycle, auth refresh, OTA and standalone artifact contracts, test-role provisioning, mail transport and RBAC. Keep Node 22.x, explicit pnpm caching and the existing verification scope. The Android and backend application code has no changes from this update.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { liveTrackingPositionTime, liveTrackingSampleDeadline } from "../shared/live-tracking-freshness";
+import { hasValidTrackingCoordinates, liveTrackingPositionTime, liveTrackingSampleDeadline } from "../shared/live-tracking-freshness";
 
 function source(path: string): string {
   return readFileSync(resolve(process.cwd(), path), "utf8");
@@ -193,6 +193,21 @@ describe("live-tracking client wiring", () => {
     expect(liveTrackingSampleDeadline(sampleAt(5_000), now)).toBe(now + 30_000);
     expect(liveTrackingSampleDeadline(sampleAt(5_001), now)).toBeNull();
     expect(liveTrackingSampleDeadline("invalid sample time", now)).toBeNull();
+  });
+
+  it("keeps malformed position samples out of subscriber freshness and diagnostics", () => {
+    for (const [lat, lng] of [[0, 0], [90, 180], [-90, -180]]) {
+      expect(hasValidTrackingCoordinates(lat, lng)).toBe(true);
+    }
+    for (const [lat, lng] of [[null, 0], [0, undefined], ["0", 0], [0, "0"], [NaN, 0], [0, Infinity], [90.000001, 0], [0, -180.000001]]) {
+      expect(hasValidTrackingCoordinates(lat, lng)).toBe(false);
+    }
+
+    const now = Date.parse("2026-12-18T18:00:00Z");
+    expect(liveTrackingPositionTime(now, now)).toBeNull();
+    expect(liveTrackingPositionTime(["2026-12-18T18:00:00Z"], now)).toBeNull();
+    const hook = source("hooks/use-live-tracking.ts");
+    expect(hook).toMatch(/if \(!hasValidTrackingCoordinates\(position\.lat, position\.lng\)\) return;\s*const now = Date\.now\(\);[\s\S]*?latestPosition\.current = \{ scope, recordedAt \}/);
   });
 
   it("ignores delayed and duplicate positions before changing interruption or freshness", () => {

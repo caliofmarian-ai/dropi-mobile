@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Live Tracking** and **Mission Details**, invalid position samples are ignored before they can replace the last valid coordinates or advance the freshness timer. A valid zero coordinate is accepted. If no valid position arrives, tracking continues to wait. Physical Android acceptance is tracked in #396.
+
 In **Mission Details → Broadcast Position** for B2B, DROPi checks the signed-in delivery partner's recorded mission before showing a vehicle or allowing GPS start. A mode alone leaves **Vehicle assignment unavailable** and offers a retry. The Marketplace assignment flow remains separate. Physical Android acceptance is tracked in #425 and #396.
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, opening the queue waits for a new authorized read before showing offer evidence or review actions. A failed read shows **Retry**. Physical Android acceptance is tracked in #364.
