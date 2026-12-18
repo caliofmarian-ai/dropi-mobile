@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+On the pilot's **Broadcast Position** screen, an invalid latitude or longitude is skipped before queueing. **Last position queued** displays **Unavailable** for speed, heading or altitude absent from the device reading and shows measured zero correctly. Subscriber telemetry and trace storage still use the existing wire defaults for absent speed and heading. Physical Android acceptance and the wider tracking contract remain open in #396.
+
 In **Admin → Marketplace Overview → Review P2P Community Offers**, reviewers can use **Previous photo** and **Next photo** in an open preview. The controls show the current position in that offer's gallery. A failed image retains its own retry. Refreshing the queue or losing access to the offer still closes its preview. Physical Android acceptance is tracked in #364.
 
 In **Shop → P2P → Private parcel**, a recovered receipt displays **Private parcel already cancelled** when the saved request has been cancelled. The confirmation and the interrupted-reply message both link to **My private parcels** for the current session. An interrupted reply keeps the draft intact. Physical Android acceptance is tracked in #362.

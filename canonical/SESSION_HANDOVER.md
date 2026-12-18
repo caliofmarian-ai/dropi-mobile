@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Show available GPS measurements on the pilot's screen (#396)
+
+On a compatible Android build with an authorized isolated mission, open **Broadcast Position** and inspect **Last position queued**. Missing speed, heading or altitude should read **Unavailable**, while a reported zero should appear as zero. In controlled testing, invalid coordinates must leave the count and previous sample intact. The pilot display is scoped to the device reading. The existing subscriber and storage contract still uses numeric defaults for absent speed and heading. Record exact device and build evidence separately.
+
 ## 2026-12-18 — Browse photos in a Community Offer review (#364)
 
 On a compatible Android build, open **Admin → Marketplace Overview → Review P2P Community Offers** with an authorized reviewer and a pending isolated offer that has at least two photos. Open the primary image and use **Next photo** and **Previous photo**. Check positions, disabled boundary controls, the single-photo case, and recovery when one image is unavailable. Switch the session or refresh the queue and verify that the preview closes before reviewing again. No moderation decision is recorded from navigation.
