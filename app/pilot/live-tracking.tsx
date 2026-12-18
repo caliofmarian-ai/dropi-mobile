@@ -193,15 +193,9 @@ export default function LiveTrackingScreen() {
             )}
 
             <View style={{ backgroundColor: colors.background, borderRadius: 16, padding: 16, width: "100%", maxWidth: 360, borderWidth: 1, borderColor: colors.border }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
-                <View>
-                  <Text style={{ fontSize: 10, color: colors.muted }}>VEHICLE</Text>
-                  <Text style={{ fontSize: 12, fontWeight: "600", color: colors.foreground }}>{position.vehicleType || "Unavailable"}</Text>
-                </View>
-                <View style={{ flex: 1, alignItems: "flex-end" }}>
-                  <Text style={{ fontSize: 10, color: colors.muted }}>LAST UPDATE</Text>
-                  <Text style={{ fontSize: 12, color: colors.foreground }}>{new Date(position.timestamp).toLocaleString()}</Text>
-                </View>
+              <View>
+                <Text style={{ fontSize: 10, color: colors.muted }}>LAST UPDATE</Text>
+                <Text style={{ fontSize: 12, color: colors.foreground }}>{new Date(position.timestamp).toLocaleString()}</Text>
               </View>
               <Pressable
                 accessibilityRole="button"
@@ -215,6 +209,10 @@ export default function LiveTrackingScreen() {
               </Pressable>
               {showDiagnostics && (
                 <View>
+                  <View style={{ marginBottom: 12 }}>
+                    <Text style={{ fontSize: 10, color: colors.muted }}>Vehicle in position update</Text>
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: colors.foreground }}>{position.vehicleType || "Unavailable"}</Text>
+                  </View>
                   <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 12 }}>
                     <View>
                       <Text style={{ fontSize: 10, color: colors.muted }}>LAT</Text>

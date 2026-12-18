@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Distinguish tracking telemetry from recorded transport (#425, #396)
+
+With an authorized isolated Marketplace order or B2B mission, open **Live Tracking**. Compare **Recorded transport** with **Show tracking details → Vehicle in position update**. Verify that a missing saved assignment stays unavailable regardless of the telemetry value. Check the last-update timestamp for both a live and a retained stale position. Record the authenticated physical result, runtime and installed revision.
+
 ## 2026-12-18 — Reconfirm Community Offer closure after a history refresh (#364)
 
 In **Shop → P2P → My community offers**, open **Close offer** for an isolated eligible offer. Refresh the history or background and resume Android. Verify that the previous confirmation closes. Check that the owner can open a fresh confirmation for a still-eligible offer, and that no closure control appears for a no-longer-eligible offer. Verify that refreshing has no effect on the draft. Record the authenticated device result and installed revision.
