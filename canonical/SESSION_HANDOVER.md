@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Clear delivery stops when tracking denies access (#396, #426)
+
+On an authorized Android build, open **Live Tracking** with an isolated active order. Verify that **Delivery stops** waits for the current personal read and displays the recorded addresses. In isolation, revoke that session or remove the delivery assignment, and verify that the explicit tracking denial removes the visible stops. A socket outage without authorization denial leaves the independent stops read available. Repeat for an eligible B2B mission and record the exact physical build separately.
+
 ## 2026-12-18 — Preserve Railway startup through the legacy config cutoff (#274)
 
 The existing DROPi production service keeps its GitHub source, build commands and migrate-validate-start sequence. Its service settings carry the HTTP readiness path and restart policy. Before removing the root legacy file from `main`, compare the live service settings against [Deployment](../DEPLOYMENT.md). Verify the next Railway deployment's exact commit, startup migration and validation logs, and the health check. Keep Android distribution and the wider promotion criteria open.

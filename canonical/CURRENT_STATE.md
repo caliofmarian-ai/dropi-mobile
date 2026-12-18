@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Live Tracking**, the **Delivery stops** panel hides recorded addresses immediately when tracking explicitly rejects the current session or target. A temporary connection failure leaves the independent stops read available. On opening the panel, addresses wait for a fresh read. Physical Android acceptance is tracked in #396 and #426.
+
 The production deployment procedure for the existing DROPi service is recorded in [Deployment](../DEPLOYMENT.md). For #274, the service settings preserve the existing build, migration, validation and restart commands before the legacy Railway config loader ends on 2027-01-01. The rollout receipt must identify the exact Railway revision, its startup validation and its health check.
 
 In **Live Tracking → Show tracking details** and **Mission Details**, speed and heading display **Unavailable** when the current server sample lacks measurement evidence. A reported zero with that evidence stays visible. Older native broadcasters can still stream numeric values, and a legacy zero without evidence remains ambiguous. The availability markers travel with live and replayed samples. Existing numeric fields and trace storage are unchanged. Physical Android acceptance is tracked in #396.
