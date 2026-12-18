@@ -530,9 +530,11 @@ test("the open saved address picker rechecks before applying a selection after f
   assert.match(picker, /const unavailable = addresses\.isError \|\| addresses\.isPaused/);
   assert.match(picker, /addressesReady = addresses\.isSuccess && !addresses\.isFetching && !unavailable/);
   assert.match(picker, /function apply[\s\S]*?if \(refreshingAddresses\.current\) return;[\s\S]*?onUse\(/);
-  assert.match(picker, /unavailable \? \([\s\S]*?onPress=\{\(\) => void refresh\(\)\}[\s\S]*?Retry saved addresses/);
+  assert.match(picker, /\(addresses\.isSuccess \|\| unavailable\) && \([\s\S]*?disabled=\{disabled \|\| addresses\.isFetching\}[\s\S]*?onPress=\{\(\) => void refresh\(\)\}/);
+  assert.match(picker, /addresses\.isFetching \? "Refreshing saved addresses…" : unavailable \? "Retry saved addresses" : "Refresh saved addresses"/);
+  assert.match(picker, /if \(!canRead \|\| refreshingAddresses\.current\) return;/);
   assert.match(picker, /const showSearch = Boolean\(addresses\.data\?\.length \|\| query\.length\);/);
-  assert.match(picker, /\{showSearch && \(\s*<TextInput[\s\S]*?\)\}\s*\{unavailable \? \(/);
+  assert.match(picker, /\{showSearch && \(\s*<TextInput[\s\S]*?\)\}\s*\{\(addresses\.isSuccess \|\| unavailable\) && \(/);
 });
 
 test("refreshing a selected saved address requires reviewing any changed text or coordinates", () => {

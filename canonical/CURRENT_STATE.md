@@ -58,6 +58,8 @@ In **Shop → P2P → My community offers**, refreshing the seller's recorded hi
 
 In **Live Tracking**, the saved mode remains under **Recorded transport**. **Show tracking details** labels the vehicle reported with the latest position as **Vehicle in position update**. A position update does not fill an unavailable saved assignment. Physical Android acceptance is tracked in #425 and #396.
 
+In **Shop → P2P → Private parcel**, each open pickup or delivery saved-address picker can refresh the account's list, including an empty list. **Refresh saved addresses** uses the same read as foreground return and **Retry saved addresses**, keeps the search text, and blocks application of a selection until the read settles. A changed or removed address requires a new selection. Physical Android acceptance is tracked in #362.
+
 In **History**, signed-in Marketplace customers and merchants can pull to refresh completed and cancelled orders. The focused screen also rechecks when the app returns to the foreground. A failed refresh labels previously loaded orders and offers **Try again**. Order details and older-page actions resume after a successful refresh. An access rejection hides the retained list. A failed older page still offers **Retry older orders**. Physical Android acceptance is tracked in #103.
 
 In **Shop → P2P → Private parcel**, an open saved-address chooser rechecks the signed-in address book when the app returns to the foreground. The search field remains available while reading or retrying. The chooser keeps the parcel draft and clears a selection invalidated by a changed or removed address. The user must select again even if a later read restores the prior address. Physical Android acceptance is tracked in #362.

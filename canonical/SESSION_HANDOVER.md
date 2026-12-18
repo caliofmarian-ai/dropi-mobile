@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Refresh saved addresses within a private parcel draft (#362)
+
+On a compatible Android build with an authorized customer, open **Shop → P2P → Private parcel → Choose saved pickup address** or the delivery equivalent. Enter a search, select an isolated address and choose **Refresh saved addresses**. Verify that search survives, an unchanged selection is available after the read, and a changed or removed selection must be reviewed again. Repeat after a failed read and with a previously empty address book. Compare the draft fields before and after the refresh. Record the authenticated device result and installed revision.
+
 ## 2026-12-18 — Distinguish tracking telemetry from recorded transport (#425, #396)
 
 With an authorized isolated Marketplace order or B2B mission, open **Live Tracking**. Compare **Recorded transport** with **Show tracking details → Vehicle in position update**. Verify that a missing saved assignment stays unavailable regardless of the telemetry value. Check the last-update timestamp for both a live and a retained stale position. Record the authenticated physical result, runtime and installed revision.
