@@ -1,6 +1,18 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const pendingAttempts = new Map<string, Promise<string>>();
+const attemptWrites = new Map<string, Promise<void>>();
+
+async function updateStoredAttempt(key: string, operation: () => Promise<void>) {
+  const previous = attemptWrites.get(key);
+  const write = (previous ?? Promise.resolve()).catch(() => undefined).then(operation);
+  attemptWrites.set(key, write);
+  try {
+    await write;
+  } finally {
+    if (attemptWrites.get(key) === write) attemptWrites.delete(key);
+  }
+}
 
 export async function readMarketplaceSubmissionAttempt(key: string): Promise<string | null> {
   const saved = await AsyncStorage.getItem(key);
@@ -22,7 +34,7 @@ export async function getMarketplaceSubmissionAttempt(key: string): Promise<stri
     if (saved) return saved;
 
     const id = newMarketplaceSubmissionAttemptId();
-    await AsyncStorage.setItem(key, id);
+    await saveMarketplaceSubmissionAttempt(key, id);
     return id;
   })();
   pendingAttempts.set(key, attempt);
@@ -33,6 +45,12 @@ export async function getMarketplaceSubmissionAttempt(key: string): Promise<stri
   }
 }
 
-export async function finishMarketplaceSubmissionAttempt(key: string, id: string) {
-  if (await AsyncStorage.getItem(key) === id) await AsyncStorage.removeItem(key);
+export function saveMarketplaceSubmissionAttempt(key: string, id: string) {
+  return updateStoredAttempt(key, () => AsyncStorage.setItem(key, id));
+}
+
+export function finishMarketplaceSubmissionAttempt(key: string, id: string) {
+  return updateStoredAttempt(key, async () => {
+    if (await AsyncStorage.getItem(key) === id) await AsyncStorage.removeItem(key);
+  });
 }
