@@ -302,6 +302,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   });
   const { refetch: refetchOfferHistory } = offersQuery;
   const refreshOfferHistory = useCallback(() => {
+    setOfferToClose(null);
     setExpiryClock(new Date());
     void refetchOfferHistory({ cancelRefetch: false });
   }, [refetchOfferHistory]);
@@ -348,7 +349,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const offerRequirements = communityOfferRequirements(offerDraft, expiryClock);
   const offerSubmitDisabled = !offerAttemptKey || photoControlsDisabled || isCheckingOfferSubmission || offerRequirements.length > 0;
   const offerHistoryUnavailable = offersQuery.isError || offersQuery.isPaused;
-  const offerHistory = isFocused && offersQuery.isSuccess && !offerHistoryUnavailable && !offersQuery.isFetching ? offersQuery.data : [];
+  const offerHistoryReady = isFocused && offersQuery.isSuccess && !offerHistoryUnavailable && !offersQuery.isFetching;
+  const offerHistory = offerHistoryReady ? offersQuery.data : [];
+  useEffect(() => {
+    if (!offerHistoryReady) setOfferToClose(null);
+  }, [offerHistoryReady]);
   const recoveredListingId = recoveredOffer && isCurrentSession(recoveredOffer.token) ? recoveredOffer.listingId : null;
   const ownOffers = offerHistory.filter((offer) => offer.ownerId === user?.id).map((offer) => ({
     offer,
@@ -396,8 +401,9 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
 
   async function closeCommunityOffer(listingId: number) {
     const isCurrent = () => accountScreenActive.current && isCurrentSession(token);
-    if (!offerHistoryInput || !isCurrent() || offerCloseInFlight.current
-      || offerToClose?.listingId !== listingId || offerToClose.viewerId !== offerHistoryInput.viewerId) return;
+    if (!offerHistoryInput || !isCurrent() || !offerHistoryReady || offerCloseInFlight.current
+      || offerToClose?.listingId !== listingId || offerToClose.viewerId !== offerHistoryInput.viewerId
+      || !ownOffers.some(({ offer, canClose }) => offer.id === listingId && canClose)) return;
     offerCloseInFlight.current = true;
     setOfferToClose(null);
     let rereadHistory = false;
