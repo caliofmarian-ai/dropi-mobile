@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Verify private parcel replay over HTTP and MySQL (#362)
+
+The existing account-lifecycle CI scenario uses its isolated customer fixture. It rolls back parcel creation when the audit write fails, discards a successful HTTP reply at the client transport, then checks two concurrent retries against the single stored request and creation audit. It also checks changed details, anonymous and delegated sessions, and a replay after cancellation. This coverage runs against the migrated disposable database. Physical Android acceptance still requires the installed build and authorized testing.
+
 ## 2026-12-18 — Retry the same private parcel after an interrupted reply (#362)
 
 On a compatible Android build with an authorized isolated customer, interrupt the first reply after the parcel has been saved. Keep the screen open and submit the unchanged draft again. Verify that the receipt points to the original reference in **My private parcels**, the draft clears once acknowledged, and there is one saved parcel and one creation audit. Verify that a different account cannot replay the first reference. After closing the screen or changing session, review history before starting a new request. Record the installed revision and device result.
