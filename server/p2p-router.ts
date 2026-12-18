@@ -325,6 +325,98 @@ async function createCommunityOffer(
   });
 }
 
+const privateParcelInput = z.object({
+  viewerId: z.number().int().positive().optional(),
+  pickupAddress: z.string().trim().min(1).max(1000),
+  deliveryAddress: z.string().trim().min(1).max(1000),
+  pickupLocation: privateParcelLocationSchema.optional(),
+  deliveryLocation: privateParcelLocationSchema.optional(),
+  packageDescription: z.string().trim().min(1).max(2000),
+  weightGrams: z.number().int().positive().max(PRIVATE_PARCEL_MAX_WEIGHT_GRAMS),
+  zone: z.string().trim().min(1).max(100),
+});
+
+async function createPrivateParcel(ctx: TrpcContext, input: z.infer<typeof privateParcelInput>, attemptId?: string) {
+  const actor = actorFromContext(ctx.user);
+  assertP2pActor(actor);
+  if (input.viewerId !== undefined && input.viewerId !== actor.id) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "The parcel draft belongs to a different account." });
+  }
+  if ((input.pickupLocation || input.deliveryLocation) &&
+      (input.viewerId !== actor.id || !hasPersonalParcelSession(ctx))) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Parcel locations require your own account session." });
+  }
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+  assertPrivateParcel(input);
+  const zone = normalizeMarketplaceZone(input.zone);
+  const requestUid = attemptId
+    ? createHash("sha256").update(`dropi:private-parcel:v1:${actor.id}:${attemptId}`).digest("hex").slice(0, 32)
+    : randomUUID();
+  // Erasure takes the same account lock before removing private parcels.
+  return db.transaction(async (tx) => {
+    const [owner] = await tx.select({
+      isActive: users.isActive,
+      dropiRole: users.dropiRole,
+      channel: users.channel,
+      zone: users.zone,
+    }).from(users).where(eq(users.id, actor.id)).for("update");
+    if (!owner?.isActive || owner.dropiRole !== "customer" || owner.channel !== "C1"
+      || (owner.zone && normalizeMarketplaceZone(owner.zone).toLowerCase() !== zone.toLowerCase())) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Private parcels require an active Marketplace customer account in its operating zone.",
+      });
+    }
+    // Concurrent attempts for this owner check for a saved parcel under the same lock.
+    if (attemptId) {
+      const [saved] = await tx.select().from(p2pParcelRequests)
+        .where(and(eq(p2pParcelRequests.ownerId, actor.id), eq(p2pParcelRequests.requestUid, requestUid))).limit(1);
+      if (saved) {
+        const samePoint = (stored: typeof saved.pickupLocation, requested: typeof input.pickupLocation) =>
+          stored?.latitude === requested?.latitude && stored?.longitude === requested?.longitude;
+        if (saved.pickupAddress !== input.pickupAddress || saved.deliveryAddress !== input.deliveryAddress
+          || !samePoint(saved.pickupLocation, input.pickupLocation) || !samePoint(saved.deliveryLocation, input.deliveryLocation)
+          || saved.packageDescription !== input.packageDescription || saved.weightGrams !== input.weightGrams || saved.zone !== zone) {
+          throw new TRPCError({ code: "CONFLICT", message: "This request reference belongs to a different parcel draft." });
+        }
+        return { requestId: saved.id, requestUid, status: saved.status };
+      }
+    }
+    const [inserted] = await tx.insert(p2pParcelRequests).values({
+      requestUid,
+      ownerId: actor.id,
+      pickupAddress: input.pickupAddress,
+      deliveryAddress: input.deliveryAddress,
+      pickupLocation: input.pickupLocation ?? null,
+      deliveryLocation: input.deliveryLocation ?? null,
+      packageDescription: input.packageDescription,
+      weightGrams: input.weightGrams,
+      zone,
+      status: "initiated",
+    }).$returningId();
+    const requestId = inserted?.id;
+    if (!requestId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Private parcel request could not be created" });
+    try {
+      await tx.insert(auditLogs).values({
+        ...buildAuditAttribution("C1", ctx.session),
+        userId: actor.id,
+        userRole: actor.dropiRole || "customer",
+        action: "p2p.private_parcel.created",
+        resourceType: "p2p_private_parcel",
+        resourceId: String(requestId),
+        details: { requestUid, zone, weightGrams: input.weightGrams },
+        severity: "info",
+        retentionClass: "operational",
+        isAIAction: Boolean(ctx.user?.isAIAgent),
+      });
+    } catch (cause) {
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Private parcel request could not be recorded", cause });
+    }
+    return { requestId, requestUid, status: "initiated" as const };
+  });
+}
+
 export const p2pRouter = router({
   createCommunityOffer: protectedProcedure
     .input(communityOfferSubmissionInput)
@@ -493,79 +585,13 @@ export const p2pRouter = router({
     }),
 
   createPrivateParcel: protectedProcedure
-    .input(z.object({
-      viewerId: z.number().int().positive().optional(),
-      pickupAddress: z.string().trim().min(1).max(1000),
-      deliveryAddress: z.string().trim().min(1).max(1000),
-      pickupLocation: privateParcelLocationSchema.optional(),
-      deliveryLocation: privateParcelLocationSchema.optional(),
-      packageDescription: z.string().trim().min(1).max(2000),
-      weightGrams: z.number().int().positive().max(PRIVATE_PARCEL_MAX_WEIGHT_GRAMS),
-      zone: z.string().trim().min(1).max(100),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const actor = actorFromContext(ctx.user);
-      assertP2pActor(actor);
-      if (input.viewerId !== undefined && input.viewerId !== actor.id) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "The parcel draft belongs to a different account." });
-      }
-      if ((input.pickupLocation || input.deliveryLocation) &&
-          (input.viewerId !== actor.id || !hasPersonalParcelSession(ctx))) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Parcel locations require your own account session." });
-      }
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      assertPrivateParcel(input);
-      const zone = normalizeMarketplaceZone(input.zone);
-      const requestUid = randomUUID();
-      // Erasure takes the same account lock before removing private parcels.
-      return db.transaction(async (tx) => {
-        const [owner] = await tx.select({
-          isActive: users.isActive,
-          dropiRole: users.dropiRole,
-          channel: users.channel,
-          zone: users.zone,
-        }).from(users).where(eq(users.id, actor.id)).for("update");
-        if (!owner?.isActive || owner.dropiRole !== "customer" || owner.channel !== "C1"
-          || (owner.zone && normalizeMarketplaceZone(owner.zone).toLowerCase() !== zone.toLowerCase())) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: "Private parcels require an active Marketplace customer account in its operating zone.",
-          });
-        }
-        const [inserted] = await tx.insert(p2pParcelRequests).values({
-          requestUid,
-          ownerId: actor.id,
-          pickupAddress: input.pickupAddress,
-          deliveryAddress: input.deliveryAddress,
-          pickupLocation: input.pickupLocation ?? null,
-          deliveryLocation: input.deliveryLocation ?? null,
-          packageDescription: input.packageDescription,
-          weightGrams: input.weightGrams,
-          zone,
-          status: "initiated",
-        }).$returningId();
-        const requestId = inserted?.id;
-        if (!requestId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Private parcel request could not be created" });
-        try {
-          await tx.insert(auditLogs).values({
-            ...buildAuditAttribution("C1", ctx.session),
-            userId: actor.id,
-            userRole: actor.dropiRole || "customer",
-            action: "p2p.private_parcel.created",
-            resourceType: "p2p_private_parcel",
-            resourceId: String(requestId),
-            details: { requestUid, zone, weightGrams: input.weightGrams },
-            severity: "info",
-            retentionClass: "operational",
-            isAIAction: Boolean(ctx.user?.isAIAgent),
-          });
-        } catch (cause) {
-          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Private parcel request could not be recorded", cause });
-        }
-        return { requestId, requestUid, status: "initiated" as const };
-      });
-    }),
+    .input(privateParcelInput)
+    .mutation(({ ctx, input }) => createPrivateParcel(ctx, input)),
+
+  // Older servers must reject this endpoint rather than silently discard its attempt ID.
+  createPrivateParcelWithReference: protectedProcedure
+    .input(privateParcelInput.extend({ viewerId: z.number().int().positive(), attemptId: communityOfferAttempt }))
+    .mutation(({ ctx, input }) => createPrivateParcel(ctx, input, input.attemptId)),
 
   myPrivateParcels: protectedProcedure
     .input(z.object({ viewerId: z.number().int().positive(), includeLocations: z.boolean().optional() }).optional())

@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Shop → P2P → Private parcel**, a retry with unchanged details in the same open screen and signed-in session reuses the parcel submission reference. The server returns the saved request when the first reply was interrupted. Each new request writes one parcel and one parcel creation audit. Reopening the screen after an interrupted reply requires reviewing **My private parcels**. Physical Android acceptance is tracked in #362.
+
 In **Shop → P2P → Private parcel**, a successful submission displays the saved request reference and offers **View private parcels**. The matching record in the signed-in customer’s refreshed history is marked **Last confirmed submission** for that session. An interrupted reply still leaves the draft available for review. Physical Android acceptance is tracked in #362.
 
 The standalone Android build checks the bundle revision stored inside the APK before uploading it. This links **Profile → App information** to the GitHub build commit. The APK signature and emulator result remain separate evidence. See #103.
