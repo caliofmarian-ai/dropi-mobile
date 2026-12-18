@@ -1,6 +1,7 @@
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { SQL } from "drizzle-orm";
-import { auditLogs } from "../drizzle/schema";
+import { auditLogs, users } from "../drizzle/schema";
+import { p2pParcelRequests, type InsertP2pParcelRequest } from "../drizzle/p2p-schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
@@ -85,6 +86,56 @@ describe("Private parcel history", () => {
     expect(lock).toHaveBeenCalledWith("update");
     expect(insert).not.toHaveBeenCalled();
     expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
+  it("acknowledges the same owner attempt without inserting or auditing twice", async () => {
+    const records: Array<InsertP2pParcelRequest & { id: number }> = [];
+    const selectSaved = vi.fn((condition: SQL) => ({
+      limit: async () => {
+        const [ownerId, requestUid] = new MySqlDialect().sqlToQuery(condition).params;
+        return records.filter((row) => row.ownerId === ownerId && row.requestUid === requestUid);
+      },
+    }));
+    const log = vi.fn(async (_input: unknown) => undefined);
+    const insertParcel = vi.fn((row: InsertP2pParcelRequest) => ({
+      $returningId: async () => {
+        const id = records.length + 21;
+        records.push({ ...row, id });
+        return [{ id }];
+      },
+    }));
+    const lockOwner = vi.fn(async () => [{ isActive: true, dropiRole: "customer", channel: "C1", zone: "QA zone" }]);
+    const tx = {
+      select: () => ({ from: (table: unknown) => ({
+        where: (condition: SQL) => table === users ? { for: lockOwner } : selectSaved(condition),
+      }) }),
+      insert: (table: unknown) => ({ values: table === p2pParcelRequests ? insertParcel : log }),
+    };
+    db.getDb.mockResolvedValue({ transaction: (callback: (connection: typeof tx) => unknown) => callback(tx) });
+    const input = {
+      viewerId: 11, attemptId: "test-draft-reference-11-2222", pickupAddress: "Synthetic pickup",
+      deliveryAddress: "Synthetic destination", packageDescription: "Synthetic parcel", zone: "QA zone", weightGrams: 250,
+    };
+    const first = await customer(11).createPrivateParcelWithReference(input);
+    await expect(customer(11).createPrivateParcelWithReference(input)).resolves.toEqual(first);
+    await expect(customer(11).createPrivateParcelWithReference({ ...input, weightGrams: 251 }))
+      .rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(customer(12).createPrivateParcelWithReference(input)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(insertParcel).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledOnce();
+    expect(lockOwner).toHaveBeenCalledTimes(3);
+    expect(lockOwner).toHaveBeenLastCalledWith("update");
+    expect(new MySqlDialect().sqlToQuery(selectSaved.mock.calls[0][0]).params).toEqual([11, first.requestUid]);
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ action: "p2p.private_parcel.created", resourceId: "21" }));
+
+    records[0].status = "cancelled";
+    await expect(customer(11).createPrivateParcelWithReference(input)).resolves.toEqual({ ...first, status: "cancelled" });
+    expect(insertParcel).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledOnce();
+
+    const independent = await customer(12).createPrivateParcelWithReference({ ...input, viewerId: 12 });
+    expect(independent.requestUid).not.toBe(first.requestUid);
+    expect(records.map((row) => row.ownerId)).toEqual([11, 12]);
   });
 
   it("reports an unavailable store without treating the history as empty", async () => {

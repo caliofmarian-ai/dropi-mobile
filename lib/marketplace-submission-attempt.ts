@@ -7,6 +7,13 @@ export async function readMarketplaceSubmissionAttempt(key: string): Promise<str
   return saved && /^[a-z0-9-]{24,64}$/.test(saved) ? saved : null;
 }
 
+export function newMarketplaceSubmissionAttemptId(): string {
+  // This identifier only distinguishes attempts. The server authorizes by session.
+  const suffix = Array.from({ length: 3 }, () =>
+    Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, "0")).join("");
+  return `${Date.now().toString(36)}-${suffix}`;
+}
+
 export async function getMarketplaceSubmissionAttempt(key: string): Promise<string> {
   const running = pendingAttempts.get(key);
   if (running) return running;
@@ -14,10 +21,7 @@ export async function getMarketplaceSubmissionAttempt(key: string): Promise<stri
     const saved = await readMarketplaceSubmissionAttempt(key);
     if (saved) return saved;
 
-    // This identifier only distinguishes attempts. The server authorizes by session.
-    const suffix = Array.from({ length: 3 }, () =>
-      Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, "0")).join("");
-    const id = `${Date.now().toString(36)}-${suffix}`;
+    const id = newMarketplaceSubmissionAttemptId();
     await AsyncStorage.setItem(key, id);
     return id;
   })();

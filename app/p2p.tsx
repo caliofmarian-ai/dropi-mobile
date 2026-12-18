@@ -15,6 +15,7 @@ import { useDropiAuth } from "@/lib/auth-context";
 import {
   finishMarketplaceSubmissionAttempt,
   getMarketplaceSubmissionAttempt,
+  newMarketplaceSubmissionAttemptId,
   readMarketplaceSubmissionAttempt,
 } from "@/lib/marketplace-submission-attempt";
 import { PARCEL_LOCATION_FIELDS, planParcelAddressReuse, selectRecordedParcelPoints, type ParcelAddressDraft, type ParcelAddressField, type ParcelAddresses } from "@/lib/private-parcel-addresses";
@@ -338,9 +339,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
 
   const createOffer = trpc.p2p.createCommunityOfferWithReceipt.useMutation({ networkMode: "always", retry: false });
   const closeOffer = trpc.p2p.closeCommunityOffer.useMutation({ networkMode: "always", retry: false });
-  const createParcel = trpc.p2p.createPrivateParcel.useMutation({ networkMode: "always", retry: false });
+  const createParcel = trpc.p2p.createPrivateParcelWithReference.useMutation({ networkMode: "always", retry: false });
   const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation({ networkMode: "always", retry: false });
   const parcelSubmissionInFlight = useRef(false);
+  const parcelSubmissionAttempts = useMemo(() => new Map<string, string>(), [token]);
   const parcelCancellationInFlight = useRef(false);
   const [cancellingParcelId, setCancellingParcelId] = useState<number | null>(null);
   const isFood = category === "Food & Groceries";
@@ -738,18 +740,23 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     if (weight === undefined) return Alert.alert("Invalid weight", PARCEL_WEIGHT_GUIDANCE);
     setAddressReplacement(null);
     setDevicePointReplacement(null);
+    const draft = {
+      viewerId: parcelHistoryInput.viewerId,
+      pickupAddress: pickupAddress.trim(), deliveryAddress: deliveryAddress.trim(),
+      pickupLocation: canAttachParcelLocation && parcelAddresses?.ownerId === parcelHistoryInput.viewerId
+        ? parcelAddresses.pickupLocation : undefined,
+      deliveryLocation: canAttachParcelLocation && parcelAddresses?.ownerId === parcelHistoryInput.viewerId
+        ? parcelAddresses.deliveryLocation : undefined,
+      packageDescription: packageDescription.trim(), weightGrams: weight, zone,
+    };
+    const draftKey = JSON.stringify(draft);
+    const attemptId = parcelSubmissionAttempts.get(draftKey) ?? newMarketplaceSubmissionAttemptId();
+    parcelSubmissionAttempts.set(draftKey, attemptId);
     parcelSubmissionInFlight.current = true;
     try {
-      const { requestId, requestUid } = await createParcel.mutateAsync({
-        ...parcelHistoryInput,
-        pickupAddress: pickupAddress.trim(), deliveryAddress: deliveryAddress.trim(),
-        pickupLocation: canAttachParcelLocation && parcelAddresses?.ownerId === parcelHistoryInput.viewerId
-          ? parcelAddresses.pickupLocation : undefined,
-        deliveryLocation: canAttachParcelLocation && parcelAddresses?.ownerId === parcelHistoryInput.viewerId
-          ? parcelAddresses.deliveryLocation : undefined,
-        packageDescription: packageDescription.trim(), weightGrams: weight, zone,
-      });
+      const { requestId, requestUid } = await createParcel.mutateAsync({ ...draft, attemptId });
       if (!isCurrent()) return;
+      parcelSubmissionAttempts.delete(draftKey);
       setLastParcelSubmission({ requestId, requestUid, token });
       setParcelAddresses(null);
       setPackageDescription("");
@@ -765,7 +772,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       ]);
     } catch {
       if (!isCurrent()) return;
-      Alert.alert("Parcel submission could not be confirmed", "Your draft has been kept. Check My private parcels before sending it again.");
+      Alert.alert(
+        "Parcel submission could not be confirmed",
+        "Your draft has been kept. If you retry with the same details on this screen, DROPi reuses the request reference. Check My private parcels before sending different details.",
+      );
     } finally {
       if (isCurrent()) void utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput, { exact: true });
       parcelSubmissionInFlight.current = false;

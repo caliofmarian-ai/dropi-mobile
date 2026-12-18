@@ -90,6 +90,7 @@ export async function logProcedureCall(opts: {
   // Keep the action and attribution while omitting private settings and P2P submissions.
   const auditInput = [
     "p2p.createPrivateParcel",
+    "p2p.createPrivateParcelWithReference",
     "p2p.createCommunityOffer",
     "p2p.createCommunityOfferWithReceipt",
     "p2p.myCommunityOfferSubmissionReceipt",

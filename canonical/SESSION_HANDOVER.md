@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Retry the same private parcel after an interrupted reply (#362)
+
+On a compatible Android build with an authorized isolated customer, interrupt the first reply after the parcel has been saved. Keep the screen open and submit the unchanged draft again. Verify that the receipt points to the original reference in **My private parcels**, the draft clears once acknowledged, and there is one saved parcel and one creation audit. Verify that a different account cannot replay the first reference. After closing the screen or changing session, review history before starting a new request. Record the installed revision and device result.
+
 ## 2026-12-18 — Find a confirmed private parcel submission (#362)
 
 On a compatible Android build, initiate an isolated private parcel as an authorized test customer. Note the request reference and choose **View private parcels**. Check that the same record is marked **Last confirmed submission**, the draft clears, and the status comes from history. Interrupt a submission reply and check that the draft stays open and the interrupted request gains no confirmation marker. In a separate session-change case, verify that a late response cannot clear the draft or show a receipt in the new session. Record the installed revision and device result.

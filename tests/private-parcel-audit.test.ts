@@ -38,18 +38,24 @@ describe("P2P audit minimization", () => {
     }));
   });
 
-  it.each([true, false])("omits raw parcel input when success is %s", async (success) => {
+  it.each([
+    ["p2p.createPrivateParcel", true],
+    ["p2p.createPrivateParcel", false],
+    ["p2p.createPrivateParcelWithReference", true],
+    ["p2p.createPrivateParcelWithReference", false],
+  ] as const)("omits raw parcel input for %s when success is %s", async (path, success) => {
     await logProcedureCall({
       ctx: {
         user: { id: 41, channel: "C1", dropiRole: "customer" },
         req: { headers: {}, ip: "127.0.0.1" },
       } as TrpcContext,
-      path: "p2p.createPrivateParcel",
+      path,
       procedureType: "mutation",
       startTime: Date.now(),
       success,
       input: {
         id: "raw-extra-field",
+        attemptId: "synthetic-attempt-reference",
         pickupAddress: "Example pickup",
         deliveryAddress: "Example destination",
         packageDescription: "Example contents",
@@ -60,7 +66,7 @@ describe("P2P audit minimization", () => {
     });
     expect(createAuditLog).toHaveBeenLastCalledWith(expect.objectContaining({
       userId: 41,
-      action: "p2p.createPrivateParcel",
+      action: path,
       resourceId: null,
       details: expect.objectContaining({ accessKind: "WRITE", input: null, decision: null, success }),
     }));
