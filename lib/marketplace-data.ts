@@ -20,6 +20,52 @@ export const DELIVERY_MODE_INFO: Record<DeliveryMode, { label: string; icon: str
   multimodal: { label: "Multimodal", icon: "🔄", color: "#6366F1", description: "Combined: merchant → DronePort → client" },
 };
 
+export function marketplaceVehicleAssignmentLabel(assignment: {
+  vehicleType?: DeliveryMode | null;
+  vehicleId?: string | null;
+  isOwnerQaFixture?: boolean;
+}): string | null {
+  const { vehicleType, vehicleId, isOwnerQaFixture } = assignment;
+  if (!vehicleId?.trim() || !vehicleType || vehicleType === "multimodal") return null;
+
+  const label = DELIVERY_MODE_INFO[vehicleType]?.label;
+  if (!label) return null;
+
+  return `${isOwnerQaFixture ? "Test vehicle" : "Assigned vehicle"}: ${label}`;
+}
+
+export function formatMarketplaceOrderTotal(order: { totalAmount: number; totalCurrency?: string | null }): string {
+  const { totalAmount, totalCurrency } = order;
+  if (!totalCurrency || !Number.isFinite(totalAmount)) return "Total unavailable";
+  return `${totalCurrency} ${totalAmount.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export function formatMarketplaceOrderStops({ pickupAddress, deliveryAddress }: {
+  pickupAddress?: string | null;
+  deliveryAddress?: string | null;
+}) {
+  return {
+    pickup: pickupAddress?.trim() || "Unavailable",
+    destination: deliveryAddress?.trim() || "Unavailable",
+  };
+}
+
+export function formatRecordedPackageWeight(weight: number): string {
+  return Number.isFinite(weight) && weight > 0 ? `${weight} kg` : "Weight unavailable";
+}
+
+export function formatMarketplaceMissionMeasurements({ packageWeight, estimatedTime }: {
+  packageWeight: number;
+  estimatedTime: number;
+}): string {
+  const weight = formatRecordedPackageWeight(packageWeight);
+  const eta = Number.isFinite(estimatedTime) && estimatedTime > 0 ? `ETA ${estimatedTime} min` : "ETA unavailable";
+  return `${weight} · ${eta}`;
+}
+
 // ===== PRODUCT CATEGORIES =====
 export interface ProductCategory {
   id: string;

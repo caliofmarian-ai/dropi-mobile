@@ -1,0 +1,363 @@
+import { randomUUID } from "node:crypto";
+import type { AddressInfo } from "node:net";
+import express from "express";
+import { setTimeout as delay } from "node:timers/promises";
+import { and, eq, sql } from "drizzle-orm";
+import { MySqlInsertBase, MySqlSelectBase, type AnyMySqlInsert } from "drizzle-orm/mysql-core";
+import { expect, it, vi } from "vitest";
+import { p2pCommunityListings, p2pListingMedia } from "../../drizzle/p2p-schema";
+import { auditLogs, users } from "../../drizzle/schema";
+import type { TrpcContext } from "../../server/_core/context";
+import { getDb } from "../../server/db";
+import { p2pRouter } from "../../server/p2p-router";
+import { p2pMediaPath, registerP2pMediaRoutes } from "../../server/p2p-media";
+import { MARKETPLACE_LISTING_POLICY_VERSION } from "../../shared/marketplace-policy";
+
+it("requires the offer photos and records each moderation decision together with its audit", async () => {
+  const database = new URL(process.env.DATABASE_URL || "");
+  expect(database.hostname).toBe("127.0.0.1");
+  expect(database.pathname).toBe("/dropi_privacy_qa");
+  const db = (await getDb())!;
+  const suffix = randomUUID();
+  const zone = "Offer QA " + suffix;
+  const [seller, reviewer] = await db.insert(users).values([
+    { openId: "offer-seller-" + suffix, dropiRole: "customer", channel: "C1", isActive: true, zone },
+    { openId: "offer-reviewer-" + suffix, role: "admin", dropiRole: "system_administrator", channel: "ADMIN", isActive: true },
+  ]).$returningId();
+  const [user] = await db.select().from(users).where(eq(users.id, reviewer.id));
+  const caller = p2pRouter.createCaller({
+    user, req: { headers: {}, ip: "127.0.0.1" }, res: {},
+  } as TrpcContext);
+  const photoId = randomUUID();
+  const listing = {
+    title: "Synthetic item for review", zone, ownerId: seller.id, offerType: "donation", category: "Other",
+    itemCondition: "used", policyVersion: MARKETPLACE_LISTING_POLICY_VERSION, attestedAt: new Date(),
+    expiresAt: new Date(Date.now() + 3_600_000),
+    attestationData: {
+      rulesAccepted: true, truthfulListing: true, authorizedToOffer: true,
+      notProhibitedRestricted: true, moderationAcknowledged: true,
+    },
+  } as const;
+  const [source, candidate] = await db.insert(p2pCommunityListings).values([
+    listing, { ...listing, imageUrls: [`/api/p2p-media/${photoId}`] },
+  ]).$returningId();
+
+  const dataBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQmPYBAAJoAZ/uQxFeAAAAAElFTkSuQmCC";
+  await db.insert(p2pListingMedia).values({
+    mediaUid: photoId, listingId: source.id, ownerId: seller.id, contentType: "image/png",
+    byteLength: Buffer.from(dataBase64, "base64").length, dataBase64,
+  });
+
+  const approve = { viewerId: reviewer.id, listingId: candidate.id, action: "approve" } as const;
+  const receiptScope = { viewerId: reviewer.id, listingId: candidate.id };
+  const confirmation = () => caller.myCommunityOfferApproval(receiptScope);
+  await expect(confirmation()).resolves.toBeNull();
+  await expect(caller.myCommunityOfferApproval({ ...receiptScope, viewerId: seller.id }))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+
+  await db.update(p2pListingMedia).set({ listingId: candidate.id, ownerId: reviewer.id })
+    .where(eq(p2pListingMedia.mediaUid, photoId));
+  await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+  await db.update(p2pListingMedia).set({ ownerId: seller.id }).where(eq(p2pListingMedia.mediaUid, photoId));
+  const reject = { viewerId: reviewer.id, listingId: source.id, action: "reject", note: "  No photo.  " } as const;
+  const readDecisionAudits = () => db.select().from(auditLogs).where(and(
+    eq(auditLogs.resourceType, "p2p_community_offer"),
+    eq(auditLogs.userId, reviewer.id),
+  ));
+  for (const note of [undefined, "  \t\n  "]) {
+    const { note: _, ...decision } = reject;
+    await expect(caller.moderateCommunityOffer(note === undefined ? decision : { ...decision, note })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Enter a reason before rejecting this Community Offer.",
+    });
+  }
+  expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
+    expect.objectContaining({ id: source.id, status: "pending_review", moderatedBy: null, moderatedAt: null, moderationNote: null }),
+  );
+  expect(await readDecisionAudits()).toHaveLength(0);
+  for (const pricing of [
+    { fixedPrice: null, currency: "EUR" },
+    { fixedPrice: "0.00", currency: "EUR" },
+    { fixedPrice: "12.35", currency: "" },
+    { fixedPrice: "12.35", currency: "BTC" },
+  ]) {
+    await db.update(p2pCommunityListings).set({ offerType: "fixed_price", ...pricing })
+      .where(eq(p2pCommunityListings.id, candidate.id));
+    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("valid fixed price or supported currency"),
+    });
+  }
+  expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
+    expect.objectContaining({ id: candidate.id, status: "pending_review", moderatedAt: null }),
+  );
+  expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+  expect(await readDecisionAudits()).toHaveLength(0);
+  await db.update(p2pCommunityListings).set({ fixedPrice: "12.35", currency: "EUR" })
+    .where(eq(p2pCommunityListings.id, candidate.id));
+
+  const startTransaction = db.transaction.bind(db);
+  const withdrawPhotoBeforeDecision = vi.spyOn(db, "transaction").mockImplementationOnce(async (callback, config) => {
+    await db.update(p2pListingMedia).set({ listingId: source.id }).where(eq(p2pListingMedia.mediaUid, photoId));
+    return startTransaction(callback, config);
+  });
+  try {
+    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("item photos are missing"),
+    });
+    expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
+      expect.objectContaining({ id: candidate.id, status: "pending_review", moderatedAt: null }),
+    );
+    expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+    expect(await readDecisionAudits()).toHaveLength(0);
+  } finally {
+    withdrawPhotoBeforeDecision.mockRestore();
+    await db.update(p2pListingMedia).set({ listingId: candidate.id }).where(eq(p2pListingMedia.mediaUid, photoId));
+  }
+
+  // Fail only the Domain audit inserts, leaving the generic procedure audit intact.
+  await db.execute(sql`
+    ALTER TABLE auditLogs ADD CONSTRAINT offer_review_qa_audit_failure
+      CHECK (action NOT IN ('p2p.community_offer.approved', 'p2p.community_offer.rejected')
+        OR userId <> ${sql.raw(String(reviewer.id))})
+  `);
+  try {
+    for (const decision of [approve, reject]) {
+      await expect(caller.moderateCommunityOffer(decision)).rejects.toMatchObject({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "The decision could not be recorded. Refresh the queue before trying again.",
+      });
+    }
+    const queue = await caller.pendingCommunityOffers({ viewerId: reviewer.id });
+    for (const { id } of [candidate, source]) {
+      expect(queue).toContainEqual(expect.objectContaining({
+        id, status: "pending_review", moderatedBy: null, moderatedAt: null, moderationNote: null,
+      }));
+    }
+    expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+    expect(await readDecisionAudits()).toHaveLength(0);
+  } finally {
+    await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT offer_review_qa_audit_failure`);
+  }
+
+  const prepareInsert = MySqlInsertBase.prototype.prepare;
+  const slowAudit = vi.spyOn(MySqlInsertBase.prototype, "prepare").mockImplementation(function (this: AnyMySqlInsert) {
+    const prepared = prepareInsert.call(this);
+    const { sql: statement, params } = this.toSQL();
+    if (statement.startsWith("insert into `auditLogs`") && params.includes("p2p.community_offer.approved")) {
+      const execute = prepared.execute.bind(prepared);
+      vi.spyOn(prepared, "execute").mockImplementation(async (values) => {
+        const result = await execute(values);
+        // Let the real audit insert finish but hold its transaction past expiry.
+        await delay(4100);
+        return result;
+      });
+    }
+    return prepared;
+  });
+  try {
+    await db.update(p2pCommunityListings).set({ expiresAt: sql`DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 4 SECOND)` })
+      .where(eq(p2pCommunityListings.id, candidate.id));
+    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "This offer expired while saving. The approval was not recorded.",
+    });
+    const queue = await caller.pendingCommunityOffers({ viewerId: reviewer.id });
+    expect(queue).toContainEqual(expect.objectContaining({
+      id: candidate.id, status: "pending_review", moderatedBy: null, moderatedAt: null, moderationNote: null,
+    }));
+    expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+    expect(await readDecisionAudits()).toHaveLength(0);
+  } finally {
+    slowAudit.mockRestore();
+  }
+
+  await db.update(p2pCommunityListings).set({ expiresAt: listing.expiresAt })
+    .where(eq(p2pCommunityListings.id, candidate.id));
+  await expect(caller.moderateCommunityOffer(approve)).resolves.toEqual({ success: true, status: "approved" });
+  const [storedApproval] = await db.select({ approvedAt: p2pCommunityListings.moderatedAt })
+    .from(p2pCommunityListings).where(eq(p2pCommunityListings.id, candidate.id));
+  expect(storedApproval.approvedAt).toBeInstanceOf(Date);
+  await expect(confirmation()).resolves.toEqual(storedApproval);
+  await expect(confirmation()).resolves.toEqual(storedApproval);
+  await db.update(p2pCommunityListings).set({ expiresAt: new Date(Date.now() - 60_000) }).where(eq(p2pCommunityListings.id, candidate.id));
+  await expect(confirmation()).resolves.toBeNull();
+  await db.update(p2pCommunityListings).set({ expiresAt: listing.expiresAt }).where(eq(p2pCommunityListings.id, candidate.id));
+  await db.update(p2pCommunityListings).set({ moderatedBy: seller.id }).where(eq(p2pCommunityListings.id, candidate.id));
+  await expect(confirmation()).resolves.toBeNull();
+  await db.update(p2pCommunityListings).set({ moderatedBy: reviewer.id }).where(eq(p2pCommunityListings.id, candidate.id));
+  const result = await caller.publicCommunityOffers({ zone, listingId: candidate.id });
+  expect(result.total).toBe(1);
+  expect(result.offers[0]).toMatchObject({ offerType: "fixed_price", fixedPrice: "12.35", currency: "EUR" });
+  const photoPath = p2pMediaPath(photoId);
+  expect(result.offers[0].imageUrls).toEqual([photoPath]);
+  const app = express();
+  registerP2pMediaRoutes(app);
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}${photoPath}`;
+    const published = await fetch(url);
+    expect(published.status).toBe(200);
+    expect(published.headers.get("content-type")).toBe("image/webp");
+    await published.arrayBuffer();
+
+    for (const pricing of [
+      { fixedPrice: null, currency: "EUR" },
+      { fixedPrice: "0.00", currency: "EUR" },
+      { fixedPrice: "12.35", currency: "" },
+      { fixedPrice: "12.35", currency: "BTC" },
+    ]) {
+      await db.update(p2pCommunityListings).set(pricing).where(eq(p2pCommunityListings.id, candidate.id));
+      expect(await caller.publicCommunityOffers({ zone, limit: 1 })).toEqual({ offers: [], total: 0 });
+      expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+      await expect(fetch(url)).resolves.toMatchObject({ status: 401 });
+    }
+
+    await db.update(p2pCommunityListings).set({ fixedPrice: "12.35", currency: "EUR" })
+      .where(eq(p2pCommunityListings.id, candidate.id));
+    for (const category of [null, "", "Unclassified legacy value", "Óther"]) {
+      await db.update(p2pCommunityListings).set({ category }).where(eq(p2pCommunityListings.id, candidate.id));
+      expect(await caller.publicCommunityOffers({ zone, limit: 1 })).toEqual({ offers: [], total: 0 });
+      expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+      await expect(fetch(url)).resolves.toMatchObject({ status: 401 });
+    }
+    await db.update(p2pCommunityListings).set({ category: " other " }).where(eq(p2pCommunityListings.id, candidate.id));
+    expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id }))
+      .toMatchObject({ offers: [{ id: candidate.id }], total: 1 });
+    await db.update(p2pCommunityListings).set({ category: listing.category }).where(eq(p2pCommunityListings.id, candidate.id));
+    expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual(result);
+    const restoredPhoto = await fetch(url);
+    expect(restoredPhoto.status).toBe(200);
+    await restoredPhoto.arrayBuffer();
+
+    await db.update(p2pCommunityListings).set({ imageUrls: [] }).where(eq(p2pCommunityListings.id, candidate.id));
+    await expect(fetch(url)).resolves.toMatchObject({ status: 401 });
+    await db.update(p2pCommunityListings).set({ imageUrls: [photoPath] }).where(eq(p2pCommunityListings.id, candidate.id));
+
+    await db.update(p2pListingMedia).set({ ownerId: reviewer.id }).where(eq(p2pListingMedia.mediaUid, photoId));
+    await expect(fetch(url)).resolves.toMatchObject({ status: 404 });
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await db.update(p2pListingMedia).set({ ownerId: seller.id }).where(eq(p2pListingMedia.mediaUid, photoId));
+  }
+  const expectedRejection = { success: true, status: "rejected" };
+  await expect(Promise.all([
+    caller.moderateCommunityOffer(reject),
+    caller.moderateCommunityOffer({ ...reject, note: "No photo." }),
+  ])).resolves.toEqual([expectedRejection, expectedRejection]);
+  const readRejection = () => db.select({
+    status: p2pCommunityListings.status,
+    note: p2pCommunityListings.moderationNote,
+    reviewerId: p2pCommunityListings.moderatedBy,
+    reviewedAt: p2pCommunityListings.moderatedAt,
+  }).from(p2pCommunityListings).where(eq(p2pCommunityListings.id, source.id));
+  const savedRejection = await readRejection();
+  expect(savedRejection).toEqual([{ status: "rejected", note: "No photo.", reviewerId: reviewer.id, reviewedAt: expect.any(Date) }]);
+  await expect(caller.moderateCommunityOffer(reject)).resolves.toEqual(expectedRejection);
+  await expect(caller.moderateCommunityOffer({ ...reject, note: "Different reason." }))
+    .rejects.toMatchObject({ code: "CONFLICT" });
+  await expect(caller.moderateCommunityOffer({ ...approve, listingId: source.id }))
+    .rejects.toMatchObject({ code: "CONFLICT" });
+  await expect(readRejection()).resolves.toEqual(savedRejection);
+  await expect(caller.publicCommunityOffers({ zone, listingId: source.id }))
+    .resolves.toEqual({ offers: [], total: 0 });
+  expect(await readDecisionAudits()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ action: "p2p.community_offer.approved", resourceId: String(candidate.id), channel: "C1" }),
+    expect.objectContaining({ action: "p2p.community_offer.rejected", resourceId: String(source.id), channel: "C1",
+      details: { note: "No photo.", policyVersion: MARKETPLACE_LISTING_POLICY_VERSION } }),
+  ]));
+  expect(await readDecisionAudits()).toHaveLength(2);
+}, 20_000);
+
+it("keeps offer ordering stable and places expired moderation entries last", async () => {
+  const database = new URL(process.env.DATABASE_URL || "");
+  expect(database.hostname).toBe("127.0.0.1");
+  expect(database.pathname).toBe("/dropi_privacy_qa");
+  const db = (await getDb())!;
+  const suffix = randomUUID();
+  const zone = "Offer order QA " + suffix;
+  const [seller, reviewer] = await db.insert(users).values([
+    { openId: "offer-order-seller-" + suffix, dropiRole: "customer", channel: "C1", isActive: true, zone },
+    { openId: "offer-order-reviewer-" + suffix, role: "admin", dropiRole: "system_administrator", channel: "ADMIN", isActive: true },
+  ]).$returningId();
+  const callerFor = async (id: number) => {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return p2pRouter.createCaller({ user, req: { headers: {}, ip: "127.0.0.1" }, res: {} } as TrpcContext);
+  };
+  const sellerCaller = await callerFor(seller.id);
+  const reviewerCaller = await callerFor(reviewer.id);
+  const sameSecond = new Date();
+  const earlier = new Date(sameSecond.getTime() - 1000);
+  const offer = {
+    title: "Synthetic item for ordering",
+    category: "Other",
+    zone,
+    ownerId: seller.id,
+    offerType: "donation",
+    createdAt: sameSecond,
+    expiresAt: new Date(sameSecond.getTime() + 3_600_000),
+  } as const;
+
+  const [first, second, oldest, firstPending, secondPending, oldestPending, expiredPending] =
+    await db.insert(p2pCommunityListings).values([
+      { ...offer, status: "approved" },
+      { ...offer, status: "approved" },
+      { ...offer, status: "approved", createdAt: earlier },
+      { ...offer, status: "pending_review" },
+      { ...offer, status: "pending_review" },
+      { ...offer, status: "pending_review", createdAt: earlier },
+      { ...offer, status: "pending_review", createdAt: earlier, expiresAt: earlier },
+    ]).$returningId();
+
+  const firstPage = await sellerCaller.publicCommunityOffers({ zone, limit: 1, offset: 0 });
+  const secondPage = await sellerCaller.publicCommunityOffers({ zone, limit: 2, offset: 1 });
+  expect(firstPage.offers.map(({ id }) => id)).toEqual([second.id]);
+  expect(secondPage.offers.map(({ id }) => id)).toEqual([first.id, oldest.id]);
+  expect([firstPage.total, secondPage.total]).toEqual([3, 3]);
+
+  const history = await sellerCaller.myCommunityOffers({ viewerId: seller.id });
+  expect(history.map(({ id }) => id)).toEqual([
+    secondPending.id, firstPending.id, second.id, first.id, expiredPending.id, oldestPending.id, oldest.id,
+  ]);
+  const readQueue = async () => (await reviewerCaller.pendingCommunityOffers({ viewerId: reviewer.id }))
+    .filter(({ ownerId }) => ownerId === seller.id).map(({ id }) => id);
+  expect(await readQueue()).toEqual([oldestPending.id, firstPending.id, secondPending.id, expiredPending.id]);
+
+  await db.update(p2pCommunityListings).set({ expiresAt: earlier }).where(eq(p2pCommunityListings.id, oldestPending.id));
+  expect(await readQueue()).toEqual([firstPending.id, secondPending.id, oldestPending.id, expiredPending.id]);
+  await expect(reviewerCaller.moderateCommunityOffer({
+    viewerId: reviewer.id, listingId: expiredPending.id, action: "reject", note: "Synthetic policy decision",
+  })).resolves.toEqual({ success: true, status: "rejected" });
+
+  // Commit a seller withdrawal from a different connection after the page read
+  // and before the count. The following refresh should see the withdrawal.
+  const prepareSelect = MySqlSelectBase.prototype.prepare;
+  const closeBeforeCount = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
+    const prepared: ReturnType<typeof prepareSelect> = Reflect.apply(prepareSelect, this, []);
+    if (this.toSQL().sql.startsWith("select count(*) from `p2pCommunityListings`")) {
+      const execute = prepared.execute.bind(prepared);
+      vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
+        await db.update(p2pCommunityListings).set({ status: "closed" }).where(eq(p2pCommunityListings.id, second.id));
+        return execute(values);
+      });
+    }
+    return prepared;
+  });
+  const readFirstPage = () => sellerCaller.publicCommunityOffers({ zone, limit: 1 });
+  try {
+    await expect(readFirstPage()).resolves.toMatchObject({ offers: [{ id: second.id }], total: 3 });
+  } finally {
+    closeBeforeCount.mockRestore();
+  }
+  await expect(readFirstPage()).resolves.toMatchObject({ offers: [{ id: first.id }], total: 2 });
+  await expect(sellerCaller.publicCommunityOffers({ zone, listingId: second.id }))
+    .resolves.toEqual({ offers: [], total: 0 });
+});

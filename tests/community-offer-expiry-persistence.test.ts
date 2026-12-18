@@ -1,5 +1,7 @@
+import sharp from "sharp";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { p2pCommunityListings, p2pListingMedia } from "../drizzle/p2p-schema";
+import { p2pCommunityListings, p2pListingMedia, type InsertP2pListingMedia } from "../drizzle/p2p-schema";
+import { auditLogs, users } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
 
@@ -22,7 +24,7 @@ const input = {
   zone: "Test Zone",
   category: "Other",
   itemCondition: "used",
-  images: [{ fileBase64: "dGVzdA==", contentType: "image/png", fileName: "test.png" }],
+  images: [{ fileBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQmPYBAAJoAZ/uQxFeAAAAAElFTkSuQmCC", contentType: "image/png", fileName: "test.png" }],
   attestation: {
     rulesAccepted: true,
     truthfulListing: true,
@@ -33,21 +35,33 @@ const input = {
 } as const;
 
 function prepareTransaction(mediaSavedAt: Date) {
-  const mediaValues = vi.fn(async () => { vi.setSystemTime(mediaSavedAt); });
+  const mediaValues = vi.fn(async (_photos: InsertP2pListingMedia[]) => { vi.setSystemTime(mediaSavedAt); });
   const listingValues = vi.fn(() => ({ $returningId: async () => [{ id: 17 }] }));
-  const insert = vi.fn((table: typeof p2pCommunityListings | typeof p2pListingMedia) => ({
-    values: table === p2pCommunityListings ? listingValues : mediaValues,
+  const auditValues = vi.fn(async (_event: typeof auditLogs.$inferInsert) => {});
+  const inserts = new Map<unknown, unknown>([
+    [p2pCommunityListings, listingValues],
+    [p2pListingMedia, mediaValues],
+    [auditLogs, auditValues],
+  ]);
+  const insert = vi.fn((table: typeof p2pCommunityListings | typeof p2pListingMedia | typeof auditLogs) => ({
+    values: inserts.get(table),
   }));
+  const select = () => ({
+    from: (table: unknown) => ({
+      where: () => table === users
+        ? { for: async () => [{ isActive: true, dropiRole: "customer", channel: "C1", zone: "Test Zone" }] }
+        : Promise.resolve([{ count: 0 }]),
+    }),
+  });
   const committed = vi.fn();
   db.getDb.mockResolvedValue({
-    select: () => ({ from: () => ({ where: async () => [{ count: 0 }] }) }),
-    transaction: async (run: (tx: { insert: typeof insert }) => Promise<number>) => {
-      const listingId = await run({ insert });
+    transaction: async (run: (tx: { insert: typeof insert; select: typeof select }) => Promise<number>) => {
+      const listingId = await run({ insert, select });
       committed();
       return listingId;
     },
   });
-  return { listingValues, mediaValues, committed };
+  return { listingValues, mediaValues, auditValues, committed };
 }
 
 describe("Community Offer expiry during persistence", () => {
@@ -74,6 +88,7 @@ describe("Community Offer expiry during persistence", () => {
     });
     expect(tx.listingValues).toHaveBeenCalledWith(expect.objectContaining({ expiresAt }));
     expect(tx.mediaValues).toHaveBeenCalledOnce();
+    expect(tx.auditValues).toHaveBeenCalledOnce();
     expect(tx.committed).not.toHaveBeenCalled();
     expect(db.createAuditLog).not.toHaveBeenCalled();
   });
@@ -89,9 +104,67 @@ describe("Community Offer expiry during persistence", () => {
     });
     expect(tx.listingValues).toHaveBeenCalledWith(expect.objectContaining({ ownerId: 11 }));
     expect(tx.committed).toHaveBeenCalledOnce();
-    expect(db.createAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+    expect(tx.auditValues).toHaveBeenCalledWith(expect.objectContaining({
       action: "p2p.community_offer.created",
       resourceId: "17",
     }));
+    expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
+  it("aborts submission if the audit write itself reaches expiry", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(expiresAt.getTime() - 2_000);
+    const tx = prepareTransaction(new Date(expiresAt.getTime() - 1));
+    tx.auditValues.mockImplementationOnce(async () => { vi.setSystemTime(expiresAt); });
+    await expect(api.createCommunityOffer({ ...input, images: [...input.images] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(tx.auditValues).toHaveBeenCalledOnce();
+    expect(tx.committed).not.toHaveBeenCalled();
+  });
+
+  it("persists oriented metadata-free photos in the submitted order", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(expiresAt.getTime() - 2_000);
+    const tx = prepareTransaction(new Date(expiresAt.getTime() - 1));
+    const marker = "Synthetic device owner";
+    const original = await sharp({ create: { width: 40, height: 20, channels: 3, background: "blue" } })
+      .withMetadata({ orientation: 6 }).withExifMerge({ IFD0: { Artist: marker } }).jpeg().toBuffer();
+    expect(original.includes(marker)).toBe(true);
+
+    await expect(api.createCommunityOffer({
+      ...input,
+      images: [{ fileBase64: original.toString("base64"), contentType: "image/jpeg", fileName: "rotated.jpg" }, ...input.images],
+    })).resolves.toMatchObject({ status: "pending_review" });
+
+    const [photos] = tx.mediaValues.mock.calls[0];
+    expect(photos).toHaveLength(2);
+    expect(tx.listingValues).toHaveBeenCalledWith(expect.objectContaining({
+      status: "pending_review",
+      imageUrls: photos.map((photo) => `/api/p2p-media/${photo.mediaUid}`),
+    }));
+    const dimensions = [[20, 40], [1, 1]];
+    for (const [index, photo] of photos.entries()) {
+      expect(photo).toMatchObject({ listingId: 17, ownerId: 11, contentType: "image/webp" });
+      const bytes = Buffer.from(photo.dataBase64, "base64");
+      expect(photo.byteLength).toBe(bytes.length);
+      expect(bytes.includes(marker)).toBe(false);
+      const metadata = await sharp(bytes).metadata();
+      expect(metadata).toMatchObject({ format: "webp", width: dimensions[index][0], height: dimensions[index][1] });
+      expect(metadata.exif).toBeUndefined();
+    }
+  });
+
+  it("rejects unreadable additional photos before any listing, media or audit writes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(expiresAt.getTime() - 2_000);
+    const tx = prepareTransaction(new Date(expiresAt.getTime() - 1));
+    await expect(api.createCommunityOffer({
+      ...input,
+      images: [...input.images, { fileBase64: "dGVzdA==", contentType: "image/png", fileName: "unreadable.png" }],
+    })).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("Photo 2 could not be prepared") });
+    expect(tx.listingValues).not.toHaveBeenCalled();
+    expect(tx.mediaValues).not.toHaveBeenCalled();
+    expect(tx.auditValues).not.toHaveBeenCalled();
+    expect(tx.committed).not.toHaveBeenCalled();
+    expect(db.createAuditLog).not.toHaveBeenCalled();
   });
 });

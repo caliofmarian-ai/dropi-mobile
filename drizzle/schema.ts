@@ -1,4 +1,7 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, decimal, json, boolean } from "drizzle-orm/mysql-core";
+import { int, mysqlEnum, mysqlTable, index, text, timestamp, varchar, decimal, json, boolean } from "drizzle-orm/mysql-core";
+
+import type { FiatCurrency } from "../shared/fiat-currency";
+import type { PrivateParcelLocation } from "../shared/private-parcel-policy";
 
 // ===== ALL 29 DROPI ROLES =====
 const ALL_DROPI_ROLES = [
@@ -55,6 +58,7 @@ export const users = mysqlTable("users", {
   failedLoginAttempts: int("failedLoginAttempts").default(0).notNull(),
   lockedUntil: timestamp("lockedUntil"),
   // Profile
+  displayCurrency: varchar("displayCurrency", { length: 3 }).$type<FiatCurrency>(),
   profilePhotoUrl: varchar("profilePhotoUrl", { length: 512 }),
   // Timestamps
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -64,6 +68,14 @@ export const users = mysqlTable("users", {
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
+
+export const savedAccountAddresses = mysqlTable("savedAccountAddresses", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  ownerId: int("ownerId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  label: varchar("label", { length: 48 }).notNull(),
+  address: text("address").notNull(),
+  location: json("location").$type<PrivateParcelLocation>(),
+}, (table) => [index("saved_account_addresses_owner").on(table.ownerId)]);
 
 /**
  * Sessions table — tracks active login sessions.
@@ -341,6 +353,7 @@ export const products = mysqlTable("products", {
   zone: varchar("zone", { length: 100 }).notNull(),
   // Moderation
   status: mysqlEnum("status", ["draft", "pending_review", "approved", "rejected", "suspended"]).default("draft").notNull(),
+  moderationRevision: int("moderationRevision", { unsigned: true }).default(0).notNull(),
   moderationNote: text("moderationNote"),
   moderatedBy: int("moderatedBy"),
   moderatedAt: timestamp("moderatedAt"),

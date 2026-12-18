@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
+import type { FiatCurrency } from "@/shared/fiat-currency";
 import type { DropiRole, Channel, DropiUser } from "@/shared/types";
 import { TEST_ROLE_IDENTITIES } from "@/shared/test-role-accounts";
 import { getApiBaseUrl, getRequiredApiBaseUrl } from "@/constants/oauth";
@@ -40,6 +41,7 @@ interface RegisterData {
   dropiRole?: string;
   channel?: Channel;
   zone?: string;
+  displayCurrency?: FiatCurrency;
   merchantSubType?: string;
   isVerified?: boolean;
 }
@@ -241,6 +243,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         dropiRole: data.dropiRole || "customer",
         channel: data.channel || "C1",
         zone: data.zone,
+        displayCurrency: data.displayCurrency,
       });
 
       if (!result.token) {

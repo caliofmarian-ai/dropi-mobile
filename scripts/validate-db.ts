@@ -1,7 +1,7 @@
 /**
  * DROPi Post-Migration Database Validator
  *
- * Verifies that all 26 expected application tables exist, Drizzle's migration
+ * Verifies that the expected application tables exist, Drizzle's migration
  * history table records all committed migrations (count derived from
  * drizzle/meta/_journal.json — no manual update needed when new migrations land),
  * and the users table is accessible. Reports users count informational-only;
@@ -37,6 +37,7 @@ const EXPECTED_TABLES: readonly string[] = [
   "inAppNotifications",
   "notificationPreferences",
   "orders",
+  "p2pFoodAcknowledgements",
   "pilotProfiles",
   "pilotRatingHistory",
   "productReviews",
@@ -101,7 +102,7 @@ async function validateDatabase(): Promise<void> {
 
     let failed = false;
 
-    // --- 2. Verify all 26 application tables exist ----------------------------
+    // --- 2. Verify the expected application tables exist ----------------------
     const missingTables = EXPECTED_TABLES.filter((t) => !existingTables.has(t));
     if (missingTables.length > 0) {
       console.error(`[validate-db] ✗ MISSING TABLES (${missingTables.length}): ${missingTables.join(", ")}`);

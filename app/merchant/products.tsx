@@ -7,9 +7,13 @@
 import { useState, useCallback } from "react";
 import { Text, View, TouchableOpacity, FlatList, RefreshControl, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
+import { useIsFocused } from "@react-navigation/native";
 import { ScreenContainer } from "@/components/screen-container";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
+import { useDropiAuth } from "@/lib/auth-context";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
+import { getMarketplaceDroneParcelFit } from "@/shared/marketplace-policy";
 
 const STATUS_COLORS: Record<string, string> = {
   approved: "#10B981",
@@ -39,21 +43,20 @@ const FILTERS: { key: FilterStatus; label: string }[] = [
 
 export default function MerchantProductsScreen() {
   const router = useRouter();
+  const { user, loading } = useDropiAuth();
+  const viewerId = user?.id;
+  const canRead = !loading && viewerId !== undefined;
+  const isFocused = useIsFocused();
   const [filter, setFilter] = useState<FilterStatus>("all");
-  const [refreshing, setRefreshing] = useState(false);
-
-  const productsQuery = trpc.product.myProducts.useQuery({
-    status: filter === "all" ? undefined : filter,
-    limit: 50,
-  });
-
-  const products = productsQuery.data?.products || [];
-  const total = productsQuery.data?.total || 0;
-
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
-    productsQuery.refetch().finally(() => setRefreshing(false));
-  }, []);
+  const productsQuery = trpc.product.myProducts.useQuery(
+    { viewerId, status: filter === "all" ? undefined : filter, limit: 50 },
+    { enabled: canRead && isFocused, trpc: { abortOnUnmount: true } },
+  );
+  const { data, isFetching, isPaused, isError, isSuccess, refetch } = productsQuery;
+  const refresh = useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]);
+  useRefreshOnForeground(canRead && isFocused, refresh);
+  const unavailable = isError || isPaused;
+  const catalogue = canRead && isFocused && isSuccess && !unavailable ? data : undefined;
 
   return (
     <ScreenContainer className="px-4 pt-4">
@@ -65,48 +68,62 @@ export default function MerchantProductsScreen() {
           </TouchableOpacity>
           <View>
             <Text className="text-2xl font-bold text-foreground">Products</Text>
-            <Text className="text-xs text-muted">{total} total</Text>
+            {catalogue && <Text className="text-xs text-muted">{catalogue.total} total</Text>}
           </View>
         </View>
-        <TouchableOpacity
-          className="bg-primary rounded-xl px-4 py-2.5"
-          activeOpacity={0.8}
-          onPress={() => router.push("/merchant/product-new" as any)}
-        >
-          <Text className="text-background font-semibold text-sm">+ New</Text>
-        </TouchableOpacity>
+        {canRead && (
+          <TouchableOpacity
+            className="bg-primary rounded-xl px-4 py-2.5"
+            activeOpacity={0.8}
+            onPress={() => router.push("/merchant/product-new")}
+          >
+            <Text className="text-background font-semibold text-sm">+ New</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Filters */}
-      <View className="flex-row mb-4 gap-2">
-        {FILTERS.map((f) => (
-          <TouchableOpacity
-            key={f.key}
-            className={`px-3 py-1.5 rounded-full ${filter === f.key ? "bg-primary" : "bg-surface border border-border"}`}
-            activeOpacity={0.7}
-            onPress={() => setFilter(f.key)}
-          >
-            <Text className={`text-xs font-medium ${filter === f.key ? "text-background" : "text-muted"}`}>{f.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+      {canRead && (
+        <View className="flex-row mb-4 gap-2">
+          {FILTERS.map((f) => (
+            <TouchableOpacity
+              key={f.key}
+              className={`px-3 py-1.5 rounded-full ${filter === f.key ? "bg-primary" : "bg-surface border border-border"}`}
+              activeOpacity={0.7}
+              onPress={() => setFilter(f.key)}
+            >
+              <Text className={`text-xs font-medium ${filter === f.key ? "text-background" : "text-muted"}`}>{f.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
 
       {/* Product List */}
-      {productsQuery.isLoading ? (
+      {isFocused && (loading || (canRead && isFetching && !catalogue)) && (
         <View className="items-center py-12">
-          <ActivityIndicator size="large" />
+          <ActivityIndicator size="large" accessibilityLabel="Loading products" />
         </View>
-      ) : (
+      )}
+      {!loading && !canRead && <Text className="text-muted text-center py-12">Sign in to view your products.</Text>}
+      {canRead && isFocused && unavailable && !isFetching && (
+        <View className="items-center py-12">
+          <Text className="text-foreground font-semibold">Products unavailable</Text>
+          <TouchableOpacity className="mt-4 px-5 py-2.5" accessibilityRole="button" onPress={refresh}>
+            <Text className="text-primary font-semibold">Retry</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      {catalogue && (
         <FlatList
-          data={products}
+          data={catalogue.products}
           keyExtractor={(item) => item.id.toString()}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          refreshControl={<RefreshControl refreshing={isFetching} onRefresh={refresh} />}
           contentContainerStyle={{ paddingBottom: 100 }}
           renderItem={({ item }) => {
             const statusColor = STATUS_COLORS[item.status] || "#6B7280";
-            // deliveryModes is stored as a JSON array of strings
-            const modes = (item.deliveryModes as string[] | null) || [];
-            const hasDrone = modes.includes("drone");
+            const modes = Array.isArray(item.deliveryModes) ? item.deliveryModes : [];
+            const fitsDroneParcelLimits = modes.includes("drone")
+              && getMarketplaceDroneParcelFit(Number(item.weight), item.dimensions) === "within_limits";
 
             return (
               <TouchableOpacity
@@ -138,10 +155,10 @@ export default function MerchantProductsScreen() {
                       <Text className="text-xs text-muted ml-1">Ground</Text>
                     </View>
                   )}
-                  {hasDrone && (
+                  {fitsDroneParcelLimits && (
                     <View className="flex-row items-center bg-purple-500/10 px-2 py-0.5 rounded">
                       <Text style={{ fontSize: 10 }}>🚁</Text>
-                      <Text className="text-xs text-muted ml-1">Drone</Text>
+                      <Text className="text-xs text-muted ml-1">Drone parcel fit</Text>
                     </View>
                   )}
                   {item.stock !== null && (
@@ -163,13 +180,15 @@ export default function MerchantProductsScreen() {
           ListEmptyComponent={
             <View className="items-center py-12">
               <Text style={{ fontSize: 40, marginBottom: 12 }}>📦</Text>
-              <Text className="text-base text-muted">No products yet</Text>
-              <TouchableOpacity
-                className="mt-4 bg-primary px-5 py-2.5 rounded-xl"
-                onPress={() => router.push("/merchant/product-new" as any)}
-              >
-                <Text className="text-background font-semibold">Add Your First Product</Text>
-              </TouchableOpacity>
+              <Text className="text-base text-muted">{filter === "all" ? "No products yet" : "No products match this filter"}</Text>
+              {filter === "all" && (
+                <TouchableOpacity
+                  className="mt-4 bg-primary px-5 py-2.5 rounded-xl"
+                  onPress={() => router.push("/merchant/product-new")}
+                >
+                  <Text className="text-background font-semibold">Add Your First Product</Text>
+                </TouchableOpacity>
+              )}
             </View>
           }
         />

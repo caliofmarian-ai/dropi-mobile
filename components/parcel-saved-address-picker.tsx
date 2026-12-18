@@ -1,0 +1,180 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Keyboard, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useColors } from "@/hooks/use-colors";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
+import { useDropiAuth } from "@/lib/auth-context";
+import { filterSavedParcelAddresses, parcelPointChange } from "@/lib/private-parcel-addresses";
+import { trpc } from "@/lib/trpc";
+import type { PrivateParcelLocation } from "@/shared/private-parcel-policy";
+import { sameSavedAddressSnapshot, type SavedAddressSnapshot } from "@/shared/saved-account-address";
+
+const ACTION_STYLE = "min-h-11 justify-center px-2";
+
+export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLocation, draftLocation, onUse }: {
+  userId: number;
+  endpoint: "pickup" | "delivery";
+  disabled: boolean;
+  allowLocation: boolean;
+  draftLocation?: PrivateParcelLocation;
+  onUse: (address: string, location?: PrivateParcelLocation) => void;
+}) {
+  const { token, isCurrentSession } = useDropiAuth();
+  const colors = useColors();
+  const [open, setOpen] = useState(false);
+  const [selection, setSelection] = useState<(SavedAddressSnapshot & { id: string }) | null>(null);
+  const [query, setQuery] = useState("");
+  const [needsReselection, setNeedsReselection] = useState(false);
+  const refreshingAddresses = useRef(false);
+  const scope = { expectedUserId: userId };
+  const utils = trpc.useUtils();
+  const canRead = open && !disabled && Boolean(token);
+  const addresses = trpc.dropiAuth.savedAddresses.useQuery(
+    scope,
+    { enabled: canRead, staleTime: 0, networkMode: "always" },
+  );
+  const { refetch } = addresses;
+  const refresh = useCallback(async () => {
+    if (!canRead || refreshingAddresses.current) return;
+    refreshingAddresses.current = true;
+    try {
+      await refetch({ cancelRefetch: false });
+    } finally {
+      refreshingAddresses.current = false;
+    }
+  }, [canRead, refetch]);
+  useRefreshOnForeground(canRead, refresh);
+
+  const unavailable = addresses.isError || addresses.isPaused;
+  const addressesReady = addresses.isSuccess && !addresses.isFetching && !unavailable;
+  const matches = addressesReady
+    ? filterSavedParcelAddresses(addresses.data, query) : [];
+  const selected = selection && matches.find((item) => item.id === selection.id && sameSavedAddressSnapshot(item, selection));
+  const selectionChanged = !!selection && addressesReady && !selected;
+  // Keep the search mounted across refetches so Android retains the typed text and focus.
+  const showSearch = Boolean(addresses.data?.length || query.length);
+  useEffect(() => {
+    if (!selectionChanged) return;
+    setSelection(null);
+    setNeedsReselection(true);
+  }, [selectionChanged]);
+  const savedLocation = allowLocation ? selected?.location : undefined;
+  const replacesPoint = parcelPointChange(draftLocation, savedLocation) === "replace";
+  const addressOnlyHint = draftLocation ? `Removes the attached ${endpoint} GPS point.` : undefined;
+  const useSavedPointHint = replacesPoint ? `Replaces the attached ${endpoint} GPS point.` : undefined;
+  const addressOnlyLabel = savedLocation ? `Use address only for ${endpoint}` : `Use for ${endpoint}`;
+  const useSavedPointLabel = `Use address and GPS point for ${endpoint}`;
+
+  function close() {
+    setOpen(false);
+    setQuery("");
+    setSelection(null);
+    setNeedsReselection(false);
+  }
+
+  function changeSearch(value: string) {
+    setQuery(value);
+    setSelection(null);
+  }
+
+  function apply(includeLocation: boolean) {
+    if (!selected || disabled || !isCurrentSession(token)) return;
+    if (refreshingAddresses.current) return;
+    const current = utils.dropiAuth.savedAddresses.getData(scope)?.find(({ id }) => id === selected.id);
+    if (!sameSavedAddressSnapshot(current, selected)) return;
+    if (includeLocation && !savedLocation) return;
+    onUse(selected.address, includeLocation ? savedLocation ?? undefined : undefined);
+    close();
+  }
+
+  return (
+    <View>
+      <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: open, disabled }}
+        className={ACTION_STYLE} disabled={disabled}
+        onPress={() => { if (open) close(); else setOpen(true); }}>
+        <Text className="text-primary font-semibold">{open ? "Hide saved addresses" : `Choose saved ${endpoint} address`}</Text>
+      </TouchableOpacity>
+      {open && token && (
+        <View className="border border-border rounded-lg p-2 mb-2">
+          {(selectionChanged || needsReselection) && (
+            <Text accessibilityLiveRegion="polite" className="text-muted mb-2">
+              This saved address changed or was removed. Select an address again.
+            </Text>
+          )}
+          {showSearch && (
+            <TextInput
+              accessibilityLabel={`Search saved ${endpoint} addresses`}
+              placeholder="Search saved addresses"
+              placeholderTextColor={colors.muted}
+              value={query}
+              onChangeText={changeSearch}
+              editable={!disabled}
+              autoCorrect={false}
+              returnKeyType="search"
+              className="text-foreground min-h-11 px-2 border border-border rounded-lg"
+            />
+          )}
+          {(addresses.isSuccess || unavailable) && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ busy: addresses.isFetching, disabled: disabled || addresses.isFetching }}
+              className={ACTION_STYLE}
+              disabled={disabled || addresses.isFetching}
+              onPress={() => void refresh()}
+            >
+              <Text className="text-primary">
+                {addresses.isFetching ? "Refreshing saved addresses…" : unavailable ? "Retry saved addresses" : "Refresh saved addresses"}
+              </Text>
+            </TouchableOpacity>
+          )}
+          {unavailable ? null : addresses.isPending || addresses.isFetching ? (
+            <ActivityIndicator accessibilityLabel="Loading saved addresses" />
+          ) : addresses.data.length === 0 ? (
+            <Text className="text-muted">Add an address in Profile → Saved addresses.</Text>
+          ) : (
+            <>
+              {matches.length === 0 && (
+                <View>
+                  <Text accessibilityLiveRegion="polite" className="text-muted mt-2">No matching saved addresses.</Text>
+                  <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={disabled}
+                    onPress={() => changeSearch("")}>
+                    <Text className="text-primary">Clear search</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+              {matches.map((item) => (
+                <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityState={{ selected: selected?.id === item.id }}
+                  className={ACTION_STYLE} disabled={disabled} onPress={() => {
+                    setSelection(item);
+                    setNeedsReselection(false);
+                    Keyboard.dismiss();
+                  }}>
+                  <Text className="text-foreground font-semibold">{item.label}</Text>
+                  {selected?.id === item.id && <Text className="text-foreground">{item.address}</Text>}
+                </TouchableOpacity>
+              ))}
+              {selected && (
+                <View>
+                  {savedLocation && (
+                    <>
+                      <Text className="text-xs text-muted">GPS point: {savedLocation.latitude.toFixed(5)}, {savedLocation.longitude.toFixed(5)}</Text>
+                      <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={disabled}
+                        accessibilityLabel={useSavedPointLabel} accessibilityHint={useSavedPointHint} onPress={() => apply(true)}>
+                        <Text className="text-primary font-semibold">{useSavedPointLabel}</Text>
+                        {useSavedPointHint && <Text className="text-xs text-muted">{useSavedPointHint}</Text>}
+                      </TouchableOpacity>
+                    </>
+                  )}
+                  <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={disabled}
+                    accessibilityLabel={addressOnlyLabel} accessibilityHint={addressOnlyHint} onPress={() => apply(false)}>
+                    <Text className="text-primary font-semibold">{addressOnlyLabel}</Text>
+                    {addressOnlyHint && <Text className="text-xs text-muted">{addressOnlyHint}</Text>}
+                  </TouchableOpacity>
+                </View>
+              )}
+            </>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}

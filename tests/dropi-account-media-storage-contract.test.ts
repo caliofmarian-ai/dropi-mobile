@@ -71,18 +71,19 @@ test("legacy Manus URLs remain compatibility-only while new routes are registere
   assert.doesNotMatch(storage, /\/manus-storage\/\$\{/);
 });
 
-test("Railway migration and schema configuration include account media persistence", () => {
+test("deployment bundle includes the account media migration and schema validation", () => {
   const config = source("drizzle.config.ts");
   const migration = source("drizzle/0021_dropi_account_media.sql");
   const journal = source("drizzle/meta/_journal.json");
-  const railway = source("railway.toml");
+  const { build } = JSON.parse(source("package.json")).scripts;
 
   assert.match(config, /account-media-schema\.ts/);
   assert.match(migration, /CREATE TABLE `dropiAccountMedia`/);
   assert.match(migration, /`dataBase64` longtext NOT NULL/);
   assert.match(migration, /`sha256` varchar\(64\) NOT NULL/);
   assert.match(journal, /0021_dropi_account_media/);
-  assert.match(railway, /node dist\/migrate\.mjs/);
+  assert.match(build, /scripts\/migrate\.ts .*--outfile=dist\/migrate\.mjs/);
+  assert.match(build, /scripts\/validate-db\.ts .*--outfile=dist\/validate-db\.mjs/);
 });
 
 test("native profile and admin surfaces consume governed media correctly", () => {

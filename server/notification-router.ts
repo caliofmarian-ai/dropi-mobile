@@ -3,12 +3,22 @@
  * Handles push token registration, in-app notifications, and user notification preferences.
  */
 import { z } from "zod";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, asc, count, desc, lt, or } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, adminProcedure } from "./_core/trpc";
 import { getDb } from "./db";
-import { pushTokens, inAppNotifications, notificationPreferences } from "../drizzle/schema";
+import { getPushProviderStatus } from "./push-notifications";
+import { pushTokens, inAppNotifications, notificationPreferences, users } from "../drizzle/schema";
 import * as fs from "fs";
 import * as path from "path";
+
+const notificationViewer = z.object({ viewerId: z.number().int().positive().optional() });
+
+function assertNotificationViewer(viewerId: number | undefined, userId: number) {
+  if (viewerId !== undefined && viewerId !== userId) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Notifications belong to the signed-in account." });
+  }
+}
 
 export const notificationRouter = router({
   // ============================================================
@@ -78,51 +88,62 @@ export const notificationRouter = router({
 
   /** Get paginated list of in-app notifications for current user */
   getNotifications: protectedProcedure
-    .input(z.object({
+    .input(notificationViewer.extend({
       limit: z.number().min(1).max(50).default(20),
       offset: z.number().min(0).default(0),
+      cursor: z.object({ createdAt: z.date(), id: z.number().int().positive() }).optional(),
     }).optional())
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new Error("Database unavailable");
       const userId = ctx.user!.id;
+      assertNotificationViewer(input?.viewerId, userId);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notifications unavailable." });
       const limit = input?.limit ?? 20;
-      const offset = input?.offset ?? 0;
-
-      const notifications = await db.select()
+      const cursor = input?.cursor;
+      const beforeCursor = cursor ? or(
+        lt(inAppNotifications.createdAt, cursor.createdAt),
+        and(eq(inAppNotifications.createdAt, cursor.createdAt), lt(inAppNotifications.id, cursor.id)),
+      ) : undefined;
+      const rows = await db.select()
         .from(inAppNotifications)
-        .where(eq(inAppNotifications.userId, userId))
-        .orderBy(desc(inAppNotifications.createdAt))
-        .limit(limit)
-        .offset(offset);
+        .where(and(eq(inAppNotifications.userId, userId), beforeCursor))
+        .orderBy(desc(inAppNotifications.createdAt), desc(inAppNotifications.id))
+        .limit(limit + 1)
+        .offset(cursor ? 0 : (input?.offset ?? 0));
+      const hasMore = rows.length > limit;
+      const notifications = rows.slice(0, limit);
+      const last = notifications[notifications.length - 1];
 
-      return { notifications, hasMore: notifications.length === limit };
+      return { notifications, hasMore, nextCursor: hasMore && last ? { createdAt: last.createdAt, id: last.id } : undefined };
     }),
 
   /** Get unread notification count */
   getUnreadCount: protectedProcedure
-    .query(async ({ ctx }) => {
-      const db = await getDb();
-      if (!db) return { count: 0 };
+    .input(notificationViewer.optional())
+    .query(async ({ ctx, input }) => {
       const userId = ctx.user!.id;
+      assertNotificationViewer(input?.viewerId, userId);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notifications unavailable." });
 
-      const unread = await db.select()
+      const [unread] = await db.select({ count: count() })
         .from(inAppNotifications)
         .where(and(
           eq(inAppNotifications.userId, userId),
           eq(inAppNotifications.isRead, false)
         ));
 
-      return { count: unread.length };
+      return { count: unread?.count ?? 0 };
     }),
 
   /** Mark a single notification as read */
   markAsRead: protectedProcedure
-    .input(z.object({ notificationId: z.number() }))
+    .input(notificationViewer.extend({ notificationId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new Error("Database unavailable");
       const userId = ctx.user!.id;
+      assertNotificationViewer(input?.viewerId, userId);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notifications unavailable." });
 
       await db.update(inAppNotifications)
         .set({ isRead: true })
@@ -136,10 +157,12 @@ export const notificationRouter = router({
 
   /** Mark all notifications as read */
   markAllAsRead: protectedProcedure
-    .mutation(async ({ ctx }) => {
-      const db = await getDb();
-      if (!db) throw new Error("Database unavailable");
+    .input(notificationViewer.optional())
+    .mutation(async ({ ctx, input }) => {
       const userId = ctx.user!.id;
+      assertNotificationViewer(input?.viewerId, userId);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notifications unavailable." });
 
       await db.update(inAppNotifications)
         .set({ isRead: true })
@@ -157,14 +180,17 @@ export const notificationRouter = router({
 
   /** Get current user's notification preferences */
   getPreferences: protectedProcedure
-    .query(async ({ ctx }) => {
-      const db = await getDb();
-      if (!db) throw new Error("Database unavailable");
+    .input(notificationViewer.optional())
+    .query(async ({ ctx, input }) => {
       const userId = ctx.user!.id;
+      assertNotificationViewer(input?.viewerId, userId);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notification preferences unavailable." });
 
       const prefs = await db.select()
         .from(notificationPreferences)
         .where(eq(notificationPreferences.userId, userId))
+        .orderBy(asc(notificationPreferences.id))
         .limit(1);
 
       if (prefs.length === 0) {
@@ -204,7 +230,7 @@ export const notificationRouter = router({
 
   /** Update notification preferences */
   updatePreferences: protectedProcedure
-    .input(z.object({
+    .input(notificationViewer.extend({
       pushVerification: z.boolean().optional(),
       pushMissions: z.boolean().optional(),
       pushOrders: z.boolean().optional(),
@@ -219,28 +245,28 @@ export const notificationRouter = router({
       inAppSecurity: z.boolean().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new Error("Database unavailable");
       const userId = ctx.user!.id;
+      const { viewerId, ...changes } = input;
+      assertNotificationViewer(viewerId, userId);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notification preferences unavailable." });
+      if (Object.values(changes).every((value) => value === undefined)) return { success: true };
 
-      const existing = await db.select()
-        .from(notificationPreferences)
-        .where(eq(notificationPreferences.userId, userId))
-        .limit(1);
+      await db.transaction(async (tx) => {
+        // First saves and account erasure both serialize on the account row.
+        const [owner] = await tx.select({ isActive: users.isActive })
+          .from(users).where(eq(users.id, userId)).for("update");
+        if (!owner?.isActive) throw new TRPCError({ code: "FORBIDDEN", message: "The account is unavailable." });
 
-      if (existing.length === 0) {
-        // Create with provided values (rest use defaults)
-        await db.insert(notificationPreferences).values({
-          userId,
-          ...input,
-        } as any);
-      } else {
-        // Update only provided fields
-        await db.update(notificationPreferences)
-          .set(input)
-          .where(eq(notificationPreferences.userId, userId));
-      }
-
+        const owned = eq(notificationPreferences.userId, userId);
+        const [existing] = await tx.select({ id: notificationPreferences.id })
+          .from(notificationPreferences).where(owned).limit(1);
+        if (existing) {
+          await tx.update(notificationPreferences).set(changes).where(owned);
+        } else {
+          await tx.insert(notificationPreferences).values({ userId, ...changes });
+        }
+      });
       return { success: true };
     }),
 
@@ -330,9 +356,7 @@ export const notificationRouter = router({
     const unreadNotifs = await db.select({ count: sql<number>`count(*)` }).from(inAppNotifications).where(eq(inAppNotifications.isRead, false));
     const last24h = await db.select({ count: sql<number>`count(*)` }).from(inAppNotifications).where(sql`${inAppNotifications.createdAt} > NOW() - INTERVAL 24 HOUR`);
 
-    // FCM config status
-    const configPath = path.join(process.cwd(), ".config", "fcm-service-account.json");
-    const fcmConfigured = fs.existsSync(configPath);
+    const fcmConfigured = getPushProviderStatus().configured;
 
     // WebSocket stats (from global tracking)
     const wsNotifModule = await import("./ws-notifications");
@@ -412,13 +436,15 @@ export const notificationRouter = router({
       const pushModule = await import("./push-notifications");
       const sent = await pushModule.sendPushToUser(userId, {
         title: "DROPi Test Push",
-        body: "If you see this, push notifications are working correctly!",
+        body: "If this notification appears, this device received the DROPi test.",
         data: { type: "test", timestamp: new Date().toISOString() },
         priority: "high",
       });
       return {
         success: sent > 0,
-        message: sent > 0 ? `Test push sent to ${sent} device(s)` : "No devices received the push (FCM may not be configured)",
+        message: sent > 0
+          ? `Push provider accepted ${sent} test request(s). Check the device for receipt.`
+          : "The push provider accepted no test requests. Check provider configuration and device registration.",
         sent,
         failed: tokens.length - sent,
       };

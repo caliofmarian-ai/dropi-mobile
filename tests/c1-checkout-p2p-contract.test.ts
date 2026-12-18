@@ -2,12 +2,27 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { planParcelAddressReuse } from "../lib/private-parcel-addresses";
-import { communityOfferExpiryLabel, visibleCommunityOffers } from "../lib/community-offer-visibility";
+import { filterSavedParcelAddresses, parcelPointChange, planParcelAddressReuse, selectRecordedParcelPoints } from "../lib/private-parcel-addresses";
+import { sameSavedAddressSnapshot } from "../shared/saved-account-address";
+import { communityOfferConditionLabel, communityOfferExpiryLabel, communityOfferFoodFields, visibleCommunityOffers } from "../lib/community-offer-visibility";
 
 function source(path: string) {
   return readFileSync(resolve(process.cwd(), path), "utf8");
 }
+
+test("Private parcel confirms current location before replacing an attached point", () => {
+  const screen = source("app/p2p.tsx");
+  const view = screen.slice(screen.indexOf("function renderParcelLocation("), screen.indexOf("async function cancelPrivateParcel("));
+  assert.match(view, /if \(!location\) return void attachParcelLocation\(field, address\);[\s\S]*?setDevicePointReplacement\(\{ field, address, point: location \}\)/);
+  assert.match(view, /devicePointReplacement\.address === address && devicePointReplacement\.point === location/);
+  assert.match(view, /onPress=\{\(\) => setDevicePointReplacement\(null\)\}>[\s\S]*?Keep attached point/);
+  assert.match(view, /onPress=\{\(\) => void attachParcelLocation\(field, address, location\)\}>[\s\S]*?Use current location instead/);
+  const capture = screen.slice(screen.indexOf("async function attachParcelLocation("), screen.indexOf("function removeParcelLocation("));
+  assert.match(capture, /!controller\.signal\.aborted && accountScreenActive\.current && isCurrentSession\(token\)/);
+  assert.match(capture, /current\?\.ownerId !== user\.id \|\| current\[field\] !== address/);
+  assert.match(capture, /if \(current\[key\] !== previousPoint\) return current;/);
+  assert.match(screen, /if \(!isFocused\) parcelLocationRequest\.current\?\.controller\.abort\(\);\s*\}, \[isFocused, token\]\)/);
+});
 
 test("Marketplace discovery uses live APIs and contains no product or merchant mocks", () => {
   const file = source("app/(tabs)/marketplace.tsx");
@@ -19,37 +34,76 @@ test("Marketplace discovery uses live APIs and contains no product or merchant m
 
 test("Marketplace reads seller food declarations from governed community discovery", () => {
   const file = source("app/(tabs)/marketplace.tsx");
-  const panel = file.slice(file.indexOf("function CommunityFoodDisclosure("), file.indexOf("function ProductCard("));
+  const panel = file.slice(file.indexOf("function CommunityOfferDetails("), file.indexOf("function ProductCard("));
   assert.match(file, /ListHeaderComponent=\{\([\s\S]*?>Community offers<\/Text>[\s\S]*?communityOffers\.map/);
-  assert.match(file, /getMarketplaceCategoryPolicy\(offer\.category\)\?\.id === "food-groceries"/);
-  assert.match(file, /offer=\{selectedFoodOffer\}/);
-  assert.match(panel, /const declarations = offer\?\.foodSafety/);
-  for (const field of ["ingredients", "allergens", "storageInstructions", "useByDate"]) {
-    assert.ok(panel.includes(`declarations?.${field}`));
-  }
+  assert.match(panel, /const category = offer\?\.category \? getMarketplaceCategoryPolicy\(offer\.category\)/);
+  assert.match(panel, /const isFood = category\?\.id === "food-groceries"/);
+  assert.match(panel, /\{isFood && \([\s\S]*?<CommunityFoodAcknowledgement/);
+  assert.match(file, /offer=\{selectedOffer\}/);
+  assert.match(panel, /communityOfferFoodFields\(offer\?\.foodSafety, offer\?\.itemCondition\)/);
   assert.match(panel, /provided by the seller/);
-  assert.match(panel, /itemCondition === "prepared"/);
   assert.match(panel, /\|\| "Not provided"/);
   assert.match(panel, /\{unavailableMessage\}/);
-  assert.match(file, /unavailableMessage=\{foodOfferUnavailable \? "This offer could not be checked\." : "This offer is no longer available\."\}/);
+  assert.match(file, /unavailableMessage=\{offerDetailUnavailable \? "This offer could not be checked\." : "This offer is no longer available\."\}/);
   assert.match(panel, /onRequestClose=\{onClose\}/);
   assert.doesNotMatch(panel, /\.useMutation\(|mutateAsync\(|addMarketplaceCartItem\(/);
 
   const discovery = source("server/p2p-router.ts").split("publicCommunityOffers:")[1].split("createPrivateParcel:")[0];
   assert.match(discovery, /eq\(p2pCommunityListings\.status, "approved"\)/);
-  assert.match(discovery, /gt\(p2pCommunityListings\.expiresAt, new Date\(\)\)/);
+  assert.match(discovery, /const asOf = new Date\(\)/);
+  assert.match(discovery, /gt\(p2pCommunityListings\.expiresAt, asOf\)/);
+  assert.match(discovery, /communityFoodDisclosure\(offer, asOf\)/);
   assert.match(discovery, /foodSafety: p2pCommunityListings\.foodSafety/);
 });
 
 test("the food disclosure distinguishes unknown required details and optional dates", () => {
   const file = source("app/(tabs)/marketplace.tsx");
-  const panel = file.slice(file.indexOf("function CommunityFoodDisclosure("), file.indexOf("function ProductCard("));
-  assert.match(panel, /value: declarations\?\.allergens, required: true/);
-  assert.match(panel, /value: declarations\?\.useByDate, required: offer\?\.itemCondition === "prepared"/);
-  assert.match(panel, /value: typeof value === "string" \? value\.trim\(\) : ""/);
-  assert.match(panel, /filter\(\(\{ required, value \}\) => required \|\| value\)/);
+  const panel = file.slice(file.indexOf("function CommunityOfferDetails("), file.indexOf("function ProductCard("));
+  const saved = { ingredients: " Rice ", allergens: "   ", storageInstructions: " Chilled ", useByDate: "" };
+  const labels = ["Ingredients", "Allergens", "Storage and handling", "Use-by or consumption date"];
+  assert.deepEqual(communityOfferFoodFields(saved, "prepared").map(({ label }) => label), labels);
+  assert.deepEqual(communityOfferFoodFields(saved, "prepared").map(({ value }) => value), ["Rice", "", "Chilled", ""]);
+  assert.deepEqual(communityOfferFoodFields(saved, "new").map(({ label }) => label), labels.slice(0, 3));
+  assert.deepEqual(
+    communityOfferFoodFields({ ...saved, useByDate: " 2027-01-02 " }, "new").map(({ value }) => value),
+    ["Rice", "", "Chilled", "2027-01-02"],
+  );
+  assert.ok(communityOfferFoodFields(null, "prepared").every(({ value }) => value === ""));
   assert.match(panel, /hasMissingDeclarations = fields\.some\(\(\{ value \}\) => !value\)/);
   assert.match(panel, /hasMissingDeclarations && \([\s\S]*?Treat the missing details as unknown/);
+});
+
+test("seller history shows the saved condition from the refreshed owner rows", () => {
+  const screen = source("app/p2p.tsx");
+  const history = screen.slice(screen.indexOf("ownOffers.map("), screen.indexOf("My private parcels</Text>"));
+  assert.match(history, /Item condition: \{communityOfferConditionLabel\(offer\.itemCondition\)\}/);
+  assert.match(screen, /offerHistory\.filter\(\(offer\) => offer\.ownerId === user\?\.id\)/);
+  assert.match(screen, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
+});
+
+test("seller history displays the owner's recorded food declarations with no acknowledgement action", () => {
+  const screen = source("app/p2p.tsx");
+  const section = screen.slice(screen.indexOf("function OfferHistoryFoodDeclarations"), screen.indexOf("export default function P2pScreen"));
+  assert.match(screen, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
+  assert.match(screen, /offerHistory\.filter\(\(offer\) => offer\.ownerId === user\?\.id\)/);
+  assert.match(screen, /ownOffers\.map[\s\S]*?getMarketplaceCategoryPolicy\(offer\.category \?\? ""\)\?\.id === "food-groceries" && \([\s\S]*?<OfferHistoryFoodDeclarations declarations=\{offer\.foodSafety\} itemCondition=\{offer\.itemCondition\}/);
+  assert.match(section, /accessibilityState=\{\{ expanded \}\}/);
+  assert.match(section, /communityOfferFoodFields\(declarations, itemCondition\)\.map/);
+  assert.match(section, /View saved food declarations/);
+  assert.match(section, /Not provided/);
+  assert.doesNotMatch(section, /Acknowledgement|moderationNote|trpc|mutate|foodDisclosureRevision/);
+});
+
+test("offer details show only the recorded condition after the selected offer is rechecked", () => {
+  for (const [value, label] of [["new", "New"], ["used", "Used"], ["prepared", "Prepared"], ["other", "Other"]]) {
+    assert.equal(communityOfferConditionLabel(value), label);
+  }
+  for (const value of [null, undefined, "", "legacy", "constructor"]) {
+    assert.equal(communityOfferConditionLabel(value), "Condition unavailable");
+  }
+  const file = source("app/(tabs)/marketplace.tsx");
+  const panel = file.slice(file.indexOf("function CommunityOfferDetails("), file.indexOf("function ProductCard("));
+  assert.match(panel, /checking \? \([\s\S]*?\) : offer \? \([\s\S]*?communityOfferConditionLabel\(offer.itemCondition\)/);
 });
 
 test("Marketplace and food declarations show the stored offer expiry as local date and time", () => {
@@ -60,9 +114,9 @@ test("Marketplace and food declarations show the stored offer expiry as local da
   assert.equal(communityOfferExpiryLabel("unavailable"), "Offer expiry unavailable");
 
   const file = source("app/(tabs)/marketplace.tsx");
-  const panel = file.slice(file.indexOf("function CommunityFoodDisclosure("), file.indexOf("function ProductCard("));
+  const panel = file.slice(file.indexOf("function CommunityOfferDetails("), file.indexOf("function ProductCard("));
   assert.match(panel, /communityOfferExpiryLabel\(offer\.expiresAt\)/);
-  assert.match(panel, /label: "Use-by or consumption date", value: declarations\?\.useByDate/);
+  assert.equal(communityOfferFoodFields({ useByDate: "2027-01-02" }, "prepared").at(-1)?.value, "2027-01-02");
   assert.match(file, /communityOffers\.map[\s\S]*?communityOfferExpiryLabel\(offer\.expiresAt\)/);
 });
 
@@ -98,24 +152,33 @@ test("Community Offer errors allow a targeted retry and keep products visible", 
   assert.match(file, /communityOffers\.length === 0[\s\S]*?No current community offers to show/);
 });
 
-test("open food declarations recheck the selected zone and can retry a paused or failed read in place", () => {
+test("open offer details recheck the selected zone and can retry a paused or failed read in place", () => {
   const file = source("app/(tabs)/marketplace.tsx");
-  const panel = file.slice(file.indexOf("function CommunityFoodDisclosure("), file.indexOf("function ProductCard("));
-  assert.match(file, /foodOfferSelection\?\.zone === zone && foodOfferSelection\.viewerId === viewerId\s*\? foodOfferSelection\.id\s*: null/);
-  assert.match(file, /setFoodOfferSelection\(\{ id: offer\.id, zone, viewerId \}\)/);
-  assert.match(file, /foodOfferQuery = trpc\.p2p\.publicCommunityOffers\.useQuery\(\s*\{ zone, listingId: openFoodOfferId \?\? undefined, limit: 1, offset: 0 \},\s*\{ enabled: Boolean\(zone\) && openFoodOfferId !== null, refetchOnMount: "always", staleTime: 0 \}/);
-  assert.match(file, /foodOfferQuery\.data\.offers\.filter\(\(offer\) =>\s*offer\.id === openFoodOfferId &&\s*offer\.category &&\s*getMarketplaceCategoryPolicy\(offer\.category\)\?\.id === "food-groceries"/);
-  assert.match(file, /state !== "active"\) return;\s*setOfferClock\(Date\.now\(\)\);\s*if \(openFoodOfferId !== null\) \{\s*void refetchFoodOffer\(\{ cancelRefetch: false \}\)/);
-  assert.match(file, /checking=\{!foodOfferQuery\.isPaused && \(foodOfferQuery\.isPending \|\| foodOfferQuery\.isFetching\)\}/);
-  assert.match(file, /onRetry=\{foodOfferUnavailable \? \(\) => void refetchFoodOffer\(\{ cancelRefetch: false \}\) : undefined\}/);
+  const panel = file.slice(file.indexOf("function CommunityOfferDetails("), file.indexOf("function ProductCard("));
+  assert.match(file, /offerSelection\?\.zone === zone && offerSelection\.viewerId === viewerId\s*\? offerSelection\.id\s*: null/);
+  assert.match(file, /setOfferSelection\(\{ id: offer\.id, zone, viewerId \}\)/);
+  assert.match(file, /offerDetailQuery = trpc\.p2p\.publicCommunityOffers\.useQuery\(\s*\{ zone, listingId: openOfferId \?\? undefined, limit: 1, offset: 0 \},\s*\{ enabled: Boolean\(zone\) && openOfferId !== null, refetchOnMount: "always", staleTime: 0 \}/);
+  assert.match(file, /offerDetailQuery\.data\.offers\.filter\(\(offer\) => offer\.id === openOfferId\)/);
+  assert.match(file, /state !== "active"\) return;\s*setOfferClock\(Date\.now\(\)\);\s*if \(openOfferId !== null\) \{\s*void refetchOfferDetail\(\{ cancelRefetch: false \}\)/);
+  assert.match(file, /checking=\{!offerDetailQuery\.isPaused && \(offerDetailQuery\.isPending \|\| offerDetailQuery\.isFetching\)\}/);
+  assert.match(file, /onRetry=\{offerDetailUnavailable \? \(\) => void refetchOfferDetail\(\{ cancelRefetch: false \}\) : undefined\}/);
   assert.match(panel, /checking \? \([\s\S]*?Checking offer availability[\s\S]*?\) : offer \?/);
   assert.match(panel, /onPress=\{onRetry\}[\s\S]*?Retry community offers/);
 });
 
-test("closing food declarations refreshes the Marketplace page before showing cached cards", () => {
+test("Marketplace hides saved photos while the selected offer is being checked", () => {
   const file = source("app/(tabs)/marketplace.tsx");
-  assert.match(file, /function closeFoodDisclosure\(\) \{\s*setOfferClock\(Date\.now\(\)\);\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);\s*setFoodOfferSelection\(null\);\s*\}/);
-  assert.match(file, /<CommunityFoodDisclosure[\s\S]*?onClose=\{closeFoodDisclosure\}/);
+  assert.match(file, /communityOffers\.map[\s\S]*?View offer details/);
+  assert.match(file, /checking \? \([\s\S]*?Checking offer availability[\s\S]*?\) : offer \? \([\s\S]*?photos\.map/);
+  assert.match(file, /publicCommunityOfferPhotoUris\(offer\?\.imageUrls, getApiBaseUrl\(\)\)/);
+  assert.match(file, /source=\{\{ uri \}\}[\s\S]*?cachePolicy="none"[\s\S]*?onError=/);
+  assert.match(file, /Retry photo \{number\}/);
+});
+
+test("closing offer details refreshes the Marketplace page before showing cached cards", () => {
+  const file = source("app/(tabs)/marketplace.tsx");
+  assert.match(file, /function closeOfferDetails\(\) \{\s*setOfferClock\(Date\.now\(\)\);\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);\s*setOfferSelection\(null\);\s*\}/);
+  assert.match(file, /<CommunityOfferDetails[\s\S]*?onClose=\{closeOfferDetails\}/);
   assert.match(file, /<Modal[^>]*onRequestClose=\{onClose\}/);
   assert.match(file, /onPress=\{onClose\}[\s\S]*?>Close<\/Text>/);
   assert.match(file, /!communityRefreshing && communityOffers\.map/);
@@ -123,7 +186,7 @@ test("closing food declarations refreshes the Marketplace page before showing ca
 
 test("returning to Marketplace rechecks the zone before showing cached Community Offers", () => {
   const file = source("app/(tabs)/marketplace.tsx");
-  assert.match(file, /useFocusEffect\(useCallback\(\(\) => \{\s*if \(!zone \|\| viewerId == null\) return;\s*setOfferClock\(Date\.now\(\)\);\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);[\s\S]*?return \(\) => setFoodOfferSelection\(null\);\s*\}, \[zone, viewerId, refetchCommunityOffers\]\)\)/);
+  assert.match(file, /useFocusEffect\(useCallback\(\(\) => \{\s*if \(!zone \|\| viewerId == null\) return;\s*setOfferClock\(Date\.now\(\)\);\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);[\s\S]*?return \(\) => setOfferSelection\(null\);\s*\}, \[zone, viewerId, refetchCommunityOffers\]\)\)/);
   assert.match(file, /AppState\.addEventListener\("change"[\s\S]*?setOfferClock\(Date\.now\(\)\);[\s\S]*?else \{\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);[\s\S]*?return \(\) => subscription\.remove\(\)/);
   assert.match(file, /communityRefreshing = communityQuery\.isFetching/);
   assert.match(file, /communityQuery\.isPending \|\| communityRefreshing \? \([\s\S]*?Loading community offers/);
@@ -140,6 +203,17 @@ test("store detail uses the governed zone-scoped store and product APIs", () => 
   assert.doesNotMatch(file, /MOCK_PRODUCTS|MOCK_MERCHANTS/);
   assert.doesNotMatch(file, /merchant\.rating|merchant\.isOpen|trustBadgeLabel/);
   assert.doesNotMatch(file, /Manila-Central/);
+});
+
+test("catalogue failures offer targeted retries and only show counts from successful reads", () => {
+  const screens = [source("app/(tabs)/marketplace.tsx"), source("app/store/[id].tsx")];
+  for (const screen of screens) {
+    assert.match(screen, /productsUnavailable = productsQuery\.isError \|\| productsQuery\.isPaused/);
+    assert.match(screen, /productsQuery\.isSuccess && !productsUnavailable \? productsQuery\.data : undefined/);
+    assert.match(screen, /productsUnavailable \? \([\s\S]*?retryLabel="Retry products"[\s\S]*?productsQuery\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?productsQuery\.isPending[\s\S]*?No (eligible|approved)/);
+  }
+  assert.match(screens[0], /ListHeaderComponent=\{\([\s\S]*?communityUnavailable/);
+  assert.match(screens[1], /if \(storeQuery\.isError \|\| storeQuery\.isPaused\)[\s\S]*?retryLabel="Retry store"[\s\S]*?storeQuery\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?if \(!store\)/);
 });
 
 test("product detail reads governed APIs and links to the live store route", () => {
@@ -164,11 +238,61 @@ test("Active tab derives delivery work from governed C1 and B2B queries", () => 
   assert.doesNotMatch(file, /Alert\.alert\(/);
 });
 
-test("cart reuses canonical operations.placeOrder and has no simulated checkout", () => {
+test("cart uses the canonical checkout service through the recovery-capable route", () => {
   const file = source("app/cart.tsx");
-  assert.match(file, /trpc\.operations\.placeOrder\.useMutation/);
+  assert.match(file, /trpc\.operations\.placeOrderWithRecovery\.useMutation/);
   assert.match(file, /deliveryAddress/);
   assert.doesNotMatch(file, /DEMO_CART|Simulated cart|deliveryCost|estimatedTime/);
+});
+
+test("cart refreshes prices after a checkout conflict and waits for another tap", () => {
+  const file = source("app/cart.tsx");
+  const checkout = file.slice(file.indexOf("async function handleCheckout()"), file.indexOf("\n  return ("));
+  assert.match(checkout, /acceptedPrice: \{ minor: Math\.round\(item\.unitPriceDisplay \* 100\), currency: item\.currency \}/);
+  assert.match(checkout, /error\.data\?\.code !== "CONFLICT"/);
+  assert.match(checkout, /utils\.product\.getById\.fetch/);
+  assert.match(checkout, /refreshMarketplaceCartPrices\(cart\.items, refreshedItems\)/);
+  assert.match(checkout, /tap Place order again/);
+  assert.equal((checkout.match(/placeOrder\.mutateAsync\(/g) ?? []).length, 1);
+});
+
+test("cart persists an account-scoped attempt before sending and retires it after confirmation", () => {
+  const file = source("app/cart.tsx");
+  const storage = source("lib/marketplace-cart.ts");
+  const operations = source("server/operations-router.ts");
+  assert.match(operations, /placeOrderWithRecovery: protectedProcedure[\s\S]*?checkoutAttempt: marketplaceCheckoutAttemptInput/);
+  assert.match(operations, /assertOrderReadViewer\(checkoutAttempt.viewerId, ctx.user!.id\)/);
+
+  assert.match(storage, /@dropi_marketplace_checkout_v1:\$\{viewerId\}/);
+  assert.match(source("lib/marketplace-submission-attempt.ts"), /await AsyncStorage\.setItem\(key, id\)/);
+  assert.match(file, /await getMarketplaceCheckoutAttempt\(viewerId\)[\s\S]*?checkoutAttempt: \{ id: attemptId, viewerId \}/);
+  assert.match(file, /if \(!result.recovery \|\| result.recovery.cartMatches\) \{[\s\S]*?clearMarketplaceCart\(cart.items\)[\s\S]*?finishMarketplaceCheckoutAttempt\(viewerId, attemptId\)/);
+  assert.match(file, /Checkout not confirmed/);
+});
+
+test("cart checks a saved checkout through a read and leaves the attempt and cart intact", () => {
+  const file = source("app/cart.tsx");
+  const check = file.slice(file.indexOf("async function handleCheckPreviousOrder()"), file.indexOf("async function handleCheckout()"));
+  const operations = source("server/operations-router.ts");
+  const receipt = operations.slice(operations.indexOf("myMarketplaceCheckoutReceipt:"), operations.indexOf("  transitionOrder:"));
+  assert.match(receipt, /protectedProcedure[\s\S]*?\.query\(/);
+  assert.match(receipt, /assertOrderReadViewer\(input.viewerId, user.id\)/);
+  assert.match(receipt, /session.isPhantom/);
+  assert.match(check, /await readMarketplaceCheckoutAttempt\(viewerId\)\s*;\s*if \(!isCurrentCheckoutSession\(\)\) return;[\s\S]*?myMarketplaceCheckoutReceipt\.fetch\(\s*\{ id, viewerId \}/);
+  assert.match(check, /networkMode: "always"[\s\S]*?\);\s*if \(!isCurrentCheckoutSession\(\)\) return;/);
+  assert.match(check, /openCheckoutOrder\(receipt.orderId\)/);
+  assert.doesNotMatch(check, /mutate|clearMarketplaceCart|finishMarketplaceCheckoutAttempt|deliveryAddress/);
+});
+
+test("checkout results and order links stay in the initiating authenticated session", () => {
+  const file = source("app/cart.tsx");
+  const guard = file.slice(file.indexOf("function isCurrentCheckoutSession()"), file.indexOf("async function handleCheckPreviousOrder()"));
+  const checkout = file.slice(file.indexOf("async function handleCheckout()"), file.indexOf("return (\n    <ScreenContainer"));
+  assert.match(guard, /viewerId != null && currentViewer\.current === viewerId && isCurrentSession\(token\)/);
+  assert.match(guard, /if \(isCurrentCheckoutSession\(\)\) router\.replace\(/);
+  assert.match(checkout, /await getMarketplaceCheckoutAttempt\(viewerId\);\s*if \(!isCurrentCheckoutSession\(\)\) return;/);
+  assert.match(checkout, /await placeOrder\.mutateAsync\([\s\S]*?\}\);\s*if \(!isCurrentCheckoutSession\(\)\) return;/);
+  assert.match(checkout, /await refreshMarketplaceCartPrices\(cart\.items, refreshedItems\);\s*if \(!isCurrentCheckoutSession\(\)\) return;/);
 });
 
 test("canonical checkout atomically consumes finite stock before order creation", () => {
@@ -212,38 +336,62 @@ test("private parcel addresses are disclosed only in the owner's parcel history"
 
   assert.match(history, /protectedProcedure\s*\.input\(z.object\(\{ viewerId:[\s\S]*?\.optional\(\)\)\s*\.query/);
   assert.match(history, /eq\(p2pParcelRequests.ownerId, actor.id\)/);
-  assert.doesNotMatch(discovery, /pickupAddress|deliveryAddress|p2pParcelRequests/);
+  assert.doesNotMatch(discovery, /pickupAddress|deliveryAddress|pickupLocation|deliveryLocation|p2pParcelRequests/);
   assert.match(screen, /filter\(\(parcel\) => parcel.ownerId === user\?\.id\)/);
   assert.match(screen, /expanded && \([\s\S]*?\{parcel.pickupAddress\}[\s\S]*?\{parcel.deliveryAddress\}/);
 });
 
 test("private parcel history supports refresh and retry with the current account query", () => {
   const screen = source("app/p2p.tsx");
-  assert.match(screen, /parcelHistoryInput = user \? \{ viewerId: user.id \} : undefined/);
+  assert.match(screen, /parcelHistoryInput = user \? \{ viewerId: user.id, includeLocations: canAttachParcelLocation \} : undefined/);
   assert.match(screen, /myPrivateParcels\.useQuery\(parcelHistoryInput/);
   assert.match(screen, /parcelHistoryUnavailable = parcelsQuery\.isError \|\| parcelsQuery\.isPaused/);
-  assert.match(screen, /parcelHistoryReady = parcelsQuery\.isSuccess && !parcelHistoryUnavailable/);
+  assert.match(screen, /parcelHistoryReady = isFocused && parcelsQuery\.isSuccess && !parcelHistoryUnavailable && !parcelsQuery\.isFetching/);
   assert.match(screen, /ownParcels = parcelHistoryReady \? parcelsQuery\.data\.filter/);
   assert.match(screen, /My private parcels<\/Text>\s*\{\(!parcelsQuery\.isPending \|\| parcelHistoryUnavailable\) &&/);
   assert.match(screen, /accessibilityState=\{\{ busy: parcelsQuery\.isFetching, disabled: parcelsQuery\.isFetching \}\}\s*disabled=\{parcelsQuery\.isFetching\}/);
-  assert.match(screen, /onPress=\{\(\) => void parcelsQuery\.refetch\(\{ cancelRefetch: false \}\)\}/);
+  assert.match(screen, /enabled: isFocused && parcelHistoryInput !== undefined/);
+  assert.match(screen, /refetchPrivateParcels\(\{ cancelRefetch: false \}\)/);
+  assert.match(screen, /useRefreshOnForeground\(parcelHistoryInput !== undefined, refreshPrivateParcels\)/);
+  assert.match(screen, /onPress=\{refreshPrivateParcels\}/);
+  assert.match(screen, /if \(parcelHistoryReady\) return;\s*setParcelToCancel\(null\);\s*setAddressReplacement\(null\);/);
   assert.match(screen, /parcelsQuery\.isFetching \? "Refreshing…" : parcelHistoryUnavailable \? "Retry private parcels" : "Refresh private parcels"/);
   assert.match(screen, /parcelHistoryUnavailable && \([\s\S]*?Private parcels could not be loaded/);
   assert.match(screen, /parcelHistoryReady && ownParcels\.length === 0/);
   assert.equal((screen.match(/myPrivateParcels\.invalidate\(parcelHistoryInput(?:, \{ exact: true \})?\)/g) ?? []).length, 2);
 });
 
+test("the private parcel owner can identify a saved request after reopening history", () => {
+  const screen = source("app/p2p.tsx");
+  const history = screen.slice(screen.indexOf("ownParcels.map("));
+  assert.match(screen, /ownParcels = parcelHistoryReady \? parcelsQuery\.data\.filter\(\(parcel\) => parcel\.ownerId === user\?\.id\)/);
+  assert.match(history, /const createdAt = parcel\.createdAt \? new Date\(parcel\.createdAt\) : null/);
+  assert.match(history, /Number\.isFinite\(createdAt\.getTime\(\)\)[\s\S]*?createdAt\.toLocaleString\(/);
+  assert.match(history, /PARCEL_STATUS_LABELS\[parcel\.status\] \?\? "Status unavailable"/);
+  assert.match(history, /submittedAt \? [^\n]+ : "Submission time unavailable"/);
+  assert.match(history, /expanded && \([\s\S]*?canUseSavedAddresses && !!parcel\.packageDescription\?\.trim\(\) && \([\s\S]*?>\{parcel\.packageDescription\}<\/Text>/);
+});
+
 test("reusing private parcel addresses only fills the current owner's draft", () => {
   const screen = source("app/p2p.tsx");
   const reuse = screen.split("function reuseParcelAddresses(")[1].split("async function submitParcel(")[0];
   assert.match(screen, /parcelAddresses && parcelAddresses.ownerId === user\?\.id/);
-  assert.match(reuse, /if \(parcel.ownerId !== user\?\.id\) return/);
-  assert.match(reuse, /planParcelAddressReuse\(\s*\{ pickupAddress, deliveryAddress \},\s*parcel,\s*field,/);
+  assert.match(reuse, /if \(parcel.ownerId !== user\?\.id \|\| !parcelHistoryReady\) return/);
+  assert.match(reuse, /planParcelAddressReuse\(parcelDraft, parcel, field, points\)/);
   assert.match(reuse, /if \(current && current.ownerId !== parcel.ownerId\) return current/);
   assert.match(reuse, /\.\.\.changes, ownerId: parcel.ownerId/);
-  assert.match(reuse, /replacesEnteredAddress && !confirmed/);
+  assert.match(reuse, /\(replacesEnteredAddress \|\| pointChange \|\| \(withLocation && !field\)\) && !confirmed/);
   assert.match(screen, /onPress=\{\(\) => setAddressReplacement\(null\)\}[\s\S]*?>Keep entered details</);
-  assert.match(screen, /reuseParcelAddresses\(parcel, addressReplacement.field, true\)[\s\S]*?>Replace details</);
+  assert.match(screen, /reuseParcelAddresses\(parcel, addressReplacement.field, true, addressReplacement.withLocation\)[\s\S]*?Apply both addresses and points/);
+  assert.match(screen, /canAttachParcelLocation \? selectRecordedParcelPoints\(parcel, field\)/);
+  assert.match(screen, /getReusableParcelPoints\(parcel, field\) && \([\s\S]*?reuseParcelAddresses\(parcel, field, false, true\)/);
+  assert.match(reuse, /if \(withLocation && !points\) return/);
+  assert.match(reuse, /addressReplacement.withLocation !== withLocation/);
+  assert.match(reuse, /parcelLocationRequest\.current\) return/);
+  assert.match(reuse, /addressReplacement\.pointChange !== pointChange/);
+  assert.match(screen, /Use both addresses and saved points/);
+  assert.match(screen, /The saved GPS point will replace the one in your draft/);
+  assert.match(screen, /This will remove the draft GPS points for the addresses you replace/);
   assert.doesNotMatch(reuse, /mutate|submitParcel|AsyncStorage/);
   assert.match(screen, /onPress=\{\(\) => reuseParcelAddresses\(parcel, field\)\}/);
   assert.match(screen, /pickupAddress: pickupAddress.trim\(\), deliveryAddress: deliveryAddress.trim\(\)/);
@@ -252,12 +400,14 @@ test("reusing private parcel addresses only fills the current owner's draft", ()
 test("private parcel submission protects the draft during one outstanding request and refreshes owner history", () => {
   const screen = source("app/p2p.tsx");
   const submit = screen.split("async function submitParcel(")[1].split("async function cancelPrivateParcel(")[0];
-  assert.match(screen, /createPrivateParcel\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
+  assert.match(screen, /createPrivateParcelWithReference\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
   assert.match(submit, /!parcelHistoryInput \|\| parcelSubmissionInFlight\.current/);
   assert.match(submit, /!pickupAddress\.trim\(\) \|\| !deliveryAddress\.trim\(\)[\s\S]*?!packageDescription\.trim\(\)/);
-  assert.match(submit, /parcelSubmissionInFlight.current = true;\s*try \{\s*await createParcel\.mutateAsync\(\{\s*\.\.\.parcelHistoryInput/);
-  assert.match(submit, /catch \{\s*if \(!accountScreenActive.current\) return;\s*Alert\.alert\("Parcel submission could not be confirmed"[\s\S]*?Check My private parcels before sending it again/);
-  assert.match(submit, /finally \{\s*void utils\.p2p\.myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\);\s*parcelSubmissionInFlight.current = false/);
+  assert.match(submit, /const draftKey = JSON\.stringify\(draft\);\s*const attemptId = parcelSubmissionAttempts\.get\(draftKey\) \?\? newMarketplaceSubmissionAttemptId\(\);/);
+  assert.match(submit, /parcelSubmissionAttempts\.set\(draftKey, attemptId\);[\s\S]*?parcelSubmissionInFlight.current = true;\s*try \{\s*const \{ requestId, requestUid, status \} = await createParcel\.mutateAsync\(\{ \.\.\.draft, attemptId \}\)/);
+  assert.match(screen, /parcelSubmissionAttempts = useMemo\(\(\) => new Map<string, string>\(\), \[token\]\)/);
+  assert.match(submit, /catch \{\s*if \(!isCurrent\(\)\) return;\s*Alert\.alert\(\s*"Parcel submission could not be confirmed"[\s\S]*?Check My private parcels before sending different details/);
+  assert.match(submit, /finally \{\s*if \(isCurrent\(\)\) void utils\.p2p\.myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\);\s*parcelSubmissionInFlight.current = false/);
   assert.match(screen, /editable=\{!createParcel\.isPending\} value=\{pickupAddress\}/);
   assert.match(submit, /const weight = parsePrivateParcelWeightGrams\(weightGrams\);\s*if \(weight === undefined\)[\s\S]*?Invalid weight[\s\S]*?createParcel\.mutateAsync/);
   assert.match(screen, /placeholder="Weight in grams"[\s\S]*?<Text[^>]*>\{PARCEL_WEIGHT_GUIDANCE\}<\/Text>/);
@@ -271,35 +421,204 @@ test("switching P2P accounts remounts the draft and discards late parcel UI call
   assert.match(accountScreen, /const \[packageDescription, setPackageDescription\] = useState\(""\)/);
   assert.match(accountScreen, /const \[weightGrams, setWeightGrams\] = useState\(""\)/);
   assert.match(accountScreen, /useLayoutEffect\(\(\) => \{\s*accountScreenActive\.current = true;\s*return \(\) => \{ accountScreenActive\.current = false; \};/);
-  assert.match(accountScreen, /if \(!accountScreenActive\.current \|\| parcelSubmissionInFlight\.current\) return;/);
-  assert.match(accountScreen, /await createParcel\.mutateAsync\([\s\S]*?\}\);\s*if \(!accountScreenActive\.current\) return;\s*setParcelAddresses\(null\)/);
+  assert.match(accountScreen, /if \(!accountScreenActive\.current \|\| parcelSubmissionInFlight\.current \|\| parcelLocationRequest\.current\) return;/);
+  assert.match(accountScreen, /const isCurrent = \(\) => accountScreenActive\.current && isCurrentSession\(token\);/);
+  assert.match(accountScreen, /await createParcel\.mutateAsync\([\s\S]*?\}\);\s*if \(!isCurrent\(\)\) return;\s*parcelSubmissionAttempts\.delete\(draftKey\);\s*setLastParcelSubmission\(\{ requestId, requestUid, token \}\);\s*setParcelAddresses\(null\)/);
+});
+
+test("private parcel confirmation links the acknowledged request to its owner's history", () => {
+  const screen = source("app/p2p.tsx");
+  const submit = screen.split("async function submitParcel(")[1].split("async function cancelPrivateParcel(")[0];
+  assert.match(submit, /status === "cancelled"\s*\) \{\s*Alert\.alert\(\s*"Private parcel already cancelled",\s*`Request \$\{requestUid\} is cancelled/);
+  assert.match(submit, /else \{\s*Alert\.alert\(\s*"Private parcel initiated",\s*`Request \$\{requestUid\} was saved/);
+  assert.match(submit.split("} catch {")[1], /Parcel submission could not be confirmed[\s\S]*?\[\{ text: "OK" \}, historyAction\]/);
+  assert.match(submit, /text: "View private parcels"[\s\S]*?if \(isCurrent\(\)\) screenScroll\.current\?\.scrollTo\(\{ y: parcelHistoryTop\.current, animated: true \}\)/);
+  assert.match(screen, /parcelHistoryTop\.current = event\.nativeEvent\.layout\.y;[\s\S]*?>My private parcels<\/Text>/);
+  assert.match(screen, /lastParcelSubmission && isCurrentSession\(lastParcelSubmission\.token\)/);
+  assert.match(screen, /ownParcels = parcelHistoryReady \? parcelsQuery\.data\.filter\(\(parcel\) => parcel\.ownerId === user\?\.id\)/);
+  assert.match(screen, /recentParcel\?\.requestId === parcel\.id && recentParcel\.requestUid === parcel\.requestUid/);
+  assert.match(screen, /justSubmitted && [\s\S]*?Last confirmed submission/);
+  assert.doesNotMatch(submit.split("} catch {")[1], /parcelSubmissionAttempts\.delete|setLastParcelSubmission|setParcelAddresses\(null\)/);
 });
 
 test("reusing one saved parcel address leaves the other field intact", () => {
   const draft = { pickupAddress: "", deliveryAddress: "Entered destination" };
   const saved = { pickupAddress: "Saved pickup", deliveryAddress: "Saved destination" };
   const pickup = planParcelAddressReuse(draft, saved, "pickupAddress");
-  assert.deepEqual(pickup.changes, { pickupAddress: "Saved pickup" });
+  assert.deepEqual(pickup.changes, { pickupAddress: "Saved pickup", pickupLocation: undefined });
   assert.equal(pickup.replacesEnteredAddress, false);
   assert.deepEqual({ ...draft, ...pickup.changes }, {
     pickupAddress: "Saved pickup",
+    pickupLocation: undefined,
     deliveryAddress: "Entered destination",
   });
   assert.deepEqual(planParcelAddressReuse(draft, saved, "deliveryAddress"), {
-    changes: { deliveryAddress: "Saved destination" },
+    changes: { deliveryAddress: "Saved destination", deliveryLocation: undefined },
     replacesEnteredAddress: true,
+    pointChange: undefined,
   });
-  assert.deepEqual(planParcelAddressReuse(draft, saved), { changes: saved, replacesEnteredAddress: true });
+  assert.deepEqual(planParcelAddressReuse(draft, saved), {
+    changes: { ...saved, pickupLocation: undefined, deliveryLocation: undefined },
+    replacesEnteredAddress: true,
+    pointChange: undefined,
+  });
   assert.equal(planParcelAddressReuse({ ...draft, deliveryAddress: " Saved destination " }, saved, "deliveryAddress").replacesEnteredAddress, false);
+});
+
+test("private parcel reuse detects draft point replacement and removal even when addresses match", () => {
+  const saved = { pickupAddress: "Pickup", deliveryAddress: "Delivery" };
+  const draft = {
+    ...saved,
+    pickupLocation: { latitude: 14.56, longitude: 120.99 },
+    deliveryLocation: { latitude: 14.42, longitude: 120.95 },
+  };
+  const recordedPoint = { latitude: 14.58, longitude: 120.99 };
+  const replace = planParcelAddressReuse(draft, saved, "pickupAddress", { pickupLocation: recordedPoint });
+  assert.equal(replace.replacesEnteredAddress, false);
+  assert.equal(replace.pointChange, "replace");
+  assert.deepEqual({ ...draft, ...replace.changes }, { ...draft, pickupLocation: recordedPoint });
+  assert.equal(planParcelAddressReuse(draft, saved, "pickupAddress", { pickupLocation: { ...draft.pickupLocation } }).pointChange, undefined);
+  assert.equal(planParcelAddressReuse(saved, saved, "pickupAddress", { pickupLocation: recordedPoint }).pointChange, undefined);
+
+  const removeDelivery = planParcelAddressReuse(draft, saved, "deliveryAddress");
+  assert.equal(removeDelivery.replacesEnteredAddress, false);
+  assert.equal(removeDelivery.pointChange, "remove");
+  assert.deepEqual({ ...draft, ...removeDelivery.changes }, { ...draft, deliveryLocation: undefined });
+  const removeBoth = planParcelAddressReuse(draft, saved);
+  assert.equal(removeBoth.pointChange, "remove");
+  assert.deepEqual(removeBoth.changes, { ...saved, pickupLocation: undefined, deliveryLocation: undefined });
+});
+
+test("reuse both endpoints only supplies two valid recorded points and preserves each endpoint", () => {
+  const recorded = {
+    pickupAddress: "Pickup",
+    deliveryAddress: "Delivery",
+    pickupLocation: { latitude: 0, longitude: 120.987654 },
+    deliveryLocation: { latitude: 14.42, longitude: 0 },
+  };
+  const expected = {
+    pickupLocation: { latitude: 0, longitude: 120.98765 },
+    deliveryLocation: { latitude: 14.42, longitude: 0 },
+  };
+  assert.deepEqual(selectRecordedParcelPoints(recorded), expected);
+  assert.deepEqual(selectRecordedParcelPoints(recorded, "deliveryAddress"), { deliveryLocation: expected.deliveryLocation });
+  assert.equal(selectRecordedParcelPoints({ ...recorded, deliveryLocation: null }), undefined);
+  const invalid = { ...recorded, pickupLocation: { latitude: 91, longitude: 0 } };
+  assert.equal(selectRecordedParcelPoints(invalid), undefined);
+  assert.deepEqual(selectRecordedParcelPoints(invalid, "deliveryAddress"), { deliveryLocation: expected.deliveryLocation });
+
+  const draft = { ...recorded, deliveryLocation: { latitude: 16, longitude: 10 } };
+  const pair = planParcelAddressReuse(draft, recorded, undefined, selectRecordedParcelPoints(recorded));
+  assert.equal(pair.replacesEnteredAddress, false);
+  assert.equal(pair.pointChange, "replace");
+  assert.deepEqual(pair.changes, { ...recorded, ...expected });
+  assert.deepEqual(draft.deliveryLocation, { latitude: 16, longitude: 10 });
 });
 
 test("private parcel cancellation confirms the server result and refreshes owner history", () => {
   const file = source("app/p2p.tsx");
   assert.match(file, /cancelPrivateParcel\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
-  assert.match(file, /await cancelParcel\.mutateAsync\(\{ requestId, \.\.\.parcelHistoryInput \}\);[\s\S]*?myPrivateParcels\.setData\(parcelHistoryInput,[\s\S]*?status: "cancelled"/);
-  assert.match(file, /catch \{\s*if \(!accountScreenActive.current\) return;\s*Alert\.alert\("Parcel cancellation could not be confirmed"[\s\S]*?myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\)/);
+  const handler = file.split("async function cancelPrivateParcel(")[1].split('if (user?.dropiRole !== "customer")')[0];
+  assert.equal(handler.split("cancelParcel.mutateAsync(").length - 1, 1);
+  assert.match(handler, /isCurrentSession\(token\)/);
+  assert.match(handler, /await cancelParcel\.mutateAsync\(\{ requestId, \.\.\.parcelHistoryInput \}\);\s*if \(!isCurrent\(\)\) return;\s*utils\.p2p\.myPrivateParcels\.setData/);
+  assert.match(handler, /code === "CONFLICT"[\s\S]*?Alert\.alert\("Parcel status changed"/);
+  assert.match(handler, /await refetchPrivateParcels\(\{ cancelRefetch: true \}\)[^\n]*\n\s*if \(!isCurrent\(\)\) return;\s*if \(history\?\.isSuccess && !history\.isPaused/);
+  assert.match(handler, /parcel\.id === requestId && parcel\.ownerId === parcelHistoryInput\.viewerId && parcel\.status === "cancelled"[\s\S]*?Alert\.alert\("Parcel request cancelled"/);
+  assert.match(handler, /Alert\.alert\("Parcel cancellation could not be confirmed"[\s\S]*?if \(isCurrent\(\) && !rereadHistory\)[\s\S]*?myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\)/);
   assert.match(file, /parcelToCancel\?\.requestId !== requestId \|\| parcelToCancel\.viewerId !== parcelHistoryInput\.viewerId/);
   assert.match(file, /confirmingCancellation \? \([\s\S]*?onPress=\{\(\) => setParcelToCancel\(null\)\}[\s\S]*?Keep request/);
-  assert.match(file, /disabled=\{cancelParcel\.isPending\}\s*onPress=\{\(\) => void cancelPrivateParcel\(parcel.id\)\}[\s\S]*?Confirm cancellation/);
+  assert.match(file, /disabled=\{cancellingParcelId !== null\}\s*onPress=\{\(\) => void cancelPrivateParcel\(parcel.id\)\}[\s\S]*?Confirm cancellation/);
   assert.match(file, /onPress=\{\(\) => setParcelToCancel\(\{ requestId: parcel\.id, viewerId: parcel\.ownerId \}\)\}[\s\S]*?Cancel request/);
+});
+
+test("a chosen saved address changes one editable private parcel field after confirmation", () => {
+  const screen = source("app/p2p.tsx");
+  const picker = source("components/parcel-saved-address-picker.tsx");
+  assert.match(picker, /filterSavedParcelAddresses\(addresses.data, query\)/);
+  assert.match(picker, /function changeSearch\(value: string\) \{\s*setQuery\(value\);\s*setSelection\(null\);/);
+  assert.match(picker, /const scope = \{ expectedUserId: userId \};[\s\S]*?savedAddresses\.useQuery\(\s*scope/);
+  assert.match(picker, /if \(!selected \|\| disabled \|\| !isCurrentSession\(token\)\) return;/);
+  assert.match(picker, /selected\?\.id === item.id[\s\S]*?item.address/);
+  assert.match(picker, /onUse\(selected.address, includeLocation \? savedLocation \?\? undefined : undefined\)/);
+  assert.match(picker, /const useSavedPointLabel = `Use address and GPS point for/);
+  assert.match(picker, /accessibilityLabel=\{useSavedPointLabel\} accessibilityHint=\{useSavedPointHint\} onPress=\{\(\) => apply\(true\)\}/);
+  assert.match(picker, /const addressOnlyLabel = savedLocation \? `Use address only for/);
+  assert.match(picker, /accessibilityLabel=\{addressOnlyLabel\} accessibilityHint=\{addressOnlyHint\} onPress=\{\(\) => apply\(false\)\}/);
+  assert.doesNotMatch(picker, /createPrivateParcel|\.mutate/);
+  assert.match(screen, /onUse=\{\(address, location\) => editParcelAddress\("pickupAddress", address, location\)\}/);
+  assert.match(screen, /onUse=\{\(address, location\) => editParcelAddress\("deliveryAddress", address, location\)\}/);
+  assert.match(screen, /\[PARCEL_LOCATION_FIELDS\[field\]\]: canAttachParcelLocation \? location : undefined/);
+});
+
+test("the open saved address picker rechecks before applying a selection after foreground return", () => {
+  const picker = source("components/parcel-saved-address-picker.tsx");
+  assert.match(picker, /const canRead = open && !disabled && Boolean\(token\)/);
+  assert.match(picker, /useRefreshOnForeground\(canRead, refresh\)/);
+  assert.match(picker, /refreshingAddresses\.current = true;\s*try \{\s*await refetch\(\{ cancelRefetch: false \}\);[\s\S]*?finally \{\s*refreshingAddresses\.current = false/);
+  assert.match(picker, /const unavailable = addresses\.isError \|\| addresses\.isPaused/);
+  assert.match(picker, /addressesReady = addresses\.isSuccess && !addresses\.isFetching && !unavailable/);
+  assert.match(picker, /function apply[\s\S]*?if \(refreshingAddresses\.current\) return;[\s\S]*?onUse\(/);
+  assert.match(picker, /\(addresses\.isSuccess \|\| unavailable\) && \([\s\S]*?disabled=\{disabled \|\| addresses\.isFetching\}[\s\S]*?onPress=\{\(\) => void refresh\(\)\}/);
+  assert.match(picker, /addresses\.isFetching \? "Refreshing saved addresses…" : unavailable \? "Retry saved addresses" : "Refresh saved addresses"/);
+  assert.match(picker, /if \(!canRead \|\| refreshingAddresses\.current\) return;/);
+  assert.match(picker, /const showSearch = Boolean\(addresses\.data\?\.length \|\| query\.length\);/);
+  assert.match(picker, /\{showSearch && \(\s*<TextInput[\s\S]*?\)\}\s*\{\(addresses\.isSuccess \|\| unavailable\) && \(/);
+});
+
+test("refreshing a selected saved address requires reviewing any changed text or coordinates", () => {
+  const original = { label: "Home", address: "Synthetic street", location: { latitude: 0, longitude: 10 } };
+  assert.equal(sameSavedAddressSnapshot({ ...original, location: { ...original.location } }, original), true);
+  assert.equal(sameSavedAddressSnapshot({ ...original, label: "Office" }, original), false);
+  assert.equal(sameSavedAddressSnapshot({ ...original, address: "Updated street" }, original), false);
+  assert.equal(sameSavedAddressSnapshot({ ...original, location: { latitude: 1, longitude: 10 } }, original), false);
+  assert.equal(sameSavedAddressSnapshot({ ...original, location: { latitude: 0, longitude: 11 } }, original), false);
+  assert.equal(sameSavedAddressSnapshot({ ...original, location: null }, original), false);
+  assert.equal(sameSavedAddressSnapshot(undefined, original), false);
+
+  const picker = source("components/parcel-saved-address-picker.tsx");
+  assert.match(picker, /matches\.find\(\(item\) => item.id === selection.id && sameSavedAddressSnapshot\(item, selection\)\)/);
+  assert.match(picker, /setSelection\(item\);/);
+  assert.match(picker, /savedAddresses\.getData\(scope\)\?\.find[\s\S]*?if \(!sameSavedAddressSnapshot\(current, selected\)\) return;[\s\S]*?onUse\(/);
+  assert.match(picker, /if \(!selectionChanged\) return;\s*setSelection\(null\);\s*setNeedsReselection\(true\);/);
+  assert.match(picker, /\(selectionChanged \|\| needsReselection\) && \([\s\S]*?Select an address again\./);
+  assert.match(picker, /setSelection\(item\);\s*setNeedsReselection\(false\);/);
+});
+
+test("saved parcel addresses disclose replacement and removal for the selected endpoint", () => {
+  const point = { latitude: 0, longitude: 10 };
+  assert.equal(parcelPointChange(undefined, point), undefined);
+  assert.equal(parcelPointChange(point, { ...point }), undefined);
+  assert.equal(parcelPointChange(point, { ...point, longitude: 11 }), "replace");
+  assert.equal(parcelPointChange(point, null), "remove");
+  const picker = source("components/parcel-saved-address-picker.tsx");
+  const screen = source("app/p2p.tsx");
+  assert.match(screen, /endpoint="pickup"[^>]+draftLocation=\{parcelDraft.pickupLocation\}/);
+  assert.match(screen, /endpoint="delivery"[^>]+draftLocation=\{parcelDraft.deliveryLocation\}/);
+  assert.match(picker, /parcelPointChange\(draftLocation, savedLocation\) === "replace"/);
+  assert.match(picker, /\{useSavedPointHint && <Text[^>]+>\{useSavedPointHint\}/);
+  assert.match(picker, /\{addressOnlyHint && <Text[^>]+>\{addressOnlyHint\}/);
+});
+
+test("saved parcel addresses match terms across labels and streets without changing saved data", () => {
+  const addresses = [
+    { id: "one", label: "Acasă", address: "Strada Școlii 14", location: { latitude: 0, longitude: 10 } },
+    { id: "two", label: "Birou", address: "Strada Școlii 32", location: null },
+    { id: "three", label: "Bunici", address: "Aleea Unirii 9", location: null },
+  ];
+  assert.deepEqual(filterSavedParcelAddresses(addresses, "SCOLII"), addresses.slice(0, 2));
+  assert.equal(filterSavedParcelAddresses(addresses, "  14   acasa ")[0], addresses[0]);
+  assert.deepEqual(filterSavedParcelAddresses(addresses, "birou unirii"), []);
+  assert.equal(filterSavedParcelAddresses(addresses, " "), addresses);
+});
+
+test("address-book GPS capture belongs to the current draft and needs a separate save", () => {
+  const editor = source("components/account-saved-addresses.tsx");
+  const capture = editor.split("async function captureLocation(")[1].split("async function update(")[0];
+  assert.match(capture, /readPrivateParcelDeviceLocation\(controller.signal\)/);
+  assert.match(capture, /locationRequest.current === controller && isCurrentSession\(token\)/);
+  assert.match(capture, /current.id === id && current.address === address/);
+  assert.doesNotMatch(capture, /update\(|mutate/);
+  assert.match(editor, /stopLocationCapture\(\);[\s\S]*?address, location: null, capturedLocation: null/);
+  assert.match(editor, /openDraft\(null\)/);
 });

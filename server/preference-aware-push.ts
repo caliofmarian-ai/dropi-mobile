@@ -1,9 +1,9 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { notificationPreferences } from "../drizzle/schema";
 import { getDb } from "./db";
 import { sendPushToUser, type PushMessage } from "./push-notifications";
 
-export type PushPreferenceKey = "pushOrders" | "pushMissions";
+export type PushPreferenceKey = "pushOrders" | "pushMissions" | "pushVerification";
 
 export type PreferenceAwarePushResult = {
   userId: number;
@@ -25,9 +25,10 @@ async function isPreferenceEnabled(userId: number, preference: PushPreferenceKey
     .select()
     .from(notificationPreferences)
     .where(eq(notificationPreferences.userId, userId))
+    .orderBy(asc(notificationPreferences.id))
     .limit(1);
 
-  // Notification settings default to enabled for order/mission pushes when no row exists.
+  // These categories default to enabled when no preference row exists.
   if (rows.length === 0) return true;
   return rows[0][preference];
 }
@@ -65,4 +66,17 @@ export async function sendPreferenceAwarePush(
     console.warn(`[PUSH] Preference-aware push failed for user ${input.userId}:`, error);
     return { userId: input.userId, preference: input.preference, enabled: true, sent: 0 };
   }
+}
+
+/** The existing delivery-access suspension alert remains independent of routine preferences. */
+export async function sendVerificationPush(
+  userId: number,
+  message: PushMessage,
+  lostOperationalVerification = false,
+): Promise<void> {
+  if (lostOperationalVerification) {
+    await sendPushToUser(userId, message);
+    return;
+  }
+  await sendPreferenceAwarePush({ userId, preference: "pushVerification", message });
 }

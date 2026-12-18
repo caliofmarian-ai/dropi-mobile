@@ -308,16 +308,16 @@ export const verificationRouter = router({
 
       if (input.decision === "approved") {
         try {
-          const { sendPushToUser } = await import("./push-notifications");
+          const { sendVerificationPush } = await import("./preference-aware-push");
           if (becameOperationallyVerified) {
-            await sendPushToUser(verification.userId, {
+            await sendVerificationPush(verification.userId, {
               title: "✅ Account Verified!",
               body: "A valid driving or drone license is approved. You can now accept delivery missions on DROPi!",
               data: { type: "verification_approved", screen: "/(tabs)" },
               channelId: "verification",
             });
           } else if (!operationallyVerified) {
-            await sendPushToUser(verification.userId, {
+            await sendVerificationPush(verification.userId, {
               title: "✅ Document Approved",
               body: "Your document was approved. Mission access still requires an approved, unexpired driving or drone license.",
               data: { type: "verification_document_approved", screen: "/verify-documents" },
@@ -383,17 +383,17 @@ export const verificationRouter = router({
 
       if (input.decision === "rejected") {
         try {
-          const { sendPushToUser } = await import("./push-notifications");
+          const { sendVerificationPush } = await import("./preference-aware-push");
           const docType = verification.documentType.replace(/_/g, " ");
           const operationalNotice = lostOperationalVerification
             ? " Operational mission access is paused until another valid driving or drone license is approved."
             : "";
-          await sendPushToUser(verification.userId, {
+          await sendVerificationPush(verification.userId, {
             title: "❌ Document Verification Update",
             body: `Your ${docType} verification was not approved. Reason: ${input.rejectionReason || "Not specified"}.${operationalNotice}`,
             data: { type: "verification_rejected", screen: "/verify-documents" },
             channelId: "verification",
-          });
+          }, lostOperationalVerification);
         } catch (pushErr) {
           console.warn("[PUSH] Failed to send verification rejection push:", pushErr);
         }

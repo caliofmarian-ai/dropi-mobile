@@ -1,10 +1,19 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 // Only the public certificate fingerprint is selected from signing credentials.
 const projectId = process.env.EAS_PROJECT_ID;
 const applicationId = 'space.manus.dropi.mobile.t20260627';
 if (!projectId || !process.env.EXPO_TOKEN) throw Error('Missing Expo project or read access');
+const api = new URL(process.env.EXPO_PUBLIC_API_BASE_URL);
+if (api.protocol !== 'https:' || /^(localhost|127\.|\[::1\])/.test(api.hostname) || api.password || api.username) {
+  throw Error('Expected the public HTTPS mobile API endpoint');
+}
+const profile = JSON.parse(readFileSync(new URL('../../eas.json', import.meta.url), 'utf8')).build.production;
+if (profile.android?.buildType !== 'app-bundle' || (profile.credentialsSource ?? 'remote') !== 'remote') {
+  throw Error('The production profile must build an app bundle with Expo-managed credentials');
+}
+
 const query = `query AndroidReleasePreflight($projectId: String!, $applicationId: String!, $date: DateTime!) {
   app { byId(appId: $projectId) {
     id

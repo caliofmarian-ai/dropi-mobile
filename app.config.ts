@@ -23,6 +23,11 @@ const schemeFromBundleId = `manus${timestamp}`;
 // EAS Project ID configurat: 4720acfb-4ff2-4a5d-85eb-8ff14c439ea6
 // Poate fi suprascris prin env var EAS_PROJECT_ID dacă e necesar
 const EAS_PROJECT_ID = process.env.EAS_PROJECT_ID ?? "4720acfb-4ff2-4a5d-85eb-8ff14c439ea6";
+const githubSha = process.env.GITHUB_SHA ?? "";
+const bundleRevision = process.env.GITHUB_ACTIONS === "true" && /^[a-f0-9]{40}$/.test(githubSha)
+  ? githubSha
+  : undefined;
+
 
 const env = {
   appName: "DROPi",
@@ -53,6 +58,7 @@ const config: ExpoConfig = {
     policy: "appVersion",
   },
   extra: {
+    ...(bundleRevision ? { bundleRevision } : {}),
     // Native runtime fallback for the public API endpoint. JavaScript env remains
     // the primary source; this value prevents a valid build from crashing if an
     // OTA bundle cannot read the injected EXPO_PUBLIC variable directly.

@@ -6,6 +6,7 @@ import {
   communityOfferExpiryOn,
   communityOfferExpiryRefreshDelay,
   communityOfferHistoryExpiry,
+  formatCommunityOfferExpiry,
   isFutureCommunityOfferExpiry,
 } from "../lib/community-offer-expiry";
 
@@ -54,7 +55,33 @@ test("the form uses the calendar and rechecks the selected instant after prepari
   assert.match(calendar, /disabled=\{disabled\}/);
   assert.match(calendar, /aria-pressed=\{selected\}/);
   assert.match(form, /aria-expanded=\{showExpiryCalendar\}/);
+  assert.match(form, /expiryLabel = expiryDate \? formatCommunityOfferExpiry\(expiryDate\) : null/);
+  assert.match(form, /accessibilityLabel=\{expiryLabel \? `Offer expiry, \$\{expiryLabel\}/);
   assert.match(form, /await Promise\.all\(selectedImages[\s\S]*?!isFutureCommunityOfferExpiry\(expiresAt, new Date\(\)\)[\s\S]*?await createOffer\.mutateAsync\(/);
+});
+
+test("the expiry label uses the offset at the saved instant in the viewer's time zone", () => {
+  const saved = "2026-03-29T22:59:59.000Z";
+  const expiry = new Date(saved);
+  const previousTimezone = process.env.TZ;
+  try {
+    for (const [timezone, offset] of [
+      ["UTC", "UTC"],
+      ["Europe/Dublin", "UTC+01:00"],
+      ["Asia/Manila", "UTC+08:00"],
+      ["America/St_Johns", "UTC-02:30"],
+    ]) {
+      process.env.TZ = timezone;
+      const localTime = expiry.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+      assert.equal(formatCommunityOfferExpiry(expiry), `${localTime} (${offset})`);
+      assert.equal(expiry.toISOString(), saved);
+    }
+    process.env.TZ = "Europe/Dublin";
+    assert.match(formatCommunityOfferExpiry(new Date("2026-03-28T23:59:59.000Z")), /\(UTC\)$/);
+  } finally {
+    if (previousTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTimezone;
+  }
 });
 
 test("offer history keeps the saved instant and expires at the server boundary", () => {
@@ -72,8 +99,8 @@ test("offer history uses the persisted expiry and updates with the screen clock"
   assert.match(form, /hasFutureExpiry \? expiryDate.getTime\(\) : Infinity/);
   assert.match(form, /showExpiryCalendar && isFutureCommunityOfferExpiry\(todayExpiry, expiryClock\)\s*\? Math.min\(nextOfferExpiry, todayExpiry.getTime\(\)\)/);
   assert.match(form, /setTimeout\(\(\) => setExpiryClock\(new Date\(\)\), communityOfferExpiryRefreshDelay\(nextExpiry, Date.now\(\)\)\)/);
-  assert.match(form, /canClose && expiry\?\.expired \? "Expired" : offer.status/);
-  assert.match(form, /expiry.date.toLocaleString\(undefined, \{ dateStyle: "medium", timeStyle: "short" \}\)/);
+  assert.match(form, /canClose && expiry\?\.expired \? "Expired" : OFFER_STATUS_LABELS\[offer.status\]/);
+  assert.match(form, /Offer expiry: \$\{formatCommunityOfferExpiry\(expiry.date\)\}/);
 });
 
 test("the expiry clock waits at most until the next deadline or periodic recheck", () => {
@@ -91,25 +118,35 @@ test("offer history uses an account-specific query and distinguishes errors from
   assert.match(form, /myCommunityOffers\.useQuery\(offerHistoryInput/);
   assert.match(form, /offerHistory\.filter\(\(offer\) => offer.ownerId === user\?\.id\)/);
   assert.match(form, /offerHistoryUnavailable = offersQuery\.isError \|\| offersQuery\.isPaused/);
-  assert.match(form, /offerHistory = offersQuery\.isSuccess && !offerHistoryUnavailable \? offersQuery\.data : \[\]/);
+  assert.match(form, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
   assert.match(form, /offerHistoryUnavailable \? \([\s\S]*?Offer history could not be loaded/);
   assert.match(form, /offersQuery.isPending[\s\S]*?ownOffers.length === 0[\s\S]*?No community offers yet/);
 });
 
 test("the owner can refresh moderation status and expiry without leaving the offer form", () => {
   const form = readFileSync("app/p2p.tsx", "utf8");
-  assert.match(form, /function refreshOfferHistory\(\) \{\s*setExpiryClock\(new Date\(\)\);\s*void offersQuery\.refetch\(\{ cancelRefetch: false \}\);/);
+  assert.match(form, /const refreshOfferHistory = useCallback\(\(\) => \{\s*setOfferToClose\(null\);\s*setExpiryClock\(new Date\(\)\);\s*void refetchOfferHistory\(\{ cancelRefetch: false \}\);/);
+  assert.match(form, /useRefreshOnForeground\(offerHistoryInput !== undefined, refreshOfferHistory\)/);
+  assert.match(form, /enabled: isFocused && offerHistoryInput !== undefined/);
   assert.match(form, /disabled=\{offersQuery\.isFetching\}\s*onPress=\{refreshOfferHistory\}/);
   assert.match(form, /offerHistoryUnavailable \? "Retry offer history" : "Refresh offer history"/);
+});
+
+test("the seller sees the recorded moderation decision without internal notes", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  assert.match(form, /pending_review: "Pending review"/);
+  assert.match(form, /decisionAt: offer\.moderatedAt && \(offer\.status === "approved" \|\| offer\.status === "rejected"\)/);
+  assert.match(form, /decisionAt && Number\.isFinite\(decisionAt\.getTime\(\)\)[\s\S]*?Moderation decision: \{decisionAt\.toLocaleString/);
+  assert.doesNotMatch(form, /offer\.(moderationNote|moderatedBy)/);
 });
 
 test("an offer submission holds the tap guard through photo preparation and expiry validation", () => {
   const form = readFileSync("app/p2p.tsx", "utf8");
   const handler = form.slice(form.indexOf("async function submitOffer()"), form.indexOf("async function submitParcel()"));
-  assert.match(handler, /if \([^\n]*\|\| offerSubmission.current\) return;/);
+  assert.match(handler, /if \([\s\S]*?\|\| offerSubmission.current \|\| photoPickerInFlight.current\) return;/);
   assert.match(handler, /offerSubmission.current = true;[\s\S]*?setIsSubmittingOffer\(true\);[\s\S]*?await Promise\.all/);
   assert.match(handler, /await createOffer\.mutateAsync\([\s\S]*?finally \{\s*offerSubmission.current = false;\s*setIsSubmittingOffer\(false\);/);
-  assert.match(form, /const offerSubmitDisabled = isSubmittingOffer \|\|/);
+  assert.match(form, /const offerSubmitDisabled = !offerAttemptKey \|\| photoControlsDisabled \|\|/);
 });
 
 test("offer drafts and in-flight photo preparation stay with the signed-in customer", () => {
@@ -117,23 +154,73 @@ test("offer drafts and in-flight photo preparation stay with the signed-in custo
   const handler = form.slice(form.indexOf("async function submitOffer()"), form.indexOf("async function submitParcel()"));
   assert.match(form, /<P2pAccountScreen key=\{customer\?\.id \?\? "signed-out"\} user=\{customer\}/);
   assert.match(form, /useLayoutEffect\(\(\) => \{\s*accountScreenActive\.current = true;\s*return \(\) => \{ accountScreenActive\.current = false; \};/);
-  assert.match(form, /createCommunityOffer\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
-  assert.match(handler, /await Promise\.all\(selectedImages[\s\S]*?if \(!accountScreenActive\.current\) return;[\s\S]*?await createOffer\.mutateAsync\(\{\s*viewerId: offerHistoryInput\.viewerId,/);
-  assert.match(handler, /invalidate\(offerHistoryInput\);\s*if \(!accountScreenActive\.current\) return;\s*Alert\.alert\("Submitted/);
+  assert.match(form, /createCommunityOfferWithReceipt\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
+  assert.match(handler, /await Promise\.all\(selectedImages[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?getMarketplaceSubmissionAttempt\(offerAttemptKey\);[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?await createOffer\.mutateAsync\(\{\s*viewerId: offerHistoryInput\.viewerId,/);
+  assert.match(handler, /if \(!isCurrent\(\)\) return;\s*setCanCheckOfferSubmission\(!cleared\);\s*if \(!savedOffer.recovered\) resetOfferForm\(\);[\s\S]*?Alert\.alert\("Submitted/);
+});
+
+test("the owner can check an uncertain submission after restart without sending another offer", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  const check = form.slice(form.indexOf("async function checkPreviousOfferSubmission()"), form.indexOf("async function submitOffer()"));
+  assert.match(form, /@dropi_community_offer_submission_v1:\$\{user.id\}/);
+  assert.match(form, /useEffect\(\(\) => \{\s*if \(!offerAttemptKey\) return;[\s\S]*?readMarketplaceSubmissionAttempt\(offerAttemptKey\)/);
+  assert.match(form, /offerAttemptKey && canCheckOfferSubmission[\s\S]*?Check previous submission/);
+  assert.match(form, /if \(!cancelled && !offerSubmission.current && isCurrentSession\(token\)\) \{\s*setCanCheckOfferSubmission\(available\);/);
+  assert.match(form, /readMarketplaceSubmissionAttempt\(offerAttemptKey\)\.then\(\s*\(attemptId\) => showCheck\(attemptId !== null\),\s*\(\) => showCheck\(true\),/);
+  assert.match(check, /readMarketplaceSubmissionAttempt\(offerAttemptKey\)[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?myCommunityOfferSubmissionReceipt\.fetch/);
+  assert.match(check, /if \(attemptId === null\) \{\s*setCanCheckOfferSubmission\(false\);\s*return Alert\.alert\("No submission to check"[\s\S]*?myCommunityOfferSubmissionReceipt\.fetch/);
+  assert.match(check, /No submission confirmed yet/);
+  assert.match(check, /setRecoveredOffer\(\{ listingId: saved\.listingId, token \}\);[\s\S]*?Offer #\$\{saved\.listingId\}/);
+  assert.match(check, /Previous submission found/);
+  assert.match(check, /Submission check unavailable/);
+  assert.doesNotMatch(check, /mutateAsync|getMarketplaceSubmissionAttempt|finishMarketplaceSubmissionAttempt|resetOfferForm/);
+});
+
+test("offer recovery identifies only the recorded listing in the current owner's history", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  assert.match(form, /recoveredOffer && isCurrentSession\(recoveredOffer.token\) \? recoveredOffer.listingId : null/);
+  assert.match(form, /offerHistory\.filter\(\(offer\) => offer\.ownerId === user\?\.id\)/);
+  assert.match(form, /ownOffers\.map\([\s\S]*?offer\.id === recoveredListingId[\s\S]*?Recovered submission · Offer #\{offer\.id\}/);
+  const submit = form.slice(form.indexOf("async function submitOffer()"), form.indexOf("function stopParcelLocation("));
+  assert.match(submit, /if \(savedOffer.recovered\) \{\s*setRecoveredOffer\(\{ listingId: savedOffer\.listingId, token \}\);[\s\S]*?setRecoveredOffer\(null\);/);
 });
 
 test("closing an offer shows the recorded result or asks the owner to check the status", () => {
   const form = readFileSync("app/p2p.tsx", "utf8");
-  const handler = form.slice(form.indexOf("async function closeCommunityOffer("), form.indexOf("async function addPhoto("));
+  const handler = form.slice(form.indexOf("async function closeCommunityOffer("), form.indexOf("function selectPriceCurrency("));
   assert.match(form, /closeCommunityOffer\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
-  assert.match(handler, /if \(!offerHistoryInput \|\| !accountScreenActive\.current \|\| offerCloseInFlight\.current\s*\|\| offerToClose\?\.listingId !== listingId \|\| offerToClose\.viewerId !== offerHistoryInput\.viewerId\) return;/);
-  assert.match(handler, /offerCloseInFlight\.current = true;[\s\S]*?await closeOffer\.mutateAsync\(\{ listingId, viewerId: offerHistoryInput\.viewerId \}\);[\s\S]*?setData\(offerHistoryInput,[\s\S]*?offer\.id === listingId \? \{ \.\.\.offer, status: "closed" \}/);
-  assert.match(handler, /catch \(error\) \{\s*if \(!accountScreenActive\.current\) return;[\s\S]*?error.data\?\.code === "CONFLICT"[\s\S]*?Alert\.alert\("Offer status changed"[\s\S]*?Alert\.alert\("Offer closure could not be confirmed"/);
-  assert.match(handler, /finally \{\s*void utils\.p2p\.myCommunityOffers\.invalidate\(offerHistoryInput\);\s*offerCloseInFlight\.current = false;/);
+  assert.match(handler, /const isCurrent = \(\) => accountScreenActive\.current && isCurrentSession\(token\)/);
+  assert.match(handler, /if \(!offerHistoryInput \|\| !isCurrent\(\) \|\| !offerHistoryReady \|\| offerCloseInFlight\.current\s*\|\| offerToClose\?\.listingId !== listingId \|\| offerToClose\.viewerId !== offerHistoryInput\.viewerId\s*\|\| !ownOffers\.some/);
+  assert.match(handler, /offerCloseInFlight\.current = true;[\s\S]*?await closeOffer\.mutateAsync\(\{ listingId, viewerId: offerHistoryInput\.viewerId \}\);\s*if \(!isCurrent\(\)\) return;[\s\S]*?setData\(offerHistoryInput,[\s\S]*?offer\.id === listingId \? \{ \.\.\.offer, status: "closed" \}/);
+  assert.match(handler, /catch \(error\) \{\s*if \(!isCurrent\(\)\) return;[\s\S]*?code === "CONFLICT"[\s\S]*?Alert\.alert\("Offer status changed"[\s\S]*?Alert\.alert\("Offer closure could not be confirmed"/);
+  assert.match(handler, /await refetchOfferHistory\(\{ cancelRefetch: true \}\)[\s\S]*?if \(!isCurrent\(\)\) return;/);
+  assert.match(handler, /history\?\.isSuccess && !history\.isPaused && history\.data\?\.some[\s\S]*?offer\.id === listingId && offer\.ownerId === offerHistoryInput\.viewerId && offer\.status === "closed"/);
+  assert.match(handler, /publicCommunityOffers\.invalidate\(\);\s*return Alert\.alert\("Offer closed"/);
+  assert.equal(handler.match(/closeOffer\.mutateAsync\(/g)?.length, 1);
+  assert.match(handler, /finally \{\s*if \(isCurrent\(\) && !rereadHistory\) void utils\.p2p\.myCommunityOffers\.invalidate\(offerHistoryInput\);\s*offerCloseInFlight\.current = false;/);
   assert.match(form, /disabled=\{closeOffer\.isPending\}\s*onPress=\{\(\) => void closeCommunityOffer\(offer\.id\)\}/);
   assert.match(form, /offerToClose\?\.listingId === offer\.id && offerToClose\.viewerId === offer\.ownerId/);
   assert.match(form, /onPress=\{\(\) => setOfferToClose\(null\)\}[\s\S]*?Keep offer/);
   assert.match(form, /onPress=\{\(\) => void closeCommunityOffer\(offer\.id\)\}[\s\S]*?Confirm closure/);
   assert.match(form, /onPress=\{\(\) => setOfferToClose\(\{ listingId: offer\.id, viewerId: offer\.ownerId \}\)\}/);
   assert.match(form, /closeOffer\.variables\?\.listingId === offer\.id \? "Closing…" : "Close offer"/);
+});
+
+test("moderation rechecks on foreground return and waits for a successful current queue", () => {
+  const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
+  assert.match(screen, /useRefreshOnForeground\(token !== null, refreshQueue\)/);
+  assert.match(screen, /queueReady = pending\.isSuccess && !queueUnavailable && !queueChecking/);
+  assert.match(screen, /if \(decisionInFlight\.current \|\| !queueReady\) return/);
+  assert.match(screen, /Checking moderation queue/);
+  assert.match(screen, /refetchPending\(\{ cancelRefetch: true \}\)[\s\S]*?!canApplyRefresh\(\) \|\| !result\.isSuccess \|\| result\.isPaused \|\| result\.isFetching/);
+  assert.match(screen, /result\.data\.some\(\(listing\) => listing\.id === current\.listingId\) \? current : null/);
+});
+
+test("an owner must reconfirm closure after their offer history is rechecked", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  const handler = form.slice(form.indexOf("async function closeCommunityOffer("), form.indexOf("function selectPriceCurrency("));
+  assert.match(form, /refreshOfferHistory = useCallback\(\(\) => \{\s*setOfferToClose\(null\);\s*setExpiryClock/);
+  assert.match(form, /if \(!offerHistoryReady\) setOfferToClose\(null\);\s*\}, \[offerHistoryReady\]\)/);
+  assert.match(form, /offerHistory = offerHistoryReady \? offersQuery\.data : \[\]/);
+  assert.match(handler, /!offerHistoryReady[\s\S]*?!ownOffers\.some\(\(\{ offer, canClose \}\) => offer\.id === listingId && canClose\)\) return;/);
 });

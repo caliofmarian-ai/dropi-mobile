@@ -11,3 +11,11 @@ export function parsePrivateParcelWeightGrams(input: string): number | undefined
   const weight = Number(digits);
   return isPrivateParcelWeightGrams(weight) ? weight : undefined;
 }
+
+export type PrivateParcelLocation = { latitude: number; longitude: number };
+
+export function normalizePrivateParcelLocation({ latitude, longitude }: PrivateParcelLocation): PrivateParcelLocation | undefined {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+      Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return undefined;
+  return { latitude: Number(latitude.toFixed(5)), longitude: Number(longitude.toFixed(5)) };
+}

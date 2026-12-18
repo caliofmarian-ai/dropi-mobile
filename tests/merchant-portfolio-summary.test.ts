@@ -72,3 +72,25 @@ test("listing approval rate uses reviewed listings and stays null when there is 
   });
   assert.equal(summary.listingQuality.approvalRate, 67);
 });
+
+test("completed Marketplace totals stay separate by saved currency and count unverified orders", () => {
+  const summary = buildMerchantPortfolioSummary({
+    products: [],
+    orders: [
+      { status: "completed", totalAmount: "19.95", items: [{ currency: "RON" }] },
+      { status: "completed", totalAmount: "0.05", items: [{ currency: "RON" }] },
+      { status: "completed", totalAmount: 12.5, items: [{ currency: "EUR" }] },
+      { status: "completed", totalAmount: "5.00" },
+      { status: "completed", totalAmount: null, items: [{ currency: "EUR" }] },
+      { status: "completed", totalAmount: "-7.25", items: [{ currency: "RON" }] },
+      { status: "completed", totalAmount: "0.00", items: [{ currency: "USD" }] },
+      { status: "completed", totalAmount: 1.005, items: [{ currency: "EUR" }] },
+      { status: "completed", totalAmount: "8.00", items: [{ currency: "EUR" }, { currency: "RON" }] },
+      { status: "cancelled", totalAmount: 99, items: [{ currency: "RON" }] },
+    ],
+  });
+  assert.deepEqual(summary.completedOrderTotals, {
+    byCurrency: [{ totalCurrency: "EUR", totalAmount: 12.5 }, { totalCurrency: "RON", totalAmount: 20 }],
+    unavailableOrders: 6,
+  });
+});

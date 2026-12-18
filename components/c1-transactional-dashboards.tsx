@@ -1,10 +1,11 @@
 import { FlatList, RefreshControl, Text, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { ScreenContainer } from "@/components/screen-container";
+import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { OnboardingNudgeBanner } from "@/components/onboarding-nudge-banner";
 import { useDropiAuth } from "@/lib/auth-context";
-import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
+import { DELIVERY_MODE_INFO, formatMarketplaceMissionMeasurements, formatMarketplaceOrderTotal, marketplaceVehicleAssignmentLabel } from "@/lib/marketplace-data";
 import type { DeliveryMode } from "@/lib/marketplace-data";
 import { trpc } from "@/lib/trpc";
 import { ORDER_STATUS_COLORS, ORDER_STATUS_LABELS } from "@/shared/types";
@@ -12,14 +13,9 @@ import type { OrderStatus } from "@/shared/types";
 
 export type C1TransactionalRole = "customer" | "merchant" | "delivery_partner";
 
-const VEHICLE_ICONS: Record<string, string> = {
-  drone: "🚁",
-  auto: "🚗",
-  van: "🚐",
-  ebike: "🚲",
-};
+function DeliveryModeBadge({ mode }: { mode: DeliveryMode | null }) {
+  if (!mode) return <Text className="text-xs text-muted">Transport assignment unavailable</Text>;
 
-function DeliveryModeBadge({ mode }: { mode: DeliveryMode }) {
   const info = DELIVERY_MODE_INFO[mode];
   return (
     <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: info.color + "15", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, marginRight: 6 }}>
@@ -38,9 +34,11 @@ function StatusBadge({ status }: { status: OrderStatus }) {
   );
 }
 
-function CustomerDashboard() {
+function CustomerDashboard({ viewerId }: { viewerId: number }) {
   const router = useRouter();
-  const ordersQuery = trpc.operations.myOrders.useQuery({ includeCompleted: false });
+  const ordersQuery = trpc.operations.myOrders.useQuery({ includeCompleted: false, viewerId });
+  const unavailable = ordersQuery.isError || ordersQuery.isPaused;
+  const showOrders = !unavailable && !ordersQuery.isPending;
   const activeOrders = ordersQuery.data?.orders ?? [];
   const onRefresh = useCallback(async () => {
     await ordersQuery.refetch();
@@ -50,9 +48,9 @@ function CustomerDashboard() {
     <ScreenContainer className="px-4 pt-4">
       <OnboardingNudgeBanner />
       <Text className="text-2xl font-bold text-foreground mb-1">My Deliveries</Text>
-      <Text className="text-sm text-muted mb-4">{activeOrders.length} active</Text>
+      {showOrders && <Text className="text-sm text-muted mb-4">{activeOrders.length} active</Text>}
       <FlatList
-        data={activeOrders}
+        data={showOrders ? activeOrders : []}
         keyExtractor={(item) => item.id.toString()}
         refreshControl={<RefreshControl refreshing={ordersQuery.isFetching} onRefresh={onRefresh} />}
         contentContainerStyle={{ paddingBottom: 100 }}
@@ -67,59 +65,131 @@ function CustomerDashboard() {
             </View>
             <View className="flex-row justify-between items-center mt-2">
               <Text className="text-sm text-muted" numberOfLines={1} style={{ flex: 1 }}>{item.items.map((i) => `${i.quantity}x ${i.name}`).join(", ")}</Text>
-              <Text className="text-sm font-medium text-foreground ml-2">₱{item.totalAmount}</Text>
+              <Text className="text-sm font-medium text-foreground ml-2">{formatMarketplaceOrderTotal(item)}</Text>
             </View>
             <View className="flex-row items-center mt-2">
-              <DeliveryModeBadge mode={item.deliveryMode} />
-              {item.vehicleType && (
-                <Text style={{ fontSize: 10, color: "#6B7280" }}>{VEHICLE_ICONS[item.vehicleType]} {item.vehicleId}</Text>
+              <DeliveryModeBadge mode={item.transportAssignment?.deliveryMode ?? null} />
+              {item.transportAssignment && (
+                <Text style={{ fontSize: 10, color: "#6B7280" }}>{item.transportAssignment.vehicleId}</Text>
               )}
             </View>
             {item.status === "in_execution" && (
               <TouchableOpacity
-                className="mt-3 bg-primary/10 rounded-lg px-3 py-2"
+                accessibilityRole="button"
+                className="mt-3 min-h-11 justify-center bg-primary/10 rounded-lg px-3 py-2"
                 activeOpacity={0.7}
                 onPress={() => router.push({ pathname: "/pilot/live-tracking", params: { deliveryId: String(item.id), target: "order" } } as any)}
               >
                 <Text className="text-primary text-sm font-medium">
-                  {VEHICLE_ICONS[item.vehicleType || "drone"]} Live Tracking — ETA {item.estimatedTime} min →
+                  Open live tracking →
                 </Text>
               </TouchableOpacity>
             )}
           </TouchableOpacity>
         )}
-        ListEmptyComponent={<View className="items-center py-12"><Text className="text-muted text-base">No active deliveries</Text></View>}
+        ListEmptyComponent={showOrders ? (
+          <View className="items-center py-12"><Text className="text-muted text-base">No active deliveries</Text></View>
+        ) : (
+          <MarketplaceOrderReadFeedback
+            loading={!unavailable || ordersQuery.isFetching}
+            unavailableMessage="Deliveries unavailable"
+            onRetry={onRefresh}
+          />
+        )}
       />
     </ScreenContainer>
   );
 }
 
-function MerchantDashboard() {
+function MerchantDashboard({ viewerId }: { viewerId: number }) {
   const router = useRouter();
-  const ordersQuery = trpc.operations.myOrders.useQuery({ includeCompleted: true });
-  const allOrders = ordersQuery.data?.orders ?? [];
-  const newOrders = allOrders.filter((o) => o.status === "initiated" || o.status === "validated");
-  const preparingOrders = allOrders.filter((o) => o.status === "preparing");
-  const readyOrders = allOrders.filter((o) => o.status === "ready");
+  const [view, setView] = useState<"merchant_queue" | "merchant_delivery">("merchant_queue");
+  const isDelivery = view === "merchant_delivery";
+  const ordersQuery = trpc.operations.myOrders.useInfiniteQuery(
+    { view, viewerId },
+    {
+      networkMode: "always",
+      retry: false,
+      trpc: { abortOnUnmount: true },
+      getNextPageParam: (lastPage) => lastPage.nextCursor,
+    },
+  );
+  const nextPageFailed = ordersQuery.isFetchNextPageError;
+  const unavailable = ordersQuery.isPaused || (!nextPageFailed && ordersQuery.isError);
+  const showOrders = !unavailable && !ordersQuery.isPending;
+  const allOrders = ordersQuery.data?.pages.flatMap((page) => page.orders) ?? [];
+  const { refetch } = ordersQuery;
   const onRefresh = useCallback(async () => {
-    await ordersQuery.refetch();
-  }, [ordersQuery]);
-  const sections = [
-    { title: "New Orders", data: newOrders, color: "#0066FF" },
-    { title: "Preparing", data: preparingOrders, color: "#F59E0B" },
-    { title: "Ready for Pickup", data: readyOrders, color: "#10B981" },
-  ];
+    await refetch({ cancelRefetch: false });
+  }, [refetch]);
+  const sections = isDelivery
+    ? (["accepted", "in_execution", "fallback"] as const).map((status) => ({
+        title: ORDER_STATUS_LABELS[status],
+        data: allOrders.filter((order) => order.status === status),
+        color: ORDER_STATUS_COLORS[status],
+      }))
+    : [
+        { title: "New Orders", data: allOrders.filter((order) => order.status === "initiated" || order.status === "validated"), color: "#0066FF" },
+        { title: "Preparing", data: allOrders.filter((order) => order.status === "preparing"), color: "#F59E0B" },
+        { title: "Ready for Pickup", data: allOrders.filter((order) => order.status === "ready"), color: "#10B981" },
+      ];
 
   return (
     <ScreenContainer className="px-4 pt-4">
       <OnboardingNudgeBanner />
-      <Text className="text-2xl font-bold text-foreground mb-1">Order Queue</Text>
-      <Text className="text-sm text-muted mb-4">{allOrders.length} loaded orders</Text>
+      <View className="mb-1 flex-row flex-wrap items-center justify-between gap-x-4">
+        <Text className="text-2xl font-bold text-foreground">Order Queue</Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          className="min-h-11 justify-center"
+          onPress={() => router.push("/merchant/dashboard")}
+        >
+          <Text className="font-semibold text-primary">Manage store</Text>
+        </TouchableOpacity>
+      </View>
+      <View className="mb-3 flex-row flex-wrap gap-2">
+        {([
+          { value: "merchant_queue", label: "Preparation" },
+          { value: "merchant_delivery", label: "In delivery" },
+        ] as const).map(({ value, label }) => (
+          <TouchableOpacity
+            key={value}
+            accessibilityRole="button"
+            accessibilityState={{ selected: view === value }}
+            className={view === value
+              ? "min-h-11 justify-center rounded-lg border border-primary bg-primary/10 px-3"
+              : "min-h-11 justify-center rounded-lg border border-border px-3"}
+            onPress={() => setView(value)}
+          >
+            <Text className="text-sm font-semibold text-foreground">{label}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {showOrders && <Text className="text-sm text-muted mb-4">{allOrders.length} loaded orders</Text>}
       <FlatList
-        data={sections}
+        data={showOrders ? sections : []}
         keyExtractor={(item) => item.title}
         refreshControl={<RefreshControl refreshing={ordersQuery.isFetching} onRefresh={onRefresh} />}
         contentContainerStyle={{ paddingBottom: 100 }}
+        ListEmptyComponent={(
+          <MarketplaceOrderReadFeedback
+            loading={!unavailable || ordersQuery.isFetching}
+            unavailableMessage={isDelivery ? "Delivery orders unavailable" : "Order queue unavailable"}
+            onRetry={onRefresh}
+          />
+        )}
+        ListFooterComponent={showOrders && ordersQuery.hasNextPage ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            className="min-h-11 self-start justify-center rounded-lg border border-border px-3"
+            disabled={ordersQuery.isFetching}
+            onPress={() => void ordersQuery.fetchNextPage({ cancelRefetch: false })}
+          >
+            <Text className="text-sm font-semibold text-primary">
+              {ordersQuery.isFetchingNextPage ? "Loading orders…" : nextPageFailed ? "Retry older orders" : "Load older orders"}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
         renderItem={({ item: section }) => (
           <View className="mb-5">
             <View className="flex-row items-center mb-2">
@@ -128,13 +198,20 @@ function MerchantDashboard() {
               <Text className="text-sm text-muted ml-2">({section.data.length})</Text>
             </View>
             {section.data.map((order) => (
-              <TouchableOpacity key={order.id} className="bg-surface border border-border rounded-xl p-4 mb-2" activeOpacity={0.7} onPress={() => router.push(`/merchant-order/${order.id}`)}>
+              <TouchableOpacity
+                key={order.id}
+                accessibilityRole="button"
+                accessibilityLabel={`View order ${order.orderUid}`}
+                className="bg-surface border border-border rounded-xl p-4 mb-2"
+                activeOpacity={0.7}
+                onPress={() => router.push(`/merchant-order/${order.id}`)}
+              >
                 <View className="flex-row justify-between items-center">
                   <View className="flex-1">
                     <Text className="text-sm font-medium text-foreground">{order.orderUid}</Text>
                     <Text className="text-xs text-muted mt-1">{order.items.map((i) => `${i.quantity}x ${i.name}`).join(", ")}</Text>
                   </View>
-                  <Text className="text-sm font-medium text-foreground">₱{order.totalAmount}</Text>
+                  <Text className="text-sm font-medium text-foreground">{formatMarketplaceOrderTotal(order)}</Text>
                 </View>
               </TouchableOpacity>
             ))}
@@ -148,19 +225,26 @@ function MerchantDashboard() {
 
 function DeliveryPartnerDashboard() {
   const router = useRouter();
-  const { user } = useDropiAuth();
-  const marketplaceAvailableQuery = trpc.operations.availableMarketplaceOrders.useQuery();
-  const marketplaceAssignedQuery = trpc.operations.myMarketplacePilotOrders.useQuery();
+  const { user, loading, token } = useDropiAuth();
+  const viewerId = user?.id;
+  const canReadMissions = !loading && Boolean(token) && viewerId != null;
+  const marketplaceAvailableQuery = trpc.operations.availableMarketplaceOrders.useQuery({ viewerId }, { enabled: canReadMissions });
+  const marketplaceAssignedQuery = trpc.operations.myMarketplacePilotOrders.useQuery({ viewerId }, { enabled: canReadMissions });
   const transitionMarketplaceOrder = trpc.operations.transitionOrder.useMutation({
     onSuccess: async () => {
       await Promise.all([marketplaceAvailableQuery.refetch(), marketplaceAssignedQuery.refetch()]);
     },
   });
-  const marketplaceAvailable = marketplaceAvailableQuery.data?.orders ?? [];
-  const marketplaceAssigned = marketplaceAssignedQuery.data?.orders ?? [];
+  const readyOrders = canReadMissions && marketplaceAvailableQuery.isSuccess &&
+    !marketplaceAvailableQuery.isPaused && !marketplaceAvailableQuery.isFetching
+    ? marketplaceAvailableQuery.data.orders : null;
+  const assignedOrders = canReadMissions && marketplaceAssignedQuery.isSuccess &&
+    !marketplaceAssignedQuery.isPaused && !marketplaceAssignedQuery.isFetching
+    ? marketplaceAssignedQuery.data.orders : null;
   const onRefresh = useCallback(async () => {
+    if (!canReadMissions) return;
     await Promise.all([marketplaceAvailableQuery.refetch(), marketplaceAssignedQuery.refetch()]);
-  }, [marketplaceAvailableQuery, marketplaceAssignedQuery]);
+  }, [canReadMissions, marketplaceAvailableQuery, marketplaceAssignedQuery]);
   const isUnverified = user && !(user as any).isVerified;
 
   return (
@@ -186,29 +270,43 @@ function DeliveryPartnerDashboard() {
           <Text style={{ color: "#0066FF", fontSize: 12, fontWeight: "600" }}>🏆 Leaderboard</Text>
         </TouchableOpacity>
       </View>
-      <Text className="text-sm text-muted mb-4">{marketplaceAvailable.length} Marketplace missions available</Text>
+      {readyOrders && (
+        <Text className="text-sm text-muted mb-4">{readyOrders.length} Marketplace missions available</Text>
+      )}
 
       <FlatList
-        data={marketplaceAvailable}
+        data={readyOrders ?? []}
         keyExtractor={(item) => `market-ready-${item.id}`}
         refreshControl={<RefreshControl refreshing={marketplaceAvailableQuery.isFetching || marketplaceAssignedQuery.isFetching} onRefresh={onRefresh} />}
         contentContainerStyle={{ paddingBottom: 100 }}
         ListHeaderComponent={
           <>
-            {marketplaceAssigned.length > 0 && (
+            {canReadMissions && (
               <View className="mb-4">
                 <Text className="text-base font-semibold text-foreground mb-2">My Marketplace Deliveries</Text>
-                {marketplaceAssigned.slice(0, 5).map((item) => (
+                {assignedOrders === null && (
+                  <MarketplaceOrderReadFeedback
+                    loading={!marketplaceAssignedQuery.isPaused && marketplaceAssignedQuery.isFetching}
+                    loadingMessage="Checking assigned Marketplace deliveries…"
+                    unavailableMessage="Assigned Marketplace deliveries unavailable"
+                    onRetry={() => void marketplaceAssignedQuery.refetch()}
+                  />
+                )}
+                {assignedOrders?.length === 0 && (
+                  <Text className="text-sm text-muted">No assigned Marketplace deliveries</Text>
+                )}
+                {assignedOrders?.slice(0, 5).map((item) => (
                   <View key={`market-assigned-${item.id}`} className="bg-surface border border-border rounded-xl p-3 mb-2">
                     <View className="flex-row justify-between items-start">
                       <View className="flex-1">
                         <Text className="text-sm font-semibold text-foreground">{item.merchantName}</Text>
                         <Text className="text-xs text-muted mt-1">{item.orderUid}</Text>
-                        {(item as any).isOwnerQaFixture ? (
-                          <Text className="text-xs text-primary font-bold mt-1">{(item as any).ownerQaLabel}</Text>
+                        {item.isOwnerQaFixture ? (
+                          <Text className="text-xs text-primary font-bold mt-1">{item.ownerQaLabel}</Text>
                         ) : null}
                         <Text className="text-xs text-muted mt-1">
-                          {VEHICLE_ICONS[(item as any).vehicleType || "auto"]} {(item as any).vehicleType || "auto"} · {item.status.replace(/_/g, " ").toUpperCase()}
+                          {marketplaceVehicleAssignmentLabel(item) ?? "Vehicle assignment unavailable"}
+                          {" · "}{item.status.replace(/_/g, " ").toUpperCase()}
                         </Text>
                       </View>
                       {(item.status === "accepted" || item.status === "in_execution") && (
@@ -229,7 +327,7 @@ function DeliveryPartnerDashboard() {
                         <Text className="text-white text-sm font-bold">Confirm pickup & start delivery</Text>
                       </TouchableOpacity>
                     )}
-                    {item.status === "in_execution" && (
+                    {item.status === "in_execution" && marketplaceVehicleAssignmentLabel(item) && (
                       <TouchableOpacity
                         className="bg-primary/10 border border-primary rounded-lg py-2 items-center mt-3"
                         onPress={() => router.push({
@@ -237,7 +335,6 @@ function DeliveryPartnerDashboard() {
                           params: {
                             deliveryId: String(item.id),
                             target: "order",
-                            vehicleType: (item as any).vehicleType || "auto",
                           },
                         } as any)}
                       >
@@ -266,21 +363,23 @@ function DeliveryPartnerDashboard() {
                 <Text className="text-sm font-semibold text-foreground">{item.merchantName}</Text>
                 <Text className="text-xs text-muted mt-1">{item.orderUid}</Text>
               </View>
-              {(item as any).isOwnerQaFixture ? (
+              {item.isOwnerQaFixture ? (
                 <View className="bg-primary/10 border border-primary rounded-lg px-2 py-1">
                   <Text className="text-primary text-xs font-bold">OWNER QA</Text>
                 </View>
               ) : null}
             </View>
-            {(item as any).isOwnerQaFixture ? (
-              <Text className="text-xs text-primary font-bold mt-2">{(item as any).ownerQaLabel}</Text>
+            {item.isOwnerQaFixture ? (
+              <Text className="text-xs text-primary font-bold mt-2">{item.ownerQaLabel}</Text>
             ) : null}
             <Text className="text-xs text-muted mt-1">
-              {VEHICLE_ICONS[(item as any).vehicleType || "auto"]} {(item as any).vehicleType || "auto"}
-              {(item as any).vehicleId ? ` · ${(item as any).vehicleId}` : ""}
-              {` · ${item.packageWeight} kg · ETA ${item.estimatedTime} min`}
+              {marketplaceVehicleAssignmentLabel(item) ?? "Vehicle assignment pending"}
+              {marketplaceVehicleAssignmentLabel(item) ? ` · ${item.vehicleId}` : ""}
+              {" · "}{formatMarketplaceMissionMeasurements(item)}
             </Text>
-            <Text className="text-xs text-muted mt-1">{item.pickupZone} → {item.deliveryZone}</Text>
+            <Text className="text-xs text-muted mt-1">
+              {item.pickupZone.trim() || "Pickup unavailable"} → {item.deliveryZone.trim() || "Destination unavailable"}
+            </Text>
             <TouchableOpacity
               className="bg-success rounded-lg py-2 items-center mt-3"
               activeOpacity={0.8}
@@ -291,18 +390,31 @@ function DeliveryPartnerDashboard() {
             </TouchableOpacity>
           </View>
         )}
-        ListEmptyComponent={<View className="items-center py-12"><Text className="text-muted text-base">No Marketplace missions available</Text><Text className="text-muted text-xs mt-2 text-center">For owner QA, reconcile #380 fixtures from the real Super Admin Phantom Console.</Text></View>}
+        ListEmptyComponent={canReadMissions ? (
+          readyOrders === null ? (
+            <MarketplaceOrderReadFeedback
+              loading={!marketplaceAvailableQuery.isPaused && marketplaceAvailableQuery.isFetching}
+              loadingMessage="Checking available Marketplace missions…"
+              unavailableMessage="Available Marketplace missions unavailable"
+              onRetry={() => void marketplaceAvailableQuery.refetch()}
+            />
+          ) : (
+            <View className="items-center py-12">
+              <Text className="text-muted text-base">No Marketplace missions available</Text>
+            </View>
+          )
+        ) : null}
       />
     </ScreenContainer>
   );
 }
 
-export function C1TransactionalDashboard({ role }: { role: C1TransactionalRole }) {
+export function C1TransactionalDashboard({ role, viewerId }: { role: C1TransactionalRole; viewerId: number }) {
   switch (role) {
     case "customer":
-      return <CustomerDashboard />;
+      return <CustomerDashboard viewerId={viewerId} />;
     case "merchant":
-      return <MerchantDashboard />;
+      return <MerchantDashboard viewerId={viewerId} />;
     case "delivery_partner":
       return <DeliveryPartnerDashboard />;
   }

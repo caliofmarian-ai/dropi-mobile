@@ -10,15 +10,18 @@
  */
 import { WebSocketServer, WebSocket } from "ws";
 import { URL } from "url";
-import { createInAppNotification } from "./create-notification";
 import {
   authorizeTrackingSession,
+  isB2bBroadcastCurrent,
+  isTrackingSessionCurrent,
+  isTrackingSubscriberCurrent,
+  loadMarketplacePilotVehicle,
   TrackingAccessError,
   type TrackingAuthorization,
   type TrackingMode,
   type TrackingTarget,
 } from "./live-tracking-access";
-import { appendOperationalEvent, recordTelemetrySample } from "./operational-trace-service";
+import { recordTelemetrySample } from "./operational-trace-service";
 import { traceChannelForTarget } from "../shared/operational-trace-policy";
 
 interface PositionUpdate {
@@ -29,6 +32,8 @@ interface PositionUpdate {
   lng: number;
   heading: number;
   speed: number;
+  headingMeasured: boolean;
+  speedMeasured: boolean;
   altitude?: number;
   vehicleType: string;
   timestamp: string;
@@ -37,9 +42,6 @@ interface PositionUpdate {
 interface TrackedDelivery {
   lastPosition: PositionUpdate | null;
   subscribers: Set<WebSocket>;
-  dropoff?: { lat: number; lng: number };
-  geofenceTriggered?: boolean;
-  etaSeconds?: number;
 }
 
 interface PilotConnection {
@@ -58,9 +60,8 @@ type AuthenticateMessage = {
 
 const activeDeliveries = new Map<string, TrackedDelivery>();
 const pilotConnections = new Map<WebSocket, PilotConnection>();
-const GEOFENCE_RADIUS_M = 500;
 const AUTH_TIMEOUT_MS = 10_000;
-const ALLOWED_VEHICLE_TYPES = new Set(["drone", "auto", "van", "ebike", "terrestrial"]);
+const HEARTBEAT_INTERVAL_MS = 30_000;
 
 function streamKey(target: TrackingTarget, deliveryId: number): string {
   return `${target}:${deliveryId}`;
@@ -95,19 +96,26 @@ function finiteNumber(value: unknown): number | null {
   return Number.isFinite(numeric) ? numeric : null;
 }
 
+function isMeasuredReading(value: unknown, measured: unknown): boolean {
+  if (typeof value !== "number" || !Number.isFinite(value)) return false;
+  // Older broadcasters also sent zero for missing values.
+  return measured === true || (measured === undefined && value > 0);
+}
+
 function parsePositionMessage(
   msg: Record<string, unknown>,
   authorization: TrackingAuthorization,
 ): PositionUpdate | null {
-  const lat = finiteNumber(msg.lat);
-  const lng = finiteNumber(msg.lng);
+  const { lat, lng } = msg;
+  if (typeof lat !== "number" || !Number.isFinite(lat) || lat < -90 || lat > 90 ||
+      typeof lng !== "number" || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+    return null;
+  }
+
   const speed = finiteNumber(msg.speed) ?? 0;
   const heading = finiteNumber(msg.heading) ?? 0;
   const altitudeValue = msg.altitude == null ? null : finiteNumber(msg.altitude);
 
-  if (lat == null || lng == null || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-    return null;
-  }
   if (speed < 0 || speed > 200 || heading < 0 || heading > 360) {
     return null;
   }
@@ -115,8 +123,11 @@ function parsePositionMessage(
     return null;
   }
 
-  const rawVehicleType = typeof msg.vehicleType === "string" ? msg.vehicleType : "auto";
-  const vehicleType = ALLOWED_VEHICLE_TYPES.has(rawVehicleType) ? rawVehicleType : "auto";
+  // B2B records a transport category, but has no concrete asset assignment.
+  const vehicleType = authorization.target === "order"
+    ? authorization.marketplaceVehicleType
+    : "unavailable";
+  if (!vehicleType) return null;
 
   return {
     target: authorization.target,
@@ -126,42 +137,12 @@ function parsePositionMessage(
     lng,
     heading,
     speed,
+    headingMeasured: isMeasuredReading(msg.heading, msg.headingMeasured),
+    speedMeasured: isMeasuredReading(msg.speed, msg.speedMeasured),
     altitude: altitudeValue ?? undefined,
     vehicleType,
     timestamp: new Date().toISOString(),
   };
-}
-
-function parseDropoff(url: URL): { lat: number; lng: number } | null {
-  const lat = finiteNumber(url.searchParams.get("dropoffLat"));
-  const lng = finiteNumber(url.searchParams.get("dropoffLng"));
-  if (lat == null || lng == null || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-    return null;
-  }
-  return { lat, lng };
-}
-
-function haversineDistance(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const R = 6371000;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLng = (lng2 - lng1) * Math.PI / 180;
-  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-    Math.sin(dLng / 2) * Math.sin(dLng / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-}
-
-function calculateETA(distanceM: number, speedMs: number, vehicleType: string): number {
-  const defaultSpeeds: Record<string, number> = {
-    drone: 15,
-    auto: 8.3,
-    van: 6.9,
-    ebike: 5.6,
-    terrestrial: 8.3,
-  };
-  const effectiveSpeed = speedMs > 1 ? speedMs : (defaultSpeeds[vehicleType] || 8.3);
-  return Math.round(distanceM / effectiveSpeed);
 }
 
 function getOrCreateDelivery(key: string): TrackedDelivery {
@@ -193,14 +174,9 @@ function attachSubscriber(ws: WebSocket, authorization: TrackingAuthorization): 
   return key;
 }
 
-function attachPilot(ws: WebSocket, url: URL, authorization: TrackingAuthorization): PilotConnection {
+function attachPilot(ws: WebSocket, authorization: TrackingAuthorization): PilotConnection {
   const key = streamKey(authorization.target, authorization.resourceId);
-  const delivery = getOrCreateDelivery(key);
-  const dropoff = parseDropoff(url);
-  if (dropoff) {
-    delivery.dropoff = dropoff;
-    delivery.geofenceTriggered = false;
-  }
+  getOrCreateDelivery(key);
 
   const connection: PilotConnection = {
     pilotId: authorization.pilotId!,
@@ -254,7 +230,6 @@ async function handlePilotMessage(
     return;
   }
 
-  delivery.lastPosition = position;
   await recordTelemetrySample({
     channel: traceChannelForTarget(authorization.target),
     targetType: authorization.target,
@@ -269,46 +244,14 @@ async function handlePilotMessage(
     recordedAt: new Date(position.timestamp),
   });
 
-  let etaSeconds: number | null = null;
-  let distanceM: number | null = null;
-  if (delivery.dropoff) {
-    distanceM = haversineDistance(position.lat, position.lng, delivery.dropoff.lat, delivery.dropoff.lng);
-    etaSeconds = calculateETA(distanceM, position.speed, position.vehicleType);
-    delivery.etaSeconds = etaSeconds;
+  // Persistence can finish after the broadcaster disconnects or a newer sample arrives.
+  if (ws.readyState !== WebSocket.OPEN || activeDeliveries.get(key) !== delivery) return;
+  if (delivery.lastPosition && position.timestamp <= delivery.lastPosition.timestamp) return;
+  delivery.lastPosition = position;
 
-    if (!delivery.geofenceTriggered && distanceM <= GEOFENCE_RADIUS_M) {
-      delivery.geofenceTriggered = true;
-      await appendOperationalEvent({
-        channel: traceChannelForTarget(authorization.target),
-        targetType: authorization.target,
-        targetId: authorization.resourceId,
-        actorUserId: authorization.pilotId,
-        actorRole: "delivery_partner",
-        eventType: "geofence_entered",
-        latitude: position.lat,
-        longitude: position.lng,
-        vehicleType: position.vehicleType,
-        details: { distanceM: Math.round(distanceM), etaSeconds },
-      });
-      broadcastToSubscribers(delivery, {
-        type: "geofence_entered",
-        target: authorization.target,
-        deliveryId: authorization.resourceId,
-        pilotId: authorization.pilotId,
-        distanceM: Math.round(distanceM),
-        etaSeconds,
-        message: `Pilot is within ${GEOFENCE_RADIUS_M}m of delivery point. Estimated arrival: ${Math.ceil(etaSeconds / 60)} min.`,
-      });
-    }
-  }
-
-  broadcastToSubscribers(delivery, {
-    type: "position",
-    data: position,
-    eta: etaSeconds != null && distanceM != null
-      ? { seconds: etaSeconds, distanceM: Math.round(distanceM) }
-      : undefined,
-  });
+  // #426 owns the recorded destination contract. Coordinates supplied by a
+  // broadcaster are telemetry and cannot establish the mission's destination.
+  broadcastToSubscribers(delivery, { type: "position", data: position });
 }
 
 /**
@@ -337,6 +280,7 @@ export function initLiveTracking(): WebSocketServer {
     let authorization: TrackingAuthorization | null = null;
     let subscriberStreamKey: string | null = null;
     let authenticating = false;
+    let checkingAccess = false;
 
     const authTimeout = setTimeout(() => {
       if (!authorization) {
@@ -344,15 +288,64 @@ export function initLiveTracking(): WebSocketServer {
       }
     }, AUTH_TIMEOUT_MS);
 
-    const pingInterval = setInterval(() => {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.ping();
-      } else {
+    const pingInterval = setInterval(async () => {
+      if (ws.readyState !== WebSocket.OPEN) {
         clearInterval(pingInterval);
+        return;
       }
-    }, 30_000);
+      if (!authorization) return;
+      if (checkingAccess) {
+        closeWithPolicyError(ws, "SESSION_CHECK_UNAVAILABLE", "Live tracking could not recheck access. Retry tracking.");
+        return;
+      }
+
+      checkingAccess = true;
+      try {
+        const current = await isTrackingSessionCurrent(authorization.session);
+        if (ws.readyState !== WebSocket.OPEN) return;
+        if (!current) {
+          closeWithPolicyError(ws, "AUTH_INVALID", "Your live-tracking session has ended. Sign in again.");
+          return;
+        }
+        if (authorization.mode === "subscriber") {
+          const canKeepWatching = await isTrackingSubscriberCurrent(authorization);
+          if (ws.readyState !== WebSocket.OPEN) return;
+          if (!canKeepWatching) {
+            closeWithPolicyError(ws, "FORBIDDEN", "This account no longer has access to view this delivery live.");
+            return;
+          }
+        }
+        if (authorization.target === "order" && authorization.pilotId !== null) {
+          const currentVehicle = await loadMarketplacePilotVehicle(authorization.resourceId, authorization.pilotId)
+            .catch(() => null);
+          if (ws.readyState !== WebSocket.OPEN) return;
+          if (!currentVehicle || currentVehicle !== authorization.marketplaceVehicleType) {
+            closeWithPolicyError(
+              ws,
+              "VEHICLE_ASSIGNMENT_UNAVAILABLE",
+              "The recorded vehicle assignment is no longer available for this broadcast. Refresh the mission before restarting.",
+            );
+            return;
+          }
+        }
+        if (authorization.target === "b2b" && authorization.pilotId !== null) {
+          const canBroadcast = await isB2bBroadcastCurrent(authorization.resourceId, authorization.pilotId);
+          if (ws.readyState !== WebSocket.OPEN) return;
+          if (!canBroadcast) {
+            closeWithPolicyError(ws, "FORBIDDEN", "Live broadcasting requires an in-progress delivery assigned to you.");
+            return;
+          }
+        }
+        ws.ping();
+      } catch {
+        closeWithPolicyError(ws, "SESSION_CHECK_UNAVAILABLE", "Live tracking could not recheck access. Retry tracking.");
+      } finally {
+        checkingAccess = false;
+      }
+    }, HEARTBEAT_INTERVAL_MS);
 
     ws.on("message", async (raw) => {
+      if (ws.readyState !== WebSocket.OPEN) return;
       const msg = parseMessage(raw);
       if (!msg) {
         sendJson(ws, { type: "error", code: "INVALID_JSON", message: "Invalid message format." });
@@ -376,11 +369,13 @@ export function initLiveTracking(): WebSocketServer {
             mode: authMessage.mode,
           });
           clearTimeout(authTimeout);
+          // Assignment lookup may finish after the authentication timeout or a disconnect.
+          if (ws.readyState !== WebSocket.OPEN) return;
 
           if (authorization.mode === "subscriber") {
             subscriberStreamKey = attachSubscriber(ws, authorization);
           } else {
-            attachPilot(ws, url, authorization);
+            attachPilot(ws, authorization);
           }
 
           sendJson(ws, {
@@ -432,7 +427,9 @@ export function initLiveTracking(): WebSocketServer {
       if (pilot) {
         pilotConnections.delete(ws);
         const delivery = activeDeliveries.get(pilot.streamKey);
-        if (delivery) {
+        if (delivery && !hasPilotForStream(pilot.streamKey)) {
+          // A new Marketplace viewer should wait for a current broadcaster.
+          if (pilot.target === "order") delivery.lastPosition = null;
           broadcastToSubscribers(delivery, {
             type: "pilot_disconnected",
             target: pilot.target,

@@ -124,6 +124,19 @@ describe("sdk.authenticateRequest", () => {
 // ---------------------------------------------------------------------------
 
 describe("sdk.verifySession — JWT claim tolerance", () => {
+  it("issues distinct login tokens for the same account within one second", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+    try {
+      const first = await sdk.createSessionToken("same-account", { name: "Account" });
+      const second = await sdk.createSessionToken("same-account", { name: "Account" });
+
+      expect(second).not.toBe(first);
+      expect(await sdk.verifySession(second)).toMatchObject({ openId: "same-account" });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("accepts a valid token with an empty appId (VITE_APP_ID not configured on Railway)", async () => {
     const token = await sdk.signSession({ openId: "dropi_user_123", appId: "", name: "Test User" });
     const session = await sdk.verifySession(token);

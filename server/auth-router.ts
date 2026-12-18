@@ -1,7 +1,13 @@
 import { z } from "zod";
+import { and, eq } from "drizzle-orm";
+import { savedAccountAddresses, users } from "../drizzle/schema";
+import { SAVED_ADDRESS_LABEL_MAX_LENGTH, SAVED_ADDRESS_LIMIT, SAVED_ADDRESS_MAX_LENGTH, sameSavedAddressSnapshot, type SavedAddressSnapshot } from "../shared/saved-account-address";
+import { hasPersonalParcelSession, privateParcelLocationSchema } from "./p2p-policy";
+import { FIAT_CURRENCIES } from "../shared/fiat-currency";
+import type { TrpcContext } from "./_core/context";
 import { TRPCError } from "@trpc/server";
 import bcrypt from "bcryptjs";
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { router, publicProcedure, protectedProcedure, adminProcedure, phantomProcedure } from "./_core/trpc";
 import { sdk } from "./_core/sdk";
 import { maskEmail, sendPlatformEmail } from "./_core/mail";
@@ -107,6 +113,61 @@ function maskRecoveryIdentifier(identifier: string): string {
     : `${identifier.slice(0, 2)}***`;
 }
 
+const fiatCurrency = z.enum(FIAT_CURRENCIES.map(({ code }) => code));
+const preferenceScope = z.object({ expectedUserId: z.number().int().positive() });
+
+const expectedAddressSchema = z.object({
+  label: z.string().min(1).max(SAVED_ADDRESS_LABEL_MAX_LENGTH),
+  address: z.string().min(1).max(SAVED_ADDRESS_MAX_LENGTH),
+  location: privateParcelLocationSchema.nullable(),
+}).optional();
+
+const addressChangeSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("save"),
+    id: z.uuid().optional(),
+    label: z.string().trim().min(1).max(SAVED_ADDRESS_LABEL_MAX_LENGTH),
+    address: z.string().trim().min(1).max(SAVED_ADDRESS_MAX_LENGTH),
+    capturedLocation: privateParcelLocationSchema.nullish(),
+    expectedAddress: expectedAddressSchema,
+  }),
+  z.object({ action: z.literal("remove"), id: z.uuid(), expectedAddress: expectedAddressSchema }),
+]);
+
+function requireUnchangedSavedAddress(original: SavedAddressSnapshot | undefined, expected: SavedAddressSnapshot) {
+  if (!sameSavedAddressSnapshot(original, expected)) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This saved address changed. Review it again before continuing." });
+  }
+}
+
+function requireSavedAddressOwner(ctx: TrpcContext, expectedUserId: number) {
+  const user = ctx.user;
+  if (!user || user.id !== expectedUserId || !hasPersonalParcelSession(ctx)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Saved addresses require your own account session." });
+  }
+  return user.id;
+}
+
+const savedAddressFields = {
+  id: savedAccountAddresses.id,
+  label: savedAccountAddresses.label,
+  address: savedAccountAddresses.address,
+  location: savedAccountAddresses.location,
+};
+
+function savedAddressForClient(row: SavedAddressSnapshot & { id: string }) {
+  return { ...row, location: privateParcelLocationSchema.safeParse(row.location).data ?? null };
+}
+
+function requirePersonalCurrencySettings(ctx: TrpcContext, expectedUserId: number) {
+  const { user, session } = ctx;
+  if (!user || user.id !== expectedUserId || user.isAIAgent ||
+      !session || session.userId !== user.id || session.isPhantom) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Currency settings require your own account session" });
+  }
+  return user;
+}
+
 // ===== VALIDATION SCHEMAS =====
 const registerSchema = z.object({
   email: z.string().email("Invalid email format"),
@@ -117,6 +178,7 @@ const registerSchema = z.object({
   dropiRole: z.string().default("customer"),
   channel: z.enum(["C1", "C2", "C3", "ADMIN"]).default("C1"),
   zone: z.string().optional(),
+  displayCurrency: fiatCurrency.optional(),
 });
 
 const loginSchema = z.object({
@@ -225,6 +287,7 @@ export const dropiAuthRouter = router({
       dropiRole: input.dropiRole,
       channel: input.channel,
       zone: input.zone,
+      displayCurrency: input.displayCurrency,
       isActive,
       isVerified,
       emailVerification: {
@@ -692,6 +755,105 @@ export const dropiAuthRouter = router({
     return { success: true, alreadyVerified: false, message: "Verification code sent" };
   }),
 
+  savedAddresses: protectedProcedure.input(preferenceScope).query(async ({ input, ctx }) => {
+    const ownerId = requireSavedAddressOwner(ctx, input.expectedUserId);
+    const database = await db.getDb();
+    if (!database) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Saved addresses are unavailable." });
+    const addresses = await database.select(savedAddressFields).from(savedAccountAddresses)
+      .where(eq(savedAccountAddresses.ownerId, ownerId)).orderBy(savedAccountAddresses.label);
+    return addresses.map(savedAddressForClient);
+  }),
+
+  changeSavedAddress: protectedProcedure.input(preferenceScope.and(addressChangeSchema)).mutation(async ({ input, ctx }) => {
+    const ownerId = requireSavedAddressOwner(ctx, input.expectedUserId);
+    const database = await db.getDb();
+    if (!database) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Saved addresses are unavailable." });
+    return database.transaction(async (tx) => {
+      // The quota check, duplicate check and erasure all serialize on the account row.
+      const [owner] = await tx.select({ isActive: users.isActive }).from(users).where(eq(users.id, ownerId)).for("update");
+      if (!owner?.isActive) throw new TRPCError({ code: "FORBIDDEN", message: "The account is unavailable." });
+
+      const owned = eq(savedAccountAddresses.ownerId, ownerId);
+      if (input.action === "remove") {
+        const selected = and(owned, eq(savedAccountAddresses.id, input.id));
+        if (input.expectedAddress) {
+          const [original] = await tx.select(savedAddressFields).from(savedAccountAddresses).where(selected).limit(1);
+          requireUnchangedSavedAddress(original && savedAddressForClient(original), input.expectedAddress);
+        }
+        await tx.delete(savedAccountAddresses).where(selected);
+      } else {
+        const rows = await tx.select(savedAddressFields).from(savedAccountAddresses)
+          .where(owned).orderBy(savedAccountAddresses.label);
+        const addresses = rows.map(savedAddressForClient);
+        const original = addresses.find(({ id }) => id === input.id);
+        // A retry derives the requested point from the same address the user edited.
+        const previous = input.expectedAddress ?? original;
+        const location = input.capturedLocation === undefined
+          ? (previous?.address === input.address ? previous.location : null)
+          : input.capturedLocation;
+        const desired = { label: input.label, address: input.address, location };
+
+        if (input.expectedAddress) {
+          if (!input.id) throw new TRPCError({ code: "BAD_REQUEST", message: "An address ID is required for this edit." });
+          if (!sameSavedAddressSnapshot(original, input.expectedAddress) && sameSavedAddressSnapshot(original, desired)) {
+            return addresses;
+          }
+          requireUnchangedSavedAddress(original, input.expectedAddress);
+        }
+        const duplicate = addresses.find(({ label, id }) => id !== input.id && label.toLowerCase() === input.label.toLowerCase());
+        if (duplicate) {
+          const sameLocation = input.capturedLocation === undefined
+            || (duplicate.location?.latitude === input.capturedLocation?.latitude
+              && duplicate.location?.longitude === input.capturedLocation?.longitude);
+          if (!input.id && duplicate.label === input.label && duplicate.address === input.address && sameLocation) {
+            return addresses.sort((a, b) => a.label.localeCompare(b.label));
+          }
+          throw new TRPCError({ code: "CONFLICT", message: "Use a different label for this address." });
+        }
+
+        if (input.id) {
+          if (!original) {
+            throw new TRPCError({ code: "NOT_FOUND", message: "This saved address is unavailable." });
+          }
+          await tx.update(savedAccountAddresses).set(desired)
+            .where(and(owned, eq(savedAccountAddresses.id, input.id)));
+        } else {
+          if (addresses.length >= SAVED_ADDRESS_LIMIT) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "Remove a saved address before adding another." });
+          }
+          await tx.insert(savedAccountAddresses).values({
+            id: randomUUID(), ownerId, label: input.label, address: input.address, location: input.capturedLocation ?? null,
+          });
+        }
+      }
+      const addresses = await tx.select(savedAddressFields).from(savedAccountAddresses).where(owned).orderBy(savedAccountAddresses.label);
+      return addresses.map(savedAddressForClient);
+    });
+  }),
+
+  currencyPreference: protectedProcedure.input(preferenceScope).query(({ input, ctx }) => {
+    const user = requirePersonalCurrencySettings(ctx, input.expectedUserId);
+    return { displayCurrency: user.displayCurrency };
+  }),
+
+  setCurrencyPreference: protectedProcedure.input(preferenceScope.extend({
+    displayCurrency: fiatCurrency.nullable(),
+  })).mutation(async ({ input, ctx }) => {
+    const user = requirePersonalCurrencySettings(ctx, input.expectedUserId);
+    const database = await db.getDb();
+    if (!database) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+
+    const activeAccount = and(eq(users.id, user.id), eq(users.isActive, true));
+    return database.transaction(async (tx) => {
+      // Keep the account row locked through confirmation, including when a second session saves.
+      await tx.update(users).set({ displayCurrency: input.displayCurrency }).where(activeAccount);
+      const [saved] = await tx.select({ displayCurrency: users.displayCurrency }).from(users)
+        .where(activeAccount).limit(1);
+      if (!saved) throw new TRPCError({ code: "NOT_FOUND", message: "Account is unavailable" });
+      return saved;
+    });
+  }),
+
   updateProfile: protectedProcedure.input(z.object({
     name: z.string().min(2).optional(),
     zone: z.string().optional(),
@@ -699,8 +861,6 @@ export const dropiAuthRouter = router({
   })).mutation(async ({ input, ctx }) => {
     const db2 = await db.getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
-    const { users } = await import("../drizzle/schema");
-    const { eq } = await import("drizzle-orm");
     const updateData: Record<string, any> = {};
     if (input.name) updateData.name = input.name;
     if (input.zone !== undefined) updateData.zone = input.zone;

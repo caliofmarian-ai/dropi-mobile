@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, AppState, FlatList, Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { inferRouterOutputs } from "@trpc/server";
 import { ScreenContainer } from "@/components/screen-container";
+import { MarketplaceReadError } from "@/components/marketplace-read-error";
+import { CommunityFoodAcknowledgement } from "@/components/community-food-acknowledgement";
+import { getApiBaseUrl } from "@/constants/oauth";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
-import { communityOfferExpiryLabel, visibleCommunityOffers } from "@/lib/community-offer-visibility";
+import { formatStoredCommunityOfferPrice } from "@/lib/community-offer-pricing";
+import { communityOfferConditionLabel, communityOfferExpiryLabel, communityOfferFoodFields, visibleCommunityOffers } from "@/lib/community-offer-visibility";
 import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
+import { publicCommunityOfferPhotoUris } from "@/lib/p2p-media-url";
 import { trpc } from "@/lib/trpc";
 import type { AppRouter } from "@/server/routers";
 import { getMarketplaceCategoryPolicy, MARKETPLACE_CATEGORY_POLICIES } from "@/shared/marketplace-policy";
@@ -26,32 +32,46 @@ type MarketplaceProduct = {
 
 type CommunityOffer = inferRouterOutputs<AppRouter>["p2p"]["publicCommunityOffers"]["offers"][number];
 
-function CommunityFoodDisclosure({ offer, checking, unavailableMessage, onRetry, onClose }: {
+function CommunityOfferPhoto({ uri, number }: { uri: string; number: number }) {
+  const [failed, setFailed] = useState(false);
+  return failed ? (
+    <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center" onPress={() => setFailed(false)}>
+      <Text className="font-semibold text-primary">Retry photo {number}</Text>
+    </TouchableOpacity>
+  ) : (
+    <Image
+      accessible
+      accessibilityLabel={`Seller photo ${number}`}
+      source={{ uri }}
+      cachePolicy="none"
+      contentFit="contain"
+      style={{ height: 240, width: "100%", marginTop: 8 }}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+function CommunityOfferDetails({ offer, checking, unavailableMessage, onRetry, onClose, onRecheck }: {
   offer: CommunityOffer | undefined;
   checking: boolean;
   unavailableMessage: string;
   onRetry?: () => void;
   onClose: () => void;
+  onRecheck: () => void;
 }) {
   const colors = useColors();
-  const declarations = offer?.foodSafety;
-  const fields = [
-    { label: "Ingredients", value: declarations?.ingredients, required: true },
-    { label: "Allergens", value: declarations?.allergens, required: true },
-    { label: "Storage and handling", value: declarations?.storageInstructions, required: true },
-    { label: "Use-by or consumption date", value: declarations?.useByDate, required: offer?.itemCondition === "prepared" },
-  ].map(({ label, value, required }) => ({
-    label,
-    required,
-    value: typeof value === "string" ? value.trim() : "",
-  })).filter(({ required, value }) => required || value);
+  const { user, isDemo, isPhantom } = useDropiAuth();
+  const category = offer?.category ? getMarketplaceCategoryPolicy(offer.category) : null;
+  const isFood = category?.id === "food-groceries";
+  const fields = communityOfferFoodFields(offer?.foodSafety, offer?.itemCondition);
   const hasMissingDeclarations = fields.some(({ value }) => !value);
+  const photos = publicCommunityOfferPhotoUris(offer?.imageUrls, getApiBaseUrl());
 
   return (
     <Modal animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} accessibilityViewIsModal>
         <View className="flex-row items-center gap-4 border-b border-border px-5 py-3">
-          <Text accessibilityRole="header" className="flex-1 text-lg font-bold text-foreground">Food declarations</Text>
+          <Text accessibilityRole="header" className="flex-1 text-lg font-bold text-foreground">Community offer details</Text>
           <TouchableOpacity accessibilityRole="button" onPress={onClose} className="min-h-11 justify-center px-2">
             <Text className="font-semibold text-primary">Close</Text>
           </TouchableOpacity>
@@ -63,18 +83,45 @@ function CommunityFoodDisclosure({ offer, checking, unavailableMessage, onRetry,
             <>
               <Text accessibilityRole="header" className="text-xl font-bold text-foreground">{offer.title}</Text>
               <Text className="mt-1 text-sm text-muted">{communityOfferExpiryLabel(offer.expiresAt)}</Text>
-              <Text className="mt-2 text-sm text-muted">Food information provided by the seller.</Text>
-              {hasMissingDeclarations && (
-                <Text accessibilityLiveRegion="polite" className="mt-3 text-sm font-semibold text-foreground">
-                  Some required food declarations are missing. Treat the missing details as unknown.
-                </Text>
+              {category && <Text className="mt-1 text-sm text-muted">{category.label}</Text>}
+              <View className="mt-3">
+                <Text className="text-sm font-semibold text-foreground">Item condition</Text>
+                <Text className="mt-1 text-sm text-foreground">{communityOfferConditionLabel(offer.itemCondition)}</Text>
+              </View>
+              {!!offer.description?.trim() && (
+                <Text className="mt-3 text-sm text-foreground">{offer.description.trim()}</Text>
               )}
-              {fields.map(({ label, value }) => (
-                <View key={label} className="mt-4">
-                  <Text className="text-sm font-semibold text-foreground">{label}</Text>
-                  <Text className="mt-1 text-sm text-foreground">{value || "Not provided"}</Text>
-                </View>
-              ))}
+              {isFood && (
+                <>
+                  <Text accessibilityRole="header" className="mt-4 font-semibold text-foreground">Food declarations</Text>
+                  <Text className="mt-2 text-sm text-muted">Food information provided by the seller.</Text>
+                  {hasMissingDeclarations && (
+                    <Text accessibilityLiveRegion="polite" className="mt-3 text-sm font-semibold text-foreground">
+                      Some required food declarations are missing. Treat the missing details as unknown.
+                    </Text>
+                  )}
+                  {fields.map(({ label, value }) => (
+                    <View key={label} className="mt-4">
+                      <Text className="text-sm font-semibold text-foreground">{label}</Text>
+                      <Text className="mt-1 text-sm text-foreground">{value || "Not provided"}</Text>
+                    </View>
+                  ))}
+                  {!isDemo && !isPhantom && user?.dropiRole === "customer" && user.channel === "C1"
+                    && offer.foodDisclosureRevision && !hasMissingDeclarations && (
+                      <CommunityFoodAcknowledgement
+                        key={`${user.id}:${offer.zone}:${offer.id}:${offer.foodDisclosureRevision}`}
+                        listingId={offer.id}
+                        viewerId={user.id}
+                        zone={offer.zone}
+                        disclosureRevision={offer.foodDisclosureRevision}
+                        onRecheck={onRecheck}
+                      />
+                    )}
+                </>
+              )}
+              <Text accessibilityRole="header" className="mt-4 font-semibold text-foreground">Seller photos</Text>
+              {photos.length === 0 && <Text className="mt-1 text-sm text-muted">No photos available.</Text>}
+              {photos.map((uri, index) => <CommunityOfferPhoto key={uri} uri={uri} number={index + 1} />)}
             </>
           ) : (
             <View>
@@ -142,7 +189,7 @@ export default function MarketplaceScreen() {
   const router = useRouter();
   const { user } = useDropiAuth();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [foodOfferSelection, setFoodOfferSelection] = useState<{ id: number; zone: string; viewerId: number } | null>(null);
+  const [offerSelection, setOfferSelection] = useState<{ id: number; zone: string; viewerId: number } | null>(null);
   const [offerClock, setOfferClock] = useState(Date.now);
   const zone = user?.zone?.trim() || "";
   const viewerId = user?.id;
@@ -156,32 +203,30 @@ export default function MarketplaceScreen() {
     { enabled: Boolean(zone) },
   );
   const { refetch: refetchCommunityOffers } = communityQuery;
-  const openFoodOfferId = foodOfferSelection?.zone === zone && foodOfferSelection.viewerId === viewerId
-    ? foodOfferSelection.id
+  const openOfferId = offerSelection?.zone === zone && offerSelection.viewerId === viewerId
+    ? offerSelection.id
     : null;
-  const foodOfferQuery = trpc.p2p.publicCommunityOffers.useQuery(
-    { zone, listingId: openFoodOfferId ?? undefined, limit: 1, offset: 0 },
-    { enabled: Boolean(zone) && openFoodOfferId !== null, refetchOnMount: "always", staleTime: 0 },
+  const offerDetailQuery = trpc.p2p.publicCommunityOffers.useQuery(
+    { zone, listingId: openOfferId ?? undefined, limit: 1, offset: 0 },
+    { enabled: Boolean(zone) && openOfferId !== null, refetchOnMount: "always", staleTime: 0 },
   );
-  const { refetch: refetchFoodOffer } = foodOfferQuery;
+  const { refetch: refetchOfferDetail } = offerDetailQuery;
   const communityUnavailable = communityQuery.isError || communityQuery.isPaused;
   const communityRefreshing = communityQuery.isFetching;
-  const foodOfferUnavailable = foodOfferQuery.isError || foodOfferQuery.isPaused;
+  const offerDetailUnavailable = offerDetailQuery.isError || offerDetailQuery.isPaused;
 
-  const products = (productsQuery.data?.products || []) as MarketplaceProduct[];
+  const productsUnavailable = productsQuery.isError || productsQuery.isPaused;
+  const catalogue = productsQuery.isSuccess && !productsUnavailable ? productsQuery.data : undefined;
+  const products: MarketplaceProduct[] = catalogue?.products ?? [];
   const { offers: communityOffers, nextExpiry: listExpiry } = visibleCommunityOffers(
     communityQuery.isSuccess && !communityUnavailable ? communityQuery.data.offers : [],
     Math.max(offerClock, communityQuery.dataUpdatedAt),
   );
-  const { offers: [selectedFoodOffer], nextExpiry: panelExpiry } = visibleCommunityOffers(
-    foodOfferQuery.isSuccess && !foodOfferUnavailable
-      ? foodOfferQuery.data.offers.filter((offer) =>
-        offer.id === openFoodOfferId &&
-        offer.category &&
-        getMarketplaceCategoryPolicy(offer.category)?.id === "food-groceries",
-      )
+  const { offers: [selectedOffer], nextExpiry: panelExpiry } = visibleCommunityOffers(
+    offerDetailQuery.isSuccess && !offerDetailUnavailable
+      ? offerDetailQuery.data.offers.filter((offer) => offer.id === openOfferId)
       : [],
-    Math.max(offerClock, foodOfferQuery.dataUpdatedAt),
+    Math.max(offerClock, offerDetailQuery.dataUpdatedAt),
   );
   const nextExpiry = Math.min(listExpiry ?? Infinity, panelExpiry ?? Infinity);
 
@@ -198,7 +243,7 @@ export default function MarketplaceScreen() {
     setOfferClock(Date.now());
     void refetchCommunityOffers({ cancelRefetch: false });
     // The selection belongs to this visit and to the account and zone it opened in.
-    return () => setFoodOfferSelection(null);
+    return () => setOfferSelection(null);
   }, [zone, viewerId, refetchCommunityOffers]));
 
   useFocusEffect(useCallback(() => {
@@ -206,19 +251,19 @@ export default function MarketplaceScreen() {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "active") return;
       setOfferClock(Date.now());
-      if (openFoodOfferId !== null) {
-        void refetchFoodOffer({ cancelRefetch: false });
+      if (openOfferId !== null) {
+        void refetchOfferDetail({ cancelRefetch: false });
       } else {
         void refetchCommunityOffers({ cancelRefetch: false });
       }
     });
     return () => subscription.remove();
-  }, [zone, openFoodOfferId, refetchCommunityOffers, refetchFoodOffer]));
+  }, [zone, openOfferId, refetchCommunityOffers, refetchOfferDetail]));
 
-  function closeFoodDisclosure() {
+  function closeOfferDetails() {
     setOfferClock(Date.now());
     void refetchCommunityOffers({ cancelRefetch: false });
-    setFoodOfferSelection(null);
+    setOfferSelection(null);
   }
 
   return (
@@ -240,7 +285,9 @@ export default function MarketplaceScreen() {
               <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: colors.primary + "10", borderRadius: 10, padding: 10 }}>
                 <Text style={{ fontSize: 14 }}>📍</Text>
                 <Text style={{ fontSize: 12, color: colors.primary, fontWeight: "600", marginLeft: 6 }}>{zone}</Text>
-                <Text style={{ fontSize: 11, color: colors.muted, marginLeft: 8 }}>• {productsQuery.data?.total || 0} available products</Text>
+                {catalogue && (
+                  <Text style={{ fontSize: 11, color: colors.muted, marginLeft: 8 }}>• {catalogue.total} available products</Text>
+                )}
               </View>
             </View>
 
@@ -309,29 +356,34 @@ export default function MarketplaceScreen() {
                     <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 0.5, borderColor: colors.border }}>
                       <Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text>
                       <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{offer.offerType.replace("_", " ")} • {communityOfferExpiryLabel(offer.expiresAt)}</Text>
-                      {offer.offerType === "fixed_price" && offer.fixedPrice != null && (
-                        <Text style={{ color: colors.primary, fontWeight: "700", marginTop: 4 }}>{offer.currency} {Number(offer.fixedPrice).toFixed(2)}</Text>
+                      {offer.offerType === "fixed_price" && (
+                        <Text style={{ color: colors.primary, fontWeight: "700", marginTop: 4 }}>{formatStoredCommunityOfferPrice(offer.fixedPrice, offer.currency) ?? "Offer price unavailable"}</Text>
                       )}
-                      {offer.category && getMarketplaceCategoryPolicy(offer.category)?.id === "food-groceries" && (
-                        <TouchableOpacity
-                          accessibilityRole="button"
-                          accessibilityLabel={`View food declarations for ${offer.title}`}
-                          onPress={() => {
-                            if (viewerId == null) return;
-                            setOfferClock(Date.now());
-                            setFoodOfferSelection({ id: offer.id, zone, viewerId });
-                          }}
-                          className="mt-2 min-h-11 self-start justify-center"
-                        >
-                          <Text className="text-sm font-semibold text-primary">View food declarations</Text>
-                        </TouchableOpacity>
-                      )}
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`View offer details for ${offer.title}`}
+                        onPress={() => {
+                          if (viewerId == null) return;
+                          setOfferClock(Date.now());
+                          setOfferSelection({ id: offer.id, zone, viewerId });
+                        }}
+                        className="mt-2 min-h-11 self-start justify-center"
+                      >
+                        <Text className="text-sm font-semibold text-primary">View offer details</Text>
+                      </TouchableOpacity>
                     </View>
                   ))}
                 </View>
               )}
-              ListEmptyComponent={productsQuery.isLoading ? (
-                <ActivityIndicator style={{ marginTop: 30 }} />
+              ListEmptyComponent={productsUnavailable ? (
+                <MarketplaceReadError
+                  message="Marketplace products could not be loaded."
+                  retryLabel="Retry products"
+                  retrying={productsQuery.isFetching}
+                  onRetry={() => void productsQuery.refetch({ cancelRefetch: false })}
+                />
+              ) : productsQuery.isPending ? (
+                <ActivityIndicator accessibilityLabel="Loading products" style={{ marginTop: 30 }} />
               ) : (
                 <View style={{ alignItems: "center", paddingTop: 40 }}>
                   <Text style={{ fontSize: 36 }}>🔍</Text>
@@ -342,13 +394,14 @@ export default function MarketplaceScreen() {
           </>
         )}
       </View>
-      {zone && openFoodOfferId !== null && (
-        <CommunityFoodDisclosure
-          offer={selectedFoodOffer}
-          checking={!foodOfferQuery.isPaused && (foodOfferQuery.isPending || foodOfferQuery.isFetching)}
-          unavailableMessage={foodOfferUnavailable ? "This offer could not be checked." : "This offer is no longer available."}
-          onRetry={foodOfferUnavailable ? () => void refetchFoodOffer({ cancelRefetch: false }) : undefined}
-          onClose={closeFoodDisclosure}
+      {zone && openOfferId !== null && (
+        <CommunityOfferDetails
+          offer={selectedOffer}
+          checking={!offerDetailQuery.isPaused && (offerDetailQuery.isPending || offerDetailQuery.isFetching)}
+          unavailableMessage={offerDetailUnavailable ? "This offer could not be checked." : "This offer is no longer available."}
+          onRetry={offerDetailUnavailable ? () => void refetchOfferDetail({ cancelRefetch: false }) : undefined}
+          onClose={closeOfferDetails}
+          onRecheck={() => void refetchOfferDetail({ cancelRefetch: false })}
         />
       )}
     </ScreenContainer>

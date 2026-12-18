@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lte, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { p2pCommunityListings, p2pListingMedia, p2pParcelRequests } from "../drizzle/p2p-schema";
 import {
@@ -14,17 +14,34 @@ import {
   normalizeMarketplaceCategory,
   normalizeMarketplaceZone,
 } from "../shared/marketplace-policy";
+import { auditLogs, users } from "../drizzle/schema";
+import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
 import { PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
+import { FIAT_CURRENCIES } from "../shared/fiat-currency";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
-import { buildAuditAttribution, type AuditSessionLike } from "./audit-policy";
-import { createAuditLog, getDb } from "./db";
+import type { TrpcContext } from "./_core/context";
+import { buildAuditAttribution } from "./audit-policy";
+import { getDb } from "./db";
 import {
   assertP2pActiveListingLimit,
   assertP2pActor,
   assertPrivateParcel,
+  communityOfferCategoryEligible,
+  hasValidCommunityOfferPrice,
+  hasPersonalParcelSession,
   normalizeP2pCommunityOffer,
+  privateParcelLocationSchema,
 } from "./p2p-policy";
-import { p2pMediaPath } from "./p2p-media";
+import { COMMUNITY_OFFER_PHOTO_CONTENT_TYPE, p2pMediaPath, renderCommunityOfferPhoto } from "./p2p-media";
+import { communityFoodDisclosure, readCommunityFoodAcknowledgement, saveCommunityFoodAcknowledgement } from "./community-food-acknowledgement";
+
+const communityFoodAcknowledgementTargetSchema = z.object({
+  listingId: z.number().int().positive(),
+  viewerId: z.number().int().positive(),
+  zone: z.string().trim().min(1).max(100),
+  disclosureRevision: z.string().regex(/^[a-f0-9]{64}$/),
+  policyVersion: z.string().trim().min(1).max(80),
+});
 
 const listingImageSchema = z.object({
   fileBase64: z.string().min(1),
@@ -49,7 +66,7 @@ const foodSafetySchema = z.object({
 
 type PreparedListingImage = {
   mediaUid: string;
-  contentType: "image/jpeg" | "image/png" | "image/webp";
+  contentType: typeof COMMUNITY_OFFER_PHOTO_CONTENT_TYPE;
   byteLength: number;
   dataBase64: string;
 };
@@ -64,152 +81,216 @@ function actorFromContext(user: any) {
   };
 }
 
-async function audit(input: {
-  user: any;
-  session?: AuditSessionLike;
-  action: string;
-  resourceType: string;
-  resourceId: string;
-  details?: Record<string, unknown>;
-  severity?: "info" | "warning" | "critical";
-}) {
-  const attribution = buildAuditAttribution("C1", input.session);
-  await createAuditLog({
-    userId: Number(input.user.id),
-    userRole: String(input.user.dropiRole || "customer"),
-    action: input.action,
-    resourceType: input.resourceType,
-    resourceId: input.resourceId,
-    details: input.details || null,
-    severity: input.severity || "info",
-    channel: attribution.channel,
-    isPhantomMode: attribution.isPhantomMode,
-    phantomAdminId: attribution.phantomAdminId,
-    isAIAction: Boolean(input.user.isAIAgent),
-  });
-}
-
-function prepareListingImages(images: z.infer<typeof listingImageSchema>[]): PreparedListingImage[] {
-  return images.map((image) => {
+async function prepareListingImages(images: z.infer<typeof listingImageSchema>[]): Promise<PreparedListingImage[]> {
+  const prepared: PreparedListingImage[] = [];
+  for (const [index, image] of images.entries()) {
+    const label = `Photo ${index + 1}`;
+    if (image.fileBase64.length > 4 * Math.ceil(MARKETPLACE_MAX_IMAGE_BYTES / 3)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `${label} exceeds 2 MB. Choose a smaller photo.` });
+    }
     const buffer = Buffer.from(image.fileBase64, "base64");
     if (buffer.length <= 0 || buffer.length > MARKETPLACE_MAX_IMAGE_BYTES) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "Each listing image must be between 1 byte and 2 MB." });
+      throw new TRPCError({ code: "BAD_REQUEST", message: `${label} must be a readable file up to 2 MB.` });
     }
-    return {
+
+    let photo: Buffer;
+    try {
+      photo = await renderCommunityOfferPhoto(buffer);
+    } catch (cause) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `${label} could not be prepared. Replace it with a readable JPEG, PNG or WebP photo.`,
+        cause,
+      });
+    }
+    if (photo.length > MARKETPLACE_MAX_IMAGE_BYTES) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `${label} is too large after processing. Choose a smaller photo.` });
+    }
+    prepared.push({
       mediaUid: randomUUID(),
-      contentType: image.contentType,
-      byteLength: buffer.length,
-      dataBase64: buffer.toString("base64"),
-    };
-  });
+      contentType: COMMUNITY_OFFER_PHOTO_CONTENT_TYPE,
+      byteLength: photo.length,
+      dataBase64: photo.toString("base64"),
+    });
+  }
+  return prepared;
 }
 
-export const p2pRouter = router({
-  createCommunityOffer: protectedProcedure
-    .input(z.object({
-      viewerId: z.number().int().positive().optional(),
-      title: z.string().trim().min(2).max(200),
-      description: z.string().trim().max(2000).optional(),
-      offerType: z.enum(["donation", "free_transfer", "fixed_price"]),
-      fixedPrice: z.number().positive().optional(),
-      currency: z.string().length(3).optional(),
-      expiresAt: z.coerce.date(),
-      zone: z.string().trim().min(1).max(100),
-      category: z.string().trim().min(1).max(100),
-      itemCondition: z.enum(["new", "used", "prepared", "other"]),
-      images: z.array(listingImageSchema).min(1).max(MARKETPLACE_MAX_LISTING_IMAGES),
-      foodSafety: foodSafetySchema.optional(),
-      attestation: listingAttestationSchema,
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const actor = actorFromContext(ctx.user);
-      assertP2pActor(actor);
-      if (input.viewerId !== undefined && input.viewerId !== actor.id) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "The active account changed. Start a new Community Offer from the current account." });
-      }
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      const zone = normalizeMarketplaceZone(input.zone);
-      const category = normalizeMarketplaceCategory(input.category);
-      assertMarketplaceListingAttestation(input.attestation);
+const communityOfferSubmissionInput = z.object({
+  viewerId: z.number().int().positive().optional(),
+  title: z.string().trim().min(2).max(200),
+  description: z.string().trim().max(2000).optional(),
+  offerType: z.enum(["donation", "free_transfer", "fixed_price"]),
+  fixedPrice: z.number().positive().optional(),
+  currency: z.string().length(3).optional(),
+  expiresAt: z.coerce.date(),
+  zone: z.string().trim().min(1).max(100),
+  category: z.string().trim().min(1).max(100),
+  itemCondition: z.enum(["new", "used", "prepared", "other"]),
+  images: z.array(listingImageSchema).min(1).max(MARKETPLACE_MAX_LISTING_IMAGES),
+  foodSafety: foodSafetySchema.optional(),
+  attestation: listingAttestationSchema,
+});
 
-      if (actor.zone && normalizeMarketplaceZone(actor.zone).toLowerCase() !== zone.toLowerCase()) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Community offers must use the account operating zone." });
-      }
-      if (isFoodMarketplaceCategory(category)) {
-        if (!input.foodSafety) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "Food and grocery listings require ingredients, allergen and storage information." });
-        }
-        if (input.itemCondition === "prepared" && !input.foodSafety.useByDate?.trim()) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "Prepared food listings require a use-by or consumption date." });
-        }
-      }
+type CommunityOfferConfirmation = {
+  listingId: number;
+  status: typeof p2pCommunityListings.$inferSelect["status"];
+  savedPrice?: { amount: string; currency: string };
+  recovered?: true;
+};
 
-      const [countRow] = await db.select({ count: sql<number>`count(*)` })
-        .from(p2pCommunityListings)
-        .where(and(
-          eq(p2pCommunityListings.ownerId, actor.id),
-          inArray(p2pCommunityListings.status, ["pending_review", "approved"]),
-          gt(p2pCommunityListings.expiresAt, new Date()),
-        ));
-      assertP2pActiveListingLimit(Number(countRow?.count || 0));
+const communityOfferAttempt = z.string().regex(/^[a-z0-9-]{24,64}$/);
 
-      const normalized = normalizeP2pCommunityOffer({
-        offerType: input.offerType,
-        fixedPrice: input.fixedPrice,
-        currency: input.currency,
-        expiresAt: input.expiresAt,
-      });
-      const preparedImages = prepareListingImages(input.images);
-      const imageUrls = preparedImages.map((image) => p2pMediaPath(image.mediaUid));
-      const attestedAt = new Date();
+function requireCommunityOfferAttempt(ctx: TrpcContext, viewerId: number, attemptId: string) {
+  if (!hasPersonalParcelSession(ctx) || ctx.user?.id !== viewerId) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Submission checks require your own account session." });
+  }
+  if (!ctx.user.isActive || ctx.user.channel !== "C1" || ctx.user.dropiRole !== "customer") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Submission checks require an active Channel 1 customer account." });
+  }
+  return createHash("sha256").update(`dropi:community-offer:v1:${viewerId}:${attemptId}`).digest("hex");
+}
 
-      const listingId = await db.transaction(async (tx) => {
-        const inserted = await tx.insert(p2pCommunityListings).values({
-          ownerId: actor.id,
-          title: input.title,
-          description: input.description || null,
-          offerType: input.offerType,
-          fixedPrice: normalized.fixedPrice,
-          currency: normalized.currency,
-          zone,
-          category,
-          itemCondition: input.itemCondition,
-          imageUrls,
-          foodSafety: isFoodMarketplaceCategory(category) ? input.foodSafety! : null,
-          attestationData: input.attestation,
-          policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
-          attestedAt,
-          status: "pending_review",
-          expiresAt: normalized.expiresAt,
-        }).$returningId();
-        const createdListingId = inserted[0]?.id;
-        if (!createdListingId) {
-          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Offer could not be created" });
-        }
+async function findCommunityOfferSubmission(
+  db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
+  ownerId: number,
+  attemptHash: string,
+): Promise<CommunityOfferConfirmation | null> {
+  const [offer] = await db.select({
+    listingId: p2pCommunityListings.id,
+    status: p2pCommunityListings.status,
+    amount: p2pCommunityListings.fixedPrice,
+    currency: p2pCommunityListings.currency,
+  }).from(auditLogs).innerJoin(p2pCommunityListings, and(
+    // IDs and attempt fingerprints use byte equality across database collations.
+    sql`cast(${auditLogs.resourceId} as binary) = cast(${p2pCommunityListings.id} as binary)`,
+    eq(p2pCommunityListings.ownerId, ownerId),
+  )).where(and(
+    eq(auditLogs.userId, ownerId),
+    eq(auditLogs.action, "p2p.community_offer.created"),
+    eq(auditLogs.resourceType, "p2p_community_offer"),
+    sql`cast(JSON_UNQUOTE(JSON_EXTRACT(${auditLogs.details}, '$.attemptHash')) as binary) = cast(${attemptHash} as binary)`,
+  )).limit(1);
+  if (!offer) return null;
+  const { listingId, status, amount, currency } = offer;
+  return { listingId, status, ...(amount !== null ? { savedPrice: { amount, currency } } : {}) };
+}
 
-        await tx.insert(p2pListingMedia).values(preparedImages.map((image) => ({
-          mediaUid: image.mediaUid,
-          listingId: createdListingId,
-          ownerId: actor.id,
-          contentType: image.contentType,
-          byteLength: image.byteLength,
-          dataBase64: image.dataBase64,
-        })));
+async function createCommunityOffer(
+  ctx: TrpcContext,
+  input: z.infer<typeof communityOfferSubmissionInput>,
+  attemptHash?: string,
+): Promise<CommunityOfferConfirmation> {
+  const actor = actorFromContext(ctx.user);
+  assertP2pActor(actor);
+  if (input.viewerId !== undefined && input.viewerId !== actor.id) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "The active account changed. Start a new Community Offer from the current account." });
+  }
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+  if (attemptHash) {
+    const saved = await findCommunityOfferSubmission(db, actor.id, attemptHash);
+    if (saved) return { ...saved, recovered: true };
+  }
+  const zone = normalizeMarketplaceZone(input.zone);
+  const category = normalizeMarketplaceCategory(input.category);
+  assertMarketplaceListingAttestation(input.attestation);
 
-        if (normalized.expiresAt <= new Date()) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "The offer expiry passed while saving. Choose a future date and try again." });
-        }
+  if (actor.zone && normalizeMarketplaceZone(actor.zone).toLowerCase() !== zone.toLowerCase()) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Community offers must use the account operating zone." });
+  }
+  if (isFoodMarketplaceCategory(category)) {
+    if (!input.foodSafety) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Food and grocery listings require ingredients, allergen and storage information." });
+    }
+    if (input.itemCondition === "prepared" && !input.foodSafety.useByDate?.trim()) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Prepared food listings require a use-by or consumption date." });
+    }
+  }
 
-        return createdListingId;
-      });
+  let normalized: ReturnType<typeof normalizeP2pCommunityOffer>;
+  try {
+    normalized = normalizeP2pCommunityOffer(input);
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    throw new TRPCError({ code: "BAD_REQUEST", message: error.message, cause: error });
+  }
+  const preparedImages = await prepareListingImages(input.images);
+  const imageUrls = preparedImages.map((image) => p2pMediaPath(image.mediaUid));
+  const attestedAt = new Date();
 
-      await audit({
-        user: ctx.user,
-        session: ctx.session,
+  return db.transaction(async (tx): Promise<CommunityOfferConfirmation> => {
+    // Serialize submissions and erasure for this account before reading the active set.
+    const [owner] = await tx.select({
+      isActive: users.isActive,
+      dropiRole: users.dropiRole,
+      channel: users.channel,
+      zone: users.zone,
+    }).from(users).where(eq(users.id, actor.id)).for("update");
+    if (!owner?.isActive || owner.dropiRole !== "customer" || owner.channel !== "C1"
+      || (owner.zone && normalizeMarketplaceZone(owner.zone).toLowerCase() !== zone.toLowerCase())) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Community offers must use the active customer account and its operating zone." });
+    }
+
+    if (attemptHash) {
+      const saved = await findCommunityOfferSubmission(tx, actor.id, attemptHash);
+      if (saved) return { ...saved, recovered: true };
+    }
+
+    const [countRow] = await tx.select({ count: sql<number>`count(*)` })
+      .from(p2pCommunityListings)
+      .where(and(
+        eq(p2pCommunityListings.ownerId, actor.id),
+        inArray(p2pCommunityListings.status, ["pending_review", "approved"]),
+        gt(p2pCommunityListings.expiresAt, new Date()),
+      ));
+    try {
+      assertP2pActiveListingLimit(Number(countRow?.count ?? 0));
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      throw new TRPCError({ code: "CONFLICT", message: error.message, cause: error });
+    }
+
+    const inserted = await tx.insert(p2pCommunityListings).values({
+      ownerId: actor.id,
+      title: input.title,
+      description: input.description || null,
+      offerType: input.offerType,
+      fixedPrice: normalized.fixedPrice,
+      currency: normalized.currency,
+      zone,
+      category,
+      itemCondition: input.itemCondition,
+      imageUrls,
+      foodSafety: isFoodMarketplaceCategory(category) ? input.foodSafety! : null,
+      attestationData: input.attestation,
+      policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
+      attestedAt,
+      status: "pending_review",
+      expiresAt: normalized.expiresAt,
+    }).$returningId();
+    const createdListingId = inserted[0]?.id;
+    if (!createdListingId) {
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Offer could not be created" });
+    }
+
+    await tx.insert(p2pListingMedia).values(preparedImages.map((image) => ({
+      mediaUid: image.mediaUid,
+      listingId: createdListingId,
+      ownerId: actor.id,
+      contentType: image.contentType,
+      byteLength: image.byteLength,
+      dataBase64: image.dataBase64,
+    })));
+
+    try {
+      await tx.insert(auditLogs).values({
+        ...buildAuditAttribution("C1", ctx.session),
+        userId: actor.id,
+        userRole: actor.dropiRole || "customer",
         action: "p2p.community_offer.created",
         resourceType: "p2p_community_offer",
-        resourceId: String(listingId),
+        resourceId: String(createdListingId),
         details: {
           offerType: input.offerType,
           zone,
@@ -220,9 +301,144 @@ export const p2pRouter = router({
           policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
           attestedAt: attestedAt.toISOString(),
           expiresAt: input.expiresAt.toISOString(),
+          ...(attemptHash ? { attemptHash } : {}),
         },
+        severity: "info",
+        retentionClass: "operational",
+        isAIAction: Boolean(ctx.user?.isAIAgent),
       });
-      return { listingId, status: "pending_review" as const };
+    } catch (cause) {
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The offer submission could not be recorded. Try again.", cause });
+    }
+
+    if (normalized.expiresAt <= new Date()) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "The offer expiry passed while saving. Choose a future date and try again." });
+    }
+
+    return {
+      listingId: createdListingId,
+      status: "pending_review",
+      ...(normalized.fixedPrice !== null ? {
+        savedPrice: { amount: normalized.fixedPrice, currency: normalized.currency },
+      } : {}),
+    };
+  });
+}
+
+const privateParcelInput = z.object({
+  viewerId: z.number().int().positive().optional(),
+  pickupAddress: z.string().trim().min(1).max(1000),
+  deliveryAddress: z.string().trim().min(1).max(1000),
+  pickupLocation: privateParcelLocationSchema.optional(),
+  deliveryLocation: privateParcelLocationSchema.optional(),
+  packageDescription: z.string().trim().min(1).max(2000),
+  weightGrams: z.number().int().positive().max(PRIVATE_PARCEL_MAX_WEIGHT_GRAMS),
+  zone: z.string().trim().min(1).max(100),
+});
+
+async function createPrivateParcel(ctx: TrpcContext, input: z.infer<typeof privateParcelInput>, attemptId?: string) {
+  const actor = actorFromContext(ctx.user);
+  assertP2pActor(actor);
+  if (input.viewerId !== undefined && input.viewerId !== actor.id) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "The parcel draft belongs to a different account." });
+  }
+  if ((input.pickupLocation || input.deliveryLocation) &&
+      (input.viewerId !== actor.id || !hasPersonalParcelSession(ctx))) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Parcel locations require your own account session." });
+  }
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+  assertPrivateParcel(input);
+  const zone = normalizeMarketplaceZone(input.zone);
+  const requestUid = attemptId
+    ? createHash("sha256").update(`dropi:private-parcel:v1:${actor.id}:${attemptId}`).digest("hex").slice(0, 32)
+    : randomUUID();
+  // Erasure takes the same account lock before removing private parcels.
+  return db.transaction(async (tx) => {
+    const [owner] = await tx.select({
+      isActive: users.isActive,
+      dropiRole: users.dropiRole,
+      channel: users.channel,
+      zone: users.zone,
+    }).from(users).where(eq(users.id, actor.id)).for("update");
+    if (!owner?.isActive || owner.dropiRole !== "customer" || owner.channel !== "C1"
+      || (owner.zone && normalizeMarketplaceZone(owner.zone).toLowerCase() !== zone.toLowerCase())) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Private parcels require an active Marketplace customer account in its operating zone.",
+      });
+    }
+    // Concurrent attempts for this owner check for a saved parcel under the same lock.
+    if (attemptId) {
+      const [saved] = await tx.select().from(p2pParcelRequests)
+        .where(and(eq(p2pParcelRequests.ownerId, actor.id), eq(p2pParcelRequests.requestUid, requestUid))).limit(1);
+      if (saved) {
+        const samePoint = (stored: typeof saved.pickupLocation, requested: typeof input.pickupLocation) =>
+          stored?.latitude === requested?.latitude && stored?.longitude === requested?.longitude;
+        if (saved.pickupAddress !== input.pickupAddress || saved.deliveryAddress !== input.deliveryAddress
+          || !samePoint(saved.pickupLocation, input.pickupLocation) || !samePoint(saved.deliveryLocation, input.deliveryLocation)
+          || saved.packageDescription !== input.packageDescription || saved.weightGrams !== input.weightGrams || saved.zone !== zone) {
+          throw new TRPCError({ code: "CONFLICT", message: "This request reference belongs to a different parcel draft." });
+        }
+        return { requestId: saved.id, requestUid, status: saved.status };
+      }
+    }
+    const [inserted] = await tx.insert(p2pParcelRequests).values({
+      requestUid,
+      ownerId: actor.id,
+      pickupAddress: input.pickupAddress,
+      deliveryAddress: input.deliveryAddress,
+      pickupLocation: input.pickupLocation ?? null,
+      deliveryLocation: input.deliveryLocation ?? null,
+      packageDescription: input.packageDescription,
+      weightGrams: input.weightGrams,
+      zone,
+      status: "initiated",
+    }).$returningId();
+    const requestId = inserted?.id;
+    if (!requestId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Private parcel request could not be created" });
+    try {
+      await tx.insert(auditLogs).values({
+        ...buildAuditAttribution("C1", ctx.session),
+        userId: actor.id,
+        userRole: actor.dropiRole || "customer",
+        action: "p2p.private_parcel.created",
+        resourceType: "p2p_private_parcel",
+        resourceId: String(requestId),
+        details: { requestUid, zone, weightGrams: input.weightGrams },
+        severity: "info",
+        retentionClass: "operational",
+        isAIAction: Boolean(ctx.user?.isAIAgent),
+      });
+    } catch (cause) {
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Private parcel request could not be recorded", cause });
+    }
+    return { requestId, requestUid, status: "initiated" as const };
+  });
+}
+
+export const p2pRouter = router({
+  createCommunityOffer: protectedProcedure
+    .input(communityOfferSubmissionInput)
+    .mutation(({ ctx, input }) => createCommunityOffer(ctx, input)),
+
+  // A separate entry point prevents older servers from silently stripping the attempt ID.
+  createCommunityOfferWithReceipt: protectedProcedure
+    .input(communityOfferSubmissionInput.extend({
+      viewerId: z.number().int().positive(),
+      attemptId: communityOfferAttempt,
+    }))
+    .mutation(({ ctx, input }) => createCommunityOffer(ctx, input,
+      requireCommunityOfferAttempt(ctx, input.viewerId, input.attemptId),
+    )),
+
+  myCommunityOfferSubmissionReceipt: protectedProcedure
+    .input(z.object({ viewerId: z.number().int().positive(), attemptId: communityOfferAttempt }))
+    .query(async ({ ctx, input }) => {
+      const attemptHash = requireCommunityOfferAttempt(ctx, input.viewerId, input.attemptId);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Offer submission check is unavailable." });
+      return findCommunityOfferSubmission(db, input.viewerId, attemptHash);
     }),
 
   myCommunityOffers: protectedProcedure
@@ -239,7 +455,7 @@ export const p2pRouter = router({
       }
       return db.select().from(p2pCommunityListings)
         .where(eq(p2pCommunityListings.ownerId, actor.id))
-        .orderBy(desc(p2pCommunityListings.createdAt));
+        .orderBy(desc(p2pCommunityListings.createdAt), desc(p2pCommunityListings.id));
     }),
 
   closeCommunityOffer: protectedProcedure
@@ -253,20 +469,53 @@ export const p2pRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const ownerFilter = and(eq(p2pCommunityListings.id, input.listingId), eq(p2pCommunityListings.ownerId, actor.id));
-      const [result] = await db.update(p2pCommunityListings).set({ status: "closed" }).where(and(
-        ownerFilter,
-        inArray(p2pCommunityListings.status, ["pending_review", "approved"]),
-      ));
-      if (result.affectedRows !== 1) {
-        const [listing] = await db.select({ status: p2pCommunityListings.status }).from(p2pCommunityListings)
-          .where(ownerFilter)
-          .limit(1);
-        if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
-        if (listing.status === "closed") return { success: true };
-        throw new TRPCError({ code: "CONFLICT", message: "This offer has changed and can no longer be closed." });
-      }
-      await audit({ user: ctx.user, session: ctx.session, action: "p2p.community_offer.closed", resourceType: "p2p_community_offer", resourceId: String(input.listingId) });
-      return { success: true };
+      return db.transaction(async (tx) => {
+        const [result] = await tx.update(p2pCommunityListings).set({ status: "closed" }).where(and(
+          ownerFilter,
+          inArray(p2pCommunityListings.status, ["pending_review", "approved"]),
+        ));
+        if (result.affectedRows !== 1) {
+          const [listing] = await tx.select({ status: p2pCommunityListings.status }).from(p2pCommunityListings)
+            .where(ownerFilter)
+            .limit(1);
+          if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
+          if (listing.status === "closed") return { success: true };
+          throw new TRPCError({ code: "CONFLICT", message: "This offer has changed and can no longer be closed." });
+        }
+
+        try {
+          await tx.insert(auditLogs).values({
+            ...buildAuditAttribution("C1", ctx.session),
+            userId: actor.id,
+            userRole: actor.dropiRole || "customer",
+            action: "p2p.community_offer.closed",
+            resourceType: "p2p_community_offer",
+            resourceId: String(input.listingId),
+            severity: "info",
+            retentionClass: "operational",
+            isAIAction: Boolean(ctx.user?.isAIAgent),
+          });
+        } catch (cause) {
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The offer closure could not be recorded. Try again.", cause });
+        }
+        return { success: true };
+      });
+    }),
+
+  acknowledgeCommunityFood: protectedProcedure
+    .input(communityFoodAcknowledgementTargetSchema.extend({ acknowledged: z.literal(true) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Food acknowledgements are unavailable." });
+      return saveCommunityFoodAcknowledgement(db, ctx.user, ctx.session, input);
+    }),
+
+  myCommunityFoodAcknowledgement: protectedProcedure
+    .input(communityFoodAcknowledgementTargetSchema)
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Food acknowledgements are unavailable." });
+      return readCommunityFoodAcknowledgement(db, ctx.user, input);
     }),
 
   publicCommunityOffers: publicProcedure
@@ -280,80 +529,72 @@ export const p2pRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Community offers are unavailable." });
       const zone = normalizeMarketplaceZone(input.zone);
+      const asOf = new Date();
       const where = and(
         eq(p2pCommunityListings.status, "approved"),
         eq(p2pCommunityListings.zone, zone),
-        gt(p2pCommunityListings.expiresAt, new Date()),
+        gt(p2pCommunityListings.expiresAt, asOf),
+        communityOfferCategoryEligible,
+        // The DECIMAL column already enforces precision. Match the fixed-price
+        // guard used by moderation before limiting or counting the public rows.
+        or(
+          ne(p2pCommunityListings.offerType, "fixed_price"),
+          and(
+            gt(p2pCommunityListings.fixedPrice, "0.00"),
+            inArray(sql`cast(upper(trim(${p2pCommunityListings.currency})) as binary)`, FIAT_CURRENCIES.map(({ code }) => code)),
+          ),
+        ),
         input.listingId === undefined ? undefined : eq(p2pCommunityListings.id, input.listingId),
       );
-      const offers = await db.select({
-        id: p2pCommunityListings.id,
-        title: p2pCommunityListings.title,
-        description: p2pCommunityListings.description,
-        offerType: p2pCommunityListings.offerType,
-        fixedPrice: p2pCommunityListings.fixedPrice,
-        currency: p2pCommunityListings.currency,
-        zone: p2pCommunityListings.zone,
-        category: p2pCommunityListings.category,
-        itemCondition: p2pCommunityListings.itemCondition,
-        imageUrls: p2pCommunityListings.imageUrls,
-        foodSafety: p2pCommunityListings.foodSafety,
-        policyVersion: p2pCommunityListings.policyVersion,
-        expiresAt: p2pCommunityListings.expiresAt,
-        createdAt: p2pCommunityListings.createdAt,
-      }).from(p2pCommunityListings).where(where).orderBy(desc(p2pCommunityListings.createdAt)).limit(input.limit).offset(input.offset);
-      const [countRow] = await db.select({ count: sql<number>`count(*)` }).from(p2pCommunityListings).where(where);
-      return { offers, total: Number(countRow?.count || 0) };
+      const { offers, total } = await db.transaction(async (tx) => {
+        const offers = await tx.select({
+          id: p2pCommunityListings.id,
+          title: p2pCommunityListings.title,
+          description: p2pCommunityListings.description,
+          offerType: p2pCommunityListings.offerType,
+          fixedPrice: p2pCommunityListings.fixedPrice,
+          currency: p2pCommunityListings.currency,
+          zone: p2pCommunityListings.zone,
+          category: p2pCommunityListings.category,
+          itemCondition: p2pCommunityListings.itemCondition,
+          imageUrls: p2pCommunityListings.imageUrls,
+          foodSafety: p2pCommunityListings.foodSafety,
+          policyVersion: p2pCommunityListings.policyVersion,
+          // Required only to bind the disclosure revision. These private fields
+          // are removed before returning public discovery to the client.
+          ownerId: p2pCommunityListings.ownerId,
+          status: p2pCommunityListings.status,
+          attestedAt: p2pCommunityListings.attestedAt,
+          attestationData: p2pCommunityListings.attestationData,
+          expiresAt: p2pCommunityListings.expiresAt,
+          createdAt: p2pCommunityListings.createdAt,
+        }).from(p2pCommunityListings).where(where)
+          .orderBy(desc(p2pCommunityListings.createdAt), desc(p2pCommunityListings.id))
+          .limit(input.limit).offset(input.offset);
+        const [countRow] = await tx.select({ count: sql<number>`count(*)` }).from(p2pCommunityListings).where(where);
+        return { offers, total: Number(countRow?.count ?? 0) };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
+      return {
+        offers: offers.map((offer) => {
+          const foodDisclosureRevision = communityFoodDisclosure(offer, asOf)?.revision ?? null;
+          const { ownerId, status, attestedAt, attestationData, ...publicOffer } = offer;
+          return { ...publicOffer, foodDisclosureRevision };
+        }),
+        total,
+      };
     }),
 
   createPrivateParcel: protectedProcedure
-    .input(z.object({
-      viewerId: z.number().int().positive().optional(),
-      pickupAddress: z.string().trim().min(1).max(1000),
-      deliveryAddress: z.string().trim().min(1).max(1000),
-      packageDescription: z.string().trim().min(1).max(2000),
-      weightGrams: z.number().int().positive().max(PRIVATE_PARCEL_MAX_WEIGHT_GRAMS),
-      zone: z.string().trim().min(1).max(100),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const actor = actorFromContext(ctx.user);
-      assertP2pActor(actor);
-      if (input.viewerId !== undefined && input.viewerId !== actor.id) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "The parcel draft belongs to a different account." });
-      }
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      assertPrivateParcel(input);
-      const zone = normalizeMarketplaceZone(input.zone);
-      if (actor.zone && normalizeMarketplaceZone(actor.zone).toLowerCase() !== zone.toLowerCase()) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Private parcel must use the account operating zone." });
-      }
-      const requestUid = randomUUID();
-      const inserted = await db.insert(p2pParcelRequests).values({
-        requestUid,
-        ownerId: actor.id,
-        pickupAddress: input.pickupAddress,
-        deliveryAddress: input.deliveryAddress,
-        packageDescription: input.packageDescription,
-        weightGrams: input.weightGrams,
-        zone,
-        status: "initiated",
-      }).$returningId();
-      const requestId = inserted[0]?.id;
-      if (!requestId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Private parcel request could not be created" });
-      await audit({
-        user: ctx.user,
-        session: ctx.session,
-        action: "p2p.private_parcel.created",
-        resourceType: "p2p_private_parcel",
-        resourceId: String(requestId),
-        details: { requestUid, zone, weightGrams: input.weightGrams },
-      });
-      return { requestId, requestUid, status: "initiated" as const };
-    }),
+    .input(privateParcelInput)
+    .mutation(({ ctx, input }) => createPrivateParcel(ctx, input)),
+
+  // Older servers must reject this endpoint rather than silently discard its attempt ID.
+  createPrivateParcelWithReference: protectedProcedure
+    .input(privateParcelInput.extend({ viewerId: z.number().int().positive(), attemptId: communityOfferAttempt }))
+    .mutation(({ ctx, input }) => createPrivateParcel(ctx, input, input.attemptId)),
 
   myPrivateParcels: protectedProcedure
-    .input(z.object({ viewerId: z.number().int().positive() }).optional())
+    .input(z.object({ viewerId: z.number().int().positive(), includeLocations: z.boolean().optional() }).optional())
     .query(async ({ ctx, input }) => {
       const actor = actorFromContext(ctx.user);
       assertP2pActor(actor);
@@ -362,9 +603,17 @@ export const p2pRouter = router({
       }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Private parcels unavailable" });
-      return db.select().from(p2pParcelRequests)
+      const parcels = await db.select().from(p2pParcelRequests)
         .where(eq(p2pParcelRequests.ownerId, actor.id))
-        .orderBy(desc(p2pParcelRequests.createdAt));
+        .orderBy(desc(p2pParcelRequests.createdAt), desc(p2pParcelRequests.id));
+      if (!input?.includeLocations || !hasPersonalParcelSession(ctx)) {
+        return parcels.map((parcel) => ({ ...parcel, pickupLocation: null, deliveryLocation: null }));
+      }
+      return parcels.map((parcel) => ({
+        ...parcel,
+        pickupLocation: privateParcelLocationSchema.safeParse(parcel.pickupLocation).data ?? null,
+        deliveryLocation: privateParcelLocationSchema.safeParse(parcel.deliveryLocation).data ?? null,
+      }));
     }),
 
   cancelPrivateParcel: protectedProcedure
@@ -377,21 +626,34 @@ export const p2pRouter = router({
       }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      const [request] = await db.select().from(p2pParcelRequests)
-        .where(and(eq(p2pParcelRequests.id, input.requestId), eq(p2pParcelRequests.ownerId, actor.id)))
-        .limit(1);
-      if (!request) throw new TRPCError({ code: "NOT_FOUND", message: "Private parcel request not found" });
-      if (request.status !== "initiated") throw new TRPCError({ code: "BAD_REQUEST", message: "Only initiated private parcels can be cancelled" });
-      const [result] = await db.update(p2pParcelRequests).set({ status: "cancelled" }).where(and(
-        eq(p2pParcelRequests.id, request.id),
-        eq(p2pParcelRequests.ownerId, actor.id),
-        eq(p2pParcelRequests.status, "initiated"),
-      ));
-      if (result.affectedRows !== 1) {
-        throw new TRPCError({ code: "CONFLICT", message: "This private parcel changed. Check the refreshed history." });
-      }
-      await audit({ user: ctx.user, session: ctx.session, action: "p2p.private_parcel.cancelled", resourceType: "p2p_private_parcel", resourceId: String(request.id), severity: "warning" });
-      return { success: true };
+      const isAIAction = Boolean(ctx.user?.isAIAgent);
+      const ownerFilter = and(eq(p2pParcelRequests.id, input.requestId), eq(p2pParcelRequests.ownerId, actor.id));
+      return db.transaction(async (tx) => {
+        const [result] = await tx.update(p2pParcelRequests).set({ status: "cancelled" }).where(and(
+          ownerFilter,
+          eq(p2pParcelRequests.status, "initiated"),
+        ));
+        if (result.affectedRows !== 1) {
+          const [request] = await tx.select({ status: p2pParcelRequests.status })
+            .from(p2pParcelRequests).where(ownerFilter).limit(1);
+          if (!request) throw new TRPCError({ code: "NOT_FOUND", message: "Private parcel request not found" });
+          if (request.status === "cancelled") return { success: true };
+          throw new TRPCError({ code: "CONFLICT", message: "This private parcel changed. Check the refreshed history." });
+        }
+
+        await tx.insert(auditLogs).values({
+          ...buildAuditAttribution("C1", ctx.session),
+          userId: actor.id,
+          userRole: actor.dropiRole || "customer",
+          action: "p2p.private_parcel.cancelled",
+          resourceType: "p2p_private_parcel",
+          resourceId: String(input.requestId),
+          severity: "warning",
+          retentionClass: "operational",
+          isAIAction,
+        });
+        return { success: true };
+      });
     }),
 
   pendingCommunityOffers: adminProcedure
@@ -404,7 +666,48 @@ export const p2pRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Moderation queue unavailable" });
       return db.select().from(p2pCommunityListings)
         .where(eq(p2pCommunityListings.status, "pending_review"))
-        .orderBy(p2pCommunityListings.createdAt);
+        .orderBy(
+          sql`CASE WHEN ${p2pCommunityListings.expiresAt} > CURRENT_TIMESTAMP THEN 0 ELSE 1 END`,
+          p2pCommunityListings.createdAt,
+          p2pCommunityListings.id,
+        );
+    }),
+
+  myCommunityOfferApproval: adminProcedure
+    .input(z.object({ viewerId: z.number().int().positive(), listingId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      if (input.viewerId !== ctx.user?.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "The moderation decision belongs to the current session." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Approval confirmation is unavailable." });
+      const [approval] = await db.select({ approvedAt: p2pCommunityListings.moderatedAt }).from(p2pCommunityListings)
+        .where(and(
+          eq(p2pCommunityListings.id, input.listingId),
+          eq(p2pCommunityListings.status, "approved"),
+          eq(p2pCommunityListings.moderatedBy, input.viewerId),
+          gt(p2pCommunityListings.expiresAt, new Date()),
+        )).limit(1);
+      return approval?.approvedAt ? { approvedAt: approval.approvedAt } : null;
+    }),
+
+  myCommunityOfferRejection: adminProcedure
+    .input(z.object({ viewerId: z.number().int().positive(), listingId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      if (input.viewerId !== ctx.user?.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "The moderation decision belongs to the current session." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Rejection confirmation is unavailable." });
+      const [rejection] = await db.select({
+        rejectedAt: p2pCommunityListings.moderatedAt,
+        reason: p2pCommunityListings.moderationNote,
+      }).from(p2pCommunityListings).where(and(
+        eq(p2pCommunityListings.id, input.listingId),
+        eq(p2pCommunityListings.status, "rejected"),
+        eq(p2pCommunityListings.moderatedBy, input.viewerId),
+      )).limit(1);
+      return rejection?.rejectedAt && rejection.reason ? rejection : null;
     }),
 
   moderateCommunityOffer: adminProcedure
@@ -420,38 +723,103 @@ export const p2pRouter = router({
       }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      const [listing] = await db.select().from(p2pCommunityListings).where(eq(p2pCommunityListings.id, input.listingId)).limit(1);
-      if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
-      if (listing.status !== "pending_review") {
-        throw new TRPCError({ code: "CONFLICT", message: "This offer is no longer pending review." });
-      }
-      if (input.action === "approve") {
-        const approvalBlock = communityOfferApprovalBlock(listing);
-        if (approvalBlock) throw new TRPCError({ code: "BAD_REQUEST", message: approvalBlock });
-      }
       const status = input.action === "approve" ? "approved" : "rejected";
-      const [result] = await db.update(p2pCommunityListings).set({
-        status,
-        moderationNote: input.note || null,
-        moderatedBy: Number((ctx.user as any).id),
-        moderatedAt: new Date(),
-      }).where(and(
-        eq(p2pCommunityListings.id, listing.id),
-        eq(p2pCommunityListings.status, "pending_review"),
-        input.action === "approve" ? gt(p2pCommunityListings.expiresAt, sql`CURRENT_TIMESTAMP`) : undefined,
-      ));
-      if (result.affectedRows !== 1) {
-        throw new TRPCError({ code: "CONFLICT", message: "This offer changed or expired during review. Check the refreshed queue." });
-      }
-      await audit({
-        user: ctx.user,
-        session: ctx.session,
-        action: `p2p.community_offer.${status}`,
-        resourceType: "p2p_community_offer",
-        resourceId: String(listing.id),
-        details: { note: input.note || null, policyVersion: listing.policyVersion || "legacy-missing" },
-        severity: input.action === "reject" ? "warning" : "info",
+      const reviewerId = Number(ctx.user?.id);
+      const note = (input.action === "reject" ? input.note?.trim() : input.note) || null;
+      const isAIAction = Boolean(ctx.user?.isAIAgent);
+      const userRole = ctx.user?.dropiRole || "customer";
+
+      return db.transaction(async (tx) => {
+        const [listing] = await tx.select().from(p2pCommunityListings)
+          .where(eq(p2pCommunityListings.id, input.listingId)).for("update");
+        if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
+        if (listing.status !== "pending_review") {
+          if (
+            input.action === "reject" && listing.status === "rejected" && listing.moderatedAt &&
+            listing.moderatedBy === reviewerId && note && listing.moderationNote === note
+          ) {
+            return { success: true, status };
+          }
+          throw new TRPCError({ code: "CONFLICT", message: "This offer is no longer pending review." });
+        }
+        if (input.action === "reject" && !note) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a reason before rejecting this Community Offer." });
+        }
+        if (input.action === "approve") {
+          const approvalBlock = communityOfferApprovalBlock(listing);
+          if (approvalBlock) throw new TRPCError({ code: "BAD_REQUEST", message: approvalBlock });
+          if (!hasValidCommunityOfferPrice(listing)) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "The offer is missing a valid fixed price or supported currency. Ask the seller to submit the offer again with its original price and currency.",
+            });
+          }
+
+          // Keep the published gallery and its attachments stable until the
+          // approval and its audit commit together.
+          const photoIds = publicCommunityOfferPhotoUris(listing.imageUrls, "")
+            .map((path) => path.slice("/api/p2p-media/".length));
+          const photos = photoIds.length > 0
+            ? await tx.select({ id: p2pListingMedia.id }).from(p2pListingMedia).where(and(
+                eq(p2pListingMedia.listingId, listing.id),
+                eq(p2pListingMedia.ownerId, listing.ownerId),
+                inArray(p2pListingMedia.mediaUid, photoIds),
+                gt(p2pListingMedia.byteLength, 0),
+                lte(p2pListingMedia.byteLength, MARKETPLACE_MAX_IMAGE_BYTES),
+              )).for("update")
+            : [];
+          if (photos.length === 0 || photos.length !== photoIds.length) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "The item photos are missing from this offer. Ask the seller to submit the offer again with the photos attached.",
+            });
+          }
+        }
+
+        const [result] = await tx.update(p2pCommunityListings).set({
+          status,
+          moderationNote: note,
+          moderatedBy: reviewerId,
+          moderatedAt: new Date(),
+        }).where(and(
+          eq(p2pCommunityListings.id, listing.id),
+          eq(p2pCommunityListings.status, "pending_review"),
+          input.action === "approve" ? gt(p2pCommunityListings.expiresAt, sql`CURRENT_TIMESTAMP`) : undefined,
+        ));
+        if (result.affectedRows !== 1) {
+          throw new TRPCError({ code: "CONFLICT", message: "This offer changed or expired during review. Check the refreshed queue." });
+        }
+
+        try {
+          await tx.insert(auditLogs).values({
+            ...buildAuditAttribution("C1", ctx.session),
+            userId: reviewerId,
+            userRole,
+            action: `p2p.community_offer.${status}`,
+            resourceType: "p2p_community_offer",
+            resourceId: String(listing.id),
+            details: { note, policyVersion: listing.policyVersion || "legacy-missing" },
+            severity: input.action === "reject" ? "warning" : "info",
+            retentionClass: "operational",
+            isAIAction,
+          });
+        } catch (cause) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "The decision could not be recorded. Refresh the queue before trying again.",
+            cause,
+          });
+        }
+        if (input.action === "approve") {
+          // The update holds the listing lock, but time can advance while its audit is saved.
+          const [stillAvailable] = await tx.select({ id: p2pCommunityListings.id }).from(p2pCommunityListings)
+            .where(and(eq(p2pCommunityListings.id, listing.id), gt(p2pCommunityListings.expiresAt, sql`CURRENT_TIMESTAMP`)))
+            .limit(1);
+          if (!stillAvailable) {
+            throw new TRPCError({ code: "CONFLICT", message: "This offer expired while saving. The approval was not recorded." });
+          }
+        }
+        return { success: true, status };
       });
-      return { success: true, status };
     }),
 });

@@ -1,4 +1,5 @@
-import { getMarketplaceCategoryPolicy } from "../shared/marketplace-policy";
+import { isStorableFixedPrice, readFiatCurrency } from "../shared/fiat-currency";
+import { getMarketplaceCategoryPolicy, isStorableMarketplaceWeight } from "../shared/marketplace-policy";
 
 /**
  * DROPi Auto-Moderation Engine — Sprint B
@@ -106,7 +107,17 @@ export function moderateProduct(
     }
   }
 
-  // Rule 2: controlled category + price limits from the shared policy.
+  // Rule 2: fixed-price validity and category price limits.
+  const validPrice = isStorableFixedPrice(product.price) && readFiatCurrency(product.currency) !== null;
+  if (!validPrice) {
+    violations.push({
+      rule: "PRICE_INVALID",
+      severity: "critical",
+      message: "A positive price with up to two decimals and a supported currency is required.",
+      field: "price",
+    });
+  }
+
   const categoryPolicy = getMarketplaceCategoryPolicy(product.category);
   if (!categoryPolicy) {
     violations.push({
@@ -115,7 +126,7 @@ export function moderateProduct(
       message: `Category "${product.category}" is not eligible for the controlled DROPi Marketplace.`,
       field: "category",
     });
-  } else {
+  } else if (validPrice) {
     if (product.price < categoryPolicy.minPrice) {
       violations.push({
         rule: "PRICE_TOO_LOW",
@@ -135,15 +146,21 @@ export function moderateProduct(
   }
 
   // Rule 3: Weight sanity
-  if (product.weight < MIN_WEIGHT_GRAMS) {
+  if (!isStorableMarketplaceWeight(product.weight)) {
+    violations.push({
+      rule: "WEIGHT_INVALID",
+      severity: "critical",
+      message: "A positive recorded shipping weight is required before approval.",
+      field: "weight",
+    });
+  } else if (product.weight < MIN_WEIGHT_GRAMS) {
     violations.push({
       rule: "WEIGHT_INVALID",
       severity: "warning",
       message: `Weight ${product.weight}g is below minimum (${MIN_WEIGHT_GRAMS}g). Please enter accurate weight.`,
       field: "weight",
     });
-  }
-  if (product.weight > MAX_WEIGHT_GRAMS) {
+  } else if (product.weight > MAX_WEIGHT_GRAMS) {
     violations.push({
       rule: "WEIGHT_EXCEEDS_LIMIT",
       severity: "warning",

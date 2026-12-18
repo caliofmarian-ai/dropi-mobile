@@ -162,9 +162,9 @@ export const roleApplicationRouter = router({
         console.log(`[ROLE] User ${application.userId} promoted to ${application.requestedRole} on ${application.requestedChannel} (isActive=true, isVerified=true)`);
 
         try {
-          const { sendPushToUser } = await import("./push-notifications");
+          const { sendVerificationPush } = await import("./preference-aware-push");
           const roleName = application.requestedRole.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase());
-          await sendPushToUser(application.userId, {
+          await sendVerificationPush(application.userId, {
             title: "✅ Role Approved!",
             body: `Your application for ${roleName} on ${application.requestedChannel} has been approved. Welcome aboard!`,
             data: { type: "role_approved", role: application.requestedRole, channel: application.requestedChannel, screen: "/(tabs)" },
@@ -189,9 +189,9 @@ export const roleApplicationRouter = router({
 
       if (input.decision === "rejected") {
         try {
-          const { sendPushToUser } = await import("./push-notifications");
+          const { sendVerificationPush } = await import("./preference-aware-push");
           const roleName = application.requestedRole.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase());
-          await sendPushToUser(application.userId, {
+          await sendVerificationPush(application.userId, {
             title: "❌ Application Update",
             body: `Your application for ${roleName} was not approved. Reason: ${input.rejectionReason || "Not specified"}. You may reapply after addressing the feedback.`,
             data: { type: "role_rejected", screen: "/profile" },

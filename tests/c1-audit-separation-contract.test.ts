@@ -62,8 +62,8 @@ test("C1 domain audit events preserve phantom attribution", () => {
   const p2p = source("server/p2p-router.ts");
   const orders = source("server/order-management-service.ts");
   const operations = source("server/operations-router.ts");
-  assert.match(p2p, /buildAuditAttribution\("C1",\s*input\.session\)/);
-  assert.match(p2p, /isPhantomMode:\s*attribution\.isPhantomMode/);
+  const closeOffer = p2p.slice(p2p.indexOf("closeCommunityOffer:"), p2p.indexOf("acknowledgeCommunityFood:"));
+  assert.match(closeOffer, /tx\.insert\(auditLogs\)\.values\(\{\s*\.\.\.buildAuditAttribution\("C1",\s*ctx\.session\),/);
   assert.match(orders, /buildAuditAttribution\("C1",\s*input\.auditSession\)/);
   assert.match(orders, /isPhantomMode:\s*attribution\.isPhantomMode/);
   assert.match(operations, /auditSession:\s*ctx\.session/);

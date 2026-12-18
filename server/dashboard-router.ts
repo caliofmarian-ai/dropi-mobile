@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { auditLogs, orders } from "../drizzle/schema";
 import { getDb } from "./db";
 import { protectedProcedure, router } from "./_core/trpc";
+import { z } from "zod";
 
 const C1_READ_ROLES = new Set([
   "support_agent",
@@ -29,7 +30,9 @@ function asNumber(value: unknown): number {
 }
 
 export const dashboardRouter = router({
-  c1OperationsSummary: protectedProcedure.query(async ({ ctx }) => {
+  c1OperationsSummary: protectedProcedure
+    .input(z.object({ includeCompletedTotals: z.boolean() }).optional())
+    .query(async ({ ctx, input }) => {
     assertC1DashboardAccess(ctx.user as any);
     const db = await getDb();
     if (!db) {
@@ -38,6 +41,7 @@ export const dashboardRouter = router({
         totalOrders: null,
         completedOrders: null,
         completedRevenue: null,
+        completedOrderTotals: null,
         averageDeliveryMinutes: null,
         completionRate: null,
       };
@@ -57,11 +61,41 @@ export const dashboardRouter = router({
     const completedRevenue = asNumber(row?.completedRevenue);
     const averageDeliveryMinutes = row?.averageDeliveryMinutes == null ? null : asNumber(row.averageDeliveryMinutes);
 
+    let completedOrderTotals = null;
+    if (input?.includeCompletedTotals) {
+      // Aggregate inside MySQL so the dashboard does not transfer complete order snapshots.
+      // A denomination is evidence only when every stored line has the same valid code.
+      const completed = db.select({
+        amount: orders.totalAmount,
+        currency: sql<string | null>`
+          CASE WHEN ${orders.totalAmount} > 0 AND JSON_TYPE(${orders.items}) = 'ARRAY' THEN (
+            SELECT CASE WHEN COUNT(*) = COUNT(CASE
+              WHEN CONVERT(line.currency USING utf8mb4) COLLATE utf8mb4_bin REGEXP '^[A-Z]{3}$' THEN 1 END)
+              AND MIN(line.currency) = MAX(line.currency) THEN MIN(line.currency) END
+            FROM JSON_TABLE(${orders.items}, '$[*]'
+              COLUMNS (currency VARCHAR(16) PATH '$.currency' NULL ON EMPTY NULL ON ERROR)) AS line
+          ) END
+        `.as("recorded_currency"),
+      }).from(orders).where(eq(orders.status, "completed")).as("completed_orders");
+      const groups = await db.select({
+        currency: completed.currency,
+        total: sql<string | null>`SUM(${completed.amount})`,
+        orderCount: sql<number>`COUNT(*)`,
+      }).from(completed).groupBy(completed.currency).orderBy(completed.currency);
+      completedOrderTotals = {
+        byCurrency: groups.flatMap(({ currency, total }) =>
+          currency === null ? [] : [{ totalCurrency: currency, totalAmount: asNumber(total) }],
+        ),
+        unavailableOrders: asNumber(groups.find(({ currency }) => currency === null)?.orderCount),
+      };
+    }
+
     return {
       availability: "available" as const,
       totalOrders,
       completedOrders,
       completedRevenue,
+      completedOrderTotals,
       averageDeliveryMinutes,
       completionRate: totalOrders > 0 ? (completedOrders / totalOrders) * 100 : null,
     };

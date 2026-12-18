@@ -1,5 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
+import {
+  finishMarketplaceSubmissionAttempt,
+  getMarketplaceSubmissionAttempt,
+  readMarketplaceSubmissionAttempt,
+} from "./marketplace-submission-attempt";
 
 const CART_KEY = "@dropi_marketplace_cart_v1";
 
@@ -97,10 +102,38 @@ export async function removeMarketplaceCartItem(productId: number) {
   await persist();
 }
 
-export async function clearMarketplaceCart() {
+export async function refreshMarketplaceCartPrices(
+  currentItems: MarketplaceCartItem[],
+  refreshedItems: MarketplaceCartItem[],
+) {
+  if (state.items !== currentItems) throw new Error("The cart changed. Try again with the current items.");
+  state = { hydrated: true, items: refreshedItems };
+  emit();
+  await persist();
+}
+
+function checkoutAttemptStorageKey(viewerId: number) {
+  return `@dropi_marketplace_checkout_v1:${viewerId}`;
+}
+
+export function readMarketplaceCheckoutAttempt(viewerId: number) {
+  return readMarketplaceSubmissionAttempt(checkoutAttemptStorageKey(viewerId));
+}
+
+export function getMarketplaceCheckoutAttempt(viewerId: number) {
+  return getMarketplaceSubmissionAttempt(checkoutAttemptStorageKey(viewerId));
+}
+
+export function finishMarketplaceCheckoutAttempt(viewerId: number, id: string) {
+  return finishMarketplaceSubmissionAttempt(checkoutAttemptStorageKey(viewerId), id);
+}
+
+export async function clearMarketplaceCart(expectedItems: MarketplaceCartItem[]) {
+  if (state.items !== expectedItems) return false;
   state = { hydrated: true, items: [] };
   emit();
   await AsyncStorage.removeItem(CART_KEY);
+  return true;
 }
 
 export function useMarketplaceCart() {

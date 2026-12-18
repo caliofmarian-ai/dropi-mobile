@@ -1,73 +1,86 @@
-import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, Image, Modal, RefreshControl, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Modal, RefreshControl, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Image } from "expo-image";
 import { useRouter } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { TRPCClientError } from "@trpc/client";
+import { getQueryKey } from "@trpc/react-query";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
+import { formatStoredCommunityOfferPrice } from "@/lib/community-offer-pricing";
 import { getApiBaseUrl } from "@/constants/oauth";
-import { p2pMediaSource } from "@/lib/p2p-media-url";
+import { communityOfferPhotoLabel, p2pMediaSource } from "@/lib/p2p-media-url";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
 import { MARKETPLACE_LISTING_DECLARATIONS, communityOfferApprovalBlock } from "@/shared/marketplace-policy";
 
 const MODERATOR_ROLES = ["system_administrator", "security_officer", "audit_manager", "configuration_manager", "analytics_manager"];
 
-type MediaSource = NonNullable<ReturnType<typeof p2pMediaSource>>;
-type PhotoPreview = { listingId: number; url: string; number: number };
+type ModerationPhoto = { url: string; token: string | null; apiBaseUrl: string; number: number };
+type PhotoPreview = { listingId: number; url: string; number: number; token: string | null };
 
-function ModerationPhotoThumbnail({ source, number, onOpen }: {
-  source: MediaSource | null;
-  number: number;
-  onOpen: () => void;
-}) {
+function ModerationPhotoThumbnail({ url, token, apiBaseUrl, number, onOpen }: ModerationPhoto & { onOpen: () => void }) {
   const colors = useColors();
+  const source = useMemo(() => p2pMediaSource(url, token, apiBaseUrl), [url, token, apiBaseUrl]);
   const [failed, setFailed] = useState(false);
   const frame = { width: 130, height: 130, borderRadius: 10 };
+  const label = communityOfferPhotoLabel(number);
 
   return (
     <TouchableOpacity
       accessibilityRole="button"
-      accessibilityLabel={source ? `Open item photo ${number}` : `Item photo ${number} unavailable`}
+      accessibilityLabel={source && !failed ? `Open ${label.toLowerCase()}` : `${label} unavailable`}
       accessibilityState={{ disabled: !source }}
       disabled={!source}
       onPress={onOpen}
-      style={{ ...frame, marginRight: 8, backgroundColor: colors.background, justifyContent: "center" }}
+      accessibilityHint={source && failed ? "Opens the photo preview, where you can retry it." : undefined}
+      style={{ width: frame.width, marginRight: 8 }}
     >
-      {source && !failed ? (
-        <Image source={source} style={frame} onError={() => setFailed(true)} />
-      ) : (
-        <Text style={{ color: colors.muted, textAlign: "center" }}>Photo unavailable</Text>
-      )}
+      <View style={{ ...frame, backgroundColor: colors.background, justifyContent: "center" }}>
+        {source && !failed ? (
+          <Image source={source} cachePolicy="none" style={frame} onError={() => setFailed(true)} />
+        ) : (
+          <Text style={{ color: colors.muted, textAlign: "center" }}>Photo unavailable</Text>
+        )}
+      </View>
+      <Text style={{ color: colors.foreground, fontWeight: number === 1 ? "700" : "500", marginTop: 4 }}>
+        {label}
+      </Text>
     </TouchableOpacity>
   );
 }
 
-function ModerationPhotoPreview({ source, number, onClose }: {
-  source: MediaSource | null;
-  number: number;
+function ModerationPhotoPreview({ url, token, apiBaseUrl, number, total, onPhotoChange, onClose }: ModerationPhoto & {
+  total: number;
+  onPhotoChange: (number: number) => void;
   onClose: () => void;
 }) {
   const colors = useColors();
-  const [failed, setFailed] = useState(false);
+  const source = useMemo(() => p2pMediaSource(url, token, apiBaseUrl), [url, token, apiBaseUrl]);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const label = communityOfferPhotoLabel(number);
 
   return (
     <Modal animationType="fade" onRequestClose={onClose}>
       <ScreenContainer edges={["top", "bottom", "left", "right"]}>
         <View accessibilityViewIsModal style={{ flex: 1, padding: 16 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ color: colors.foreground, fontWeight: "700" }}>Item photo {number}</Text>
+            <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700" }}>{total > 1 ? `${label} · ${number}/${total}` : label}</Text>
             <TouchableOpacity accessibilityRole="button" onPress={onClose} style={{ padding: 12 }}>
               <Text style={{ color: colors.primary }}>Close</Text>
             </TouchableOpacity>
           </View>
-          {source && !failed ? (
+          {source && failedUrl !== url ? (
             <Image
+              key={url}
               accessible
-              accessibilityLabel={`Item photo ${number}`}
+              accessibilityLabel={label}
               source={source}
-              resizeMode="contain"
-              onError={() => setFailed(true)}
+              cachePolicy="none"
+              contentFit="contain"
+              onError={() => setFailedUrl(url)}
               style={{ flex: 1, width: "100%" }}
             />
           ) : (
@@ -78,13 +91,35 @@ function ModerationPhotoPreview({ source, number, onClose }: {
               {source && (
                 <TouchableOpacity
                   accessibilityRole="button"
-                  accessibilityLabel={`Retry item photo ${number}`}
-                  onPress={() => setFailed(false)}
+                  accessibilityLabel={`Retry ${label.toLowerCase()}`}
+                  onPress={() => setFailedUrl(null)}
                   style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
                 >
                   <Text style={{ color: colors.primary, fontWeight: "600" }}>Retry photo</Text>
                 </TouchableOpacity>
               )}
+            </View>
+          )}
+          {total > 1 && (
+            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ disabled: number <= 1 }}
+                disabled={number <= 1}
+                onPress={() => onPhotoChange(number - 1)}
+                style={{ padding: 12 }}
+              >
+                <Text style={{ color: number <= 1 ? colors.muted : colors.primary }}>Previous photo</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ disabled: number >= total }}
+                disabled={number >= total}
+                onPress={() => onPhotoChange(number + 1)}
+                style={{ padding: 12 }}
+              >
+                <Text style={{ color: number >= total ? colors.muted : colors.primary }}>Next photo</Text>
+              </TouchableOpacity>
             </View>
           )}
         </View>
@@ -98,7 +133,7 @@ export default function P2pModerationScreen() {
   const router = useRouter();
   const { user, token } = useDropiAuth();
 
-  if (!user || !MODERATOR_ROLES.includes(user.dropiRole)) {
+  if (!user || !token || !MODERATOR_ROLES.includes(user.dropiRole)) {
     return <ScreenContainer className="p-6"><TouchableOpacity onPress={() => safeGoBack(router)}><Text style={{ color: colors.primary }}>← Back</Text></TouchableOpacity><Text style={{ color: colors.error, fontWeight: "800", fontSize: 20, marginTop: 24 }}>Access denied</Text><Text style={{ color: colors.muted, marginTop: 8 }}>P2P Marketplace moderation is restricted to authorized administration roles.</Text></ScreenContainer>;
   }
 
@@ -108,8 +143,23 @@ export default function P2pModerationScreen() {
 function ModerationQueue({ viewerId, token }: { viewerId: number; token: string | null }) {
   const colors = useColors();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const utils = trpc.useUtils();
-  const pending = trpc.p2p.pendingCommunityOffers.useQuery({ viewerId });
+  const { isCurrentSession } = useDropiAuth();
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const pending = trpc.p2p.pendingCommunityOffers.useQuery({ viewerId }, {
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnMount: "always",
+    networkMode: "always",
+    retry: false,
+    trpc: { abortOnUnmount: true },
+  });
+  const { refetch: refetchPending } = pending;
   const moderate = trpc.p2p.moderateCommunityOffer.useMutation({ networkMode: "always", retry: false });
   const [rejectionDraft, setRejectionDraft] = useState<{ listingId: number; note: string } | null>(null);
   const decisionInFlight = useRef(false);
@@ -118,12 +168,12 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   const [expandedDeclarationsId, setExpandedDeclarationsId] = useState<number | null>(null);
   const [clock, setClock] = useState(Date.now);
   const queueUnavailable = pending.isError || pending.isPaused || decisionNeedsRefresh;
-  const queueReady = pending.isSuccess && !queueUnavailable;
+  const queueChecking = pending.isPending || pending.isFetching || !pending.isFetchedAfterMount;
+  const queueReady = pending.isSuccess && !queueUnavailable && !queueChecking;
   const offers = queueReady ? pending.data : [];
   const hasOffers = offers.length > 0;
-  const previewAvailable = preview !== null && offers.some((listing) =>
-    listing.id === preview.listingId && listing.imageUrls?.[preview.number - 1] === preview.url,
-  );
+  const previewImages = offers.find((listing) => listing.id === preview?.listingId)?.imageUrls ?? [];
+  const previewAvailable = preview !== null && preview.token === token && previewImages[preview.number - 1] === preview.url;
   const reviewTime = new Date(Math.max(clock, pending.dataUpdatedAt));
   const nextExpiry = offers.reduce((next, listing) => {
     const expiry = new Date(listing.expiresAt).getTime();
@@ -139,51 +189,75 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   }, [clock, hasOffers, nextExpiry]);
 
   useEffect(() => {
-    if (!hasOffers) return;
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") setClock(Date.now());
-    });
-    return () => subscription.remove();
-  }, [hasOffers]);
-
-  useEffect(() => {
     if (!previewAvailable) setPreview(null);
   }, [previewAvailable]);
 
-  function refreshQueue() {
+  function showPreviewPhoto(number: number) {
+    if (!preview || !previewAvailable || !mounted.current || !isCurrentSession(token)) return;
+    const url = previewImages[number - 1];
+    if (url) setPreview({ ...preview, url, number });
+  }
+
+  const refreshQueue = useCallback(() => {
+    const canApplyRefresh = () => mounted.current && isCurrentSession(token);
+    if (!canApplyRefresh()) return;
     setClock(Date.now());
     // Start a new read so an older request cannot resolve an uncertain decision.
-    void pending.refetch({ cancelRefetch: true }).then((result) => {
-      if (!result.isSuccess || result.isPaused) return;
+    void refetchPending({ cancelRefetch: true }).then((result) => {
+      if (!canApplyRefresh() || !result.isSuccess || result.isPaused || result.isFetching) return;
       setDecisionNeedsRefresh(false);
       setRejectionDraft((current) =>
         current && result.data.some((listing) => listing.id === current.listingId) ? current : null,
       );
     });
-  }
+  }, [isCurrentSession, refetchPending, token]);
+  useRefreshOnForeground(token !== null, refreshQueue);
 
   async function moderateListing(listingId: number, action: "approve" | "reject") {
     if (decisionInFlight.current || !queueReady) return;
+    const canShowDecision = () => mounted.current && isCurrentSession(token);
+    if (!canShowDecision()) return;
     const rejectNote = rejectionDraft?.listingId === listingId ? rejectionDraft.note.trim() : "";
     if (action === "reject" && !rejectNote) return Alert.alert("Rejection reason required");
     decisionInFlight.current = true;
     try {
       await moderate.mutateAsync({ viewerId, listingId, action, note: action === "reject" ? rejectNote : "Approved after governed review" });
+      if (!canShowDecision()) return;
       setRejectionDraft((current) => current?.listingId === listingId ? null : current);
-      await utils.p2p.pendingCommunityOffers.invalidate({ viewerId }, { exact: true });
-      Alert.alert(action === "approve" ? "Offer approved" : "Offer rejected");
+      await queryClient.invalidateQueries({
+        queryKey: getQueryKey(trpc.p2p.pendingCommunityOffers, { viewerId }, "query"),
+        exact: true,
+      });
+      if (canShowDecision()) Alert.alert(action === "approve" ? "Offer approved" : "Offer rejected");
     } catch (error) {
+      if (!canShowDecision()) return;
       const code = error instanceof TRPCClientError ? error.data?.code : undefined;
       if (code === "CONFLICT") {
         setRejectionDraft((current) => current?.listingId === listingId ? null : current);
       }
       setDecisionNeedsRefresh(true);
       refreshQueue();
-      if (error instanceof TRPCClientError && (code === "BAD_REQUEST" || code === "FORBIDDEN" || code === "CONFLICT" || code === "NOT_FOUND")) {
+      if (error instanceof TRPCClientError && (code === "BAD_REQUEST" || code === "FORBIDDEN" || code === "UNAUTHORIZED" || code === "CONFLICT" || code === "NOT_FOUND")) {
         Alert.alert("Moderation blocked", error.message);
-      } else {
-        Alert.alert("Decision could not be confirmed", "Review the refreshed queue before trying again.");
+        return;
       }
+      if (action === "approve") {
+        const approval = await utils.client.p2p.myCommunityOfferApproval.query({ viewerId, listingId }).catch(() => null);
+        if (!canShowDecision()) return;
+        if (approval) {
+          Alert.alert("Approval recorded");
+          return;
+        }
+      } else {
+        const rejection = await utils.client.p2p.myCommunityOfferRejection.query({ viewerId, listingId }).catch(() => null);
+        if (!canShowDecision()) return;
+        if (rejection?.reason === rejectNote) {
+          setRejectionDraft((current) => current?.listingId === listingId ? null : current);
+          Alert.alert("Rejection recorded");
+          return;
+        }
+      }
+      Alert.alert("Decision could not be confirmed", "Review the refreshed queue before trying again.");
     } finally {
       decisionInFlight.current = false;
     }
@@ -199,7 +273,9 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
         <Text style={{ color: colors.foreground, fontSize: 25, fontWeight: "800", marginTop: 14 }}>P2P Community Moderation</Text>
         <Text style={{ color: colors.muted, marginTop: 5 }}>Review item evidence, classification, declarations and category-specific safety information before approval.</Text>
 
-        {pending.isPending && !queueUnavailable ? <ActivityIndicator accessibilityLabel="Loading moderation queue" color={colors.primary} style={{ marginTop: 30 }} /> : null}
+        {queueChecking && !queueUnavailable ? (
+          <ActivityIndicator accessibilityLabel="Checking moderation queue" color={colors.primary} style={{ marginTop: 30 }} />
+        ) : null}
         {queueUnavailable && (
           <View style={{ marginTop: 28, alignItems: "center" }}>
             <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontWeight: "700" }}>
@@ -220,6 +296,9 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
 
         {offers.map((listing) => {
           const images = Array.isArray(listing.imageUrls) ? listing.imageUrls : [];
+          const recordedPrice = listing.offerType === "fixed_price"
+            ? formatStoredCommunityOfferPrice(listing.fixedPrice, listing.currency)
+            : undefined;
           const approvalBlock = communityOfferApprovalBlock(listing, reviewTime);
           const approveDisabled = moderate.isPending || approvalBlock !== null;
           const expiresAt = new Date(listing.expiresAt);
@@ -229,15 +308,22 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
             <View key={listing.id} style={{ backgroundColor: colors.surface, borderWidth: 0.5, borderColor: colors.border, borderRadius: 14, padding: 14, marginTop: 14 }}>
               <Text style={{ color: colors.foreground, fontWeight: "800", fontSize: 17 }}>{listing.title}</Text>
               <Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>{listing.offerType.replace("_", " ")} · {listing.category || "LEGACY / UNCLASSIFIED"} · {listing.itemCondition || "condition missing"}</Text>
+              {listing.offerType === "fixed_price" && (
+                <Text style={{ color: colors.foreground, fontWeight: "600", marginTop: 4 }}>
+                  {recordedPrice ? `Original price: ${recordedPrice}` : "Offer price unavailable"}
+                </Text>
+              )}
               {listing.description ? <Text style={{ color: colors.foreground, marginTop: 8 }}>{listing.description}</Text> : null}
 
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
                 {images.map((url, index) => (
                   <ModerationPhotoThumbnail
                     key={`${url}-${index}`}
-                    source={p2pMediaSource(url, token, apiBaseUrl)}
+                    url={url}
+                    token={token}
+                    apiBaseUrl={apiBaseUrl}
                     number={index + 1}
-                    onOpen={() => setPreview({ listingId: listing.id, url, number: index + 1 })}
+                    onOpen={() => setPreview({ listingId: listing.id, url, number: index + 1, token })}
                   />
                 ))}
               </ScrollView>
@@ -331,8 +417,12 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
       </ScrollView>
       {preview && previewAvailable && (
         <ModerationPhotoPreview
-          source={p2pMediaSource(preview.url, token, apiBaseUrl)}
+          url={preview.url}
+          token={token}
+          apiBaseUrl={apiBaseUrl}
           number={preview.number}
+          total={previewImages.length}
+          onPhotoChange={showPreviewPhoto}
           onClose={() => setPreview(null)}
         />
       )}

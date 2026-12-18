@@ -1,8 +1,15 @@
-import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { useCallback } from "react";
+import { RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { useIsFocused } from "@react-navigation/native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
+import { useDropiAuth } from "@/lib/auth-context";
+import { formatRecordedPackageWeight, marketplaceVehicleAssignmentLabel } from "@/lib/marketplace-data";
 import { trpc } from "@/lib/trpc";
+import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
+import { b2bDeliveryStatusLabel, isB2bDeliveryInProgress } from "@/shared/b2b-delivery-status";
 
 function StatusPill({ label, color }: { label: string; color: string }) {
   return (
@@ -12,56 +19,122 @@ function StatusPill({ label, color }: { label: string; color: string }) {
   );
 }
 
+function AssignedDeliveriesReadState({ label, unavailable, retrying, onRetry }: {
+  label: string;
+  unavailable: boolean;
+  retrying: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <View className="mb-4 rounded-2xl border border-border bg-surface px-4 py-3">
+      <Text accessibilityLiveRegion="polite" className="text-sm text-muted">
+        {unavailable && !retrying ? `${label} unavailable` : `Loading ${label}…`}
+      </Text>
+      {unavailable && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={`Retry ${label}`}
+          disabled={retrying}
+          className="min-h-11 self-start justify-center"
+          onPress={onRetry}
+        >
+          <Text className="font-semibold text-primary">{retrying ? "Retrying…" : "Retry"}</Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}
+
 export default function ActiveMissionScreen() {
+  const isFocused = useIsFocused();
+  const { user, loading, token } = useDropiAuth();
+  const viewerId = user?.id;
+
+  if (!isFocused) return null;
+
+  if (loading || !token || viewerId == null) {
+    return (
+      <ScreenContainer className="px-4 pt-4">
+        <Text className="text-2xl font-bold text-foreground mb-1">Active Deliveries</Text>
+        <Text accessibilityLiveRegion="polite" className="text-sm text-muted">
+          {loading ? "Loading account…" : "Sign in to view assigned deliveries."}
+        </Text>
+      </ScreenContainer>
+    );
+  }
+
+  return <AssignedDeliveries key={viewerId} viewerId={viewerId} />;
+}
+
+const ASSIGNED_DELIVERIES_READ_OPTIONS = {
+  gcTime: 0,
+  staleTime: 0,
+  refetchOnMount: "always",
+  networkMode: "always",
+  retry: false,
+  trpc: { abortOnUnmount: true },
+} as const;
+
+function AssignedDeliveries({ viewerId }: { viewerId: number }) {
   const router = useRouter();
   const colors = useColors();
-  const marketplaceQuery = trpc.operations.myMarketplacePilotOrders.useQuery();
-  const b2bQuery = trpc.operations.myPilotMissions.useQuery();
+  const marketplaceQuery = trpc.operations.myMarketplacePilotOrders.useQuery(
+    { viewerId }, ASSIGNED_DELIVERIES_READ_OPTIONS,
+  );
+  const b2bQuery = trpc.operations.myPilotMissions.useQuery(
+    { viewerId }, ASSIGNED_DELIVERIES_READ_OPTIONS,
+  );
+  const { refetch: refetchMarketplace } = marketplaceQuery;
+  const { refetch: refetchB2b } = b2bQuery;
+  const refresh = useCallback(() => {
+    void refetchMarketplace({ cancelRefetch: false });
+    void refetchB2b({ cancelRefetch: false });
+  }, [refetchMarketplace, refetchB2b]);
+  useRefreshOnForeground(true, refresh);
 
-  const marketplaceDeliveries = marketplaceQuery.data?.orders ?? [];
-  const b2bMissions = (b2bQuery.data?.missions ?? []).filter((mission) => mission.status !== "available");
-  const hasActiveWork = marketplaceDeliveries.length > 0 || b2bMissions.length > 0;
+  const marketplaceUnavailable = marketplaceQuery.isError || marketplaceQuery.isPaused;
+  const b2bUnavailable = b2bQuery.isError || b2bQuery.isPaused;
+  const hasMarketplaceResult = marketplaceQuery.isSuccess && !marketplaceUnavailable && !marketplaceQuery.isFetching;
+  const hasB2bResult = b2bQuery.isSuccess && !b2bUnavailable && !b2bQuery.isFetching;
+  const marketplaceDeliveries = hasMarketplaceResult ? marketplaceQuery.data.orders : [];
+  const b2bMissions = hasB2bResult
+    ? b2bQuery.data.missions.filter((mission) => mission.status !== "available")
+    : [];
+  const hasCompleteResult = hasMarketplaceResult && hasB2bResult;
+  const assignedCount = marketplaceDeliveries.length + b2bMissions.length;
   const isRefreshing = marketplaceQuery.isFetching || b2bQuery.isFetching;
-
-  const refresh = async () => {
-    await Promise.all([marketplaceQuery.refetch(), b2bQuery.refetch()]);
-  };
-
-  if (marketplaceQuery.isLoading || b2bQuery.isLoading) {
-    return (
-      <ScreenContainer className="items-center justify-center px-6">
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text className="text-sm text-muted mt-3">Loading assigned deliveries…</Text>
-      </ScreenContainer>
-    );
-  }
-
-  if (marketplaceQuery.error && b2bQuery.error) {
-    return (
-      <ScreenContainer className="items-center justify-center px-6">
-        <Text className="text-lg font-semibold text-foreground mb-2">Active deliveries unavailable</Text>
-        <Text className="text-sm text-muted text-center mb-5">
-          DROPi could not load your assigned Marketplace orders or B2B missions.
-        </Text>
-        <TouchableOpacity className="bg-primary rounded-xl px-6 py-3" onPress={() => void refresh()}>
-          <Text className="text-white font-semibold">Retry</Text>
-        </TouchableOpacity>
-      </ScreenContainer>
-    );
-  }
 
   return (
     <ScreenContainer>
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 100 }}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void refresh()} />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} />}
       >
         <Text className="text-2xl font-bold text-foreground mb-1">Active Deliveries</Text>
-        <Text className="text-sm text-muted mb-5">
-          {marketplaceDeliveries.length + b2bMissions.length} assigned delivery item{marketplaceDeliveries.length + b2bMissions.length === 1 ? "" : "s"}
-        </Text>
+        {hasCompleteResult && (
+          <Text className="text-sm text-muted mb-5">
+            {assignedCount} assigned delivery item{assignedCount === 1 ? "" : "s"}
+          </Text>
+        )}
 
-        {!hasActiveWork && (
+        {!hasMarketplaceResult && (
+          <AssignedDeliveriesReadState
+            label="Marketplace deliveries"
+            unavailable={marketplaceUnavailable}
+            retrying={marketplaceQuery.isFetching}
+            onRetry={() => void marketplaceQuery.refetch({ cancelRefetch: false })}
+          />
+        )}
+        {!hasB2bResult && (
+          <AssignedDeliveriesReadState
+            label="B2B missions"
+            unavailable={b2bUnavailable}
+            retrying={b2bQuery.isFetching}
+            onRetry={() => void b2bQuery.refetch({ cancelRefetch: false })}
+          />
+        )}
+
+        {hasCompleteResult && assignedCount === 0 && (
           <View className="items-center justify-center py-14 px-6 bg-surface border border-border rounded-2xl">
             <View className="w-16 h-16 rounded-full bg-background border border-border items-center justify-center mb-4">
               <Text className="text-2xl">📦</Text>
@@ -79,6 +152,7 @@ export default function ActiveMissionScreen() {
             {marketplaceDeliveries.map((item) => {
               const statusLabel = item.status.replace(/_/g, " ").toUpperCase();
               const statusColor = item.status === "in_execution" ? colors.primary : item.status === "fallback" ? colors.warning : colors.success;
+              const vehicleLabel = marketplaceVehicleAssignmentLabel(item);
               return (
                 <View key={`market-${item.id}`} className="bg-surface border border-border rounded-2xl p-4 mb-3">
                   <View className="flex-row justify-between items-start gap-3">
@@ -86,6 +160,9 @@ export default function ActiveMissionScreen() {
                       <Text className="text-xs font-bold text-primary mb-1">C1 MARKETPLACE</Text>
                       <Text className="text-base font-semibold text-foreground">{item.merchantName}</Text>
                       <Text className="text-xs text-muted mt-1">{item.orderUid}</Text>
+                      <Text className="text-xs text-muted mt-1">
+                        {vehicleLabel ?? "Vehicle assignment unavailable"}
+                      </Text>
                     </View>
                     <StatusPill label={statusLabel} color={statusColor} />
                   </View>
@@ -115,9 +192,6 @@ export default function ActiveMissionScreen() {
                       </TouchableOpacity>
                     )}
                   </View>
-                  <Text className="text-[10px] text-muted mt-3">
-                    Transport mode is shown only on governed order/tracking surfaces when authoritative evidence exists.
-                  </Text>
                 </View>
               );
             })}
@@ -128,8 +202,8 @@ export default function ActiveMissionScreen() {
           <View className="mb-6">
             <Text className="text-base font-semibold text-foreground mb-2">B2B Logistics</Text>
             {b2bMissions.map((mission) => {
-              const statusLabel = mission.status.replace(/_/g, " ").toUpperCase();
-              const statusColor = mission.status === "in_progress" ? colors.primary : colors.success;
+              const statusLabel = b2bDeliveryStatusLabel(mission.recordedDeliveryStatus);
+              const statusColor = isB2bDeliveryInProgress(mission.recordedDeliveryStatus) ? colors.primary : colors.muted;
               return (
                 <TouchableOpacity
                   key={`b2b-${mission.id}`}
@@ -154,12 +228,10 @@ export default function ActiveMissionScreen() {
 
                   <View className="flex-row justify-between mt-3">
                     <Text className="text-xs text-muted">Package</Text>
-                    <Text className="text-xs text-foreground font-medium">{mission.packageWeight} kg</Text>
+                    <Text className="text-xs text-foreground font-medium">{formatRecordedPackageWeight(mission.packageWeight)}</Text>
                   </View>
+                  <Text className="text-xs text-muted mt-2">{b2bDeliveryModeLabel(mission.recordedDeliveryMode)}</Text>
                   <Text className="text-primary text-sm font-semibold mt-3">Open mission →</Text>
-                  <Text className="text-[10px] text-muted mt-2">
-                    Vehicle-specific checks and controls are resolved inside the governed mission flow.
-                  </Text>
                 </TouchableOpacity>
               );
             })}

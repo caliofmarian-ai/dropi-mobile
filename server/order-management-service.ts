@@ -1,5 +1,6 @@
-import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { createHash, randomUUID } from "node:crypto";
+import { TRPCError } from "@trpc/server";
+import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import {
   auditLogs,
   orders,
@@ -10,28 +11,42 @@ import {
 } from "../drizzle/schema";
 import { createInAppNotification } from "./create-notification";
 import { buildAuditAttribution, type AuditSessionLike } from "./audit-policy";
-import { createAuditLog, getDb } from "./db";
+import { getDb } from "./db";
 import {
   assertOrderTransitionAuthorized,
+  resolveOrderActorKind,
   type OrderActor,
   type OrderStatus,
 } from "./order-state-machine";
 import { notifyOrderTransition } from "./order-transition-notifications";
 import { sendPreferenceAwarePush } from "./preference-aware-push";
-import { evaluateMarketplaceListingVisibility, normalizeMarketplaceZone, sameMarketplaceZone } from "../shared/marketplace-policy";
+import { isStorableFixedPrice, readFiatCurrency } from "../shared/fiat-currency";
+import {
+  evaluateMarketplaceListingVisibility,
+  isStorableMarketplaceWeight,
+  normalizeMarketplaceZone,
+  sameMarketplaceZone,
+} from "../shared/marketplace-policy";
 import { canActorSeeOwnerQaMission, readOwnerQaMissionMetadata } from "../shared/owner-qa-mission-fixtures";
 import type { CompletionProofInput } from "../shared/operational-trace-policy";
-import { appendOperationalEventWithDb, createDeliveryProofWithDb } from "./operational-trace-service";
+import { appendOperationalEventWithDb, createDeliveryProofWithDb, findMatchingMarketplaceCompletionProof } from "./operational-trace-service";
 
 export type MarketplaceOrderLineInput = {
   productId: number;
   quantity: number;
+  acceptedPrice?: { minor: number; currency: string };
 };
 
 export type MarketplaceOrderActor = OrderActor & {
   channel?: "C1" | "C2" | "C3" | "ADMIN" | null;
   zone?: string | null;
 };
+
+// orders.totalAmount stores DECIMAL(10, 2).
+const MAX_MARKETPLACE_ORDER_TOTAL_MINOR = 9_999_999_999;
+
+// orders.packageWeight stores kilograms as DECIMAL(5, 2).
+const MAX_MARKETPLACE_PACKAGE_WEIGHT_KG = 999.99;
 
 function toNumber(value: unknown): number {
   const number = typeof value === "number" ? value : Number(value);
@@ -44,6 +59,30 @@ function transitionSeverity(status: OrderStatus): "info" | "warning" | "critical
   return "info";
 }
 
+function marketplaceCheckoutOrderUid(customerId: number, attemptId: string): string {
+  const hex = createHash("sha256").update(`dropi:marketplace-checkout:v1:${customerId}:${attemptId}`).digest("hex");
+  // Use a separate UUID version from the random IDs used by existing clients.
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+async function findMarketplaceCheckoutOrderId(
+  db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
+  customerId: number,
+  orderUid: string,
+) {
+  const [order] = await db.select({ id: orders.id }).from(orders)
+    .where(and(eq(orders.orderUid, orderUid), eq(orders.customerId, customerId))).limit(1);
+  return order?.id ?? null;
+}
+
+export async function readMarketplaceCheckoutReceipt(customerId: number, attemptId: string) {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Checkout receipt unavailable" });
+
+  const orderId = await findMarketplaceCheckoutOrderId(db, customerId, marketplaceCheckoutOrderUid(customerId, attemptId));
+  return orderId === null ? null : { orderId };
+}
+
 export async function createMarketplaceOrder(input: {
   actor: MarketplaceOrderActor;
   storeId: number;
@@ -51,7 +90,11 @@ export async function createMarketplaceOrder(input: {
   deliveryAddress: string;
   zone: string;
   auditSession?: AuditSessionLike;
-}): Promise<{ orderId: number; orderUid: string; status: "initiated" }> {
+  checkoutAttemptId?: string;
+}): Promise<{
+  orderId: number; orderUid: string; status: "initiated";
+  recovery?: { cartMatches: boolean };
+}> {
   if (input.actor.dropiRole !== "customer") {
     throw new Error("Only customer accounts can place Marketplace orders.");
   }
@@ -62,139 +105,257 @@ export async function createMarketplaceOrder(input: {
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");
 
-  const storeRows = await db
-    .select()
-    .from(stores)
-    .where(and(eq(stores.id, input.storeId), eq(stores.status, "active"), eq(stores.type, "internal")))
-    .limit(1);
-  const store = storeRows[0];
-  if (!store) throw new Error("Active Marketplace store not found.");
-  const requestedZone = normalizeMarketplaceZone(input.zone);
-  if (!sameMarketplaceZone(requestedZone, store.zone)) {
-    throw new Error("Selected Marketplace store is outside the requested zone.");
-  }
-
-  const normalizedItems = input.items.filter(
-    (line) => Number.isSafeInteger(line.productId) && line.productId > 0 && Number.isSafeInteger(line.quantity) && line.quantity > 0,
-  );
-  if (normalizedItems.length === 0 || normalizedItems.length !== input.items.length) {
+  if (input.items.length === 0) {
     throw new Error("Order items are invalid.");
   }
 
-  const productIds = [...new Set(normalizedItems.map((line) => line.productId))];
-  const productRows = await db
-    .select()
-    .from(products)
-    .where(
-      and(
-        eq(products.storeId, store.id),
-        eq(products.status, "approved"),
-        eq(products.isActive, true),
-        inArray(products.id, productIds),
-      ),
-    );
-
-  if (productRows.length !== productIds.length) {
-    throw new Error("One or more products are unavailable for this store.");
+  const quantityByProduct = new Map<number, number>();
+  for (const { productId, quantity } of input.items) {
+    if (!Number.isSafeInteger(productId) || productId <= 0 || !Number.isSafeInteger(quantity) || quantity <= 0) {
+      throw new Error("Order items are invalid.");
+    }
+    const total = (quantityByProduct.get(productId) ?? 0) + quantity;
+    if (!Number.isSafeInteger(total)) {
+      throw new Error("Order items are invalid.");
+    }
+    quantityByProduct.set(productId, total);
   }
-
-  const productsById = new Map(productRows.map((product) => [product.id, product]));
-  let totalAmount = 0;
-  let totalWeightGrams = 0;
-  const snapshotItems = normalizedItems.map((line) => {
-    const product = productsById.get(line.productId)!;
-    const visibility = evaluateMarketplaceListingVisibility({
-      status: product.status,
-      isActive: product.isActive,
-      stock: product.stock,
-      category: product.category,
-      productZone: product.zone,
-      storeZone: store.zone,
-      requestedZone,
-    });
-    if (!visibility.purchasable) {
-      throw new Error(`${product.name} is not purchasable in the requested Marketplace zone (${visibility.reasons.join(", ")}).`);
-    }
-    if (product.stock != null && product.stock < line.quantity) {
-      throw new Error(`${product.name} does not have enough stock.`);
-    }
-
-    const unitPrice = toNumber(product.price);
-    const unitWeight = toNumber(product.weight);
-    totalAmount += unitPrice * line.quantity;
-    totalWeightGrams += unitWeight * line.quantity;
-
-    return {
-      productId: product.id,
-      name: product.name,
-      quantity: line.quantity,
-      unitPrice,
-      weight: unitWeight / 1000,
-    };
-  });
-
-  const orderUid = randomUUID();
-const orderId = await db.transaction(async (tx) => {
-  // Stock consumption and order creation are one atomic unit. The conditional
-  // update prevents two concurrent checkouts from selling the same final stock.
-  for (const line of normalizedItems) {
-    const product = productsById.get(line.productId)!;
-    if (product.stock != null) {
-      const updateResult = await tx
-        .update(products)
-        .set({
-          stock: sql`${products.stock} - ${line.quantity}`,
-          orderCount: sql`${products.orderCount} + 1`,
-        })
-        .where(and(eq(products.id, product.id), gte(products.stock, line.quantity)));
-      const affectedRows = Number((updateResult as any)?.[0]?.affectedRows ?? (updateResult as any)?.affectedRows ?? 0);
-      if (affectedRows !== 1) {
-        throw new Error(`${product.name} no longer has enough stock.`);
+  const normalizedItems = Array.from(quantityByProduct, ([productId, quantity]) => ({ productId, quantity }));
+  const productIds = [...quantityByProduct.keys()];
+  const requestedZone = normalizeMarketplaceZone(input.zone);
+  const deliveryAddress = input.deliveryAddress.trim();
+  const attempt = input.checkoutAttemptId;
+  const orderUid = attempt ? marketplaceCheckoutOrderUid(input.actor.id, attempt) : randomUUID();
+  const checkoutFingerprint = attempt ? createHash("sha256").update(JSON.stringify([
+    attempt, input.storeId, requestedZone, deliveryAddress,
+    input.items.map(({ productId, quantity, acceptedPrice }) => [
+      productId, quantity, acceptedPrice?.minor ?? null, acceptedPrice?.currency ?? null,
+    ]),
+  ])).digest("hex") : undefined;
+  // Acquire product locks in the same order across overlapping carts.
+  const stockUpdates = [...normalizedItems].sort((a, b) => a.productId - b.productId);
+  const result = await db.transaction(async (tx) => {
+    if (checkoutFingerprint) {
+      // Serialize retries for the account before the first snapshot read.
+      const [customer] = await tx.select({ isActive: users.isActive }).from(users)
+        .where(eq(users.id, input.actor.id)).for("update");
+      if (!customer?.isActive) throw new TRPCError({ code: "FORBIDDEN", message: "Inactive accounts cannot place orders." });
+      const previousOrderId = await findMarketplaceCheckoutOrderId(tx, input.actor.id, orderUid);
+      if (previousOrderId !== null) {
+        const [audit] = await tx.select({ fingerprint: sql<string | null>`JSON_UNQUOTE(JSON_EXTRACT(${auditLogs.details}, '$.checkoutFingerprint'))` })
+          .from(auditLogs).where(and(eq(auditLogs.userId, input.actor.id), eq(auditLogs.action, "order.created"),
+            eq(auditLogs.resourceType, "order"), eq(auditLogs.resourceId, String(previousOrderId)))).limit(1);
+        return { orderId: previousOrderId, recovery: { cartMatches: audit?.fingerprint === checkoutFingerprint } };
       }
-    } else {
-      await tx.update(products)
-        .set({ orderCount: sql`${products.orderCount} + 1` })
-        .where(eq(products.id, product.id));
     }
-  }
 
-  const inserted = await tx
-    .insert(orders)
-    .values({
-      orderUid,
-      customerId: input.actor.id,
-      merchantId: store.ownerId,
-      status: "initiated",
-      items: snapshotItems,
-      totalAmount: totalAmount.toFixed(2),
-      deliveryAddress: input.deliveryAddress.trim(),
-      pickupAddress: store.physicalAddress || store.name,
-      zone: requestedZone,
-      packageWeight: (totalWeightGrams / 1000).toFixed(2),
-    })
-    .$returningId();
+    const storeRows = await tx
+      .select()
+      .from(stores)
+      .where(and(eq(stores.id, input.storeId), eq(stores.status, "active"), eq(stores.type, "internal")))
+      .limit(1)
+      .for("share");
+    const store = storeRows[0];
+    if (!store) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This store is no longer available for DROPi orders. Choose another store in Marketplace.",
+      });
+    }
+    if (!sameMarketplaceZone(requestedZone, store.zone)) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This store is unavailable in your cart's zone. Browse Marketplace and add products for your zone again.",
+      });
+    }
 
-  const createdOrderId = inserted[0]?.id;
-  if (!createdOrderId) throw new Error("Order could not be created.");
-  return createdOrderId;
-});
-  const attribution = buildAuditAttribution("C1", input.auditSession);
-  await createAuditLog({
-    userId: input.actor.id,
-    userRole: input.actor.dropiRole || "customer",
-    action: "order.created",
-    resourceType: "order",
-    resourceId: String(orderId),
-    details: { orderUid, storeId: store.id, status: "initiated", itemCount: snapshotItems.length },
-    severity: "info",
-    channel: attribution.channel,
-    isPhantomMode: attribution.isPhantomMode,
-    phantomAdminId: attribution.phantomAdminId,
-    isAIAction: false,
+    const productRows = await tx
+      .select()
+      .from(products)
+      .where(
+        and(
+          eq(products.storeId, store.id),
+          eq(products.status, "approved"),
+          eq(products.isActive, true),
+          inArray(products.id, productIds),
+        ),
+      )
+      .orderBy(asc(products.id))
+      .for("update");
+
+    const unavailableItem = {
+      code: "BAD_REQUEST",
+      message: "An item in your cart is no longer available. Remove unavailable items to continue.",
+    } as const;
+    if (productRows.length !== productIds.length) {
+      throw new TRPCError(unavailableItem);
+    }
+
+    const productsById = new Map(productRows.map((product) => [product.id, product]));
+    let totalAmountMinor = 0;
+    let totalWeightHundredthsOfGram = 0;
+    const snapshotItems = normalizedItems.map((line) => {
+      const product = productsById.get(line.productId)!;
+      const visibility = evaluateMarketplaceListingVisibility({
+        status: product.status,
+        isActive: product.isActive,
+        stock: product.stock,
+        category: product.category,
+        productZone: product.zone,
+        storeZone: store.zone,
+        requestedZone,
+      });
+      if (!visibility.purchasable) {
+        throw new TRPCError(unavailableItem);
+      }
+      if (product.stock != null && product.stock < line.quantity) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Reduce the quantity of ${product.name} to ${product.stock} or remove it from your cart.`,
+        });
+      }
+
+      const unitPrice = Number(product.price);
+      const currency = readFiatCurrency(product.currency);
+      if (!isStorableFixedPrice(unitPrice) || !currency) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "An item in your cart has an invalid price or currency. Remove it to continue.",
+        });
+      }
+      const unitWeightGrams = Number(product.weight);
+      if (!isStorableMarketplaceWeight(unitWeightGrams)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "An item in your cart has no valid shipping weight. Remove it to continue.",
+        });
+      }
+      const unitWeightHundredthsOfGram = Math.round(unitWeightGrams * 100);
+      totalAmountMinor += Math.round(unitPrice * 100) * line.quantity;
+      totalWeightHundredthsOfGram += unitWeightHundredthsOfGram * line.quantity;
+
+      return {
+        productId: product.id,
+        name: product.name,
+        quantity: line.quantity,
+        unitPrice,
+        currency,
+        weight: unitWeightHundredthsOfGram / 100_000,
+      };
+    });
+
+    const sampleByCurrency = new Map(snapshotItems.map(({ currency, name }) => [currency, name] as const));
+    if (sampleByCurrency.size > 1) {
+      const pricedItems = [...sampleByCurrency]
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([currency, name]) => `${currency} (${name.slice(0, 60)})`);
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `Current Marketplace prices use ${pricedItems.join(", ")}. Keep items in one currency and order the others separately.`,
+      });
+    }
+
+    // Installed clients that supply a price must review any change before checkout can write.
+    for (const { productId, acceptedPrice } of input.items) {
+      if (!acceptedPrice) continue;
+      const product = productsById.get(productId)!;
+      if (acceptedPrice.minor !== Math.round(toNumber(product.price) * 100) ||
+          acceptedPrice.currency !== readFiatCurrency(product.currency)) {
+        throw new TRPCError({ code: "CONFLICT", message: "Marketplace prices have changed. Review your cart." });
+      }
+    }
+
+    if (totalAmountMinor > MAX_MARKETPLACE_ORDER_TOTAL_MINOR) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Your cart total is too high for one order. Reduce the quantities or remove an item.",
+      });
+    }
+    // Each hundredth of a kilogram is 1,000 hundredths of a gram.
+    const packageWeightKg = Math.round(totalWeightHundredthsOfGram / 1000) / 100;
+    if (packageWeightKg > MAX_MARKETPLACE_PACKAGE_WEIGHT_KG) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Your cart is too heavy for one order. Reduce the quantities or remove an item.",
+      });
+    }
+
+    // The conditional update prevents concurrent checkouts from selling the same final stock.
+    for (const line of stockUpdates) {
+      const product = productsById.get(line.productId)!;
+      if (product.stock != null) {
+        const updateResult = await tx
+          .update(products)
+          .set({
+            stock: sql`${products.stock} - ${line.quantity}`,
+            orderCount: sql`${products.orderCount} + 1`,
+          })
+          .where(and(eq(products.id, product.id), gte(products.stock, line.quantity)));
+        const affectedRows = Number((updateResult as any)?.[0]?.affectedRows ?? (updateResult as any)?.affectedRows ?? 0);
+        if (affectedRows !== 1) {
+          throw new Error(`${product.name} no longer has enough stock.`);
+        }
+      } else {
+        await tx.update(products)
+          .set({ orderCount: sql`${products.orderCount} + 1` })
+          .where(eq(products.id, product.id));
+      }
+    }
+
+    const inserted = await tx
+      .insert(orders)
+      .values({
+        orderUid,
+        customerId: input.actor.id,
+        merchantId: store.ownerId,
+        status: "initiated",
+        items: snapshotItems,
+        totalAmount: (totalAmountMinor / 100).toFixed(2),
+        deliveryAddress,
+        pickupAddress: store.physicalAddress?.trim() || null,
+        zone: requestedZone,
+        packageWeight: packageWeightKg > 0 ? packageWeightKg.toFixed(2) : null,
+      })
+      .$returningId();
+
+    const createdOrderId = inserted[0]?.id;
+    if (!createdOrderId) throw new Error("Order could not be created.");
+
+    const attribution = buildAuditAttribution("C1", input.auditSession);
+    try {
+      await tx.insert(auditLogs).values({
+        userId: input.actor.id,
+        userRole: input.actor.dropiRole || "customer",
+        action: "order.created",
+        resourceType: "order",
+        resourceId: String(createdOrderId),
+        details: {
+          orderUid, storeId: store.id, status: "initiated", itemCount: snapshotItems.length,
+          ...(checkoutFingerprint ? { checkoutFingerprint } : {}),
+        },
+        severity: "info",
+        retentionClass: "operational",
+        channel: attribution.channel,
+        isPhantomMode: attribution.isPhantomMode,
+        phantomAdminId: attribution.phantomAdminId,
+        isAIAction: false,
+      });
+    } catch (cause) {
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "The order could not be recorded. Try again.",
+        cause,
+      });
+    }
+    return { orderId: createdOrderId, merchantId: store.ownerId };
   });
 
+  const { orderId } = result;
+  if (result.recovery) return { orderId, orderUid, status: "initiated", recovery: result.recovery };
+
+  const { merchantId } = result;
   await sendPreferenceAwarePush({
-    userId: store.ownerId,
+    userId: merchantId,
     preference: "pushOrders",
     message: {
       title: "New Marketplace order",
@@ -205,7 +366,7 @@ const orderId = await db.transaction(async (tx) => {
     },
   });
   await createInAppNotification({
-    userId: store.ownerId,
+    userId: merchantId,
     title: "New Marketplace order",
     body: `${orderUid} is waiting for validation.`,
     category: "orders",
@@ -276,43 +437,66 @@ export async function transitionMarketplaceOrder(input: {
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");
 
-  const rows = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
-  const order = rows[0];
-  if (!order) throw new Error("Order not found.");
+  const { order, previousStatus, pilotId, completionProofId, alreadyApplied } = await db.transaction(async (tx) => {
+    // Authorize against the current row while other submissions wait for this transition.
+    const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).limit(1).for("update");
+    if (!order) throw new Error("Order not found.");
 
-  const previousStatus = order.status as OrderStatus;
-  const ownerQaFixture = readOwnerQaMissionMetadata(order.items);
-  if (
-    ownerQaFixture &&
-    input.actor.dropiRole === "delivery_partner" &&
-    ownerQaFixture.targetPilotId !== input.actor.id
-  ) {
-    throw new Error("Owner QA mission is reserved for its governed TEST HUMAN Delivery Partner.");
-  }
-  const authorization = assertOrderTransitionAuthorized(
-    {
-      customerId: order.customerId,
-      merchantId: order.merchantId,
-      pilotId: order.pilotId ?? null,
-      status: previousStatus,
-    },
-    input.actor,
-    input.newStatus,
-  );
+    const previousStatus = order.status as OrderStatus;
+    const ownerQaFixture = readOwnerQaMissionMetadata(order.items);
+    if (
+      ownerQaFixture &&
+      input.actor.dropiRole === "delivery_partner" &&
+      ownerQaFixture.targetPilotId !== input.actor.id
+    ) {
+      throw new Error("Owner QA mission is reserved for its governed TEST HUMAN Delivery Partner.");
+    }
+    const actorKind = resolveOrderActorKind(input.actor);
+    const isCustomerCancellation = previousStatus === "cancelled" &&
+      actorKind === "customer" && order.customerId === input.actor.id;
+    const isMerchantProgress = actorKind === "merchant" && order.merchantId === input.actor.id &&
+      (previousStatus === "validated" || previousStatus === "preparing" || previousStatus === "ready");
+    const isCourierProgress = actorKind === "delivery_partner" && input.actor.isVerified &&
+      order.pilotId === input.actor.id && (previousStatus === "accepted" || previousStatus === "in_execution");
+    if (input.actor.isActive && input.newStatus === previousStatus &&
+        (isCustomerCancellation || isMerchantProgress || isCourierProgress)) {
+      return { order, previousStatus, pilotId: order.pilotId ?? null, completionProofId: null, alreadyApplied: true };
+    }
+    if (previousStatus === "completed" && input.newStatus === "completed" && input.completionProof &&
+        input.actor.isActive && input.actor.isVerified && actorKind === "delivery_partner" &&
+        order.pilotId === input.actor.id) {
+      const completionProofId = await findMatchingMarketplaceCompletionProof(
+        tx, order.id, input.actor.id, order.customerId, input.completionProof,
+      );
+      if (completionProofId === null) {
+        throw new TRPCError({ code: "CONFLICT", message: "This order is already completed. Open the saved proof to review it." });
+      }
+      return { order, previousStatus, pilotId: order.pilotId, completionProofId, alreadyApplied: true };
+    }
 
-  if (input.newStatus === "completed" && !input.completionProof) {
-    throw new Error("Proof of delivery is required before an order can be completed.");
-  }
+    const authorization = assertOrderTransitionAuthorized(
+      {
+        customerId: order.customerId,
+        merchantId: order.merchantId,
+        pilotId: order.pilotId ?? null,
+        status: previousStatus,
+      },
+      input.actor,
+      input.newStatus,
+    );
 
-  const pilotId = authorization.assignPilotId ?? order.pilotId ?? null;
-  const update: Partial<typeof orders.$inferInsert> = { status: input.newStatus };
-  if (authorization.assignPilotId) update.pilotId = authorization.assignPilotId;
-  if (input.newStatus === "cancelled" || input.newStatus === "fallback") {
-    update.cancellationReason = input.reason?.trim() || null;
-  }
+    if (input.newStatus === "completed" && !input.completionProof) {
+      throw new Error("Proof of delivery is required before an order can be completed.");
+    }
 
-  let completionProofId: number | null = null;
-  await db.transaction(async (tx) => {
+    const pilotId = authorization.assignPilotId ?? order.pilotId ?? null;
+    const update: Partial<typeof orders.$inferInsert> = { status: input.newStatus };
+    if (authorization.assignPilotId) update.pilotId = authorization.assignPilotId;
+    if (input.newStatus === "cancelled" || input.newStatus === "fallback") {
+      update.cancellationReason = input.reason?.trim() || null;
+    }
+
+    let completionProofId: number | null = null;
     await tx.update(orders).set(update).where(eq(orders.id, order.id));
 
     if (input.newStatus === "accepted") {
@@ -381,29 +565,40 @@ export async function transitionMarketplaceOrder(input: {
         },
       });
     }
+
+    try {
+      await tx.insert(auditLogs).values({
+        ...buildAuditAttribution("C1", input.auditSession),
+        userId: input.actor.id,
+        userRole: authorization.actorKind,
+        action: "order.status_transition",
+        resourceType: "order",
+        resourceId: String(order.id),
+        details: {
+          orderUid: order.orderUid,
+          previousStatus,
+          newStatus: input.newStatus,
+          reason: input.reason || null,
+          pilotId,
+          completionProofId,
+        },
+        severity: transitionSeverity(input.newStatus),
+        retentionClass: "operational",
+        isAIAction: false,
+      });
+    } catch (cause) {
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "The order status could not be recorded. Try again.",
+        cause,
+      });
+    }
+    return { order, previousStatus, pilotId, completionProofId, alreadyApplied: false };
   });
 
-  const attribution = buildAuditAttribution("C1", input.auditSession);
-  await createAuditLog({
-    userId: input.actor.id,
-    userRole: authorization.actorKind,
-    action: "order.status_transition",
-    resourceType: "order",
-    resourceId: String(order.id),
-    details: {
-      orderUid: order.orderUid,
-      previousStatus,
-      newStatus: input.newStatus,
-      reason: input.reason || null,
-      pilotId,
-      completionProofId,
-    },
-    severity: transitionSeverity(input.newStatus),
-    channel: attribution.channel,
-    isPhantomMode: attribution.isPhantomMode,
-    phantomAdminId: attribution.phantomAdminId,
-    isAIAction: false,
-  });
+  if (alreadyApplied) {
+    return { previousStatus, status: previousStatus, pilotId, readyPilotNotifications: 0, proofId: completionProofId };
+  }
 
   await notifyOrderTransition({
     orderId: order.id,
@@ -427,49 +622,36 @@ export async function transitionMarketplaceOrder(input: {
     });
   }
 
-  const readyPilotNotifications = input.newStatus === "ready" ? await notifyReadyPilots({ ...order, status: "ready" }) : 0;
+  let readyPilotNotifications = 0;
+  if (input.newStatus === "ready") {
+    try {
+      readyPilotNotifications = await notifyReadyPilots({ ...order, status: "ready" });
+    } catch {
+      // The order and its audit are already committed.
+      console.warn(`[ORDERS] Could not notify couriers for READY order ${order.id}.`);
+    }
+  }
 
   return { previousStatus, status: input.newStatus, pilotId, readyPilotNotifications, proofId: completionProofId };
 }
 
-export async function getMarketplaceOrderTimeline(orderId: number) {
-  const db = await getDb();
-  if (!db) return [];
-
+export async function getMarketplaceOrderTimeline(orderId: number, db: NonNullable<Awaited<ReturnType<typeof getDb>>>) {
   return db
     .select()
     .from(auditLogs)
     .where(and(eq(auditLogs.channel, "C1"), eq(auditLogs.resourceType, "order"), eq(auditLogs.resourceId, String(orderId))))
-    .orderBy(desc(auditLogs.createdAt));
+    .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id));
 }
 
 export async function listReadyMarketplaceOrders(actor: MarketplaceOrderActor) {
   if (actor.dropiRole !== "delivery_partner" || !actor.isVerified || !actor.isActive) return [];
 
   const db = await getDb();
-  if (!db) return [];
+  if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace missions unavailable" });
   const filters = [eq(orders.status, "ready")];
   if (actor.zone) filters.push(eq(orders.zone, actor.zone));
 
-  const rows = await db.select().from(orders).where(and(...filters)).orderBy(desc(orders.createdAt)).limit(100);
+  const rows = await db.select().from(orders).where(and(...filters))
+    .orderBy(desc(orders.createdAt), desc(orders.id)).limit(100);
   return rows.filter((row) => canActorSeeOwnerQaMission(row.items, actor.id));
-}
-
-export async function listAssignedMarketplaceOrders(actor: MarketplaceOrderActor) {
-  if (actor.dropiRole !== "delivery_partner" || !actor.isVerified || !actor.isActive) return [];
-
-  const db = await getDb();
-  if (!db) return [];
-
-  return db
-    .select()
-    .from(orders)
-    .where(
-      and(
-        eq(orders.pilotId, actor.id),
-        inArray(orders.status, ["accepted", "in_execution", "fallback"]),
-      ),
-    )
-    .orderBy(desc(orders.updatedAt))
-    .limit(100);
 }

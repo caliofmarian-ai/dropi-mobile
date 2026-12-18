@@ -40,6 +40,7 @@ test("development OTA publishes without recomputing a fingerprint runtime", () =
   assert.ok(otaWorkflow.includes(publish), "OTA workflow must publish to the development EAS branch");
   assert.ok(!otaWorkflow.includes("expo prebuild --clean"), "appVersion OTA must not synthesize a fingerprint runtime");
   assert.match(otaWorkflow, /node-version:\s*22\.x/);
+  assert.match(otaWorkflow, /^\s*eas-version:\s*["']?\d+\.\d+\.\d+["']?\s*$/m);
   assert.match(otaWorkflow, /Validate generated Expo public config/);
   assert.doesNotMatch(otaWorkflow, /ota-runtime-diagnostic/);
   assert.doesNotMatch(otaWorkflow, /eas update[^\n]*--branch\s+main/);

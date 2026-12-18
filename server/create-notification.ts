@@ -3,11 +3,44 @@
  * Centralizes notification creation logic for consistency.
  * Integrates WebSocket broadcast for real-time delivery.
  */
+import { asc, inArray } from "drizzle-orm";
 import { getDb } from "./db";
-import { inAppNotifications } from "../drizzle/schema";
+import { inAppNotifications, notificationPreferences } from "../drizzle/schema";
 import { broadcastNotificationToUser } from "./ws-notifications";
 
 export type NotificationCategory = "verification" | "missions" | "orders" | "system" | "promotions" | "security";
+
+const inAppPreference = {
+  verification: notificationPreferences.inAppVerification,
+  missions: notificationPreferences.inAppMissions,
+  orders: notificationPreferences.inAppOrders,
+  system: notificationPreferences.inAppSystem,
+  promotions: notificationPreferences.inAppPromotions,
+};
+
+async function getInAppRecipients(
+  db: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  userIds: number[],
+  category: NotificationCategory,
+): Promise<number[]> {
+  // The existing security exception keeps security notices in the inbox.
+  if (category === "security") return userIds;
+
+  const preferences = await db.select({
+    userId: notificationPreferences.userId,
+    enabled: inAppPreference[category],
+  }).from(notificationPreferences)
+    .where(inArray(notificationPreferences.userId, userIds))
+    .orderBy(asc(notificationPreferences.id));
+
+  const enabledByUser = new Map<number, boolean>();
+  for (const { userId, enabled } of preferences) {
+    // Match the settings screen's oldest-row rule for existing duplicate records.
+    if (!enabledByUser.has(userId)) enabledByUser.set(userId, enabled);
+  }
+  return userIds.filter((userId) => enabledByUser.get(userId) !== false);
+}
+
 
 interface CreateNotificationParams {
   userId: number;
@@ -26,6 +59,7 @@ export async function createInAppNotification(params: CreateNotificationParams):
   try {
     const db = await getDb();
     if (!db) return;
+    if (!(await getInAppRecipients(db, [params.userId], params.category)).length) return;
 
     const [inserted] = await db.insert(inAppNotifications).values({
       userId: params.userId,
@@ -67,7 +101,10 @@ export async function createBulkNotifications(
     const db = await getDb();
     if (!db || userIds.length === 0) return;
 
-    const values = userIds.map((userId) => ({
+    const recipients = await getInAppRecipients(db, userIds, category);
+    if (recipients.length === 0) return;
+
+    const values = recipients.map((userId) => ({
       userId,
       title,
       body,
@@ -80,7 +117,7 @@ export async function createBulkNotifications(
 
     // Broadcast to each user via WebSocket
     const now = new Date().toISOString();
-    for (const userId of userIds) {
+    for (const userId of recipients) {
       broadcastNotificationToUser(userId, {
         id: 0, // Bulk insert doesn't return individual IDs easily
         type: category,

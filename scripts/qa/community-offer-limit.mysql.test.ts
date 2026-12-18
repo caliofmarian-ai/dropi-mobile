@@ -1,0 +1,169 @@
+import { randomUUID } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
+import { expect, it } from "vitest";
+import { p2pCommunityListings, p2pListingMedia } from "../../drizzle/p2p-schema";
+import { auditLogs, users } from "../../drizzle/schema";
+import type { TrpcContext } from "../../server/_core/context";
+import { getDb } from "../../server/db";
+import { p2pRouter } from "../../server/p2p-router";
+import { MARKETPLACE_LISTING_POLICY_VERSION } from "../../shared/marketplace-policy";
+
+it("keeps the active Community Offer limit and rolls back submission or withdrawal if its audit fails", async () => {
+  const database = new URL(process.env.DATABASE_URL || "");
+  expect(database.hostname).toBe("127.0.0.1");
+  expect(database.pathname).toBe("/dropi_privacy_qa");
+  const db = (await getDb())!;
+  const suffix = randomUUID();
+  const zone = "Offer QA " + suffix;
+  const [{ id: ownerId }] = await db.insert(users).values({
+    openId: "offer-qa-" + suffix, dropiRole: "customer", channel: "C1", isActive: true, zone,
+  }).$returningId();
+  const [user] = await db.select().from(users).where(eq(users.id, ownerId));
+  const caller = p2pRouter.createCaller({
+    user, req: { headers: {}, ip: "127.0.0.1" }, res: {},
+  } as TrpcContext);
+  const personalContext = {
+    user, req: { headers: {}, ip: "127.0.0.1" }, res: {},
+    session: { userId: ownerId, isPhantom: false, phantomAdminId: null },
+  } as TrpcContext;
+  const personal = p2pRouter.createCaller(personalContext);
+  const phantom = p2pRouter.createCaller({
+    ...personalContext, session: { ...personalContext.session!, isPhantom: true, phantomAdminId: ownerId },
+  });
+  const expiresAt = new Date(Date.now() + 3_600_000);
+  const [first, second] = await db.insert(p2pCommunityListings).values([
+    { ownerId, zone, title: "Existing approved fixture", offerType: "donation", status: "approved", category: "Other", expiresAt },
+    { ownerId, zone, title: "Existing pending fixture", offerType: "donation", status: "pending_review", expiresAt },
+    { ownerId, zone, title: "Closed fixture", offerType: "donation", status: "closed", expiresAt },
+    { ownerId, zone, title: "Expired fixture", offerType: "donation", status: "approved", expiresAt: new Date(Date.now() - 3_600_000) },
+  ]).$returningId();
+
+  const draft = {
+    viewerId: ownerId,
+    offerType: "donation",
+    expiresAt,
+    zone,
+    category: "Other",
+    itemCondition: "used",
+    images: [{
+      fileBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQmPYBAAJoAZ/uQxFeAAAAAElFTkSuQmCC",
+      fileName: "synthetic.png",
+      contentType: "image/png",
+    }],
+    attestation: {
+      rulesAccepted: true, truthfulListing: true, authorizedToOffer: true,
+      notProhibitedRestricted: true, moderationAcknowledged: true,
+    },
+  } as const;
+
+  const attempt = { viewerId: ownerId, attemptId: randomUUID() };
+  const submitWithReceipt = () => personal.createCommunityOfferWithReceipt({
+    ...draft, ...attempt, title: "Recover missing response", offerType: "fixed_price",
+    fixedPrice: 15.75, currency: "RON", images: [...draft.images],
+  });
+  const readReceipt = () => personal.myCommunityOfferSubmissionReceipt(attempt);
+
+  await db.execute(sql`
+    ALTER TABLE auditLogs ADD CONSTRAINT community_submit_qa_audit_failure
+    CHECK (userId <> ${sql.raw(String(ownerId))} OR action <> 'p2p.community_offer.created')
+  `);
+  try {
+    await expect(submitWithReceipt())
+      .rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR", message: "The offer submission could not be recorded. Try again." });
+    await expect(readReceipt()).resolves.toBeNull();
+    const history = await caller.myCommunityOffers({ viewerId: ownerId });
+    expect(history).toHaveLength(4);
+    expect(await db.select().from(p2pListingMedia).where(eq(p2pListingMedia.ownerId, ownerId))).toHaveLength(0);
+    expect(await db.select().from(auditLogs).where(and(
+      eq(auditLogs.userId, ownerId), eq(auditLogs.action, "p2p.community_offer.created"),
+    ))).toHaveLength(0);
+  } finally {
+    await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT community_submit_qa_audit_failure`);
+  }
+
+  const results = await Promise.allSettled(["First draft", "Second draft", "Third draft"].map((title) =>
+    caller.createCommunityOffer({ ...draft, title, images: [...draft.images] }),
+  ));
+  const saved = results.filter((result) => result.status === "fulfilled");
+  const rejected = results.filter((result) => result.status === "rejected");
+  expect(saved).toHaveLength(1);
+  expect(rejected).toHaveLength(2);
+  for (const result of rejected) {
+    expect(result.reason).toMatchObject({ code: "CONFLICT", message: expect.stringContaining("at most 3") });
+  }
+  expect(saved[0].value.status).toBe("pending_review");
+  const photos = await db.select().from(p2pListingMedia).where(eq(p2pListingMedia.ownerId, ownerId));
+  expect(photos.map((photo) => photo.listingId)).toEqual([saved[0].value.listingId]);
+  const audit = await db.select().from(auditLogs).where(and(
+    eq(auditLogs.userId, ownerId), eq(auditLogs.action, "p2p.community_offer.created"),
+  ));
+  expect(audit.map((event) => event.resourceId)).toEqual([String(saved[0].value.listingId)]);
+  expect(audit[0]).toMatchObject({
+    retentionClass: "operational",
+    details: {
+      imageCount: 1,
+      mediaStorage: "dropi_db",
+      policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
+      attestedAt: expect.any(String),
+    },
+  });
+
+  const closeOffer = () => caller.closeCommunityOffer({ listingId: first.id, viewerId: ownerId });
+  const readPublicOffer = () => caller.publicCommunityOffers({ zone, listingId: first.id });
+  const closeAudit = () => db.select().from(auditLogs).where(and(
+    eq(auditLogs.userId, ownerId),
+    eq(auditLogs.action, "p2p.community_offer.closed"),
+    eq(auditLogs.resourceId, String(first.id)),
+  ));
+  await db.execute(sql`
+    ALTER TABLE auditLogs ADD CONSTRAINT community_close_qa_audit_failure
+    CHECK (userId <> ${sql.raw(String(ownerId))} OR action <> 'p2p.community_offer.closed')
+  `);
+  try {
+    await expect(closeOffer()).rejects.toMatchObject({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "The offer closure could not be recorded. Try again.",
+    });
+    const history = await caller.myCommunityOffers({ viewerId: ownerId });
+    expect(history.find((offer) => offer.id === first.id)?.status).toBe("approved");
+    await expect(readPublicOffer()).resolves.toMatchObject({ offers: [{ id: first.id }], total: 1 });
+    expect(await closeAudit()).toHaveLength(0);
+  } finally {
+    await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT community_close_qa_audit_failure`);
+  }
+
+  await expect(Promise.all([closeOffer(), closeOffer()])).resolves.toEqual([{ success: true }, { success: true }]);
+  await expect(closeOffer()).resolves.toEqual({ success: true });
+  await expect(readPublicOffer()).resolves.toEqual({ offers: [], total: 0 });
+  expect(await closeAudit()).toMatchObject([{ resourceId: String(first.id), retentionClass: "operational" }]);
+  await expect(caller.createCommunityOffer({ ...draft, title: "Retry retained draft", images: [...draft.images] }))
+    .resolves.toMatchObject({ status: "pending_review" });
+  const history = await caller.myCommunityOffers({ viewerId: ownerId });
+  expect(history.find((offer) => offer.id === first.id)?.status).toBe("closed");
+  expect(history.find((offer) => offer.id === second.id)?.status).toBe("pending_review");
+  await caller.closeCommunityOffer({ listingId: second.id, viewerId: ownerId });
+  await expect(readReceipt()).resolves.toBeNull();
+  const receipts = await Promise.all([submitWithReceipt(), submitWithReceipt()]);
+  const { listingId } = receipts[0];
+  const receipt = { listingId, status: "pending_review", savedPrice: { amount: "15.75", currency: "RON" } };
+  expect(receipts).toEqual(expect.arrayContaining([receipt, { ...receipt, recovered: true }]));
+  await expect(readReceipt()).resolves.toEqual(receipt);
+  await expect(submitWithReceipt()).resolves.toEqual({ ...receipt, recovered: true });
+  await expect(personal.myCommunityOfferSubmissionReceipt({ ...attempt, attemptId: randomUUID() })).resolves.toBeNull();
+  await expect(personal.myCommunityOfferSubmissionReceipt({ ...attempt, viewerId: ownerId + 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(caller.myCommunityOfferSubmissionReceipt(attempt)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(phantom.myCommunityOfferSubmissionReceipt(attempt)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  const anonymous = p2pRouter.createCaller({ ...personalContext, user: null, session: null });
+  await expect(anonymous.myCommunityOfferSubmissionReceipt(attempt)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  await expect(caller.publicCommunityOffers({ zone, listingId })).resolves.toEqual({ offers: [], total: 0 });
+  expect(await db.select().from(p2pListingMedia).where(eq(p2pListingMedia.listingId, listingId))).toHaveLength(1);
+  expect(await db.select().from(auditLogs).where(and(
+    eq(auditLogs.userId, ownerId), eq(auditLogs.action, "p2p.community_offer.created"),
+  ))).toHaveLength(3);
+  await caller.closeCommunityOffer({ listingId, viewerId: ownerId });
+  await expect(readReceipt()).resolves.toEqual({ ...receipt, status: "closed" });
+  await expect(submitWithReceipt()).resolves.toEqual({ ...receipt, status: "closed", recovered: true });
+  await db.update(users).set({ isActive: false }).where(eq(users.id, ownerId));
+  await expect(caller.createCommunityOffer({ ...draft, title: "Inactive seller draft", images: [...draft.images] }))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
+});

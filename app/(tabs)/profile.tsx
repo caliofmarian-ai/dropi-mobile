@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { ActivityIndicator, Text, View, TouchableOpacity, ScrollView, Alert, Image, Platform } from "react-native";
 import { useRouter } from "expo-router";
+import Constants from "expo-constants";
+import * as Updates from "expo-updates";
+import { AccountSavedAddresses } from "@/components/account-saved-addresses";
+import { AccountDisplayCurrency } from "@/components/account-display-currency";
 import { ScreenContainer } from "@/components/screen-container";
 import { useDropiAuth } from "@/lib/auth-context";
 import { getRoleConfig, CHANNEL_INFO } from "@/shared/types";
@@ -8,8 +12,42 @@ import { ProfileCompletionBar } from "@/components/profile-completion-bar";
 import { ProfilePhotoModal } from "@/components/profile-photo-modal";
 import { resolveDropiMediaUrl } from "@/lib/media-url";
 
+function AndroidAppInformation() {
+  const updateId = Updates.isEnabled ? Updates.updateId : null;
+  let bundleSource = "Unavailable";
+  if (Updates.isEnabled && Updates.isEmbeddedLaunch) {
+    bundleSource = Updates.isEmergencyLaunch ? "Built-in bundle (fallback)" : "Built-in bundle";
+  } else if (updateId) {
+    bundleSource = "Downloaded update";
+  }
+
+  const revision = Constants.expoConfig?.extra?.bundleRevision;
+  const details = [
+    ["App version", Constants.expoConfig?.version],
+    ["Runtime version", Updates.runtimeVersion],
+    ["Update channel", Updates.channel],
+    ["Bundle source", bundleSource],
+    ["Bundle revision", typeof revision === "string" && /^[a-f0-9]{40}$/.test(revision) ? revision : null],
+    ["Update ID", updateId],
+  ];
+
+  return (
+    <View className="bg-surface border border-border rounded-xl p-4 mb-6">
+      <Text accessibilityRole="header" className="text-sm font-semibold text-foreground mb-2">
+        App information
+      </Text>
+      {details.map(([label, value]) => (
+        <View key={label} className="py-1">
+          <Text className="text-xs text-muted">{label}</Text>
+          <Text selectable className="text-sm text-foreground">{value || "Unavailable"}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export default function ProfileScreen() {
-  const { user, logout, isDemo, isPhantom } = useDropiAuth();
+  const { user, token, logout, isDemo, isPhantom } = useDropiAuth();
   const router = useRouter();
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
@@ -208,12 +246,21 @@ export default function ProfileScreen() {
           </TouchableOpacity>
         </View>
 
+        {token && !isDemo && !isPhantom && (
+          <View key={`${user.id}:${token}`}>
+            <AccountDisplayCurrency userId={user.id} />
+            <AccountSavedAddresses userId={user.id} />
+          </View>
+        )}
+
         <View className="bg-surface border border-border rounded-xl p-4 mb-6">
           <Text className="text-xs font-medium text-muted mb-1">Audit Info</Text>
           <Text className="text-xs text-muted">All actions are logged and auditable per DROPi Canonical Policy.</Text>
           <Text className="text-xs text-muted mt-0.5">User ID: {user.id} • Channel: {user.channel}</Text>
           <Text className="text-xs text-muted mt-0.5">Role: {user.dropiRole}</Text>
         </View>
+
+        {Platform.OS === "android" && <AndroidAppInformation />}
 
         <TouchableOpacity
           className="bg-error/10 border border-error/30 rounded-xl py-3.5 items-center"

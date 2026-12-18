@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { User } from "../drizzle/schema";
+import type { Session, User } from "../drizzle/schema";
+import { readCourierTransport } from "../server/marketplace-courier-transport";
 import {
   authorizeTrackingSession,
   TrackingAccessError,
@@ -41,13 +42,23 @@ function user(overrides: Record<string, unknown> = {}): User {
   } as User;
 }
 
+type TrackingSession = Pick<Session, "id" | "userId" | "expiresAt" | "isPhantom" | "phantomAdminId">;
+
 function dependencies(currentUser: User | undefined, resource: TrackingResource | null) {
   return {
     verifySession: vi.fn(async (token: string) =>
       token === "valid-token" ? { openId: currentUser?.openId || "missing", appId: "", name: "" } : null,
     ),
+    getPersistedSession: vi.fn(async (): Promise<TrackingSession | undefined> => currentUser ? {
+      id: 5,
+      userId: currentUser.id,
+      expiresAt: new Date(Date.now() + 60_000),
+      isPhantom: false,
+      phantomAdminId: null,
+    } : undefined),
     getUserByOpenId: vi.fn(async () => currentUser),
     loadResource: vi.fn(async (_target: TrackingTarget, _resourceId: number) => resource),
+    loadMarketplacePilotVehicle: vi.fn(async (): Promise<"drone" | "van" | null> => null),
   };
 }
 
@@ -97,6 +108,29 @@ describe("live-tracking session authentication", () => {
     ).rejects.toMatchObject({ code: "ACCOUNT_INACTIVE" });
     expect(deps.loadResource).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { label: "revoked", persisted: undefined },
+    { label: "expired", persisted: { expiresAt: new Date(0) } },
+    { label: "a different account", persisted: { userId: 99 } },
+    { label: "a phantom mismatch", persisted: { isPhantom: true, phantomAdminId: 20 } },
+  ])("rejects a session with $label before loading tracking data", async ({ persisted }) => {
+    const deps = dependencies(user(), null);
+    deps.getPersistedSession.mockResolvedValueOnce(persisted === undefined ? undefined : {
+      id: 5,
+      userId: 10,
+      expiresAt: new Date(Date.now() + 60_000),
+      isPhantom: false,
+      phantomAdminId: null,
+      ...persisted,
+    });
+
+    await expect(authorizeTrackingSession({
+      token: "valid-token", target: "order", resourceId: 5, mode: "subscriber",
+    }, deps)).rejects.toMatchObject({ code: "AUTH_INVALID" });
+
+    expect(deps.loadResource).not.toHaveBeenCalled();
+  });
 });
 
 describe("live-tracking subscriber ownership", () => {
@@ -128,6 +162,7 @@ describe("live-tracking subscriber ownership", () => {
       id: 51,
       storeOwnerId: 22,
       assignedPilotId: 30,
+      status: "in_transit",
     };
     const deps = dependencies(currentUser, resource);
 
@@ -162,6 +197,7 @@ describe("live-tracking subscriber ownership", () => {
       id: 51,
       storeOwnerId: 22,
       assignedPilotId: 30,
+      status: "in_transit",
     });
 
     await expect(
@@ -196,6 +232,7 @@ describe("live-tracking pilot authorization", () => {
     id: 71,
     storeOwnerId: 44,
     assignedPilotId: 30,
+    status: "in_transit",
   };
 
   it("rejects a verified non-delivery role from broadcasting", async () => {
@@ -225,19 +262,31 @@ describe("live-tracking pilot authorization", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
-  it("derives pilot identity and completion recipient from server-side ownership", async () => {
-    const currentUser = user({ id: 30, dropiRole: "delivery_partner", isVerified: true });
-    const deps = dependencies(currentUser, resource);
+  it.each(["pending", "assigned", "delivered", "cancelled", "failed"] as const)(
+    "rejects a B2B broadcast in status %s even when the courier remains assigned", async (status) => {
+      const currentUser = user({ id: 30, dropiRole: "delivery_partner", isVerified: true });
+      const deps = dependencies(currentUser, { ...resource, status });
+      await expect(authorizeTrackingSession(
+        { token: "valid-token", target: "b2b", resourceId: 71, mode: "pilot" }, deps,
+      )).rejects.toMatchObject({ code: "FORBIDDEN", message: "Live broadcasting requires an in-progress delivery." });
+    },
+  );
 
-    const result = await authorizeTrackingSession(
-      { token: "valid-token", target: "b2b", resourceId: 71, mode: "pilot" },
-      deps,
-    );
+  it.each(["pickup_enroute", "picked_up", "in_transit"] as const)(
+    "derives pilot identity and completion recipient in B2B status %s", async (status) => {
+      const currentUser = user({ id: 30, dropiRole: "delivery_partner", isVerified: true });
+      const deps = dependencies(currentUser, { ...resource, status });
 
-    expect(result.pilotId).toBe(30);
-    expect(result.notificationRecipientId).toBe(44);
-    expect(result.resourceId).toBe(71);
-  });
+      const result = await authorizeTrackingSession(
+        { token: "valid-token", target: "b2b", resourceId: 71, mode: "pilot" },
+        deps,
+      );
+
+      expect(result.pilotId).toBe(30);
+      expect(result.notificationRecipientId).toBe(44);
+      expect(result.resourceId).toBe(71);
+    },
+  );
 });
 
 describe("live-tracking error contract", () => {
@@ -245,5 +294,64 @@ describe("live-tracking error contract", () => {
     const error = new TrackingAccessError("FORBIDDEN", "denied");
     expect(error.name).toBe("TrackingAccessError");
     expect(error.code).toBe("FORBIDDEN");
+  });
+});
+
+describe("Marketplace courier vehicle authority", () => {
+  const order = {
+    id: 51, orderUid: "test-order", pilotId: 30, status: "in_execution", items: [],
+  } as const;
+  const delivery = { orderId: 51, pilotId: 30, droneId: "recorded-drone", status: "in_flight" } as const;
+  const target: TrackingResource = {
+    target: "order", id: order.id, customerId: 10, merchantId: 20, assignedPilotId: order.pilotId,
+  };
+  const pilotSession = { token: "valid-token", target: "order", resourceId: order.id, mode: "pilot" } as const;
+
+  it("uses the legacy drone record only for the same order and assigned pilot", () => {
+    expect(readCourierTransport(order)).toBeNull();
+    expect(readCourierTransport(order, { ...delivery, droneId: " " })).toBeNull();
+    expect(readCourierTransport(order, { ...delivery, orderId: 72 })).toBeNull();
+    expect(readCourierTransport(order, { ...delivery, pilotId: 42 })).toBeNull();
+    for (const status of ["stopped", "fallback", "pre_flight", "completed"] as const) {
+      expect(readCourierTransport(order, { ...delivery, status })).toBeNull();
+    }
+    expect(readCourierTransport({ ...order, status: "accepted" }, { ...delivery, status: "pre_flight" })?.vehicleType).toBe("drone");
+    expect(readCourierTransport(order, delivery)).toEqual({
+      vehicleType: "drone", vehicleId: "recorded-drone", fixture: null,
+    });
+  });
+
+  it("keeps the owner QA ground vehicle scoped to its fixture and designated pilot", () => {
+    const items = [{ ownerQaFixture: {
+      issue: 380, kind: "terrestrial", targetPilotId: 30, deliveryMode: "terrestrial",
+      vehicleType: "van", label: "QA van", vehicleId: "qa-van",
+    } }];
+    const fixture = { ...order, items, orderUid: "QA380-C1-TERRESTRIAL" };
+    expect(readCourierTransport({ ...order, items })).toBeNull();
+    expect(readCourierTransport({ ...fixture, pilotId: 42 })).toBeNull();
+    expect(readCourierTransport({ ...fixture, pilotId: null, status: "ready" })?.vehicleType).toBe("van");
+    expect(readCourierTransport(fixture)?.vehicleType).toBe("van");
+    expect(readCourierTransport({ ...fixture, status: "fallback" })).toBeNull();
+  });
+
+  it("rejects GPS broadcasting for the assigned pilot when there is no recorded vehicle", async () => {
+    const deps = dependencies(user({ id: order.pilotId, dropiRole: "delivery_partner" }), target);
+    await expect(authorizeTrackingSession(pilotSession, deps)).rejects.toMatchObject({
+      code: "VEHICLE_ASSIGNMENT_UNAVAILABLE",
+    });
+    expect(deps.loadMarketplacePilotVehicle).toHaveBeenCalledWith(order.id, order.pilotId);
+  });
+
+  it("uses the server's recorded vehicle for the authorized pilot and leaves subscriber access independent", async () => {
+    const pilotDeps = dependencies(user({ id: order.pilotId, dropiRole: "delivery_partner" }), target);
+    pilotDeps.loadMarketplacePilotVehicle.mockResolvedValue("van");
+    await expect(authorizeTrackingSession(pilotSession, pilotDeps)).resolves.toMatchObject({
+      marketplaceVehicleType: "van",
+    });
+    const subscriberDeps = dependencies(user({ id: 10 }), target);
+    await expect(authorizeTrackingSession({ ...pilotSession, mode: "subscriber" }, subscriberDeps)).resolves.toMatchObject({
+      marketplaceVehicleType: null,
+    });
+    expect(subscriberDeps.loadMarketplacePilotVehicle).not.toHaveBeenCalled();
   });
 });

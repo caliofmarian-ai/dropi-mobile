@@ -5,13 +5,15 @@ import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useLiveTracking } from "@/hooks/use-live-tracking";
 import { useDropiAuth } from "@/lib/auth-context";
-import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
+import { DELIVERY_MODE_INFO, formatRecordedPackageWeight } from "@/lib/marketplace-data";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
+import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
+import { b2bDeliveryStatusLabel, isB2bDeliveryInProgress } from "@/shared/b2b-delivery-status";
 
-type MissionPhase = "detail" | "preflight" | "inflight" | "complete";
+type MissionPhase = "detail" | "preflight" | "inflight" | "incidentRecorded";
 
 interface CheckItem {
   id: string;
@@ -37,10 +39,10 @@ const TERRESTRIAL_PREFLIGHT: CheckItem[] = [
 ];
 
 const VEHICLE_INFO = {
-  drone: { icon: "🚁", label: "Drone", launchText: "Launch Drone", inTransitLabel: "Flight Supervision", stopLabel: "⛔ STOP — Emergency Stop", fallbackLabel: "↩ FALLBACK — Return to DronePort" },
-  auto: { icon: "🚗", label: "Car", launchText: "Start Delivery", inTransitLabel: "In Transit — Car", stopLabel: "⛔ STOP — Immediate Stop", fallbackLabel: "↩ RETURN — Back to Depot" },
-  van: { icon: "🚐", label: "Van", launchText: "Start Delivery", inTransitLabel: "In Transit — Van", stopLabel: "⛔ STOP — Immediate Stop", fallbackLabel: "↩ RETURN — Back to Depot" },
-  ebike: { icon: "🚲", label: "E-Bike", launchText: "Start Delivery", inTransitLabel: "In Transit — E-Bike", stopLabel: "⛔ STOP — Immediate Stop", fallbackLabel: "↩ RETURN — Back to Pickup Point" },
+  drone: { icon: "🚁", label: "Drone", launchText: "Launch Drone", inTransitLabel: "Flight Supervision" },
+  auto: { icon: "🚗", label: "Car", launchText: "Start Delivery", inTransitLabel: "In Transit — Car" },
+  van: { icon: "🚐", label: "Van", launchText: "Start Delivery", inTransitLabel: "In Transit — Van" },
+  ebike: { icon: "🚲", label: "E-Bike", launchText: "Start Delivery", inTransitLabel: "In Transit — E-Bike" },
 } as const;
 
 type SupportedVehicleType = keyof typeof VEHICLE_INFO;
@@ -49,17 +51,44 @@ function isSupportedVehicleType(value: string | null | undefined): value is Supp
   return Boolean(value && Object.prototype.hasOwnProperty.call(VEHICLE_INFO, value));
 }
 
+function MissionRouteDetails({ mission }: {
+  mission: { pickupZone: string; deliveryZone: string; packageWeight: number };
+}) {
+  const { pickupZone, deliveryZone, packageWeight } = mission;
+  return (
+    <View className="gap-2">
+      <View>
+        <Text className="text-sm text-muted">Pickup</Text>
+        <Text className="text-sm text-foreground">{pickupZone.trim() || "Unavailable"}</Text>
+      </View>
+      <View>
+        <Text className="text-sm text-muted">Destination</Text>
+        <Text className="text-sm text-foreground">{deliveryZone.trim() || "Unavailable"}</Text>
+      </View>
+      <View>
+        <Text className="text-sm text-muted">Package Weight</Text>
+        <Text className="text-sm text-foreground">{formatRecordedPackageWeight(packageWeight)}</Text>
+      </View>
+    </View>
+  );
+}
+
 export default function MissionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useColors();
-  const { user } = useDropiAuth();
+  const { user, loading, token } = useDropiAuth();
+  const viewerId = user?.id;
   const missionId = Number(id);
+  const validMissionId = Number.isSafeInteger(missionId) && missionId > 0;
+  const signedIn = Boolean(token) && viewerId != null;
+  const canReadMission = !loading && signedIn && validMissionId;
   const missionQuery = trpc.operations.myPilotMissionById.useQuery(
-    { id: missionId },
-    { enabled: Number.isFinite(missionId) },
+    { id: missionId, viewerId },
+    { enabled: canReadMission },
   );
-  const mission = missionQuery.data;
+  const missionReadUnavailable = missionQuery.isError || missionQuery.isPaused;
+  const mission = canReadMission && !missionReadUnavailable ? missionQuery.data : null;
   const [phase, setPhase] = useState<MissionPhase>("detail");
   const [verificationStatus, setVerificationStatus] = useState<string | null>(null);
   const [checkingVerification, setCheckingVerification] = useState(false);
@@ -74,22 +103,27 @@ export default function MissionDetailScreen() {
     },
   });
 
-  const liveDeliveryId = Number(mission?.orderId || 0);
-  const {
-    position: livePosition,
-    eta: liveEta,
-    connected: liveConnected,
-    error: liveTrackingError,
-  } = useLiveTracking({
-    deliveryId: liveDeliveryId,
-    target: "b2b",
-    enabled: phase === "inflight" && Number.isSafeInteger(liveDeliveryId) && liveDeliveryId > 0,
-  });
-
   const vehicleType: SupportedVehicleType | null = isSupportedVehicleType(mission?.vehicleType)
     ? mission.vehicleType
     : null;
   const isDrone = vehicleType === "drone";
+  const liveDeliveryId = Number(mission?.orderId || 0);
+  const hasLiveTrackingTarget = Number.isSafeInteger(liveDeliveryId) && liveDeliveryId > 0;
+  const {
+    position: livePosition,
+    eta: liveEta,
+    connected: liveConnected,
+    connecting: liveConnecting,
+    pilotInterrupted,
+    hasLivePosition,
+    error: liveTrackingError,
+    accessUnavailable: liveTrackingAccessUnavailable,
+    retry: retryLiveTracking,
+  } = useLiveTracking({
+    deliveryId: liveDeliveryId,
+    target: "b2b",
+    enabled: phase === "inflight" && hasLiveTrackingTarget,
+  });
 
   useEffect(() => {
     if (!vehicleType) {
@@ -100,10 +134,26 @@ export default function MissionDetailScreen() {
     setChecks(template.map((check) => ({ ...check, checked: false })));
   }, [missionId, vehicleType]);
 
-  if (missionQuery.isLoading) {
+  if (!mission) {
+    const awaitingMission = loading || (canReadMission && (missionQuery.isFetching || (missionQuery.isPending && !missionReadUnavailable)));
+    const showRetry = canReadMission && missionReadUnavailable && !missionQuery.isFetching;
     return (
-      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center">
-        <Text className="text-muted">Loading mission...</Text>
+      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center px-6">
+        <Text accessibilityLiveRegion="polite" className="text-muted">
+          {awaitingMission ? "Loading mission…" : !signedIn ? "Sign in to view the mission." : showRetry ? "Mission data unavailable" : "Mission not found"}
+        </Text>
+        {showRetry && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            className="min-h-11 justify-center px-4"
+            onPress={() => void missionQuery.refetch({ cancelRefetch: false })}
+          >
+            <Text className="text-primary font-semibold">Retry Mission Data</Text>
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center px-4" onPress={() => safeGoBack(router)}>
+          <Text className="text-primary">Back</Text>
+        </TouchableOpacity>
       </ScreenContainer>
     );
   }
@@ -111,7 +161,7 @@ export default function MissionDetailScreen() {
   // Helper to sync status to server. Operational transitions fail closed when
   // the mission is missing its persisted B2B delivery identifier.
   const syncStatusToServer = async (newStatus: string, extras?: { failureReason?: string; incidentType?: "stop" | "fallback" | "failure" }) => {
-    const deliveryId = Number(mission?.orderId);
+    const deliveryId = Number(mission.orderId);
     if (!Number.isSafeInteger(deliveryId) || deliveryId <= 0) {
       throw new Error("Mission is missing a persisted B2B delivery identifier.");
     }
@@ -128,35 +178,57 @@ export default function MissionDetailScreen() {
     }
   };
 
-  if (!mission) {
-    return (
-      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center">
-        <Text className="text-muted">Mission not found</Text>
-      </ScreenContainer>
-    );
-  }
-
   const vehicleInfo = vehicleType ? VEHICLE_INFO[vehicleType] : null;
-  const modeInfo = DELIVERY_MODE_INFO[mission.deliveryMode];
+  const modeInfo = vehicleType ? DELIVERY_MODE_INFO[vehicleType] : null;
+  const recordedMode = b2bDeliveryModeLabel(mission.recordedDeliveryMode);
+  const recordedStatus = b2bDeliveryStatusLabel(mission.recordedDeliveryStatus);
 
-  if (!vehicleType || !vehicleInfo) {
+  if (!vehicleType || !vehicleInfo || !modeInfo) {
+    const canOpenTracking = hasLiveTrackingTarget && isB2bDeliveryInProgress(mission.recordedDeliveryStatus);
     return (
-      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center px-6">
-        <View className="w-16 h-16 rounded-full bg-warning/10 border border-warning/30 items-center justify-center mb-4">
-          <Text className="text-2xl">⚠️</Text>
-        </View>
-        <Text className="text-lg font-semibold text-foreground text-center mb-2">Vehicle assignment unavailable</Text>
-        <Text className="text-sm text-muted text-center mb-2">
-          This mission cannot be accepted until DROPi provides a supported vehicle type from the server.
-        </Text>
-        <Text className="text-xs text-muted text-center mb-6">Supported types: drone, auto, van, e-bike.</Text>
-        <TouchableOpacity
-          className="bg-primary rounded-xl px-6 py-3"
-          activeOpacity={0.8}
-          onPress={() => void missionQuery.refetch()}
-        >
-          <Text className="text-white font-semibold">Retry Mission Data</Text>
-        </TouchableOpacity>
+      <ScreenContainer edges={["top", "bottom", "left", "right"]}>
+        <ScrollView contentContainerStyle={{ padding: 24 }}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            className="min-h-11 justify-center self-start"
+            onPress={() => safeGoBack(router)}
+          >
+            <Text className="text-primary text-base">← Back</Text>
+          </TouchableOpacity>
+          <Text className="text-lg font-bold text-foreground mb-4">Mission Details</Text>
+          <View className="bg-surface border border-border rounded-2xl p-4">
+            <Text className="text-base font-semibold text-foreground">{mission.merchantName}</Text>
+            <Text className="text-sm text-muted mt-1">{recordedMode}</Text>
+            <Text className="text-sm text-foreground mt-1">Mission status: {recordedStatus}</Text>
+            <View className="mt-4">
+              <MissionRouteDetails mission={mission} />
+            </View>
+            <Text className="text-base font-semibold text-foreground mt-4">Vehicle assignment unavailable</Text>
+            <Text className="text-sm text-muted mt-1">
+              Accepting or starting this mission requires an assigned, supported vehicle type from the server.
+            </Text>
+            {canOpenTracking && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                className="min-h-11 justify-center self-start mt-3"
+                onPress={() => router.push({
+                  pathname: "/pilot/live-tracking",
+                  params: { deliveryId: String(liveDeliveryId), target: "b2b" },
+                })}
+              >
+                <Text className="text-primary font-semibold">Open live tracking</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              accessibilityRole="button"
+              disabled={missionQuery.isFetching}
+              className="min-h-11 justify-center self-start mt-3"
+              onPress={() => void missionQuery.refetch()}
+            >
+              <Text className="text-primary font-semibold">{missionQuery.isFetching ? "Refreshing…" : "Retry Mission Data"}</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
       </ScreenContainer>
     );
   }
@@ -224,20 +296,17 @@ export default function MissionDetailScreen() {
 
   const handleStop = () => {
     Alert.alert(
-      "EMERGENCY STOP",
-      isDrone
-        ? "This will immediately stop the drone. Are you sure?"
-        : "This will immediately stop the vehicle. Are you sure?",
+      "Record emergency stop",
+      "Record the reported stop and mark this mission as failed?",
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: "STOP NOW",
+          text: "Record stop",
           style: "destructive",
           onPress: async () => {
             try {
-              await syncStatusToServer("failed", { failureReason: "Emergency stop executed by pilot", incidentType: "stop" });
-              Alert.alert("Vehicle Stopped", "Emergency stop was persisted in the operational incident chain.");
-              setPhase("complete");
+              await syncStatusToServer("failed", { failureReason: "Emergency stop reported by pilot", incidentType: "stop" });
+              setPhase("incidentRecorded");
             } catch (error: any) {
               Alert.alert("STOP evidence failed", error?.message || "The STOP event could not be persisted.");
             }
@@ -248,24 +317,20 @@ export default function MissionDetailScreen() {
   };
 
   const handleFallback = () => {
-    const fallbackMsg = isDrone
-      ? "The drone will return to the nearest DronePort. Confirm?"
-      : "The vehicle will return to the origin point. Confirm?";
     Alert.alert(
-      "Activate Fallback",
-      fallbackMsg,
+      "Record fallback incident",
+      "Record the reported fallback and mark this mission as failed?",
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: "Confirm Fallback",
+          text: "Record fallback",
           onPress: async () => {
             try {
               await syncStatusToServer("failed", {
-                failureReason: isDrone ? "Fallback activated: drone return requested to DronePort" : "Fallback activated: vehicle return requested to origin",
+                failureReason: "Fallback reported by pilot",
                 incidentType: "fallback",
               });
-              Alert.alert("Fallback recorded", "Fallback activation and resulting failed mission state were persisted.");
-              setPhase("complete");
+              setPhase("incidentRecorded");
             } catch (error: any) {
               Alert.alert("Fallback blocked", error?.message || "Fallback evidence could not be persisted.");
             }
@@ -273,11 +338,6 @@ export default function MissionDetailScreen() {
         },
       ]
     );
-  };
-
-  const handleComplete = () => {
-    Alert.alert("Mission Complete", "Post-mission report has been recorded.");
-    safeGoBack(router);
   };
 
   // DETAIL PHASE
@@ -306,38 +366,29 @@ export default function MissionDetailScreen() {
                 <Text style={{ fontSize: 11, color: colors.foreground, fontWeight: "600" }}>Vehicle: {vehicleInfo.label}</Text>
               </View>
               <View style={{ backgroundColor: colors.surface, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}>
-                <Text style={{ fontSize: 11, color: colors.foreground, fontWeight: "600" }}>Mod: {mission.deliveryMode.toUpperCase()}</Text>
+                <Text style={{ fontSize: 11, color: colors.foreground, fontWeight: "600" }}>{recordedMode}</Text>
               </View>
             </View>
           </View>
 
           <View className="mx-4 bg-surface border border-border rounded-2xl p-4 mb-4">
             <Text className="text-base font-semibold text-foreground mb-3">{mission.merchantName}</Text>
-            <View className="gap-2">
-              <View className="flex-row items-center">
-                <View className="w-3 h-3 rounded-full bg-success mr-2" />
-                <Text className="text-sm text-foreground">Pickup: {mission.pickupZone}</Text>
-              </View>
-              <View className="flex-row items-center">
-                <View className="w-3 h-3 rounded-full bg-error mr-2" />
-                <Text className="text-sm text-foreground">Delivery: {mission.deliveryZone}</Text>
-              </View>
-            </View>
+            <MissionRouteDetails mission={mission} />
           </View>
 
           <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
             <Text className="text-sm font-medium text-foreground mb-2">Mission Info</Text>
             <View className="flex-row justify-between py-1.5">
-              <Text className="text-sm text-muted">Package Weight</Text>
-              <Text className="text-sm text-foreground">{mission.packageWeight} kg</Text>
+              <Text className="text-sm text-muted">Mission status</Text>
+              <Text className="text-sm text-foreground">{recordedStatus}</Text>
             </View>
             <View className="flex-row justify-between py-1.5">
               <Text className="text-sm text-muted">Distance</Text>
-              <Text className="text-sm text-foreground">{mission.distance} km</Text>
+              <Text className="text-sm text-foreground">{Number.isFinite(mission.distance) && mission.distance > 0 ? `${mission.distance} km` : "Unavailable"}</Text>
             </View>
             <View className="flex-row justify-between py-1.5">
               <Text className="text-sm text-muted">{isDrone ? "Estimated Flight Time" : "Estimated Transit Time"}</Text>
-              <Text className="text-sm text-foreground">{mission.estimatedTime} min</Text>
+              <Text className="text-sm text-foreground">{Number.isFinite(mission.estimatedTime) && mission.estimatedTime > 0 ? `${mission.estimatedTime} min` : "Unavailable"}</Text>
             </View>
             <View className="flex-row justify-between py-1.5">
               <Text className="text-sm text-muted">Vehicle Type</Text>
@@ -425,8 +476,14 @@ export default function MissionDetailScreen() {
 
   // IN-FLIGHT / IN-TRANSIT PHASE
   if (phase === "inflight") {
-    const telemetryState = liveConnected ? (livePosition ? "LIVE" : "WAITING") : "OFFLINE";
-    const telemetryColor = liveConnected ? colors.success : colors.error;
+    const connectionState = liveConnected ? "WAITING" : liveConnecting ? "CONNECTING" : liveTrackingAccessUnavailable ? "UNAVAILABLE" : "OFFLINE";
+    const telemetryState = hasLivePosition ? "LIVE" : livePosition ? "LAST KNOWN" : connectionState;
+    const telemetryColor = hasLivePosition ? colors.success : colors.muted;
+    let telemetryNotice = liveTrackingError;
+    if (!hasLiveTrackingTarget) telemetryNotice = "This mission has no tracking reference.";
+    else if (liveConnecting) telemetryNotice = "Connecting to live telemetry…";
+    else if (pilotInterrupted) telemetryNotice = "Pilot connection interrupted. Waiting for new telemetry.";
+    else if (!liveConnected) telemetryNotice = liveTrackingError ?? "Tracking connection offline.";
 
     return (
       <ScreenContainer edges={["top", "bottom", "left", "right"]}>
@@ -437,7 +494,9 @@ export default function MissionDetailScreen() {
               <Text className="text-foreground font-semibold text-base">📍 Supervizare misiune</Text>
               <View className="flex-row items-center">
                 <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: telemetryColor, marginRight: 6 }} />
-                <Text className="text-muted text-xs">{telemetryState}</Text>
+                <Text accessibilityLiveRegion="polite" className="text-muted text-xs">
+                  {hasLiveTrackingTarget ? telemetryState : "UNAVAILABLE"}
+                </Text>
               </View>
             </View>
 
@@ -458,11 +517,11 @@ export default function MissionDetailScreen() {
                   <View className="flex-row justify-between mb-3">
                     <View>
                       <Text className="text-muted text-xs">Speed</Text>
-                      <Text className="text-primary text-sm font-bold">{(livePosition.speed * 3.6).toFixed(1)} km/h</Text>
+                      <Text className="text-primary text-sm font-bold">{livePosition.speedMeasured === true ? `${(livePosition.speed * 3.6).toFixed(1)} km/h` : "Unavailable"}</Text>
                     </View>
                     <View style={{ alignItems: "center" }}>
                       <Text className="text-muted text-xs">Heading</Text>
-                      <Text className="text-foreground text-sm font-semibold">{livePosition.heading.toFixed(0)}°</Text>
+                      <Text className="text-foreground text-sm font-semibold">{livePosition.headingMeasured === true ? `${livePosition.heading.toFixed(0)}°` : "Unavailable"}</Text>
                     </View>
                     <View style={{ alignItems: "flex-end" }}>
                       <Text className="text-muted text-xs">Altitude</Text>
@@ -474,7 +533,7 @@ export default function MissionDetailScreen() {
 
                   <View className="flex-row justify-between">
                     <View>
-                      <Text className="text-muted text-xs">{vehicleInfo.inTransitLabel}</Text>
+                      <Text className="text-muted text-xs">{hasLivePosition ? vehicleInfo.inTransitLabel : "Mission route"}</Text>
                       <Text className="text-foreground text-xs mt-1">{mission.merchantName} → {mission.deliveryZone}</Text>
                     </View>
                     <View style={{ alignItems: "flex-end" }}>
@@ -486,19 +545,30 @@ export default function MissionDetailScreen() {
                   </View>
 
                   <Text className="text-muted text-xs mt-3">
-                    {liveConnected ? "Last live update" : "Last received telemetry (connection offline)"}: {new Date(livePosition.timestamp).toLocaleTimeString()}
+                    {hasLivePosition ? "Last live update" : "Last received telemetry"}: {new Date(livePosition.timestamp).toLocaleString()}
                   </Text>
                 </>
               ) : (
                 <View style={{ alignItems: "center", paddingVertical: 18 }}>
                   <Text style={{ fontSize: 30 }}>📡</Text>
                   <Text className="text-foreground text-sm font-semibold mt-2">
-                    {liveConnected ? "Waiting for live telemetry" : "Live telemetry offline"}
-                  </Text>
-                  <Text className="text-muted text-xs text-center mt-2">
-                    {liveTrackingError || "No operational position has been received. DROPi will not substitute simulated telemetry."}
+                    {hasLiveTrackingTarget && (liveConnected || liveConnecting) ? "Waiting for live telemetry" : "Live telemetry unavailable"}
                   </Text>
                 </View>
+              )}
+              {!hasLivePosition && (
+                <Text accessibilityLiveRegion="polite" className="text-muted text-xs mt-2">
+                  {telemetryNotice ?? (livePosition ? "Waiting for a new position update." : "No operational position has been received. DROPi will not substitute simulated telemetry.")}
+                </Text>
+              )}
+              {hasLiveTrackingTarget && !liveConnected && !liveConnecting && !liveTrackingAccessUnavailable && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  className="min-h-11 self-start justify-center"
+                  onPress={retryLiveTracking}
+                >
+                  <Text className="text-primary font-semibold">Retry tracking</Text>
+                </TouchableOpacity>
               )}
             </View>
           </View>
@@ -509,7 +579,7 @@ export default function MissionDetailScreen() {
               <TouchableOpacity
                 style={{ flex: 1, backgroundColor: colors.primary + '15', borderRadius: 12, paddingVertical: 12, alignItems: 'center' }}
                 activeOpacity={0.8}
-                onPress={() => router.push({ pathname: '/pilot/broadcast', params: { deliveryId: String(mission.orderId), target: 'b2b', vehicleType } } as any)}
+                onPress={() => router.push({ pathname: '/pilot/broadcast', params: { deliveryId: String(mission.orderId), target: 'b2b' } } as any)}
               >
                 <Text style={{ color: colors.primary, fontWeight: '700' }}>📶 Broadcast Position</Text>
               </TouchableOpacity>
@@ -528,8 +598,7 @@ export default function MissionDetailScreen() {
               activeOpacity={0.8}
               onPress={handleStop}
             >
-              <Text className="text-white font-bold text-xl">{vehicleInfo.stopLabel}</Text>
-              <Text className="text-white/80 text-xs mt-0.5">Immediate Stop — Incident Report</Text>
+              <Text className="text-white font-bold text-xl">Record emergency stop</Text>
             </TouchableOpacity>
 
             {/* FALLBACK Button */}
@@ -538,7 +607,7 @@ export default function MissionDetailScreen() {
               activeOpacity={0.8}
               onPress={handleFallback}
             >
-              <Text className="text-white font-bold text-base">{vehicleInfo.fallbackLabel}</Text>
+              <Text className="text-white font-bold text-base">Record fallback incident</Text>
             </TouchableOpacity>
 
             {/* Complete Delivery */}
@@ -555,21 +624,18 @@ export default function MissionDetailScreen() {
     );
   }
 
-  // COMPLETE PHASE
+  // INCIDENT RECORDED
   return (
     <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center px-6">
-      <View className="w-20 h-20 rounded-full bg-success/20 items-center justify-center mb-4">
-        <Text className="text-3xl">✓</Text>
-      </View>
-      <Text className="text-xl font-bold text-foreground mb-2">Mission Complete</Text>
+      <Text accessibilityRole="header" className="text-xl font-bold text-foreground mb-2">Mission marked failed</Text>
       <Text className="text-sm text-muted text-center mb-2">
         {vehicleInfo.icon} {vehicleInfo.label} — {mission.merchantName}
       </Text>
-      <Text className="text-xs text-muted text-center mb-6">Post-mission report has been recorded in the audit system.</Text>
+      <Text className="text-xs text-muted text-center mb-6">The incident was recorded for this mission.</Text>
       <TouchableOpacity
         className="bg-primary rounded-xl px-8 py-3.5"
         activeOpacity={0.8}
-        onPress={handleComplete}
+        onPress={() => safeGoBack(router)}
       >
         <Text className="text-white font-semibold">Back to Missions</Text>
       </TouchableOpacity>

@@ -5,10 +5,11 @@ import type { AppRouter } from "../server/routers";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { SQL } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { auditLogs } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
 
-const db = vi.hoisted(() => ({ getDb: vi.fn(), createAuditLog: vi.fn() }));
+const db = vi.hoisted(() => ({ getDb: vi.fn() }));
 vi.mock("../server/db", () => db);
 vi.mock("../server/_core/sdk", () => ({ sdk: {} }));
 vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockResolvedValue(undefined) }));
@@ -70,21 +71,23 @@ describe("Community Offer closure from owner history", () => {
     const read = vi.fn((_condition: SQL) => ({
       limit: async () => storedStatus ? [{ status: storedStatus }] : [],
     }));
-    db.getDb.mockResolvedValueOnce({
+    const auditValues = vi.fn(async () => {});
+    const transaction = {
       update: () => ({ set }),
       select: () => ({ from: () => ({ where: read }) }),
-    });
-    return { write, set, read };
+      insert: vi.fn(() => ({ values: auditValues })),
+    };
+    db.getDb.mockResolvedValueOnce({ transaction: (run: (tx: typeof transaction) => Promise<unknown>) => run(transaction) });
+    return { write, set, read, auditValues, insert: transaction.insert };
   }
 
   it("rejects a closure confirmed by a different account before accessing listings", async () => {
     await expect(api.closeCommunityOffer({ listingId: 7, viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(db.getDb).not.toHaveBeenCalled();
-    expect(db.createAuditLog).not.toHaveBeenCalled();
   });
 
   it("writes only an eligible offer belonging to the caller and records the transition", async () => {
-    const { write, set, read } = mockClosure(1);
+    const { write, set, read, auditValues, insert } = mockClosure(1);
     await expect(api.closeCommunityOffer({ listingId: 7, viewerId: 11 })).resolves.toEqual({ success: true });
     expect(set).toHaveBeenCalledWith({ status: "closed" });
     expect(new MySqlDialect().sqlToQuery(write.mock.calls[0][0])).toMatchObject({
@@ -92,8 +95,9 @@ describe("Community Offer closure from owner history", () => {
       params: [7, 11, "pending_review", "approved"],
     });
     expect(read).not.toHaveBeenCalled();
-    expect(db.createAuditLog).toHaveBeenCalledTimes(1);
-    expect(db.createAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+    expect(insert).toHaveBeenCalledWith(auditLogs);
+    expect(auditValues).toHaveBeenCalledOnce();
+    expect(auditValues).toHaveBeenCalledWith(expect.objectContaining({
       action: "p2p.community_offer.closed",
       resourceId: "7",
       userId: 11,
@@ -101,24 +105,24 @@ describe("Community Offer closure from owner history", () => {
   });
 
   it("preserves a rejection that was recorded since the owner loaded history", async () => {
-    const { read } = mockClosure(0, "rejected");
+    const { read, auditValues } = mockClosure(0, "rejected");
     await expect(api.closeCommunityOffer({ listingId: 7 })).rejects.toMatchObject({ code: "CONFLICT" });
     expect(new MySqlDialect().sqlToQuery(read.mock.calls[0][0])).toMatchObject({
       sql: expect.stringContaining("`ownerId` = ?"),
       params: [7, 11],
     });
-    expect(db.createAuditLog).not.toHaveBeenCalled();
+    expect(auditValues).not.toHaveBeenCalled();
   });
 
   it("acknowledges an already closed offer for a legacy client without a second transition", async () => {
-    mockClosure(0, "closed");
+    const { auditValues } = mockClosure(0, "closed");
     await expect(api.closeCommunityOffer({ listingId: 7 })).resolves.toEqual({ success: true });
-    expect(db.createAuditLog).not.toHaveBeenCalled();
+    expect(auditValues).not.toHaveBeenCalled();
   });
 
   it("keeps a missing or foreign offer outside the caller's history", async () => {
-    mockClosure(0);
+    const { auditValues } = mockClosure(0);
     await expect(api.closeCommunityOffer({ listingId: 7 })).rejects.toMatchObject({ code: "NOT_FOUND" });
-    expect(db.createAuditLog).not.toHaveBeenCalled();
+    expect(auditValues).not.toHaveBeenCalled();
   });
 });

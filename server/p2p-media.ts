@@ -1,8 +1,12 @@
 import type { Express, Request, Response } from "express";
 import { eq } from "drizzle-orm";
+import { renderMarketplacePhoto as renderCommunityOfferPhoto } from "./marketplace-photo";
 import { p2pCommunityListings, p2pListingMedia } from "../drizzle/p2p-schema";
+import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
+import { MARKETPLACE_MAX_IMAGE_BYTES } from "../shared/marketplace-policy";
 import { sdk } from "./_core/sdk";
 import { getDb } from "./db";
+import { communityOfferCategoryEligible, hasValidCommunityOfferPrice } from "./p2p-policy";
 import { evaluateRbacAccess } from "./rbac-policy";
 
 export function p2pMediaPath(mediaUid: string): string {
@@ -17,8 +21,15 @@ async function authenticateOptional(req: Request) {
   }
 }
 
+export const COMMUNITY_OFFER_PHOTO_CONTENT_TYPE = "image/webp";
+
+export { renderMarketplacePhoto as renderCommunityOfferPhoto } from "./marketplace-photo";
+
 export function registerP2pMediaRoutes(app: Express): void {
   app.get("/api/p2p-media/:mediaUid", async (req: Request, res: Response) => {
+    // A public offer can close before its expiry. Every new photo request must
+    // use the current listing state, including requests that follow a denial.
+    res.setHeader("Cache-Control", "private, no-store");
     try {
       const mediaUid = String(req.params.mediaUid || "").trim();
       if (!/^[0-9a-f-]{36}$/i.test(mediaUid)) {
@@ -36,10 +47,15 @@ export function registerP2pMediaRoutes(app: Express): void {
         .select({
           mediaUid: p2pListingMedia.mediaUid,
           ownerId: p2pListingMedia.ownerId,
-          contentType: p2pListingMedia.contentType,
+          listingOwnerId: p2pCommunityListings.ownerId,
+          imageUrls: p2pCommunityListings.imageUrls,
           byteLength: p2pListingMedia.byteLength,
           dataBase64: p2pListingMedia.dataBase64,
           listingStatus: p2pCommunityListings.status,
+          categoryEligible: communityOfferCategoryEligible,
+          offerType: p2pCommunityListings.offerType,
+          fixedPrice: p2pCommunityListings.fixedPrice,
+          currency: p2pCommunityListings.currency,
           expiresAt: p2pCommunityListings.expiresAt,
         })
         .from(p2pListingMedia)
@@ -47,13 +63,17 @@ export function registerP2pMediaRoutes(app: Express): void {
         .where(eq(p2pListingMedia.mediaUid, mediaUid))
         .limit(1);
 
-      if (!row) {
+      if (!row || row.ownerId !== row.listingOwnerId) {
         res.status(404).end();
         return;
       }
 
-      const publicReadable =
-        row.listingStatus === "approved" && new Date(row.expiresAt).getTime() > Date.now();
+      const publicReadable = row.listingStatus === "approved" && row.categoryEligible === 1 &&
+        new Date(row.expiresAt).getTime() > Date.now() &&
+        hasValidCommunityOfferPrice(row) &&
+        publicCommunityOfferPhotoUris(row.imageUrls, "").some(
+          (path) => path.toLowerCase() === p2pMediaPath(row.mediaUid).toLowerCase(),
+        );
 
       if (!publicReadable) {
         const user = await authenticateOptional(req);
@@ -70,17 +90,22 @@ export function registerP2pMediaRoutes(app: Express): void {
         }
       }
 
+      if (row.byteLength <= 0 || row.byteLength > MARKETPLACE_MAX_IMAGE_BYTES ||
+          row.dataBase64.length > 4 * Math.ceil(row.byteLength / 3)) {
+        res.status(500).json({ error: "Stored media integrity mismatch" });
+        return;
+      }
       const buffer = Buffer.from(row.dataBase64, "base64");
       if (buffer.length !== row.byteLength) {
         res.status(500).json({ error: "Stored media integrity mismatch" });
         return;
       }
 
-      res.setHeader("Content-Type", row.contentType);
-      res.setHeader("Content-Length", String(row.byteLength));
+      const photo = await renderCommunityOfferPhoto(buffer);
+      res.setHeader("Content-Type", COMMUNITY_OFFER_PHOTO_CONTENT_TYPE);
+      res.setHeader("Content-Length", String(photo.length));
       res.setHeader("Content-Disposition", "inline");
-      res.setHeader("Cache-Control", publicReadable ? "public, max-age=300" : "private, no-store");
-      res.status(200).send(buffer);
+      res.status(200).send(photo);
     } catch (error) {
       console.error("[P2P_MEDIA] media read failed", error instanceof Error ? error.message : "unknown error");
       res.status(500).json({ error: "Media unavailable" });

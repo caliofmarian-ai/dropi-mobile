@@ -5,6 +5,740 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check and recover a Community Offer submission (#364, #103)
+
+- In isolated MySQL, check the exact attempt before saving. Submit it concurrently, then check the saved ID and price, verify that the retry uses no additional offer slot, and confirm one photo and one creation audit for the attempt. Confirm that withdrawal changes the status returned by the receipt, the retry cannot reopen it, and anonymous, mismatched and phantom sessions cannot read it.
+- On compatible Android, restart after a lost response and open **Shop → P2P → My community offers → Check previous submission**. Verify the recorded status, the unavailable and unconfirmed states, the edited draft and the same-device account boundary. Record physical acceptance separately.
+
+## M1 — Check a saved Marketplace attempt from Cart (#172, #103)
+
+- In isolated HTTP/MySQL, read a known attempt before and after commit and repeat the read after changing the catalogue. Assert absence before commit and the same order ID afterwards, with order, stock, creation audit and merchant notice counts unchanged. Deny anonymous, mismatched and phantom sessions.
+- On compatible Android, restart after a lost response and use **Cart → Check previous order → View order** without entering the address. Check the no-confirmation and retry states, the cart and the same-device account boundary.
+
+## M1 — Recover a committed Marketplace checkout (#172, #103)
+
+- In isolated HTTP/MySQL, submit the same attempt concurrently and discard the first response. Read the saved order after a catalogue change. Assert one stock adjustment, creation audit and merchant notice. Try a mismatched account and edited address. A separate attempt must create a distinct order.
+- On compatible Android, retry **Cart → Place order** after a lost response. Verify **View order**, a preserved edited cart and a deliberate new checkout separately. Record physical Android acceptance.
+
+## M1 — Open an order from its Android Marketplace status push (#173)
+
+- Verify the dispatch plan carries the intended account and role for customer and merchant status alerts, with actor exclusion and pilot notifications preserved. Test FCM string and Expo numeric fields, missing recipient and stale or malformed payloads.
+- Simulate live and cold-start notification responses, replay, logout and account replacement. On an authorized Android device with existing QA roles, verify push receipt and the destination separately for warm and cold launch.
+
+## M1 — Find a merchant's Marketplace orders in delivery (#103)
+
+- In isolated HTTP/MySQL, page through the merchant's accepted, in-execution and fallback orders across tied timestamps. Verify isolation by merchant and viewer ID, rejection for a courier, and separation from the preparation queue and terminal history.
+- On compatible Android, open **Store → Order Queue → In delivery**. Check status and details against the recorded order, retry a failed page and return to **Preparation**. Record physical Android acceptance separately.
+
+## M1 — Read Marketplace orders and their vehicle assignment together (#425)
+
+- In isolated HTTP/MySQL, change a synthetic completed order's courier and vehicle together after the order row is read. Verify the in-flight **History** and **Order details** each show the earlier matching assignment. The next read must show the corrected assignment.
+- Verify the existing list and details on an authorized phone. Record physical Android acceptance separately.
+
+## M1 — Recover a recorded Community Offer approval (#364)
+
+- In isolated MySQL, read a saved approval twice, compare its timestamp, and verify another reviewer, an expired offer and an undecided offer yield no receipt. Count the domain decision events.
+- On compatible Android, interrupt the response to an isolated approval after it commits. Verify the app reloads the queue, reads the reviewer-scoped receipt and shows **Approval recorded** after one approval request. Record physical Android acceptance separately.
+
+## M1 — Confirm a saved address edit on retry (#362)
+
+- In isolated HTTP/MySQL, repeat a matching edit with the same earlier address snapshot. Verify both replies show the saved fields and only one update writes to the address table. Test a street change that clears GPS, a newer GPS point, a competing label and a removed address.
+- On an authorized Android device with the snapshot-aware editor, open **Profile → Saved addresses → Edit**. Use an isolated address and verify the same edit can be confirmed after a lost response. Verify that a different newer edit still prompts a refresh.
+
+## M1 — Open store management from the merchant order queue (#71)
+
+- In isolated HTTP/MySQL, verify the existing merchant can read their store with and without the account scope, another account scope is denied, and a successful lookup without a store returns null. Verify a database-unavailable read returns an error.
+- On an authorized Android build containing the change, open **Store → Manage store**, check access to **Store Setup**, products and **Customer Reviews**, then return to the order queue. Check retry after a failed read and the first-store entry separately.
+
+## M1 — Clear optional Marketplace store details (#71)
+
+- In isolated HTTP/MySQL, verify a merchant saves trimmed values, omitted fields are preserved and explicit null or whitespace clears the fields. Check the public storefront, approved product state and a previous order’s pickup snapshot.
+- On an authorized Android build containing this change, open **Store → Store Setup**, clear **Contact Phone** or **Store Address**, tap **Save Changes** and reopen the form. Record physical Android acceptance separately.
+
+## M1 — Show recorded Marketplace review totals with stable pages (#71)
+
+- In isolated MySQL, verify newest-ID-first paging with tied timestamps and the full store summary on each page. Verify a separate owner's summary and refusal of a mismatched account request.
+- On an authorized Android build containing this change, check **Store → Reviews**, the total, distribution, pagination and retry after a read failure. Record physical Android acceptance separately.
+
+## M1 — Confirm a saved Community Offer rejection on retry (#364)
+
+- In isolated MySQL, repeat and overlap rejections for the same offer and reviewer. Verify that only one decision audit exists, the original timestamp survives a retry, and the offer stays out of public discovery.
+- Check that a different reviewer, reason or late approval receives a conflict. Record separate physical Android acceptance through **Admin → Marketplace Overview → Review P2P Community Offers**.
+
+## M1 — Read Marketplace product details and badges together (#71)
+
+- In isolated MySQL, commit a product and badge change between the detail queries. Verify that one response contains one committed version, and a later read returns both changed values.
+- Check the weight and delivery badges in **Marketplace → Product details** on an authorized physical Android device separately.
+
+## M1 — Open the Marketplace store review directory (#71)
+
+- In isolated MySQL, verify the pending filter and stable page order for two stores with the same timestamp, the projected row, and an empty closed list. Check the signed-out, merchant and mismatched-viewer responses.
+- Verify **Admin → Marketplace Overview → Review Stores**, status filters and pages on an authorized physical Android build that includes the route.
+
+## M1 — Save a new draft in the committed Marketplace store zone (#71)
+
+- In isolated MySQL, commit a store move while the HTTP draft request waits for the store row. Verify one private draft in the committed zone.
+- Submit the previous zone explicitly and verify that the request creates no additional draft.
+- Verify **Store → Add New Product → Save as Draft** on an authorized physical Android device separately.
+
+## M1 — Save a Marketplace store relocation with its catalogue (#71)
+
+- In isolated HTTP/MySQL, fail an approved product write during a zone move and check rollback on the store, draft and approved listing. On retry, verify the new zone, pending review for the formerly approved item, unchanged draft status and one revision increment per listing. Repeating the same zone leaves the revision unchanged.
+- Verify **Store → Store Setup → Save Changes** on an authorized physical Android device separately.
+
+## M1 — Serialize first-store submissions from the same merchant (#71)
+
+- In isolated HTTP/MySQL, send two simultaneous creation requests from one merchant. Check that the account owns one pending store, receives a conflict for the other request and can reopen the saved store. Check that a courier is refused.
+- Verify **Store → Store Setup** on an authorized physical Android device separately.
+
+## M1 — Require a reason to reject a Community Offer (#364)
+
+- In isolated MySQL, a missing or blank rejection reason keeps the offer pending and adds no decision audit. A valid reason is trimmed and saved with the decision and the same audit text.
+- Verify the existing rejection form in **Admin → Marketplace Overview → Review P2P Community Offers** on an authorized physical Android device separately.
+
+## M1 — Explain checkout recovery for several currencies (#362, #103)
+
+- In isolated HTTP/MySQL, send both compatible and stale-price Android requests against two recorded currencies. Both name an item per currency and offer recovery without creating orders, audit entries, stock changes or merchant notices. The single-currency stale-price regression still returns the price-change conflict.
+- Verify the notice in **Cart → Place order** on an authorized physical Android device separately.
+
+## M1 — Keep Marketplace decisions in authorized product views (#71)
+
+- In isolated HTTP/MySQL, read an approved listing that retains decision metadata. Public product details and the store catalogue carry the saved price, stock and image without the private decision fields. Owner details and the moderation queue keep those fields.
+- Check **Marketplace → Product details → View store** and the authorized product views on Android separately.
+
+## M1 — Confirm an already recorded Marketplace delivery proof (#103)
+
+- In isolated HTTP/MySQL, send matching simultaneous proof submissions from the assigned courier. Verify the same proof ID, a single completion event and audit, and one notice per participant. Verify changed evidence and a different role are refused.
+- On authorized Android, verify **Mission Radar → Proof of Delivery → Record proof & complete delivery** confirms delivery after a retry. Record physical verification separately.
+
+## M1 — Confirm an already recorded Marketplace pickup (#103)
+
+- In isolated HTTP/MySQL, send simultaneous requests to start the same accepted order. Verify both acknowledge IN_EXECUTION, with one custody transfer, one transition audit and one notice per participant. A buyer, an expired courier verification and a retry after completion are refused.
+- On authorized Android, verify **Mission Radar → Confirm pickup & start delivery** reloads the assigned card after a retry. Record physical verification separately.
+
+## M1 — Confirm voluntary Marketplace acceptance on courier retry (#103)
+
+- In isolated HTTP/MySQL, send concurrent voluntary accepts from the courier on a READY order. Verify both responses confirm the same assignment, with one custody event, one status audit and one notice per participant. Reject a different account and a late acceptance after execution starts.
+- On authorized Android, verify the existing **Mission Radar → Accept Voluntarily** refreshes the available and assigned cards after retry. Record physical acceptance separately.
+
+## M1 — Confirm Marketplace validation and preparation on merchant retry (#103)
+
+- In isolated HTTP/MySQL, repeat concurrent merchant requests for VALIDATED and PREPARING. Check that each saved state has one customer notice and one audit event, that customer retries fail, and that PREPARING survives a late VALIDATED request.
+- Check **Store → Order Queue → Validate Order** and **Start Preparation** on an authorized physical Android device separately.
+
+## M1 — Confirm a Marketplace READY status on merchant retry (#103)
+
+- Isolated HTTP/MySQL verifies a concurrent same-merchant retry acknowledges the stored READY state without a second change, audit or notice. The customer retry and the merchant retry after courier acceptance still fail.
+- Check **Store → Order Queue → Mark as Ready (Colet)** on an authorized physical Android device separately.
+
+## M1 — Confirm a Marketplace cancellation on customer retry (#103)
+
+- Isolated HTTP/MySQL submits simultaneous cancellations as the customer and retries with a different reason. The stored cancellation has its original reason, one state transition and one merchant notice. The admin path keeps its existing response to a repeated cancellation.
+- Verify the original and a retried cancellation in **My Deliveries → Order details** on an authorized physical Android device separately.
+
+## M1 — Explain storefront changes at checkout (#71, #103)
+
+- Isolated HTTP/MySQL verifies a suspended or external store prompts the customer to choose another store. A zone mismatch asks the customer to browse for their zone again. Rejected requests write no inventory, order, audit or merchant notice. The checkout regression then uses the restored store.
+- Check **Cart → Place order** with an authorized synthetic cart on a physical Android device separately.
+
+## M1 — Explain Marketplace availability changes at checkout (#71, #103)
+
+- Isolated HTTP/MySQL verifies a withdrawn or sold-out item receives a removal message. A lower positive quantity yields a correction message. Neither outcome writes inventory, an order, its audit or the merchant notice. The checkout regression then uses the restored fixture.
+- Check **Cart → Place order** with an authorized synthetic cart on a physical Android device separately.
+
+## M1 — Require a reason on manual Marketplace product rejection (#71)
+
+- Isolated HTTP/MySQL verifies that blank or omitted rejection reasons preserve the status, revision and audit. A valid reason remains visible in the merchant's product details.
+- Check the reason in **Admin → Product Moderation** and **Merchant → Products → Rejected** on an authorized physical Android device separately.
+
+## M1 — Record a Marketplace submission with the review queue change (#71)
+
+- Isolated HTTP/MySQL verifies a failed audit write preserves the draft and skips the moderator notice. Concurrent current and earlier requests produce one pending product, one submission event and one notification call.
+- Check **Merchant → Products → Product Details → Submit for Review** and the moderation queue separately on an authorized physical Android device.
+
+## M1 — Record a Marketplace withdrawal with the listing change (#71)
+
+- Isolated HTTP/MySQL checks cross-store refusal, rollback on audit failure, an owner retry with one event, and separate public and merchant reads after withdrawal.
+- Check **Merchant → Products → Product Details → Delete Product** on an authorized physical Android device separately.
+
+## M1 — Require a pending Marketplace product at approval (#71)
+
+- Isolated HTTP/MySQL verifies a draft stays private even when the approval request uses the older input shape. Concurrent approvals after submission record one decision and one audit event.
+- Check the pending moderation queue and conflict feedback on an authorized physical Android device separately.
+
+## M1 — Recover saved addresses with invalid historical coordinates (#362)
+
+- Isolated HTTP/MySQL verifies a malformed point is omitted on read, the label and address remain readable, a valid replacement with zero latitude saves, and a stale removal cannot erase it.
+- Check the saved address form and parcel address chooser separately on an authorized physical Android device.
+
+## M1 — Validate historical private parcel GPS points (#362)
+
+- Isolated HTTP/MySQL verifies that a string-valued or out-of-range coordinate pair is omitted from personal parcel history and that the other endpoint stays intact, including a valid zero coordinate.
+- Check **Shop → P2P → My private parcels → View private addresses** on an authorized physical Android device separately.
+
+## M1 — Require governed categories on public Community Offers (#364)
+
+- Isolated MySQL verifies the public page, total, detail and photo for missing or unsupported stored categories and restores a governed category. HTTP tests verify seller and reviewer photo previews remain available.
+- Record separate physical Android acceptance for **Marketplace → Community offers**.
+
+## M1 — Read merchant products and their total consistently (#71)
+
+- Isolated HTTP/MySQL changes a matching draft between the page read and its count. The current draft page keeps the original total and the next read shows the status change. Equal update timestamps use product IDs for stable pagination.
+- Verify the filtered total after refreshing **Store → Manage Products** on an authorized physical Android device separately.
+
+## M1 — Verify recorded shipping weights across Marketplace surfaces (#71)
+
+- Isolated HTTP/MySQL checks zero and negative weight at approval, catalogue and detail reads, product photos, authorized previews and restoration. Price and currency requirements also apply to public photos.
+- Verify catalogue eligibility and authorized photo previews on a physical Android device separately.
+
+## M1 — Keep public Community Offer pages and counts consistent (#364)
+
+- Isolated MySQL verifies that a withdrawal committed between the page and count reads appears on refresh. The first read retains its own page and total. Detail reads then exclude the withdrawn offer. Existing photo, expiry, fixed-price and food disclosure tests cover their respective boundaries.
+- Verify catalogue refresh on an authorized physical Android device separately.
+
+## M1 — Verify recorded Marketplace order totals (#362, #103)
+
+- Isolated HTTP/MySQL checks zero and negative historical totals in customer and merchant order reads and both reports by currency. The completed orders remain countable. Valid totals and currency remain unchanged.
+- Verify **History** and **Completed order totals** on an authorized physical Android device separately.
+
+## M1 — Show recorded Marketplace participant names (#103)
+
+- Isolated HTTP/MySQL checks profile names and blank-name fallbacks for customer and merchant order reads and courier cards. Android uses the existing label fields.
+- Verify order and mission labels with authorized synthetic test records on a physical Android device separately.
+
+## M1 — Load older customer and merchant Marketplace orders (#103, #172)
+
+- Isolated HTTP/MySQL verifies same-second order IDs across pages, stable continuation when a new completion appears, and exclusion of unrelated and active orders. The existing first-page call still returns up to 100 orders.
+- On compatible Android, scroll to **Load older orders** in **History**. Verify that a failed next page keeps the current rows and that **Retry older orders** loads the next page. Confirm customer and merchant account views independently.
+
+## M1 — Verify the recorded Marketplace package weight at checkout (#103)
+
+- Isolated HTTP/MySQL covers zero and negative legacy item weights, duplicate quantities that exceed the stored package range, rejection before writes, and the maximum representable stored package total. Positive line weights below the total field's precision are preserved without recording a zero package measurement.
+- Verify checkout feedback and recorded order weight with an authorized account and synthetic inventory on physical Android separately.
+
+## M1 — Check recorded prices when reading published Community Offers (#362, #364)
+
+- Isolated MySQL verifies the zone page, count, offer detail and real photo route for approved rows with missing and zero amounts and blank or unsupported currencies. Restoration returns the exact valid price. The media and food acknowledgement suites verify authorized previews and absence of a new disclosure revision for an invalid priced offer.
+- Verify public **Community offers** and authorized gallery previews on physical Android separately.
+
+## M1 — Keep external partner products out of the C1 catalogue (#71, #175)
+
+- Isolated HTTP/MySQL verifies storefront availability, rejection of external-store product creation, submission and approval, preservation of pending state and audit history, and public visibility across catalogue, detail and product photos. Owner and moderator media previews remain available. The same fixture exercises successful C1 moderation and discovery for the internal store.
+- Verify **Marketplace** and **View store** with authorized synthetic inventory on physical Android separately.
+
+## M1 — Limit public storefront reads to storefront information (#71)
+
+- Isolated HTTP/MySQL verifies the exact public storefront fields in detail and directory reads, using a synthetic merchant store with private settings populated. Cross-zone and suspended storefronts remain unavailable. Production smoke uses read-only requests without real merchant data.
+- Verify storefront branding, address, reputation and product navigation on an authorized physical Android device separately.
+
+## M1 — Keep Marketplace order totals within stored precision (#362, #103)
+
+- Isolated HTTP/MySQL verifies a total one cent above the order column limit returns a cart error without changing stock, order rows, order creation audits or merchant notices. The largest supported total is saved to the cent and is returned with its recorded currency by order details.
+- Verify the checkout message with synthetic items and an authorized physical Android device separately.
+
+## M1 — Enforce recorded commercial Marketplace prices (#71, #103)
+
+- Isolated HTTP/MySQL covers legacy merchant edits, approval of pending products, public list and detail visibility, and checkout for stored zero prices and unsupported currencies. The invalid checkout leaves stock, order rows and notifications untouched. Restoring a supported price permits checkout.
+- Verify catalogue visibility and checkout feedback for authorized synthetic products on physical Android separately.
+
+## M1 — Keep Marketplace pickup tied to the saved order (#103)
+
+- Isolated HTTP/MySQL checkout covers missing, whitespace-only and recorded shop addresses. Verify a missing pickup persists as null, the existing order API supplies an empty pickup field, the destination is retained and a recorded pickup survives a later storefront edit.
+- Open the new synthetic orders for the customer and merchant on an authorized physical Android device and verify **Pickup from** independently.
+
+## M1 — Retry unavailable Marketplace catalogue reads (#71, #103)
+
+- Router tests distinguish database unavailability from a confirmed empty product page and an absent store. The Android screen contract checks targeted retries, independent Community Offer state and the successful-read gate for counts and empty states.
+- On a compatible physical Android build, verify a successful empty catalogue, failed and paused reads, retries that recover, and an unavailable storefront separately.
+
+## M1 — Keep Marketplace product pages and counts consistent (#103)
+
+- In isolated HTTP/MySQL, read two eligible products tied by order count. Verify their order across pages and the store-scoped result. When a product sells out before the total is read, the first response retains the count for the page it returned. Verify the next refresh and an offset beyond the final row.
+- Verify catalogue refresh on an authorized physical Android separately.
+
+## M1 — Keep B2B order pages and counts consistent (#103)
+
+- In isolated HTTP/MySQL, read two same-second orders across consecutive pages. Verify the newest ID first. When a status change commits before the total is read, the first response retains the page’s count. On the next refresh only the order still matching the filter remains, and a request beyond the last page retains its total.
+- Verify the filtered refresh on an authorized physical Android separately.
+
+## M1 — Check stored fixed prices before P2P approval (#362, #364)
+
+- In isolated MySQL, reject approval for missing and zero amounts, and for blank and unsupported currency codes. Verify the offer stays pending without a public row or approval audit. Approve a fixture with EUR 12.35 and verify Marketplace returns the same decimal and code.
+- Verify the blocked decision and the published valid price on authorized physical Android separately.
+
+## M1 — Keep Live Tracking waiting for a measured point (#396)
+
+- The isolated tracking stream test exercises Marketplace and B2B. With a coordinate absent, null or blank, the sample is neither saved nor published, and a reconnecting viewer still waits. A valid position containing numeric zeros is saved and broadcast.
+- Check the waiting and position states on an authorized physical Android device separately.
+
+## M1 — Check gallery evidence in the Community Offer approval transaction (#364)
+
+- In isolated MySQL, withdraw the candidate’s attachment before the decision transaction starts. Verify that approval fails, the offer remains pending, no decision audit is written and discovery omits it. The same fixture verifies a successful approval when the attachment is restored.
+- Verify the displayed approval error and pending listing from **Admin → Marketplace Overview → Review P2P Community Offers** on an authorized physical Android device separately.
+
+## M1 — Keep B2B transport mode separate from assignment (#425)
+
+- In isolated MySQL over HTTP, exercise both B2B assignment routes, with and without a recorded transport category. Check the stored preference, assignment evidence and unchanged transport mode in the merchant and courier reads. Physical Android acceptance remains open.
+
+## M1 — Confirm the saved display currency for each request (#362)
+
+- In isolated MySQL over HTTP, hold the first currency write open during a second save for the same synthetic customer. Verify both acknowledgements, a fresh read and an unchanged save. Record physical Android acceptance separately.
+
+## M1 — Keep public Community Offer photos within the approved gallery (#364)
+
+- Local HTTP covers an approved published photo, removal of its gallery reference, cache revalidation, access by the seller and moderator, and a mismatched attachment owner. The isolated MySQL moderation test checks the published photo and both restrictions through the actual HTTP route. Physical Android acceptance remains open.
+
+## M1 — Report push transport configuration and test acceptance (#76, #114)
+
+- In isolated MySQL over HTTP, verify System Monitoring follows the running push configuration and that non-admin sessions cannot read the stats or send a test. With synthetic registration and a mocked provider, exercise accepted and rejected requests. Check actual receipt on authorized Android separately.
+
+## M1 — Apply the saved verification push preference (#76, #103)
+
+- In isolated MySQL over HTTP, save the verification push preference, then verify the routine delivery decision with a mocked provider. Cover the default, disabled and re-enabled states and preserve the operational-verification suspension exception. Validate both review router call sites. Record actual push receipt on authorized Android separately.
+
+## M1 — Apply saved in-app notification preferences (#76, #103)
+
+- In isolated MySQL over HTTP, save the mission preference for the existing test courier, produce single and bulk notices, and verify only the opted-in recipients can find the new notices in the inbox. Verify older notices and the security exception remain, and that re-enabling the preference allows a later notice.
+
+## M1 — Open Marketplace order details from Notifications (#103, #76)
+
+- Verify the app resolves the recorded order ID into the existing detail route for the customer or merchant. Check malformed references, notices from other categories and unsupported roles. In isolated MySQL over HTTP, verify the recorded notification references the real synthetic order, its buyer can read the details and a separate account cannot. Record physical Android results and push receipt separately.
+
+## M1 — Load older notifications in the shared inbox (#76, #103)
+
+- In isolated MySQL over HTTP, verify continuation across equal timestamps, a new notification arriving between requests, ordering of an older timestamp with a larger ID, and accurate end-of-list detection. Verify account isolation and legacy offset compatibility. The Android source contract covers both entry points, the older-page action and retry without hiding existing notifications.
+
+## M1 — Reconcile saved notification preferences (#76, #103)
+
+- In isolated MySQL over HTTP, verify distinct concurrent first saves preserve both fields in a single row, requests without a viewer still work, and a different signed-in account cannot read or change the settings. Verify the default promotion preference and unchanged second account. The Android source contract covers confirmed switch values, retry and reconciliation after either save outcome. Record authenticated physical results and actual push receipt separately.
+
+## M1 — Read and mark notifications for the signed-in account (#103, #76)
+
+- In isolated MySQL over HTTP, verify ordering when timestamps tie, legacy and scoped reads, unread counts, single and bulk read actions, and rejection of an account mismatch. Verify that a different account's notification stays unread. The Android source contract covers both inbox entry points, scoped badge reads and retry state. Record authenticated physical results separately.
+
+## M1 — Verify completed B2B deliveries in courier history (#103)
+
+- In isolated MySQL over HTTP, verify the existing no-input history request and the account-scoped request return the same completed rows, the recorded 90-minute duration remains, a reversed interval has no duration and a legacy row with no completion timestamp retains its compatibility sort date. Verify the mismatched account request is rejected and a merchant sees no courier rows. The client contract covers retry, empty state and truthful completion evidence. Record physical Android acceptance separately.
+
+## M1 — Show recorded stops in Marketplace order details (#103)
+
+- In `mission-runtime-truthfulness-contract.test.ts`, verify each stop remains independent for an empty, whitespace or recorded value and both order-detail screens use the shared stop and package-weight formatters. On a compatible Android build, verify the same synthetic order with the registered customer and the merchant. Record authenticated physical Android acceptance separately.
+
+## M1 — Read B2B mission details before a vehicle is assigned (#431)
+
+- In `mission-runtime-truthfulness-contract.test.ts`, verify the shared weight label for positive, zero, negative and non-finite values. Verify that both **Mission Details** paths render the stored stops and package weight, while the path without vehicle authority has no acceptance or launch action. On a compatible Android build, verify positive and missing evidence with the existing assigned test courier and synthetic B2B missions. Record physical Android acceptance separately.
+
+## M1 — Correct a rejected merchant listing (#71)
+
+- In isolated MySQL over HTTP, verify original rejection details persist while editing, owner and active store checks, valid fixed-price correction in the original currency, photo replacement and privacy, unsuccessful recheck feedback, and one pending submission under concurrent retries. Verify no public visibility before a new moderation approval. On compatible Android, start from **Merchant → Products → Rejected**, save corrections, attach a photo and resubmit. Record authenticated physical results separately.
+
+## M1 — Merchant draft photo and moderation preview (#71)
+
+- In isolated MySQL over HTTP, verify merchant ownership and active store checks, unreadable image rejection, normalized WebP orientation and metadata removal, replacement and removal, private previews for the owner and moderator, and public visibility only in the approved active listing’s zone. Verify that cached photos cannot bypass the current listing state. On compatible Android, use **Merchant → Products → Draft → Add product photo**, reload the draft and follow the existing moderation flow with the authorized roles. Record physical Android separately.
+
+## M1 — Edit parcel measurements from merchant draft details (#71)
+
+- In isolated MySQL over HTTP, verify scoped draft edits, explicit removal of dimensions, refreshed delivery badges, rejection for suspended stores and stale draft status, and a concurrent edit and moderation submission. On compatible Android, open a merchant draft and verify decimal input, partial side validation, cancel, save and the refreshed catalogue checks. Record signed-in physical Android separately.
+
+## M1 — Merchant product and delivery badge transaction (#71, #362)
+
+- In isolated MySQL over HTTP, fail the last badge insert and verify the submitted draft is absent from the merchant catalogue. Retry after removing the fault and verify one draft with three badges. Fail the last badge update and verify the product and badges match their original values. Apply weight and size edits concurrently and verify the resulting measurements and all three delivery badges.
+
+## M1 — Merchant catalogue reads and original currency (#71, #362)
+
+- In isolated MySQL over HTTP, verify the existing merchant sees a pending PHP product under the pending filter and an empty approved filter. Reject a mismatched account scope and anonymous access. Verify that another signed-in merchant receives their own result and that the older request format still works. On compatible Android, switch filters, refresh, interrupt and resume the connection, and compare Recent Products with the saved product currency. Record physical Android acceptance separately.
+
+## M1 — Merchant catalogue parcel measurements (#71)
+
+- In isolated MySQL over HTTP, save a 2 kg parcel with three 30 cm sides. Verify the saved measurements and drone catalogue badge. Increase the saved weight by 0.01 g and verify that the drone badge becomes false. Reject zero or negative sides and weights outside the stored range. On compatible Android, enter the measurements, save a draft and reopen it in **Merchant → Products**. Confirm that empty measurements and each package-check outcome are distinguishable. Verify physical Android separately.
+
+## M1 — Submit a saved merchant draft for review (#176, #362)
+
+- In isolated MySQL over HTTP, save a PHP draft in the existing synthetic store. Reject submission for a different account and a suspended store. Resume with the active store and submit twice concurrently. Expect one pending decision, one conflict, one mocked notice and an unchanged amount and currency. Confirm the draft and the pending product are absent from public discovery.
+- In Android, go to **Merchant → Products → New Product → Save Draft → View product**, then tap **Submit for Review**. Confirm that the same product shows the saved status. With an interrupted response, verify that the screen checks status before showing the draft action again. Record device and version separately.
+
+## M1 — New merchant product price currency (#362)
+
+- Check an authorized synthetic merchant and store in isolated MySQL. Create a draft in each supported currency and read back the exact amount, currency and draft state. Reject a crypto code, an amount requiring rounding and an amount outside the database range. Verify the earlier RON-labelled request and that another merchant cannot read these drafts. On compatible Android, check the selection and currency-change confirmation in **Merchant → Products → New Product**, then check the saved price in product details. Record the physical device separately.
+
+## M1 — Mission Radar read and retry states (#103)
+
+- Check the READY API with an unavailable database, a successful empty result, and a failure before enriching a successful retry. On compatible Android as an authorized test delivery partner, verify that each Mission Radar feed shows checking, unavailable with **Try again**, and a confirmed empty or populated result. The ready count appears only after a successful read. Verify that retrying one feed leaves the other feed usable. Record physical device evidence separately.
+
+## M1 — C1 analyst completed order totals by recorded currency (#362)
+
+- Use the existing isolated roles and orders. Check separate EUR and RON totals across merchants, exclusion of cancelled orders, and the count of orders without a valid single recorded currency or saved amount. Verify the old operations-summary request still succeeds. On compatible Android, open **Analytics → Completed order totals** as the authorized analyst and record physical acceptance separately.
+
+## M1 — Merchant completed order totals by recorded currency (#362)
+
+- With the existing isolated merchant, compare two currencies in completed Marketplace orders, an older order with no recorded currency, a cancelled order and a different merchant's order. Verify the portfolio reports two separate totals and counts the historical exclusion. The legacy request remains compatible. On compatible Android, open **Merchant Dashboard → Completed order totals** and record physical acceptance separately.
+
+## M1 — Marketplace recorded order currency (#362, #103)
+
+- With existing isolated roles, verify a mixed-currency cart creates no order and changes no stock or notices. Save a single-currency order, update the catalogue currency and check that detail and list APIs still return the saved original currency. A historical order without currency returns an unknown currency. On compatible Android, compare the total on **My Deliveries**, **Order details**, **Store → Order Queue** and **History**, and record physical acceptance separately.
+
+## M1 — Marketplace price review in Cart (#103)
+
+- With the existing isolated customer, send a stale price, then a different currency. Both requests return a conflict and leave orders, stock and merchant notices unchanged. Submit the current displayed price and currency and verify a single order. On a compatible Android build, verify **Prices updated** in **Cart** and a separate tap on **Place order**. Report the installed build and physical device separately.
+
+## M1 — Marketplace checkout while a catalogue edit commits (#103)
+
+- With the existing isolated customer, hold a product price and stock update in a separate MySQL transaction. Start checkout over HTTP, verify it is waiting on the product row, then commit the edit. The saved line and order total use the committed price and the stock reflects the one completed checkout. Repeat the existing concurrent cart and audit rollback checks. Record physical Android acceptance separately.
+
+## M1 — Marketplace stock and order counts for overlapping carts (#103)
+
+- Use the existing isolated customer. Place an order with two lines for the same product and verify one saved line, combined quantity and total price, exact stock consumption and one increment to the product's order count. Keep the existing rollback check. Submit two concurrent carts containing the same products in reverse order and verify that both orders save and both products' stock and counts reconcile. Record physical Android acceptance separately.
+
+## M1 — Marketplace Mission Radar order on refresh (#103)
+
+- Using the existing isolated courier, compare two READY orders with the same creation timestamp and an older order inserted later. The same-second rows keep their order on refresh and remain ahead of the older one. Compare two assigned orders with matching update timestamps, then record a later update and verify that assignment moves to the top. Record physical Android acceptance separately.
+
+## M1 — Marketplace READY response after a notification lookup failure (#103)
+
+- With the existing isolated merchant, customer and courier identities, simulate an unavailable courier lookup during the READY transition. Verify that HTTP returns READY with zero couriers notified, the saved state and single audit agree, and the courier can find the order in Mission Radar. Verify the failure does not create a courier notice. The ordinary READY and checkout-to-receipt scenarios still run. Record push and physical Android acceptance separately.
+
+## M1 — Reopen Marketplace orders from customer History (#103)
+
+- Check the Android navigation contract with completed and cancelled customer rows. **View order** must use the selected order ID and open the existing authenticated details. On the exact installed APK, reopen a completed synthetic order, verify the recorded proof, confirm receipt and reopen the same order to verify its saved confirmation. Separately record the result on an authorized physical Android phone.
+
+## M1 — Confirm Marketplace receipt once per saved proof (#103)
+
+- Use the existing disposable identities in `scripts/qa/registration.mysql.test.ts` to place one order, take it through READY, accept it and complete it with synthetic delivery proof. Submit two customer receipt confirmations concurrently. Require one new confirmation and one already-confirmed response. Check the courier proof and single customer attestation in the order trace and the completed order in customer history.
+
+## M1 — Verify the Marketplace merchant-to-courier handoff (#103)
+
+- Run the existing isolated merchant and courier scenario in `scripts/qa/registration.mysql.test.ts`. Check availability and the courier's in-app notifications during preparation, failed READY and successful READY retry. Require one notice and confirm that voluntary acceptance removes the order from the available list, adds it to the assigned list and records custody. This verifies HTTP and persistence with disposable data. Keep push delivery and physical Android acceptance separate.
+
+## M1 — Open closed Marketplace orders from merchant History (#103)
+
+- In isolated HTTP/MySQL, read completed and cancelled details as the owning merchant and deny an unrelated order. Verify the Android History action routes merchants to merchant details, customers to customer details and preserves the courier Mission History entry.
+- On authorized Android, enter **History → View order → Verified History** on completed and cancelled orders, confirm the recorded items and return to History. Record physical verification separately.
+
+## M1 — Show Verified History on merchant order details (#103)
+
+- In isolated HTTP/MySQL, confirm the recorded timeline is returned to the owning merchant in database order and denied for an order owned by another merchant. The client contract checks account-scoped reads, refresh on transition and independent retry states.
+- On authorized Android, open **Store → Order Queue → Order details → Verified History** and record the exact build and physical acceptance separately.
+
+## M1 — Show stored Marketplace transitions in Verified History (#103)
+
+- Check the recorded preparation-to-READY, fallback-to-completed and validation-to-cancelled pairs and the placement label. Missing or unknown status values must display **Order status changed**. On a compatible Android build, open **My Deliveries → Order details → Verified History** for an authorized synthetic order, refresh and check the recorded events in server order. Record physical Android acceptance separately.
+
+## M1 — Keep Marketplace Verified History in transition order (#173)
+
+- Use the existing isolated merchant on a single Marketplace order. Record validation and preparation, then fail and retry the READY audit. Put the three persisted transitions in the same second. Read the timeline twice and require READY, PREPARING and VALIDATED in that order. Check that the READY transition still produces one customer notice.
+
+## M1 — Save Marketplace checkout with its audit record (#103)
+
+- Use the existing synthetic customer in isolated MySQL. Force the creation audit to fail and check the checkout error, unchanged final stock and order counter, empty customer order list and absence of a merchant notice. Remove the failure and repeat the same checkout. Check one order, one stock decrement, the matching creation history and one merchant notice.
+
+## M1 — Save Marketplace transitions with their audit record (#102)
+
+- With the existing isolated merchant, force the READY audit to fail. Check the HTTP response, the retained preparation state, the empty order history and the absence of a READY notice. Remove the failure and send two concurrent READY submissions. Confirm one success, one stale transition rejection, one history entry and one customer notice.
+
+## M1 — Scope Marketplace order reads to the current screen (#103)
+
+- With the existing isolated MySQL accounts, place 100 newer orders outside the merchant queue and confirm that the older READY order still appears. Check merchant ownership, the legacy read, and the customer restriction on the merchant queue. Put 100 newer active orders ahead of the customer's finished orders and confirm that history still returns the completed and cancelled orders in the recorded sequence. Check that the Android screens select their matching reads.
+
+## M1 — Keep same-second Marketplace orders in a stable sequence (#103)
+
+- Use the existing synthetic customer in isolated MySQL. Read active deliveries and the list that includes finished orders. Verify newest ID first for the same creation second, chronological priority for an older row inserted later, and that completed and cancelled orders appear only in the inclusive result.
+
+## M1 — Match B2B mission history to the recorded delivery outcome (#103)
+
+- Read the completed history as the existing synthetic courier in isolated MySQL. Check that failed and cancelled rows and a delivery assigned to a different courier stay outside the completed list. Verify the recorded completion date after later updates, the date fallback for an older delivered row, and stable ordering within the same second.
+
+## M1 — Order assigned B2B missions by their latest update (#431)
+
+- Use the existing synthetic courier in the isolated MySQL HTTP test. Compare an assigned mission created earlier but updated more recently with a newer record and a same-second update. Change one mission to **En Route to Pickup** and verify that it appears first on refresh with the recorded status. The existing assignment removal and terminal-status checks still apply.
+- Use the same isolated HTTP test to compare a padded stop with a stop containing only whitespace on assigned Marketplace and B2B cards. The padded address is displayed without its outer whitespace. The other stop is returned as an empty string so the existing Android **Active Deliveries** uses its **Unavailable** label. Check B2B mission details read the same values. Record the authenticated physical result separately.
+
+## M1 — Show missing details on Marketplace READY cards (#103)
+
+- Check the READY card with recorded weight and ETA, each unavailable separately, and both unavailable. Verify that blank stops have a pickup or destination label and that existing assignment and acceptance controls use the same flow. Record physical Android acceptance on the compatible standalone APK separately.
+
+## Android delivery — Verify Play bundle prerequisites without a build (#275)
+
+- The workflow contract checks that a trusted `main` change or a manual preflight can only run the prerequisite job. The signed build requires a manual build request, a valid transfer recipient and a fresh quota check before the EAS submission. The live prerequisite job confirms the current Expo Free Android usage, project and existing signer independently of an AAB or physical-device result.
+
+## M1 — Show B2B mission addresses only to the assigned courier (#426)
+
+- In the existing isolated HTTP/MySQL delivery scenario, check the courier's list and mission detail when assigned. Unassign the same delivery and check the empty list and unavailable detail. Restore the assignment and check that both reads again return the stored pickup and destination. Unit coverage also checks details for a delivery assigned to another courier.
+
+## M1 — Stop B2B broadcasts when delivery is no longer in progress (#396)
+
+- Check all recorded B2B delivery statuses on broadcaster authorization. Isolated MySQL verifies the existing heartbeat check before and after the same assigned delivery is marked delivered. The socket test covers notification to viewers and rejection of further telemetry after the connection closes. Read-only owner visibility remains a separate check.
+
+## M1 — Check current customer eligibility when saving a private parcel (#362)
+
+- Use the already-authorized customer snapshot in the isolated MySQL test, change its stored role before the save, and expect a forbidden result with no parcel or creation audit. Restore the stored customer role and verify the existing submission scenario. Unit coverage checks changes to role, channel, active status and operating zone after the initial authentication read.
+
+## M1 — Save Community Offer withdrawal with its audit record (#364)
+
+- Force the withdrawal audit to fail in isolated MySQL and verify that the approved offer remains in seller history and buyer discovery. Remove the failure and confirm twice concurrently, then retry. Check the closed seller status, removal from buyer discovery and one withdrawal audit. Keep the existing missing, foreign, rejected and legacy owner history regressions.
+
+## M1 — Save Community Offer submission with its audit record (#364)
+
+- Force the submission's audit write to fail in isolated MySQL. Check that the seller sees an error and that neither the listing nor its photos persist. Remove the failure and check concurrent submissions for the final active slot, including the saved media and a single audit with the policy version and acceptance time. The unit test also checks expiry while the audit is saving.
+
+## M1 — Check Logistics Network on the installed Android APK (#468)
+
+- Run the existing owner APK smoke test on Android 11. After the guest and Customer demo checks, open **Visual Demo Mode → Marketplace → Delivery Partner → Logistics**. Require the Logistics Network heading, the unavailable state and the absence of the old request, transfer and maintenance action labels. Use an existing downloadable stand-alone build. The visual demo check uses no server account. Track the physical-device result separately.
+
+## M1 — Recheck the courier assignment during B2B Live Tracking (#426)
+
+- Check the existing B2B courier assignment in isolated MySQL before reassignment, after reassignment, and after cancellation clears it. Verify at the WebSocket boundary that the assigned courier continues to broadcast, the next heartbeat closes the former courier's connection, and the viewer is told that the pilot disconnected. A failed lookup also closes the connection. A closed socket writes no new sample.
+
+## M1 — Keep same-second private parcel requests in order (#362)
+
+- Compare the owner's location-aware and legacy history for two distinct requests with the same creation timestamp and a third older request inserted later. Check that creation time still has priority, that IDs break ties newest first, and that location disclosure still follows the existing session rule.
+
+## M1 — Recheck viewer access during Live Tracking (#396)
+
+- Verify with isolated Marketplace and B2B deliveries that the viewer can watch while assigned and loses access after reassignment. The B2B owner retains access. Verify that both viewing sockets send the existing access error and remove the subscription on the next heartbeat after access changes. Session revocation remains checked first.
+
+## M1 — Show unexpired offers first in the Community Offer moderation queue (#364)
+
+- In isolated MySQL, compare older expired offers with unexpired offers and verify that expiry moves an offer down on the next read. Both groups retain stable oldest-first ordering. An expired offer remains available for review and rejection. The existing public discovery and seller-history ordering tests still apply.
+- In the isolated moderation test, delay the approval audit until the offer expires. The moderator receives an expiry conflict, the queue still shows the pending offer, buyer discovery stays empty and the approval audit rolls back. The normal approval and rejection paths still record their decisions and audits together.
+
+## M1 — Keep private parcel submission and its audit together (#362)
+
+- In the isolated HTTP/MySQL test, force the creation audit to fail. The same account sees an error and an empty parcel history. Retry after removing the isolated failure and verify the parcel, the saved GPS point and the single creation audit with its existing minimized details. Continue to verify the existing generic audit omission and cancellation behavior.
+
+## M1 — Recheck the Marketplace vehicle during a live broadcast (#425)
+
+- Verify the current vehicle by order and signed-in pilot on the existing heartbeat. If the assignment disappears, its recorded vehicle type changes, or the lookup fails, close with the existing vehicle-assignment error. Verify that the recipient receives the disconnect event, the stopped socket writes no new sample, and a new viewer waits for the pilot. Verify that a persisted session is still checked first and subscriber heartbeats do not load the pilot vehicle.
+
+## M1 — Confirm private parcel cancellation after a retry (#362)
+
+- In the existing HTTP/MySQL account test, cancel the same isolated request concurrently, retry, and check one cancellation audit and the stored cancelled state with its original point. The unit suite also checks the owner-scoped fallback read, absent parcel, and conflict without a confirmed cancellation.
+
+## M1 — Keep Community Offers in order when timestamps tie (#364)
+
+- The isolated MySQL scenario checks two pages of approved Marketplace offers, seller history and the oldest-first moderation queue. Rows with equal timestamps use the listing ID in the same direction as the date. Earlier rows retain their chronological priority even when inserted later.
+- On the current Android APK, compare **Marketplace → Community Offers**, **Shop → P2P → My community offers** and **Admin → Marketplace Overview → Review P2P Community Offers** with same-second synthetic listings. Record physical Android acceptance separately.
+
+## M1 — Check stored item photos before Community Offer approval (#364)
+
+- Compare stored item photos, external-only paths and missing photo rows. Approval checks each buyer-visible reference against its listing and seller. A failed gate writes neither a moderation decision nor a decision audit. Rejection and the compare-and-set approval/expiry guard remain covered. The disposable MySQL test verifies that another listing’s photo and a photo with the wrong owner cannot publish the candidate.
+
+## M1 — Use recorded evidence for legacy Marketplace assigned vehicles (#425)
+
+- In order list and detail responses, verify that optional vehicle fields match the recorded assignment and that the optional fallback field remains null. Compare older rows without authority and valid current or completed drone evidence. Check customer and merchant reads and the existing viewer boundary. Completed evidence requires a courier match. The MySQL fixture compares a completed leg for another courier with a matching leg on the same completed order.
+
+## M1 — Enforce the active Community Offer limit on MySQL (#364)
+
+- Two parallel submissions with two active offers must create exactly one pending offer and one associated photo and audit event. Closed and expired rows do not consume a slot. Closing an active offer allows the retained draft to be sent.
+- On compatible Android, use an authorized synthetic seller and check the limit and draft retention from **Shop → P2P → Community offer**. Report physical-device results separately.
+
+## M1 — Community Offer photo access after closure or expiry (#364)
+
+- In the isolated HTTP test, load an approved photo. Both public successes and denials carry `private, no-store`. Recheck with the earlier ETag after the offer closes or expires. The public requester receives HTTP 401 and the authorized seller can still load the photo. The existing cases cover the reviewer and unrelated account.
+- On physical Android, use authorized synthetic data to compare an approved Marketplace preview with its availability after closing the offer, then reopen the same photo as the seller from **My community offers**. Record physical results independently.
+
+## M1 — Keep the B2B telemetry vehicle unavailable without assignment (#425)
+
+- Check persisted, live and replayed B2B position samples with absent and reported vehicle types. Each sample keeps its position and reports the vehicle as unavailable. Marketplace continues to use the recorded vehicle from session authorization.
+- On the existing Android APK, compare **VEHICLE** with **Delivery stops → Recorded transport** for an authorized synthetic B2B mission. Record physical Android acceptance separately.
+
+## M1 — Prepare new Community Offer photos before saving (#364)
+
+- Check the stored WebP bytes for orientation, photo order, matching lengths and removal of the synthetic EXIF marker. An unreadable additional image must prevent listing, media and domain audit writes. Existing currency and expiry transaction tests now submit a valid synthetic PNG.
+- Check that the generic audit retains the action and actor without the photo payload for successful and failed submissions. On the existing Android APK, verify the indexed validation error and the new listing's photo order in moderation using approved synthetic fixtures. Record physical Android acceptance separately.
+
+## M1 — Community Offer photo metadata in delivered previews (#364)
+
+- The isolated HTTP test covers stored JPEG, PNG and WebP, embedded EXIF and XMP, visible rotation, PNG and WebP transparency, length checks and unreadable bytes. Check that the signed-out buyer receives only approved, unexpired photos. Verify pending previews for the seller and reviewer and the unrelated account rejection.
+- In the signed-in Android flows, compare a synthetic rotated photo in **My community offers**, moderation and the approved buyer view. Verify primary and additional photo order. Record physical Android acceptance separately.
+
+## M1 — Refresh recorded stops in Live Tracking (#426)
+
+- Check that the refresh control appears only after a successful settled read and remains available when the read returns no stops. Existing failed and paused reads use the retry control. A pending recheck hides recorded details.
+- On the compatible Android release, use an authorized synthetic mission in Marketplace and B2B. Open **Live Tracking → Delivery stops**, refresh the card, and record the result separately from telemetry and physical device acceptance.
+
+## M1 — Explain saved address point changes before applying (#362)
+
+- Check same, changed, missing and zero-valued point coordinates. Verify pickup and delivery receive only their own draft point, and replacement and removal messages describe the corresponding actions.
+- On the compatible Android release, select accounts' authorized synthetic address data. Check both actions with a point attached to each draft endpoint. Verify the action and its consequence with TalkBack, and record physical acceptance separately.
+
+## M1 — Confirm replacing a private parcel point with device GPS (#362)
+
+- Check the existing point confirmation, the direct capture when there is no point, and the same-session and unchanged-endpoint guards. The foreground capture suite covers denial, cancellation, timeout, and watcher disposal.
+- On the exact APK, use a synthetic parcel draft and an authorized Android customer. Compare **Keep attached point** with **Use current location instead**. Cancel, deny permission or navigate away during capture and verify the existing point survives. With a successful test capture, verify that only the selected endpoint changes. Record the phone proof separately.
+
+## M1 — Consistent Marketplace assignments in Mission Radar (#425)
+
+- The courier view and Active Deliveries share checks for a concrete vehicle type and a nonblank asset ID. Test fixtures use **Test vehicle**, and missing or incomplete assignments keep the pending or unavailable label. **Broadcast Position** in Mission Radar requires a visible concrete assignment and the existing in-execution status.
+- On the compatible Android release as the authorized courier, compare an assigned synthetic order in **Mission Radar → My Marketplace Deliveries** and **Activ → C1 Marketplace**. Check **Marketplace — READY** with an existing QA fixture and an unassigned order. Record the phone check separately.
+
+## M1 — Review the seller's recorded item condition (#364)
+
+- The display contract uses the existing condition label on refreshed, owner-filtered history cards. Recognized values and the historical unavailable state use the same language as the buyer detail.
+- On a compatible Android build with the existing authorized C1 seller, compare a saved condition and a historical unavailable condition. Refresh and verify that the label follows the current owner read. Record physical acceptance separately.
+
+## M1 — Review seller food declarations from private offer history (#364)
+
+- The display contract covers saved declarations, required missing details, optional and recorded dates, and the fresh owner-history gate. It keeps buyer acknowledgement and moderation fields out of the seller control.
+- On a compatible Android build with the existing authorized C1 seller, use a synthetic prepared offer with complete declarations and a historical fixture with missing fields. Open and close the saved details in **My community offers**, refresh, and compare a nonfood offer. Record physical acceptance separately.
+
+## M1 — Reuse both private parcel points together (#362)
+
+- The parcel contract checks that pair reuse requires two valid recorded points, each endpoint keeps its own coordinates, and a valid single point is still reusable. It covers replacement, zero coordinates and invalid or missing points.
+- In the same authorized Android test account, choose **Use both addresses and saved points** from **My private parcels**. Compare **Keep entered details** and **Apply both addresses and points**. Verify that the parcel stays in the draft and no request is submitted. Repeat with a record that has only one point and record physical acceptance separately.
+
+## M1 — Confirm changes to a private parcel draft point (#362)
+
+- The parcel contract checks an unchanged point, a different point with matching address text, adding a point to an empty field, text-only reuse and both-address reuse. The plan changes only the selected endpoints and requires confirmation for an existing point that would change.
+- On a compatible Android build, use an existing authorized C1 customer and synthetic parcel history. Compare **Keep entered details** with **Replace details**, and repeat after opening the location prompt or refreshing history. Check the unaffected endpoint stays intact and record physical acceptance separately.
+
+## M1 — Read assigned Marketplace deliveries and their vehicle together (#425)
+
+- In isolated HTTP/MySQL, commit a synthetic Marketplace status and aircraft change between the order and delivery reads. Confirm the current **Active Deliveries** read retains the original pair and the next read returns the new pair. The customer cannot read assigned courier cards.
+- On the same authorized Android APK, verify the existing **Active Deliveries** refresh as a courier. Record physical acceptance separately in #425.
+
+## M1 — Marketplace vehicle on Active Deliveries cards (#425)
+
+- Check an authorized synthetic Marketplace assignment with a known vehicle, a test fixture labeled **Test vehicle**, and a missing assignment labeled **Vehicle assignment unavailable**. Verify that a vehicle type without a vehicle ID remains unavailable and that neither the status nor a legacy delivery mode supplies a fallback. Check both feeds on the exact APK, then record role and device evidence separately.
+
+## M1 — Active Deliveries freshness (#431)
+
+- Use the authorized delivery partner and synthetic assignments. Navigate away and back and return from the background. While both feed responses are pending, verify that previous cards and the combined count are hidden. Release one successful feed and verify that it can render while the other is still checking.
+- Check that a failed feed offers its own retry, that a confirmed empty feed does not imply the other is empty, and that **No Active Delivery** appears only after both confirm zero assignments. Verify pull-to-refresh, existing order and mission links and the physical device separately.
+
+## M1 — Community Offer moderation requirements (#364)
+
+- On the seller's offer history, check **Pending review**, the transition to **Approved** or **Rejected**, and the recorded decision time. Return from the background while results are pending and verify that cached status and closure actions disappear until the read succeeds. Check that the retry works and the draft stays intact.
+- On an approved offer, the buyer's details show its recorded item condition after a successful scoped read. Verify a known condition, an unavailable historical value and the absence of the condition when the offer is withdrawn.
+- Open and close **Read Community Offer rules** on a synthetic draft. Verify that the policy is visible next to the explicit acknowledgement, that opening it does not check the box, and that toggling it after acknowledgement preserves that choice. Verify the expand/collapse announcement on an authorized physical Android.
+- Check the seller's missing requirements, including valid expiry, fixed-price currency confirmation and the food declaration lengths. The draft must keep the moderation button disabled while any requirement is outstanding.
+- A new draft must show no selected condition. Choose **Other**, change the category and verify the condition is cleared. Select **Prepared** for food and verify the required use-by information. Confirm TalkBack announces each radio choice and its selected state on an authorized device.
+- On the compatible Android release, use an existing authorized C1 customer and a synthetic **Community offer** draft. Change the category and condition, confirm that only applicable requirements are displayed, and verify checkbox state with TalkBack. Record physical acceptance separately.
+
+## M1 — Search the private saved address book (#362)
+
+- With the saved-address picker open and a synthetic record selected, refresh an unchanged record and verify it can still be applied. Change the selected record's label, street or GPS point on another authorized session, or remove it, and refresh. The picker asks for a new selection and keeps the existing draft address and point. Confirm a fresh selection, with or without GPS, and check that the other endpoint is unchanged. Record physical Android acceptance separately.
+
+- The parcel contract checks matching by label and street, case and diacritics, multiple words, no matches and original saved values. The client contract checks the personal viewer key and clearing selection after a query change.
+- On the exact APK, use the existing authorized C1 customer and synthetic saved address entries. Search the pickup picker, select a match, change the query and confirm that the previous selection cannot be applied. Clear a no-match search and use one saved entry. Verify the delivery field stays intact. Repeat for the delivery picker. Record device and authenticated physical acceptance separately.
+
+---
+
+## M1 — Recorded times in B2B Orders (#425)
+
+- The isolated HTTP MySQL suite checks null pickup and delivery times for a cancelled row and exact stored times for a completed row. It continues to check the legacy list input and scoped merchant account.
+- The client contract checks that **Recorded delivery times** uses the saved pickup and delivery fields and labels missing values. Use the existing authorized C1 owner of the external test store on a compatible APK to check the expanded details of a cancelled synthetic row and a completed row. Compare both visible times against the fixture and record the device and outcome.
+
+---
+
+## M1 — Recorded B2B stops in Live Tracking (#426)
+
+- The MySQL HTTP test also checks the scoped merchant list read, the older read contract, a second merchant and a Phantom session. The client contract checks the viewer key and the retry state. On the exact APK, use the authorized owner and a second existing merchant account. Check loss of connectivity, retry, an empty successful list and isolation when changing accounts.
+- The isolated HTTP MySQL suite covers the signed-out response, exact viewer binding, assigned courier and store owner, unrelated merchant, Phantom, admin and C2 boundaries, reassignment, missing destination and completed status. The result contains only the two recorded addresses.
+- The client contract reuses the Marketplace stop card for the B2B target and checks route focus, personal C1 session, target isolation, refresh and retry. It checks the **Open live tracking** action from the merchant's **B2B Orders**. For physical acceptance, open a synthetic in-progress B2B delivery with the existing authorized courier and the external store owner. Compare both stops before telemetry starts and after a refresh, then confirm the record becomes unavailable after authorized fixture completion.
+
+---
+
+## M1 — Recorded Marketplace transport in Live Tracking (#426)
+
+- `tests/marketplace-order-transport.test.ts` exercises the tracking procedure for valid, missing, stopped and courier-mismatched legs and checks that only stops and mode leave the read.
+- `tests/live-tracking-client-contract.test.ts` verifies that the named recorded mode shares the tracking card's fresh-read states and missing-mode behavior.
+- On a compatible Android build, open **Live Tracking → Delivery stops** for authorized synthetic Marketplace orders with a current transport mode and with no eligible assignment. Compare the **Recorded transport** section and record physical acceptance separately.
+
+## M1 — Recorded B2B transport in Live Tracking (#426)
+
+- `tests/b2b-delivery-mode.test.ts` exercises the tracking procedure with saved modes and missing data, checks the merchant and courier query filters, and rejects mismatched personal sessions before a database read.
+- `tests/live-tracking-client-contract.test.ts` verifies that the B2B mode uses the existing display helper and the tracking card's fresh-read states.
+- On a compatible Android build, verify **Recorded transport** in **Live Tracking → Delivery stops** for assigned B2B fixtures with a saved mode and with no mode. Repeat as the authorized merchant and courier. Record physical acceptance separately.
+
+## M1 — Reuse recorded private parcel points (#362)
+
+- The C1/P2P contract checks explicit point reuse, the private owner read, confirmation scope and preservation of the untouched endpoint. Android can copy the saved point only with the address for that endpoint.
+- On the exact APK, apply an existing authorized test request's pickup address and point. Confirm that the delivery draft stays intact. Repeat with address text only and verify that the pickup point is removed. Editing the pickup address also clears its point. Record physical Android acceptance separately.
+
+## M1 — Submitted photos in seller offer history (#364)
+
+- `tests/p2p-db-media-storage-contract.test.ts` covers the submitted photo order, download scope, uncached rendering and retry for a failed image.
+- On the exact Android APK, expand a synthetic offer's photos in **Shop → P2P → My community offers**. Compare their order with the moderator's view. Retry an unavailable secondary photo and confirm its position stays the same. Return to the app and confirm that the previous photos are cleared while the current history loads.
+
+## M1 — Primary photo in Community Offer moderation (#364)
+
+- Review a synthetic listing with two saved photos as an authorized moderator. Verify the first is labeled **Primary photo** in the queue and full-size preview, while the second retains **Item photo 2**.
+- Make the first image unreachable and retry it from the preview. Verify the second image keeps its number and the moderator's approval and rejection controls keep their existing behavior.
+
+## M1 — Private parcel history recheck (#362)
+
+- Return to the app with an isolated customer and verify that **My private parcels** rechecks the signed-in account. Test a delayed response, an unavailable read and a successful retry. Earlier records and their controls stay hidden while the read is unresolved. A saved cancellation is reflected by the fresh list.
+- Open a cancellation or address-replacement prompt before the recheck. Verify it clears without sending a mutation and retains typed draft values. Repeat in authenticated physical Android acceptance using the exact installed version.
+
+## M1 — Community Offer primary photo (#364)
+
+- In an isolated seller draft, add multiple synthetic photos and promote a secondary photo. Confirm the request sends the promoted photo first while retaining the other photos in order. Verify removal promotes the next photo and that removing the last photo restores the existing submission requirement.
+- On the exact Android APK, verify Gallery, Camera and picker cancellation with an authorized QA customer. Use an authorized synthetic listing to compare the submitted photo order in seller history and the moderation queue.
+
+## M1 — Approved Community Offer details and seller photos (#364)
+
+- `tests/c1-checkout-p2p-contract.test.ts` checks the account and zone selection, fresh detail read, hide-on-refresh behavior, expiry, retry and food acknowledgement placement.
+- `tests/p2p-db-media-storage-contract.test.ts` checks first-party photo URL filtering, deduplication, the photo count limit and the existing public media access conditions.
+- On the exact installed Android build, open **Marketplace → Community offers → View offer details** using authorized approved food and nonfood fixtures. Verify the description and photos, then simulate an unavailable photo and recover with Retry. Verify food declarations and the existing receipt. Reopen a withdrawn or expired fixture and confirm its content is no longer shown. Record the device, account role and outcome.
+
+---
+
+## M1 — Consistent B2B mission list and details (#425)
+
+- `tests/b2b-delivery-mode.test.ts` exercises both tRPC reads with synthetic B2B records. It verifies the recorded status and transport, the unchanged legacy status category, the missing concrete vehicle, and the difference between a preferred and a recorded mode. The same suite verifies that the Android list uses the recorded step and excludes unassigned candidates marked available in the API.
+- On a compatible Android build, use authorized synthetic missions and the existing courier role to compare **Active Deliveries → B2B Logistics** with **Mission Details** at assigned, pickup and transit steps. Verify a missing vehicle leaves execution unavailable. Record the exact build and device in #425. The comparison uses read-only screens.
+
+---
+
+## M1 — GPS point on a saved account address (#362)
+
+- The isolated HTTP MySQL suite covers round-trip normalization, input bounds, idempotent retry, conflicting points, legacy edits, explicit removal, owner export, Phantom denial, copying into a synthetic private parcel and account erasure.
+- The foreground GPS tests cover denied permission, cancellation, timeout, backgrounding and watcher cleanup. The P2P contract checks that each chooser needs a separate confirmation and does not submit a request. The audit test verifies omission of the raw point.
+- On the exact internal APK, use the authorized QA accounts and synthetic address text. Check capture with permission, reopening the saved entry, both reuse options, editing the copied text, removing the saved point and isolation when changing accounts. A synthetic draft can be checked without initiating a real parcel.
+
+---
+
+## M1 — Recorded Marketplace stops in Live Tracking (#426)
+
+- `scripts/qa/registration.mysql.test.ts` uses the existing synthetic session fixtures and isolated MySQL to verify the two-field response, independent missing values, signed-out access, account mismatch, admin and Phantom denial, participant removal and the completed state.
+- `tests/live-tracking-client-contract.test.ts` verifies that the address read stays separate from the GPS stream and that the app handles read errors, missing values and foreground refresh.
+- For physical acceptance, use an existing authorized QA account and an active synthetic order. Open **Live Tracking** with telemetry off and check both stops. Return after a read failure or after the order ceases to be active. Check another existing QA account and confirm the first order's stops are unavailable. Record the exact APK, device and outcome in #426.
+
+---
+
+## M1 — Saved addresses for private parcels (#362)
+
+- `scripts/qa/registration.mysql.test.ts` covers the isolated MySQL HTTP round-trip, idempotent concurrent adds, duplicate labels, edit/remove, owner and phantom boundaries, subject export and erasure.
+- `tests/c1-checkout-p2p-contract.test.ts` and `tests/private-parcel-audit.test.ts` cover explicit selection, preservation of a separately editable parcel draft and exclusion of address inputs from generic audit logs.
+- Physical Android acceptance is separate. Use synthetic address entries and the existing QA accounts to exercise **Profil → Saved addresses** and choosing each endpoint in **Shop → P2P → Private parcel**.
+
+---
+
+## M1 — Private parcel device location (#362)
+
+- `tests/private-parcel-location.test.ts` covers denial, fresh position validation, cancellation, timeout, backgrounding and watcher cleanup using simulated device callbacks.
+- The [account lifecycle integration](../scripts/qa/registration.mysql.test.ts) tests the new columns and ordinary HTTP registration/authentication, optional coordinate pairs, validation and rounding, ownership, private history and export, phantom filtering and public discovery with isolated MySQL.
+- `tests/private-parcel-history.test.ts` and `tests/private-parcel-audit.test.ts` check the account-erasure lock and audit input omission.
+- Physical Android acceptance is separate. Use the existing authorized accounts on the exact APK, and record permission denied/granted, position capture and removal, history readback and isolation.
+
+---
+
+## M1 — Account display currency (#362)
+
+- `scripts/qa/registration.mysql.test.ts` covers explicit and omitted registration preferences, save and clear, persistence after new login, invalid currency, session/account mismatch and phantom denial over HTTP with isolated MySQL.
+- `tests/fiat-currency.test.ts` covers the Philippine device-region suggestion, including locales with a script and without an explicit region. Suggestions never supply a saved value.
+- Physical Android acceptance stays open. Use the existing QA accounts to change, reopen and clear a preference from **Profile → Display currency**, verify account isolation, and verify a synthetic offer keeps the seller’s original amount and currency.
+
+---
+
+## M1 — Tracking freshness and reconnect (#396, #426)
+
+- `tests/live-tracking-client-contract.test.ts` covers the freshness deadline, delayed or repeated samples, session boundaries and retry behavior for the existing order and B2B tracking views.
+- `tests/live-tracking-stream.test.ts` exercises the tracking message handlers with a synthetic broadcaster and subscriber. It verifies that a pending sample cannot be replayed and that late persistence cannot restore the live state after a disconnect.
+- Physical acceptance remains open. Use an authorized synthetic mission with a controlled stream and verify Live Tracking changes from **LIVE** to **LAST KNOWN**, preserves the recorded timestamp and resumes only with fresh telemetry. Capture the build, role, device and outcome in #396.
+
+---
+
 ## M1 — Community Offer expiry (#362)
 
 - `tests/community-offer-expiry.test.ts` covers calendar alignment and leap day, strict future validation, Manila and Dublin DST, and wiring of the calendar and pre-mutation expiry check.
@@ -297,3 +1031,17 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 #### Manual Verification (QA)
 - [ ] On Android, sign in with an operations role and open **Logistics**. Verify the unavailable message is readable and there are no station totals or request, transfer or maintenance buttons.
+
+### Tests for: Community Offer original currency (#362)
+
+- `tests/community-offer-pricing.test.ts` covers decimal entry, currency confirmation, exact stored amount formatting and the seller, moderator and Marketplace display contracts.
+- `tests/p2p-currency-enforcement.test.ts` verifies that fixed-price calls lacking an eligible currency cannot open a write transaction and that the server acknowledges the same decimal amount and currency passed to persistence.
+- [ ] Physical Android acceptance using an authorized synthetic listing and the existing roles. Compare the acknowledged original price, the seller history, the moderation queue and public discovery after eligible approval.
+
+### Tests for: Marketplace order transport display (#425)
+
+- `tests/marketplace-order-transport.test.ts` exercises both order reads with absent, blank and persisted drone evidence, tests the existing access boundary and guards the three order views against reading legacy fabricated values.
+- The list and detail contract retains active drone evidence only for a matching courier and leg state, and covers courier reassignment, stopped legs, fallback, cancellation and completed historical evidence.
+- The same suite verifies unavailable database reads separately from successful empty and missing results, and checks retry feedback wiring across Marketplace order lists and details.
+- Customer order evidence checks cover a database outage, authorized empty results, missing orders, and access restrictions. The customer screen wiring is checked for independent history and evidence retries.
+- [ ] Android acceptance with an authorized QA order. In **My Deliveries** and the customer or merchant order detail, an unassigned order shows **Transport assignment unavailable**.

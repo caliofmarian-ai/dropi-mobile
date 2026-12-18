@@ -7,8 +7,8 @@
  * API contract (product.create):
  * - name: string (2-300)
  * - description?: string
- * - price: number (positive)
- * - currency?: string (3 chars, default "RON")
+ * - price: positive amount with up to two decimals
+ * - currency: selected fiat currency
  * - images?: string[]
  * - category: string (1-100)
  * - subcategory?: string
@@ -27,24 +27,35 @@ import { useState } from "react";
 import { Text, View, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert, Switch } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
+import { FiatCurrencyChoices } from "@/components/display-currency-picker";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
-import { MARKETPLACE_CATEGORY_POLICIES } from "@/shared/marketplace-policy";
+import { parseFixedPrice, type FiatCurrency } from "@/shared/fiat-currency";
+import {
+  MARKETPLACE_CATEGORY_POLICIES,
+  MARKETPLACE_DRONE_PARCEL_LIMITS,
+  getMarketplaceDroneParcelFit,
+  parseMarketplaceParcelInputs,
+} from "@/shared/marketplace-policy";
 
-// Drone eligibility thresholds (from canonical docs)
-const DRONE_MAX_WEIGHT_G = 2000; // grams
-const DRONE_MAX_DIM_CM = 30; // cm per side
+const PARCEL_FIT_LABELS = {
+  unavailable: "Enter weight and all three dimensions",
+  within_limits: "Within the drone parcel limits",
+  outside_limits: "Outside the drone parcel limits",
+};
 
 export default function ProductNewScreen() {
   const router = useRouter();
   const createMutation = trpc.product.create.useMutation();
   const submitMutation = trpc.product.submitForReview.useMutation();
   const storeQuery = trpc.store.getMyStore.useQuery();
+  const utils = trpc.useUtils();
 
   // Form state
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
+  const [currency, setCurrency] = useState<FiatCurrency | null>(null);
   const [weight, setWeight] = useState(""); // grams
   const [dimL, setDimL] = useState("");
   const [dimW, setDimW] = useState("");
@@ -57,36 +68,57 @@ export default function ProductNewScreen() {
   const [requiresSpecialPackaging, setRequiresSpecialPackaging] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Auto-calculate drone eligibility preview (informational only)
-  const weightNum = parseFloat(weight) || 0;
-  const lNum = parseFloat(dimL) || 0;
-  const wNum = parseFloat(dimW) || 0;
-  const hNum = parseFloat(dimH) || 0;
-  const hasDims = lNum > 0 && wNum > 0 && hNum > 0;
-  const isDroneEligible = weightNum > 0 && weightNum <= DRONE_MAX_WEIGHT_G &&
-    hasDims && lNum <= DRONE_MAX_DIM_CM && wNum <= DRONE_MAX_DIM_CM && hNum <= DRONE_MAX_DIM_CM;
+  const { weight: weightGrams, storedWeight, dimensions, invalidDimensions } = parseMarketplaceParcelInputs({
+    weight, l: dimL, w: dimW, h: dimH,
+  });
+  const parcelFit = getMarketplaceDroneParcelFit(storedWeight, dimensions);
+  const { weightGrams: maxDroneWeight, sideCm: maxDroneSide } = MARKETPLACE_DRONE_PARCEL_LIMITS;
+
+  const selectCurrency = (value: FiatCurrency | null) => {
+    if (!value || value === currency) return;
+    if (!currency || !price.trim()) {
+      setCurrency(value);
+      return;
+    }
+    Alert.alert("Change price currency?", `The amount will be cleared so you can enter the price in ${value}.`, [
+      { text: "Keep price", style: "cancel" },
+      { text: "Change currency", onPress: () => { setCurrency(value); setPrice(""); } },
+    ]);
+  };
 
   const handleSubmit = async (submitForReview: boolean) => {
     // Validation
     if (!name.trim()) { Alert.alert("Error", "Product name is required"); return; }
-    if (!price.trim() || isNaN(parseFloat(price)) || parseFloat(price) <= 0) { Alert.alert("Error", "Valid price is required"); return; }
+    if (!currency) { Alert.alert("Price currency required", "Choose PHP, EUR, USD or RON."); return; }
+    const amount = parseFixedPrice(price);
+    if (amount === undefined) { Alert.alert("Invalid price", "Enter a positive price with up to eight whole digits and two decimals."); return; }
     if (!category) { Alert.alert("Error", "Please select a category"); return; }
-    if (!weight.trim() || isNaN(parseFloat(weight)) || parseFloat(weight) <= 0) { Alert.alert("Error", "Weight (grams) is required"); return; }
+    if (!Number.isFinite(storedWeight)) {
+      Alert.alert("Invalid weight", "Enter a positive weight below 1,000,000 grams.");
+      return;
+    }
+    if (invalidDimensions) {
+      Alert.alert("Incomplete dimensions", "Enter a positive length, width and height in centimetres, or leave all three fields blank.");
+      return;
+    }
 
     setSaving(true);
+    let createdProductId: number | undefined;
     try {
       const result = await createMutation.mutateAsync({
         name: name.trim(),
         description: description.trim() || undefined,
-        price: parseFloat(price),
+        price: amount,
+        currency,
         category,
         subcategory: subcategory.trim() || undefined,
-        weight: parseFloat(weight),
-        dimensions: hasDims ? { l: lNum, w: wNum, h: hNum } : undefined,
+        weight: weightGrams,
+        dimensions: dimensions ?? undefined,
         stock: stock ? parseInt(stock) : undefined,
         isFragile,
         requiresSpecialPackaging,
       });
+      createdProductId = result.productId;
 
       // If user wants to submit for review immediately
       if (submitForReview && result.productId) {
@@ -119,20 +151,29 @@ export default function ProductNewScreen() {
       } else {
         Alert.alert(
           "Saved",
-          "Product saved as draft. You can edit and submit it for review later.",
-          [{ text: "OK", onPress: () => safeGoBack(router) }]
+          "Product saved as draft. Open it to submit it for review.",
+          [{ text: "View product", onPress: () => router.replace(`/merchant/product/${result.productId}`) }]
         );
       }
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to create product");
+      if (createdProductId) {
+        Alert.alert(
+          "Product saved",
+          "Open the saved product to check its review status.",
+          [{ text: "View product", onPress: () => router.replace(`/merchant/product/${createdProductId}`) }],
+        );
+      } else {
+        Alert.alert("Error", err.message || "Failed to create product");
+      }
     } finally {
+      if (createdProductId) void utils.product.myProducts.invalidate();
       setSaving(false);
     }
   };
 
   return (
     <ScreenContainer edges={["top", "left", "right", "bottom"]} className="px-4 pt-4">
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
         {/* Header */}
         <View className="flex-row items-center mb-6">
           <TouchableOpacity onPress={() => safeGoBack(router)} style={{ marginRight: 12 }}>
@@ -202,11 +243,17 @@ export default function ProductNewScreen() {
         />
 
         {/* Price, Stock, Zone */}
+        <View className="mb-4">
+          <Text className="text-sm font-semibold text-foreground">Price currency *</Text>
+          <FiatCurrencyChoices label="Price currency" value={currency} onChange={selectCurrency} disabled={saving} />
+        </View>
         <View className="flex-row gap-3 mb-4">
           <View className="flex-1">
-            <Text className="text-sm font-semibold text-foreground mb-2">Price (RON) *</Text>
+            <Text className="text-sm font-semibold text-foreground mb-2">{currency ? `Price (${currency}) *` : "Price *"}</Text>
             <TextInput
               className="bg-surface border border-border rounded-xl px-4 py-3 text-foreground"
+              accessibilityLabel={currency ? `Price in ${currency}` : "Price"}
+              editable={!saving}
               value={price}
               onChangeText={setPrice}
               placeholder="0.00"
@@ -235,18 +282,19 @@ export default function ProductNewScreen() {
 
         {/* Weight & Dimensions */}
         <Text className="text-lg font-semibold text-foreground mb-3 mt-2">Physical Properties</Text>
-        <Text className="text-xs text-muted mb-3">Required for delivery mode calculation and drone eligibility.</Text>
+        <Text className="text-xs text-muted mb-3">Weight is required. Add all three dimensions to check the parcel limits.</Text>
 
         <View className="flex-row gap-3 mb-3">
           <View className="flex-1">
             <Text className="text-xs text-muted mb-1">Weight (grams) *</Text>
             <TextInput
               className="bg-surface border border-border rounded-xl px-4 py-3 text-foreground"
+              accessibilityLabel="Weight (grams)"
               value={weight}
               onChangeText={setWeight}
               placeholder="0"
               placeholderTextColor="#9BA1A6"
-              keyboardType="number-pad"
+              keyboardType="decimal-pad"
             />
           </View>
           <View className="flex-1">
@@ -302,18 +350,13 @@ export default function ProductNewScreen() {
           <Switch value={requiresSpecialPackaging} onValueChange={setRequiresSpecialPackaging} />
         </View>
 
-        {/* Drone Eligibility Info (preview) */}
-        <View className={`rounded-xl p-4 mb-6 ${isDroneEligible ? "bg-success/10 border border-success/30" : "bg-surface border border-border"}`}>
-          <View className="flex-row items-center mb-1">
-            <Text style={{ fontSize: 16, marginRight: 8 }}>{isDroneEligible ? "✅" : "ℹ️"}</Text>
-            <Text className={`text-sm font-semibold ${isDroneEligible ? "text-success" : "text-foreground"}`}>
-              {isDroneEligible ? "Drone Eligible" : "Drone Eligibility"}
-            </Text>
-          </View>
-          <Text className="text-xs text-muted leading-relaxed">
-            {isDroneEligible
-              ? "This product meets all requirements for drone delivery: weight ≤ 2000g, all dimensions ≤ 30cm."
-              : `Requirements: weight ≤ ${DRONE_MAX_WEIGHT_G}g, each dimension ≤ ${DRONE_MAX_DIM_CM}cm. Delivery modes are calculated automatically by the server.`}
+        <View className="bg-surface border border-border rounded-xl p-4 mb-6">
+          <Text className="text-sm font-semibold text-foreground mb-1">Drone parcel size and weight</Text>
+          <Text className="text-sm text-foreground" accessibilityLiveRegion="polite">
+            {PARCEL_FIT_LABELS[parcelFit]}
+          </Text>
+          <Text className="text-xs text-muted mt-1">
+            Up to {maxDroneWeight / 1000} kg and {maxDroneSide} cm per side. DROPi checks delivery availability for each order.
           </Text>
         </View>
 
