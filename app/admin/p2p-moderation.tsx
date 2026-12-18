@@ -133,7 +133,7 @@ export default function P2pModerationScreen() {
   const router = useRouter();
   const { user, token } = useDropiAuth();
 
-  if (!user || !MODERATOR_ROLES.includes(user.dropiRole)) {
+  if (!user || !token || !MODERATOR_ROLES.includes(user.dropiRole)) {
     return <ScreenContainer className="p-6"><TouchableOpacity onPress={() => safeGoBack(router)}><Text style={{ color: colors.primary }}>← Back</Text></TouchableOpacity><Text style={{ color: colors.error, fontWeight: "800", fontSize: 20, marginTop: 24 }}>Access denied</Text><Text style={{ color: colors.muted, marginTop: 8 }}>P2P Marketplace moderation is restricted to authorized administration roles.</Text></ScreenContainer>;
   }
 
@@ -152,8 +152,12 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
     return () => { mounted.current = false; };
   }, []);
   const pending = trpc.p2p.pendingCommunityOffers.useQuery({ viewerId }, {
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnMount: "always",
     networkMode: "always",
     retry: false,
+    trpc: { abortOnUnmount: true },
   });
   const { refetch: refetchPending } = pending;
   const moderate = trpc.p2p.moderateCommunityOffer.useMutation({ networkMode: "always", retry: false });
@@ -164,7 +168,8 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   const [expandedDeclarationsId, setExpandedDeclarationsId] = useState<number | null>(null);
   const [clock, setClock] = useState(Date.now);
   const queueUnavailable = pending.isError || pending.isPaused || decisionNeedsRefresh;
-  const queueReady = pending.isSuccess && !queueUnavailable && !pending.isFetching;
+  const queueChecking = pending.isPending || pending.isFetching || !pending.isFetchedAfterMount;
+  const queueReady = pending.isSuccess && !queueUnavailable && !queueChecking;
   const offers = queueReady ? pending.data : [];
   const hasOffers = offers.length > 0;
   const previewImages = offers.find((listing) => listing.id === preview?.listingId)?.imageUrls ?? [];
@@ -268,7 +273,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
         <Text style={{ color: colors.foreground, fontSize: 25, fontWeight: "800", marginTop: 14 }}>P2P Community Moderation</Text>
         <Text style={{ color: colors.muted, marginTop: 5 }}>Review item evidence, classification, declarations and category-specific safety information before approval.</Text>
 
-        {(pending.isPending || pending.isFetching) && !queueUnavailable ? (
+        {queueChecking && !queueUnavailable ? (
           <ActivityIndicator accessibilityLabel="Checking moderation queue" color={colors.primary} style={{ marginTop: 30 }} />
         ) : null}
         {queueUnavailable && (

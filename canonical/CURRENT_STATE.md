@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Admin → Marketplace Overview → Review P2P Community Offers**, opening the queue waits for a new authorized read before showing offer evidence or review actions. A failed read shows **Retry**. Physical Android acceptance is tracked in #364.
+
 In **Shop → P2P → My private parcels**, the saved request reference, readable status and recorded submission time identify a request after reopening the screen. In a personal session, **View private addresses** also shows the saved package description. A missing or invalid time is marked unavailable. Physical Android acceptance is tracked in #362.
 
 In **Live Tracking**, the **Delivery stops** panel hides recorded addresses immediately when tracking explicitly rejects the current session or target. A temporary connection failure leaves the independent stops read available. On opening the panel, addresses wait for a fresh read. Physical Android acceptance is tracked in #396 and #426.

@@ -140,7 +140,11 @@ test("moderation reads distinguish an unavailable queue and share the approval r
   assert.match(router, /pendingCommunityOffers: adminProcedure\s*\.input[\s\S]*?\.query[\s\S]*?if \(!db\) throw new TRPCError/);
   assert.match(router, /input\.action === "approve"[\s\S]*?communityOfferApprovalBlock\(listing\)/);
   assert.match(screen, /queueUnavailable = pending\.isError \|\| pending\.isPaused/);
-  assert.match(screen, /queueReady = pending\.isSuccess && !queueUnavailable/);
+  assert.match(screen, /if \(!user \|\| !token \|\| !MODERATOR_ROLES\.includes\(user\.dropiRole\)\)/);
+  assert.match(screen, /pendingCommunityOffers\.useQuery\(\{ viewerId \}, \{[\s\S]*?gcTime: 0,[\s\S]*?refetchOnMount: "always",[\s\S]*?abortOnUnmount: true/);
+  assert.match(screen, /queueChecking = pending\.isPending \|\| pending\.isFetching \|\| !pending\.isFetchedAfterMount/);
+  assert.match(screen, /queueReady = pending\.isSuccess && !queueUnavailable && !queueChecking/);
+  assert.match(screen, /queueChecking && !queueUnavailable \? \(/);
   assert.match(screen, /queueUnavailable && \([\s\S]*?Moderation queue unavailable[\s\S]*?onPress=\{refreshQueue\}/);
   assert.match(screen, /queueReady && !hasOffers[\s\S]*?Queue empty/);
   assert.match(screen, /<RefreshControl refreshing=\{pending\.isFetching\} onRefresh=\{refreshQueue\}/);
