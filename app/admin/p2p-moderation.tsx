@@ -19,7 +19,7 @@ import { MARKETPLACE_LISTING_DECLARATIONS, communityOfferApprovalBlock } from "@
 const MODERATOR_ROLES = ["system_administrator", "security_officer", "audit_manager", "configuration_manager", "analytics_manager"];
 
 type ModerationPhoto = { url: string; token: string | null; apiBaseUrl: string; number: number };
-type PhotoPreview = { listingId: number; url: string; number: number };
+type PhotoPreview = { listingId: number; url: string; number: number; token: string | null };
 
 function ModerationPhotoThumbnail({ url, token, apiBaseUrl, number, onOpen }: ModerationPhoto & { onOpen: () => void }) {
   const colors = useColors();
@@ -52,10 +52,14 @@ function ModerationPhotoThumbnail({ url, token, apiBaseUrl, number, onOpen }: Mo
   );
 }
 
-function ModerationPhotoPreview({ url, token, apiBaseUrl, number, onClose }: ModerationPhoto & { onClose: () => void }) {
+function ModerationPhotoPreview({ url, token, apiBaseUrl, number, total, onPhotoChange, onClose }: ModerationPhoto & {
+  total: number;
+  onPhotoChange: (number: number) => void;
+  onClose: () => void;
+}) {
   const colors = useColors();
   const source = useMemo(() => p2pMediaSource(url, token, apiBaseUrl), [url, token, apiBaseUrl]);
-  const [failed, setFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const label = communityOfferPhotoLabel(number);
 
   return (
@@ -63,19 +67,20 @@ function ModerationPhotoPreview({ url, token, apiBaseUrl, number, onClose }: Mod
       <ScreenContainer edges={["top", "bottom", "left", "right"]}>
         <View accessibilityViewIsModal style={{ flex: 1, padding: 16 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700" }}>{label}</Text>
+            <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700" }}>{total > 1 ? `${label} · ${number}/${total}` : label}</Text>
             <TouchableOpacity accessibilityRole="button" onPress={onClose} style={{ padding: 12 }}>
               <Text style={{ color: colors.primary }}>Close</Text>
             </TouchableOpacity>
           </View>
-          {source && !failed ? (
+          {source && failedUrl !== url ? (
             <Image
+              key={url}
               accessible
               accessibilityLabel={label}
               source={source}
               cachePolicy="none"
               contentFit="contain"
-              onError={() => setFailed(true)}
+              onError={() => setFailedUrl(url)}
               style={{ flex: 1, width: "100%" }}
             />
           ) : (
@@ -87,12 +92,34 @@ function ModerationPhotoPreview({ url, token, apiBaseUrl, number, onClose }: Mod
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel={`Retry ${label.toLowerCase()}`}
-                  onPress={() => setFailed(false)}
+                  onPress={() => setFailedUrl(null)}
                   style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
                 >
                   <Text style={{ color: colors.primary, fontWeight: "600" }}>Retry photo</Text>
                 </TouchableOpacity>
               )}
+            </View>
+          )}
+          {total > 1 && (
+            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ disabled: number <= 1 }}
+                disabled={number <= 1}
+                onPress={() => onPhotoChange(number - 1)}
+                style={{ padding: 12 }}
+              >
+                <Text style={{ color: number <= 1 ? colors.muted : colors.primary }}>Previous photo</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ disabled: number >= total }}
+                disabled={number >= total}
+                onPress={() => onPhotoChange(number + 1)}
+                style={{ padding: 12 }}
+              >
+                <Text style={{ color: number >= total ? colors.muted : colors.primary }}>Next photo</Text>
+              </TouchableOpacity>
             </View>
           )}
         </View>
@@ -140,9 +167,8 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   const queueReady = pending.isSuccess && !queueUnavailable && !pending.isFetching;
   const offers = queueReady ? pending.data : [];
   const hasOffers = offers.length > 0;
-  const previewAvailable = preview !== null && offers.some((listing) =>
-    listing.id === preview.listingId && listing.imageUrls?.[preview.number - 1] === preview.url,
-  );
+  const previewImages = offers.find((listing) => listing.id === preview?.listingId)?.imageUrls ?? [];
+  const previewAvailable = preview !== null && preview.token === token && previewImages[preview.number - 1] === preview.url;
   const reviewTime = new Date(Math.max(clock, pending.dataUpdatedAt));
   const nextExpiry = offers.reduce((next, listing) => {
     const expiry = new Date(listing.expiresAt).getTime();
@@ -160,6 +186,12 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   useEffect(() => {
     if (!previewAvailable) setPreview(null);
   }, [previewAvailable]);
+
+  function showPreviewPhoto(number: number) {
+    if (!preview || !previewAvailable || !mounted.current || !isCurrentSession(token)) return;
+    const url = previewImages[number - 1];
+    if (url) setPreview({ ...preview, url, number });
+  }
 
   const refreshQueue = useCallback(() => {
     const canApplyRefresh = () => mounted.current && isCurrentSession(token);
@@ -286,7 +318,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
                     token={token}
                     apiBaseUrl={apiBaseUrl}
                     number={index + 1}
-                    onOpen={() => setPreview({ listingId: listing.id, url, number: index + 1 })}
+                    onOpen={() => setPreview({ listingId: listing.id, url, number: index + 1, token })}
                   />
                 ))}
               </ScrollView>
@@ -384,6 +416,8 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
           token={token}
           apiBaseUrl={apiBaseUrl}
           number={preview.number}
+          total={previewImages.length}
+          onPhotoChange={showPreviewPhoto}
           onClose={() => setPreview(null)}
         />
       )}

@@ -611,3 +611,15 @@ test("address-book GPS capture belongs to the current draft and needs a separate
   assert.match(editor, /stopLocationCapture\(\);[\s\S]*?address, location: null, capturedLocation: null/);
   assert.match(editor, /openDraft\(null\)/);
 });
+
+test("moderators can page through the current offer's authenticated photo preview", () => {
+  const screen = source("app/admin/p2p-moderation.tsx");
+  assert.match(screen, /previewImages = offers\.find\(\(listing\) => listing\.id === preview\?\.listingId\)\?\.imageUrls/);
+  assert.match(screen, /preview\.token === token && previewImages\[preview\.number - 1\] === preview\.url/);
+  assert.match(screen, /if \(!preview \|\| !previewAvailable \|\| !mounted\.current \|\| !isCurrentSession\(token\)\) return;/);
+  assert.match(screen, /if \(url\) setPreview\(\{ \.\.\.preview, url, number \}\)/);
+  assert.match(screen, /disabled=\{number <= 1\}[\s\S]*?onPhotoChange\(number - 1\)/);
+  assert.match(screen, /disabled=\{number >= total\}[\s\S]*?onPhotoChange\(number \+ 1\)/);
+  assert.match(screen, /failedUrl !== url[\s\S]*?key=\{url\}[\s\S]*?cachePolicy="none"[\s\S]*?setFailedUrl\(url\)/);
+  assert.match(screen, /onPhotoChange=\{showPreviewPhoto\}/);
+});
