@@ -146,6 +146,9 @@ describe("live-tracking client wiring", () => {
     const subscriber = source("app/pilot/live-tracking.tsx");
     expect(subscriber).toContain('position.speedMeasured === true ? formatSpeed(position.speed) : "Unavailable"');
     expect(subscriber).toMatch(/position\.headingMeasured === true \? [^\n]+ : "Unavailable"/);
+    const mission = source("app/mission/[id].tsx");
+    expect(mission).toMatch(/livePosition\.speedMeasured === true \? [^\n]+ : "Unavailable"/);
+    expect(mission).toMatch(/livePosition\.headingMeasured === true \? [^\n]+ : "Unavailable"/);
     expect(screen).toMatch(/lastPosition\.altitude != null[^\n]+: "Unavailable"/);
   });
 

@@ -517,11 +517,11 @@ export default function MissionDetailScreen() {
                   <View className="flex-row justify-between mb-3">
                     <View>
                       <Text className="text-muted text-xs">Speed</Text>
-                      <Text className="text-primary text-sm font-bold">{(livePosition.speed * 3.6).toFixed(1)} km/h</Text>
+                      <Text className="text-primary text-sm font-bold">{livePosition.speedMeasured === true ? `${(livePosition.speed * 3.6).toFixed(1)} km/h` : "Unavailable"}</Text>
                     </View>
                     <View style={{ alignItems: "center" }}>
                       <Text className="text-muted text-xs">Heading</Text>
-                      <Text className="text-foreground text-sm font-semibold">{livePosition.heading.toFixed(0)}°</Text>
+                      <Text className="text-foreground text-sm font-semibold">{livePosition.headingMeasured === true ? `${livePosition.heading.toFixed(0)}°` : "Unavailable"}</Text>
                     </View>
                     <View style={{ alignItems: "flex-end" }}>
                       <Text className="text-muted text-xs">Altitude</Text>

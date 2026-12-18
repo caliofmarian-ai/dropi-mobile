@@ -32,7 +32,7 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
-In **Live Tracking → Show tracking details**, speed and heading display **Unavailable** when the current server sample lacks measurement evidence. A reported zero with that evidence stays visible. Older native broadcasters can still stream numeric values, and a legacy zero without evidence remains ambiguous. The availability markers travel with live and replayed samples. Existing numeric fields and trace storage are unchanged. Physical Android acceptance is tracked in #396.
+In **Live Tracking → Show tracking details** and **Mission Details**, speed and heading display **Unavailable** when the current server sample lacks measurement evidence. A reported zero with that evidence stays visible. Older native broadcasters can still stream numeric values, and a legacy zero without evidence remains ambiguous. The availability markers travel with live and replayed samples. Existing numeric fields and trace storage are unchanged. Physical Android acceptance is tracked in #396.
 
 On the pilot's **Broadcast Position** screen, an invalid latitude or longitude is skipped before queueing. **Last position queued** displays **Unavailable** for speed, heading or altitude absent from the device reading and shows measured zero correctly. Subscriber telemetry and trace storage still use the existing wire defaults for absent speed and heading. Physical Android acceptance and the wider tracking contract remain open in #396.
 
