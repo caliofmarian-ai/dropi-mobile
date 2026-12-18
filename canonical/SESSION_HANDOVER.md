@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Align Node setup in the remaining validation workflows (#274)
+
+Use the existing setup-node v7 action in the six workflows for account lifecycle, auth refresh, OTA and standalone artifact contracts, test-role provisioning, mail transport and RBAC. Keep Node 22.x, explicit pnpm caching and the existing verification scope. The Android and backend application code has no changes from this update.
+
 ## 2026-12-18 — Align pnpm setup in six validation workflows (#274)
 
 Keep the existing pnpm 9.12.0 toolchain while aligning the setup action with the other DROPi workflows. The six relevant jobs cover account lifecycle (isolated CI database), auth refresh, OTA runtime and standalone artifact contracts, test-role provisioning, mail transport and RBAC. They retain their existing permissions, path filters and checks. The workflow change carries no Android or backend feature.
