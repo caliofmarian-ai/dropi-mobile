@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Shop → P2P → My private parcels**, the saved request reference, readable status and recorded submission time identify a request after reopening the screen. In a personal session, **View private addresses** also shows the saved package description. A missing or invalid time is marked unavailable. Physical Android acceptance is tracked in #362.
+
 In **Live Tracking**, the **Delivery stops** panel hides recorded addresses immediately when tracking explicitly rejects the current session or target. A temporary connection failure leaves the independent stops read available. On opening the panel, addresses wait for a fresh read. Physical Android acceptance is tracked in #396 and #426.
 
 The production deployment procedure for the existing DROPi service is recorded in [Deployment](../DEPLOYMENT.md). For #274, the service settings preserve the existing build, migration, validation and restart commands before the legacy Railway config loader ends on 2027-01-01. The rollout receipt must identify the exact Railway revision, its startup validation and its health check.

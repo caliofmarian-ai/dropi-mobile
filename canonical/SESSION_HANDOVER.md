@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Identify saved private parcel requests after reopening history (#362)
+
+On an authorized Android build, open **Shop → P2P → My private parcels** for the isolated customer and compare saved requests in the same operating zone. Verify each card shows the recorded reference, submission time in the device time zone and readable request status. In a personal session, expand **View private addresses** and compare the saved description. Reopen the screen and verify the same saved details are available without submitting again. Compare a cancelled request and verify the other customer's history stays separate.
+
 ## 2026-12-18 — Clear delivery stops when tracking denies access (#396, #426)
 
 On an authorized Android build, open **Live Tracking** with an isolated active order. Verify that **Delivery stops** waits for the current personal read and displays the recorded addresses. In isolation, revoke that session or remove the delivery assignment, and verify that the explicit tracking denial removes the visible stops. A socket outage without authorization denial leaves the independent stops read available. Repeat for an eligible B2B mission and record the exact physical build separately.

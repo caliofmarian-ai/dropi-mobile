@@ -361,6 +361,17 @@ test("private parcel history supports refresh and retry with the current account
   assert.equal((screen.match(/myPrivateParcels\.invalidate\(parcelHistoryInput(?:, \{ exact: true \})?\)/g) ?? []).length, 2);
 });
 
+test("the private parcel owner can identify a saved request after reopening history", () => {
+  const screen = source("app/p2p.tsx");
+  const history = screen.slice(screen.indexOf("ownParcels.map("));
+  assert.match(screen, /ownParcels = parcelHistoryReady \? parcelsQuery\.data\.filter\(\(parcel\) => parcel\.ownerId === user\?\.id\)/);
+  assert.match(history, /const createdAt = parcel\.createdAt \? new Date\(parcel\.createdAt\) : null/);
+  assert.match(history, /Number\.isFinite\(createdAt\.getTime\(\)\)[\s\S]*?createdAt\.toLocaleString\(/);
+  assert.match(history, /PARCEL_STATUS_LABELS\[parcel\.status\] \?\? "Status unavailable"/);
+  assert.match(history, /submittedAt \? [^\n]+ : "Submission time unavailable"/);
+  assert.match(history, /expanded && \([\s\S]*?canUseSavedAddresses && !!parcel\.packageDescription\?\.trim\(\) && \([\s\S]*?>\{parcel\.packageDescription\}<\/Text>/);
+});
+
 test("reusing private parcel addresses only fills the current owner's draft", () => {
   const screen = source("app/p2p.tsx");
   const reuse = screen.split("function reuseParcelAddresses(")[1].split("async function submitParcel(")[0];
