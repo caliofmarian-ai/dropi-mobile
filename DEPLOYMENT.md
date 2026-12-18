@@ -19,7 +19,24 @@ Deployment-ul curent este cloud-first:
 - `app.config.ts` (config Expo/EAS)
 - `.github/workflows/eas-build-android.yml`
 - `.github/workflows/eas-update.yml`
-- `railway.toml` (infrastructură backend)
+- Setările serviciului Railway `dropi-mobile` din mediul `production` (backend)
+
+### Configurația serviciului Railway (#274)
+
+Serviciul existent `dropi-mobile` primește commiturile de pe `main` după verificările GitHub. Setările de mai jos se aplică numai acestui serviciu, în mediul `production`. Railway încetează să citească vechile fișiere `railway.toml` și `railway.json` la 1 ianuarie 2027. Referințe oficiale: [migrarea configurației](https://docs.railway.com/infrastructure-as-code#migrating-from-config-as-code) și [verificările HTTP de sănătate](https://docs.railway.com/deployments/healthchecks).
+
+| Setare | Valoare |
+|---|---|
+| Builder | Nixpacks |
+| Build command | `pnpm install --frozen-lockfile && pnpm build` |
+| Start command | `node dist/migrate.mjs && node dist/validate-db.mjs && pnpm start` |
+| Healthcheck path | `/api/health` |
+| Healthcheck timeout | 30 secunde |
+| Restart policy | On Failure, maximum 5 încercări |
+
+La trecerea de pe fișierul vechi, confirmă înainte de merge că serviciul are setările din tabel, câmpul Config File este gol, legătura GitHub este `caliofmarian-ai/dropi-mobile:main` și setările din mediul de producție nu au modificări staged. Citește configurația fără a încărca valorile secretelor. După merge, confirmă că deploy-ul exact a trecut verificarea de sănătate și că logurile lui arată migrarea, validarea schemei și pornirea API-ului în această ordine. Endpointul de sănătate este o citire HTTP.
+
+Pentru un deploy eșuat, păstrează revizia sănătoasă precedentă și inspectează rezultatul verificării de sănătate și logurile înaintea oricărei relansări. Aplică procedura de recuperare din secțiunea 5 dacă e necesară o revenire.
 
 ## 4. Referințe operative
 

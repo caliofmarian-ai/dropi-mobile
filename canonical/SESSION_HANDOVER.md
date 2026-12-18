@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Preserve Railway startup through the legacy config cutoff (#274)
+
+The existing DROPi production service keeps its GitHub source, build commands and migrate-validate-start sequence. Its service settings carry the HTTP readiness path and restart policy. Before removing the root legacy file from `main`, compare the live service settings against [Deployment](../DEPLOYMENT.md). Verify the next Railway deployment's exact commit, startup migration and validation logs, and the health check. Keep Android distribution and the wider promotion criteria open.
+
 ## 2026-12-18 — Distinguish missing speed and heading in subscriber tracking (#396)
 
 On a compatible Android build with an authorized isolated mission, open **Live Tracking → Show tracking details** as a subscriber. Verify an absent reading displays **Unavailable** and a measured zero stays visible. Verify reconnecting replays the same availability and labels it last known until a new sample. The server marks legacy zero without proof as ambiguous. Trace storage keeps its existing numeric contract. Record the installed revision and authorized physical result separately.
