@@ -665,6 +665,25 @@ export const p2pRouter = router({
       return approval?.approvedAt ? { approvedAt: approval.approvedAt } : null;
     }),
 
+  myCommunityOfferRejection: adminProcedure
+    .input(z.object({ viewerId: z.number().int().positive(), listingId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      if (input.viewerId !== ctx.user?.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "The moderation decision belongs to the current session." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Rejection confirmation is unavailable." });
+      const [rejection] = await db.select({
+        rejectedAt: p2pCommunityListings.moderatedAt,
+        reason: p2pCommunityListings.moderationNote,
+      }).from(p2pCommunityListings).where(and(
+        eq(p2pCommunityListings.id, input.listingId),
+        eq(p2pCommunityListings.status, "rejected"),
+        eq(p2pCommunityListings.moderatedBy, input.viewerId),
+      )).limit(1);
+      return rejection?.rejectedAt && rejection.reason ? rejection : null;
+    }),
+
   moderateCommunityOffer: adminProcedure
     .input(z.object({
       viewerId: z.number().int().positive().optional(),

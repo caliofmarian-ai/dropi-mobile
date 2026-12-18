@@ -211,6 +211,14 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
           Alert.alert("Approval recorded");
           return;
         }
+      } else {
+        const rejection = await utils.client.p2p.myCommunityOfferRejection.query({ viewerId, listingId }).catch(() => null);
+        if (!canShowDecision()) return;
+        if (rejection?.reason === rejectNote) {
+          setRejectionDraft((current) => current?.listingId === listingId ? null : current);
+          Alert.alert("Rejection recorded");
+          return;
+        }
       }
       Alert.alert("Decision could not be confirmed", "Review the refreshed queue before trying again.");
     } finally {
