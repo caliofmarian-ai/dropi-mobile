@@ -324,18 +324,34 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   useRefreshOnForeground(offerHistoryInput !== undefined, refreshOfferHistory);
   const parcelHistoryInput = user ? { viewerId: user.id, includeLocations: canAttachParcelLocation } : undefined;
   const parcelsQuery = trpc.p2p.myPrivateParcels.useQuery(parcelHistoryInput, {
-    enabled: isFocused && parcelHistoryInput !== undefined,
+    enabled: isFocused && token !== null && parcelHistoryInput !== undefined,
     staleTime: 0,
     networkMode: "always",
     retry: false,
   });
   const { refetch: refetchPrivateParcels } = parcelsQuery;
+  const [parcelHistoryReadToken, setParcelHistoryReadToken] = useState<string | null>(null);
+  const parcelViewerId = parcelHistoryInput?.viewerId;
+  useLayoutEffect(() => {
+    setParcelHistoryReadToken(null);
+    if (!isFocused || parcelViewerId === undefined || !token || !isCurrentSession(token)) return;
+
+    let currentOpening = true;
+    void refetchPrivateParcels({ cancelRefetch: true }).then(() => {
+      if (currentOpening && isCurrentSession(token)) setParcelHistoryReadToken(token);
+    });
+    return () => { currentOpening = false; };
+  }, [isFocused, isCurrentSession, parcelViewerId, refetchPrivateParcels, token]);
+
   const refreshPrivateParcels = useCallback(() => {
     void refetchPrivateParcels({ cancelRefetch: false });
   }, [refetchPrivateParcels]);
-  useRefreshOnForeground(parcelHistoryInput !== undefined, refreshPrivateParcels);
-  const parcelHistoryUnavailable = parcelsQuery.isError || parcelsQuery.isPaused;
-  const parcelHistoryReady = isFocused && parcelsQuery.isSuccess && !parcelHistoryUnavailable && !parcelsQuery.isFetching;
+  useRefreshOnForeground(token !== null && parcelHistoryInput !== undefined, refreshPrivateParcels);
+  const parcelHistoryReadOnOpen = parcelHistoryReadToken !== null
+    && parcelHistoryReadToken === token && isCurrentSession(token);
+  const parcelHistoryUnavailable = token === null || parcelsQuery.isPaused || (parcelHistoryReadOnOpen && parcelsQuery.isError);
+  const parcelHistoryChecking = !parcelHistoryReadOnOpen || parcelsQuery.isPending || parcelsQuery.isFetching;
+  const parcelHistoryReady = isFocused && parcelsQuery.isSuccess && !parcelHistoryUnavailable && !parcelHistoryChecking;
   const ownParcels = parcelHistoryReady ? parcelsQuery.data.filter((parcel) => parcel.ownerId === user?.id) : [];
   const recentParcel = lastParcelSubmission && isCurrentSession(lastParcelSubmission.token) ? lastParcelSubmission : null;
 
@@ -344,6 +360,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     setParcelToCancel(null);
     setAddressReplacement(null);
   }, [parcelHistoryReady]);
+
+  useEffect(() => {
+    if (!isFocused) setExpandedParcelId(null);
+  }, [isFocused]);
 
   const createOffer = trpc.p2p.createCommunityOfferWithReceipt.useMutation({ networkMode: "always", retry: false });
   const closeOffer = trpc.p2p.closeCommunityOffer.useMutation({ networkMode: "always", retry: false });
@@ -1392,7 +1412,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, marginTop: 18, marginBottom: 6 }}
         >
           <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700" }}>My private parcels</Text>
-          {(!parcelsQuery.isPending || parcelHistoryUnavailable) && (
+          {token !== null && (parcelHistoryReadOnOpen || parcelHistoryUnavailable) && (
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityState={{ busy: parcelsQuery.isFetching, disabled: parcelsQuery.isFetching }}
@@ -1406,11 +1426,13 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             </TouchableOpacity>
           )}
         </View>
-        {(parcelsQuery.isPending || parcelsQuery.isFetching) && !parcelHistoryUnavailable && (
+        {parcelHistoryChecking && !parcelHistoryUnavailable && (
           <ActivityIndicator accessibilityLabel="Checking private parcels" color={colors.primary} />
         )}
         {parcelHistoryUnavailable && (
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>Private parcels could not be loaded.</Text>
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>
+            {token === null ? "Sign in to see private parcels." : "Private parcels could not be loaded."}
+          </Text>
         )}
         {parcelHistoryReady && ownParcels.length === 0 && (
           <Text style={{ color: colors.muted }}>No private parcels yet.</Text>

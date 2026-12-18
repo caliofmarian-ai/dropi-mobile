@@ -14,6 +14,8 @@ For acceptance tests, select an existing identity from [the canonical role regis
 
 For [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362), an unconfirmed private parcel submission can be checked from the personal customer's open P2P form. The read uses that attempt and returns the saved reference and status. An unchanged retry still reuses the attempt. Android delivery and physical acceptance are recorded separately.
 
+In **Shop → P2P → My private parcels**, each screen opening waits for a read for the current session before showing saved addresses and parcel actions. If the read fails, the customer can retry in place. Physical Android acceptance stays open in #362.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.

@@ -345,20 +345,30 @@ test("private parcel history supports refresh and retry with the current account
   const screen = source("app/p2p.tsx");
   assert.match(screen, /parcelHistoryInput = user \? \{ viewerId: user.id, includeLocations: canAttachParcelLocation \} : undefined/);
   assert.match(screen, /myPrivateParcels\.useQuery\(parcelHistoryInput/);
-  assert.match(screen, /parcelHistoryUnavailable = parcelsQuery\.isError \|\| parcelsQuery\.isPaused/);
-  assert.match(screen, /parcelHistoryReady = isFocused && parcelsQuery\.isSuccess && !parcelHistoryUnavailable && !parcelsQuery\.isFetching/);
+  assert.match(screen, /parcelHistoryUnavailable = token === null \|\| parcelsQuery\.isPaused \|\| \(parcelHistoryReadOnOpen && parcelsQuery\.isError\)/);
+  assert.match(screen, /parcelHistoryReady = isFocused && parcelsQuery\.isSuccess && !parcelHistoryUnavailable && !parcelHistoryChecking/);
   assert.match(screen, /ownParcels = parcelHistoryReady \? parcelsQuery\.data\.filter/);
-  assert.match(screen, /My private parcels<\/Text>\s*\{\(!parcelsQuery\.isPending \|\| parcelHistoryUnavailable\) &&/);
+  assert.match(screen, /My private parcels<\/Text>\s*\{token !== null && \(parcelHistoryReadOnOpen \|\| parcelHistoryUnavailable\) &&/);
   assert.match(screen, /accessibilityState=\{\{ busy: parcelsQuery\.isFetching, disabled: parcelsQuery\.isFetching \}\}\s*disabled=\{parcelsQuery\.isFetching\}/);
-  assert.match(screen, /enabled: isFocused && parcelHistoryInput !== undefined/);
+  assert.match(screen, /enabled: isFocused && token !== null && parcelHistoryInput !== undefined/);
   assert.match(screen, /refetchPrivateParcels\(\{ cancelRefetch: false \}\)/);
-  assert.match(screen, /useRefreshOnForeground\(parcelHistoryInput !== undefined, refreshPrivateParcels\)/);
+  assert.match(screen, /useRefreshOnForeground\(token !== null && parcelHistoryInput !== undefined, refreshPrivateParcels\)/);
   assert.match(screen, /onPress=\{refreshPrivateParcels\}/);
   assert.match(screen, /if \(parcelHistoryReady\) return;\s*setParcelToCancel\(null\);\s*setAddressReplacement\(null\);/);
   assert.match(screen, /parcelsQuery\.isFetching \? "Refreshing…" : parcelHistoryUnavailable \? "Retry private parcels" : "Refresh private parcels"/);
   assert.match(screen, /parcelHistoryUnavailable && \([\s\S]*?Private parcels could not be loaded/);
   assert.match(screen, /parcelHistoryReady && ownParcels\.length === 0/);
   assert.equal((screen.match(/myPrivateParcels\.invalidate\(parcelHistoryInput(?:, \{ exact: true \})?\)/g) ?? []).length, 2);
+});
+
+test("private parcel history waits for a new read on every opening and ignores an earlier session", () => {
+  const screen = source("app/p2p.tsx");
+  assert.match(screen, /setParcelHistoryReadToken\(null\);\s*if \(!isFocused \|\| parcelViewerId === undefined \|\| !token \|\| !isCurrentSession\(token\)\) return/);
+  assert.match(screen, /refetchPrivateParcels\(\{ cancelRefetch: true \}\)\.then\(\(\) => \{\s*if \(currentOpening && isCurrentSession\(token\)\) setParcelHistoryReadToken\(token\);\s*\}\);\s*return \(\) => \{ currentOpening = false; \};\s*\}, \[isFocused, isCurrentSession, parcelViewerId, refetchPrivateParcels, token\]\)/);
+  assert.match(screen, /parcelHistoryReadOnOpen = parcelHistoryReadToken !== null\s*&& parcelHistoryReadToken === token && isCurrentSession\(token\)/);
+  assert.match(screen, /parcelHistoryChecking = !parcelHistoryReadOnOpen \|\| parcelsQuery\.isPending \|\| parcelsQuery\.isFetching/);
+  assert.match(screen, /if \(!isFocused\) setExpandedParcelId\(null\)/);
+  assert.match(screen, /parcelHistoryChecking && !parcelHistoryUnavailable && \(\s*<ActivityIndicator accessibilityLabel="Checking private parcels"/);
 });
 
 test("the private parcel owner can identify a saved request after reopening history", () => {
