@@ -579,7 +579,7 @@ export default function MissionDetailScreen() {
               <TouchableOpacity
                 style={{ flex: 1, backgroundColor: colors.primary + '15', borderRadius: 12, paddingVertical: 12, alignItems: 'center' }}
                 activeOpacity={0.8}
-                onPress={() => router.push({ pathname: '/pilot/broadcast', params: { deliveryId: String(mission.orderId), target: 'b2b', vehicleType } } as any)}
+                onPress={() => router.push({ pathname: '/pilot/broadcast', params: { deliveryId: String(mission.orderId), target: 'b2b' } } as any)}
               >
                 <Text style={{ color: colors.primary, fontWeight: '700' }}>📶 Broadcast Position</Text>
               </TouchableOpacity>

@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Mission Details → Broadcast Position** for B2B, DROPi checks the signed-in delivery partner's recorded mission before showing a vehicle or allowing GPS start. A mode alone leaves **Vehicle assignment unavailable** and offers a retry. The Marketplace assignment flow remains separate. Physical Android acceptance is tracked in #425 and #396.
+
 In **Admin → Marketplace Overview → Review P2P Community Offers**, opening the queue waits for a new authorized read before showing offer evidence or review actions. A failed read shows **Retry**. Physical Android acceptance is tracked in #364.
 
 In **Shop → P2P → My private parcels**, the saved request reference, readable status and recorded submission time identify a request after reopening the screen. In a personal session, **View private addresses** also shows the saved package description. A missing or invalid time is marked unavailable. Physical Android acceptance is tracked in #362.

@@ -341,17 +341,27 @@ describe("live-tracking client wiring", () => {
     const unavailable = screen.slice(screen.indexOf("if (!signedIn || !vehicleType ||"), screen.indexOf("{/* Main Control Button */}"));
     expect(screen).toMatch(/const activeOrder = canReadMarketplace && marketplaceOrders\.isSuccess && !marketplaceOrders\.isPaused\s*\? marketplaceOrders\.data\.orders\.find/);
     expect(screen).toMatch(/order\.id === deliveryId && order\.status === "in_execution"/);
-    expect(screen).toMatch(/const vehicleType = target === "order"\s*\? marketplaceVehicle\s*:\s*params\.vehicleType/);
-    expect(unavailable).toMatch(/canReadMarketplace && \([\s\S]*?disabled=\{checkingMarketplaceAssignment\}[\s\S]*?marketplaceOrders\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?Retry vehicle assignment/);
+    expect(screen).toMatch(/const vehicleType = target === "order"\s*\? marketplaceVehicle\s*:\s*activeB2bMission\?\.vehicleType/);
+    expect(screen).not.toContain("params.vehicleType");
+    expect(unavailable).toMatch(/canReadAssignment && \([\s\S]*?disabled=\{checkingAssignment\}[\s\S]*?assignmentQuery\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?Retry vehicle assignment/);
     expect(unavailable).not.toContain("startBroadcasting");
   });
 
-  it("keeps Marketplace start behind a fresh assignment check without hiding Stop", () => {
+  it("keeps GPS start behind a fresh assignment check without hiding Stop", () => {
     const screen = source("app/pilot/broadcast.tsx");
     expect(screen).toMatch(/refetchOnMount: "always"/);
-    expect(screen).toMatch(/const checkingMarketplaceAssignment = canReadMarketplace && \([\s\S]*?marketplaceOrders\.isFetching \|\|\s*\(!marketplaceOrders\.isFetchedAfterMount && !marketplaceOrders\.isError && !marketplaceOrders\.isPaused\)/);
-    expect(screen).toMatch(/if \(!signedIn \|\| !vehicleType \|\| \(checkingMarketplaceAssignment && !canStopBroadcasting\)\) \{[\s\S]*?Checking vehicle assignment/);
+    expect(screen).toMatch(/const checkingAssignment = canReadAssignment && \([\s\S]*?assignmentQuery\.isFetching \|\|\s*\(!assignmentQuery\.isFetchedAfterMount && !assignmentQuery\.isError && !assignmentQuery\.isPaused\)/);
+    expect(screen).toMatch(/if \(!signedIn \|\| !vehicleType \|\| \(checkingAssignment && !canStopBroadcasting\)\) \{[\s\S]*?Checking vehicle assignment/);
     expect(screen).toContain("onPress={canStopBroadcasting ? stopBroadcasting : startBroadcasting}");
+  });
+
+  it("requires a fresh recorded in-progress B2B vehicle instead of taking one from navigation", () => {
+    const screen = source("app/pilot/broadcast.tsx");
+    const mission = source("app/mission/[id].tsx");
+    expect(screen).toMatch(/canReadB2b = target === "b2b" && validDeliveryId && signedIn && user\?\.dropiRole === "delivery_partner"/);
+    expect(screen).toMatch(/myPilotMissionById\.useQuery\(\{ id: deliveryId, viewerId \}, \{[\s\S]*?enabled: canReadB2b,[\s\S]*?refetchOnMount: "always"/);
+    expect(screen).toMatch(/activeB2bMission = canReadB2b && b2bMission\.isSuccess && b2bMission\.isFetchedAfterMount &&\s*!b2bMission\.isPaused && b2bMission\.data\?\.id === deliveryId &&\s*isB2bDeliveryInProgress\(b2bMission\.data\.recordedDeliveryStatus\)/);
+    expect(mission).toMatch(/pathname: '\/pilot\/broadcast', params: \{ deliveryId: String\(mission\.orderId\), target: 'b2b' \}/);
   });
 
   it("routes Marketplace and B2B delivery completion through their proof forms", () => {
