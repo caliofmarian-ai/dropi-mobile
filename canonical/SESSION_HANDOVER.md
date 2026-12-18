@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Align pnpm setup in six validation workflows (#274)
+
+Keep the existing pnpm 9.12.0 toolchain while aligning the setup action with the other DROPi workflows. The six relevant jobs cover account lifecycle (isolated CI database), auth refresh, OTA runtime and standalone artifact contracts, test-role provisioning, mail transport and RBAC. They retain their existing permissions, path filters and checks. The workflow change carries no Android or backend feature.
+
 ## 2026-12-18 — Read the recorded B2B assignment before GPS start (#425)
 
 On an authorized Android build, verify the B2B broadcast screen with an isolated assigned mission. While its read is pending, check **Checking vehicle assignment**. A recorded mode without a concrete vehicle must show **Vehicle assignment unavailable** and **Retry vehicle assignment**, with no GPS start. Check the same for an inactive or unavailable mission and when using a previously saved navigation link. Verify the Marketplace vehicle read, Start and Stop separately on an eligible isolated order.
