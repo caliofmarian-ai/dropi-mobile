@@ -393,7 +393,7 @@ test("private parcel submission protects the draft during one outstanding reques
   assert.match(submit, /!parcelHistoryInput \|\| parcelSubmissionInFlight\.current/);
   assert.match(submit, /!pickupAddress\.trim\(\) \|\| !deliveryAddress\.trim\(\)[\s\S]*?!packageDescription\.trim\(\)/);
   assert.match(submit, /const draftKey = JSON\.stringify\(draft\);\s*const attemptId = parcelSubmissionAttempts\.get\(draftKey\) \?\? newMarketplaceSubmissionAttemptId\(\);/);
-  assert.match(submit, /parcelSubmissionAttempts\.set\(draftKey, attemptId\);\s*parcelSubmissionInFlight.current = true;\s*try \{\s*const \{ requestId, requestUid \} = await createParcel\.mutateAsync\(\{ \.\.\.draft, attemptId \}\)/);
+  assert.match(submit, /parcelSubmissionAttempts\.set\(draftKey, attemptId\);[\s\S]*?parcelSubmissionInFlight.current = true;\s*try \{\s*const \{ requestId, requestUid, status \} = await createParcel\.mutateAsync\(\{ \.\.\.draft, attemptId \}\)/);
   assert.match(screen, /parcelSubmissionAttempts = useMemo\(\(\) => new Map<string, string>\(\), \[token\]\)/);
   assert.match(submit, /catch \{\s*if \(!isCurrent\(\)\) return;\s*Alert\.alert\(\s*"Parcel submission could not be confirmed"[\s\S]*?Check My private parcels before sending different details/);
   assert.match(submit, /finally \{\s*if \(isCurrent\(\)\) void utils\.p2p\.myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\);\s*parcelSubmissionInFlight.current = false/);
@@ -418,7 +418,9 @@ test("switching P2P accounts remounts the draft and discards late parcel UI call
 test("private parcel confirmation links the acknowledged request to its owner's history", () => {
   const screen = source("app/p2p.tsx");
   const submit = screen.split("async function submitParcel(")[1].split("async function cancelPrivateParcel(")[0];
-  assert.match(submit, /Alert\.alert\("Private parcel initiated", `Request \$\{requestUid\} was saved/);
+  assert.match(submit, /status === "cancelled"\s*\) \{\s*Alert\.alert\(\s*"Private parcel already cancelled",\s*`Request \$\{requestUid\} is cancelled/);
+  assert.match(submit, /else \{\s*Alert\.alert\(\s*"Private parcel initiated",\s*`Request \$\{requestUid\} was saved/);
+  assert.match(submit.split("} catch {")[1], /Parcel submission could not be confirmed[\s\S]*?\[\{ text: "OK" \}, historyAction\]/);
   assert.match(submit, /text: "View private parcels"[\s\S]*?if \(isCurrent\(\)\) screenScroll\.current\?\.scrollTo\(\{ y: parcelHistoryTop\.current, animated: true \}\)/);
   assert.match(screen, /parcelHistoryTop\.current = event\.nativeEvent\.layout\.y;[\s\S]*?>My private parcels<\/Text>/);
   assert.match(screen, /lastParcelSubmission && isCurrentSession\(lastParcelSubmission\.token\)/);
