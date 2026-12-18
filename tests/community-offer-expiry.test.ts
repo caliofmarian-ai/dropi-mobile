@@ -209,7 +209,7 @@ test("closing an offer shows the recorded result or asks the owner to check the 
 test("moderation rechecks on foreground return and waits for a successful current queue", () => {
   const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
   assert.match(screen, /useRefreshOnForeground\(token !== null, refreshQueue\)/);
-  assert.match(screen, /queueReady = pending\.isSuccess && !queueUnavailable && !pending\.isFetching/);
+  assert.match(screen, /queueReady = pending\.isSuccess && !queueUnavailable && !queueChecking/);
   assert.match(screen, /if \(decisionInFlight\.current \|\| !queueReady\) return/);
   assert.match(screen, /Checking moderation queue/);
   assert.match(screen, /refetchPending\(\{ cancelRefetch: true \}\)[\s\S]*?!canApplyRefresh\(\) \|\| !result\.isSuccess \|\| result\.isPaused \|\| result\.isFetching/);

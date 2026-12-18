@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Verify the moderation queue again on open (#364)
+
+On an authorized Android build, open **Admin → Marketplace Overview → Review P2P Community Offers** with isolated test data. Navigate away and reopen with a delayed read. Verify that cached photos, declarations and decision controls stay hidden while the new read runs. Verify retry after a failed read, the empty message after a successful empty read, and immediate removal of evidence on sign-out. No decision is needed for this check.
+
 ## 2026-12-18 — Identify saved private parcel requests after reopening history (#362)
 
 On an authorized Android build, open **Shop → P2P → My private parcels** for the isolated customer and compare saved requests in the same operating zone. Verify each card shows the recorded reference, submission time in the device time zone and readable request status. In a personal session, expand **View private addresses** and compare the saved description. Reopen the screen and verify the same saved details are available without submitting again. Compare a cancelled request and verify the other customer's history stays separate.
