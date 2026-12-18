@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Read private parcel history again on open (#362)
+
+On an authorized Android build, open **Shop → P2P → My private parcels** for an isolated customer and expand a saved request. Leave the screen and reopen with a delayed read. The history shows a loading indicator before it reveals saved addresses or actions. A failed read offers **Retry private parcels**. Verify that reopening collapses previously expanded addresses, and that switching sessions while the read is pending keeps prior details hidden. Physical acceptance remains open.
+
 ## 2026-12-18 — Check an unconfirmed private parcel submission (#362)
 
 On an authorized Android build, open **Shop → P2P → Initiate private parcel** with an isolated customer. Simulate an interrupted reply after the parcel has been saved. Tap **Check parcel submission** in the open form and compare the reference and status with **My private parcels**. Verify that a missing receipt retains the draft and allows another check, a failed read allows retry, and changing accounts hides the action. An unchanged retry uses the same attempt. Physical-device acceptance remains open.
