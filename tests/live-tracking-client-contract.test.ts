@@ -131,6 +131,19 @@ describe("live-tracking client wiring", () => {
     expect(screen).toMatch(/accessibilityLiveRegion="polite"[^>]*>\{error\}/);
   });
 
+  it("queues only valid GPS coordinates and distinguishes missing pilot readings from measured zero", () => {
+    const hook = source("hooks/use-pilot-broadcasting.ts");
+    const screen = source("app/pilot/broadcast.tsx");
+    expect(hook).toMatch(/if \(!Number\.isFinite\(latitude\) \|\| Math\.abs\(latitude\) > 90 \|\|\s*!Number\.isFinite\(longitude\) \|\| Math\.abs\(longitude\) > 180\) return;[\s\S]*?ws\.send/);
+    expect(hook).toContain("speed >= 0 && speed <= 200 ? speed : null");
+    expect(hook).toContain("heading >= 0 && heading <= 360 ? heading : null");
+    expect(hook).toContain("altitude != null && Number.isFinite(altitude) ? altitude : undefined");
+    expect(hook).toMatch(/ws\.send\(JSON\.stringify\(\{[\s\S]*?speed: position\.speed \?\? 0,[\s\S]*?heading: position\.heading \?\? 0,[\s\S]*?lastPosition: position/);
+    expect(screen).toContain('lastPosition.speed === null ? "Unavailable"');
+    expect(screen).toContain('lastPosition.heading === null ? "Unavailable"');
+    expect(screen).toMatch(/lastPosition\.altitude != null[^\n]+: "Unavailable"/);
+  });
+
   it("clears the previous GPS sample on stop or disconnect and shows recovery guidance near Start", () => {
     const hook = source("hooks/use-pilot-broadcasting.ts");
     const screen = source("app/pilot/broadcast.tsx");

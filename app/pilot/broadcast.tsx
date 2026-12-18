@@ -215,16 +215,16 @@ export default function PilotBroadcastScreen() {
           <View className="flex-row justify-between mt-2">
             <View>
               <Text style={{ fontSize: 10, color: colors.muted }}>SPEED</Text>
-              <Text style={{ fontSize: 13, fontWeight: "600", color: colors.primary }}>{(lastPosition.speed * 3.6).toFixed(1)} km/h</Text>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: colors.primary }}>{lastPosition.speed === null ? "Unavailable" : `${(lastPosition.speed * 3.6).toFixed(1)} km/h`}</Text>
             </View>
             <View style={{ alignItems: "center" }}>
               <Text style={{ fontSize: 10, color: colors.muted }}>HEADING</Text>
-              <Text style={{ fontSize: 13, fontWeight: "600", color: colors.foreground }}>{lastPosition.heading.toFixed(0)}°</Text>
+              <Text style={{ fontSize: 13, fontWeight: "600", color: colors.foreground }}>{lastPosition.heading === null ? "Unavailable" : `${lastPosition.heading.toFixed(0)}°`}</Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
               <Text style={{ fontSize: 10, color: colors.muted }}>ALT</Text>
               <Text style={{ fontSize: 13, fontWeight: "600", color: colors.foreground }}>
-                {lastPosition.altitude != null ? `${lastPosition.altitude.toFixed(0)}m` : "—"}
+                {lastPosition.altitude != null ? `${lastPosition.altitude.toFixed(0)}m` : "Unavailable"}
               </Text>
             </View>
           </View>

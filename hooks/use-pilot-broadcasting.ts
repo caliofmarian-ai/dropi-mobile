@@ -22,7 +22,7 @@ export type PilotTrackingTarget = "order" | "b2b";
 export interface BroadcastState {
   isStarting: boolean;
   isBroadcasting: boolean;
-  lastPosition: { lat: number; lng: number; speed: number; heading: number; altitude?: number } | null;
+  lastPosition: { lat: number; lng: number; speed: number | null; heading: number | null; altitude?: number } | null;
   error: string | null;
   connected: boolean;
   updateCount: number;
@@ -172,14 +172,24 @@ export function usePilotBroadcasting({
               (location) => {
                 if (!currentSocket() || ws.readyState !== WebSocket.OPEN) return;
                 const { latitude, longitude, speed, heading, altitude } = location.coords;
+                if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
+                    !Number.isFinite(longitude) || Math.abs(longitude) > 180) return;
+
                 const position = {
                   lat: latitude,
                   lng: longitude,
-                  speed: speed || 0,
-                  heading: heading || 0,
-                  altitude: altitude ?? undefined,
+                  speed: speed != null && Number.isFinite(speed) && speed >= 0 && speed <= 200 ? speed : null,
+                  heading: heading != null && Number.isFinite(heading) && heading >= 0 && heading <= 360 ? heading : null,
+                  altitude: altitude != null && Number.isFinite(altitude) ? altitude : undefined,
                 };
-                ws.send(JSON.stringify({ type: "position", ...position, vehicleType }));
+                // The current wire contract uses numeric defaults. Keep missing readings distinct on the pilot's screen.
+                ws.send(JSON.stringify({
+                  type: "position",
+                  ...position,
+                  speed: position.speed ?? 0,
+                  heading: position.heading ?? 0,
+                  vehicleType,
+                }));
                 setState((s) => ({ ...s, lastPosition: position, updateCount: s.updateCount + 1 }));
               },
             );
