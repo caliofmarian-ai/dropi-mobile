@@ -47,21 +47,23 @@ type TrackingStopsRead = {
   data: { pickup: string | null; destination: string | null } | null | undefined;
   transportLabel: string;
   isPending: boolean;
+  isFetchedAfterMount: boolean;
   isFetching: boolean;
   isError: boolean;
   isPaused: boolean;
   refetch: (options: { cancelRefetch: false }) => Promise<unknown>;
 };
 
-function DeliveryTrackingStops({ data, transportLabel, isPending, isFetching, isError, isPaused, refetch }: TrackingStopsRead) {
+function DeliveryTrackingStops({ data, transportLabel, isPending, isFetchedAfterMount, isFetching, isError, isPaused, refetch }: TrackingStopsRead) {
   const refresh = useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]);
   useRefreshOnForeground(true, refresh);
+  const checking = isFetching || isPending || !isFetchedAfterMount;
 
   return (
     <View className="w-full max-w-[360px] mb-5 rounded-2xl border border-border bg-background p-4">
       <View className="flex-row flex-wrap items-center justify-between gap-x-3">
         <Text className="text-base font-semibold text-foreground">Delivery stops</Text>
-        {!isError && !isPaused && !isFetching && !isPending && (
+        {!isError && !isPaused && !checking && (
           <Pressable accessibilityRole="button" className="min-h-11 justify-center" onPress={refresh}>
             <Text className="text-sm font-semibold text-primary">Refresh delivery stops</Text>
           </Pressable>
@@ -70,7 +72,7 @@ function DeliveryTrackingStops({ data, transportLabel, isPending, isFetching, is
       {isError || isPaused ? (
         <MarketplaceOrderReadFeedback loading={isFetching} loadingMessage="Checking delivery stops…"
           unavailableMessage="Delivery stops couldn’t be loaded" onRetry={refresh} />
-      ) : isFetching || isPending ? (
+      ) : checking ? (
         <Text accessibilityLiveRegion="polite" className="mt-2 text-sm text-muted">Checking delivery stops…</Text>
       ) : data ? (
         <View className="gap-3 mt-3">
@@ -109,14 +111,13 @@ export default function LiveTrackingScreen() {
   const router = useRouter();
   const colors = useColors();
   const isFocused = useIsFocused();
-  const { user, token, isDemo, isPhantom } = useDropiAuth();
+  const { user, token, loading, isDemo, isPhantom } = useDropiAuth();
   const params = useLocalSearchParams<{ deliveryId: string; target?: string }>();
   const deliveryId = typeof params.deliveryId === "string" && /^[1-9]\d*$/.test(params.deliveryId)
     ? Number(params.deliveryId)
     : 0;
   const target = params.target === "b2b" || params.target === "order" ? params.target : undefined;
   const hasTrackingTarget = target !== undefined && Number.isSafeInteger(deliveryId) && deliveryId > 0;
-  const canReadStops = isFocused && user?.channel === "C1" && token && !isDemo && !isPhantom;
   const trackingKey = `${target}:${deliveryId}`;
   const [diagnosticTarget, setDiagnosticTarget] = useState<string | null>(null);
   const showDiagnostics = diagnosticTarget === trackingKey;
@@ -126,6 +127,8 @@ export default function LiveTrackingScreen() {
     target,
     enabled: hasTrackingTarget,
   });
+  // An explicit session or target rejection supersedes an earlier address read.
+  const canReadStops = isFocused && !loading && user?.channel === "C1" && !!token && !isDemo && !isPhantom && !accessUnavailable;
 
   if (!hasTrackingTarget) {
     return (

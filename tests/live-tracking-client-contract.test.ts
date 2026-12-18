@@ -45,7 +45,7 @@ describe("live-tracking client wiring", () => {
   it("loads scoped Marketplace and B2B stops separately from the live telemetry socket", () => {
     const screen = source("app/pilot/live-tracking.tsx");
     const merchantOrders = source("app/merchant/orders.tsx");
-    expect(screen).toMatch(/canReadStops = isFocused && user\?\.channel === "C1" && token && !isDemo && !isPhantom/);
+    expect(screen).toMatch(/canReadStops = isFocused && !loading && user\?\.channel === "C1" && !!token && !isDemo && !isPhantom && !accessUnavailable/);
     expect(screen).toMatch(/target === "order" && canReadStops[\s\S]*?<MarketplaceTrackingStops/);
     expect(screen).toMatch(/target === "b2b" && canReadStops && \(user\.dropiRole === "merchant" \|\| user\.dropiRole === "delivery_partner"\)[\s\S]*?<B2bTrackingStops/);
     expect(screen).toMatch(/trpc\.operations\.myMarketplaceTrackingStops\.useQuery\(\s*\{ orderId, viewerId \}/);
@@ -55,12 +55,13 @@ describe("live-tracking client wiring", () => {
     expect(screen).toMatch(/transportLabel=\{b2bDeliveryModeLabel\(query.data\?\.recordedDeliveryMode\)\}/);
     expect(screen).toMatch(/Recorded transport[\s\S]*?\{transportLabel\}/);
     const stops = screen.slice(screen.indexOf("function DeliveryTrackingStops("), screen.indexOf("function MarketplaceTrackingStops("));
-    expect(stops).toMatch(/!isError && !isPaused && !isFetching && !isPending && \([\s\S]*?onPress=\{refresh\}[\s\S]*?Refresh delivery stops/);
+    expect(stops).toMatch(/!isError && !isPaused && !checking && \([\s\S]*?onPress=\{refresh\}[\s\S]*?Refresh delivery stops/);
     expect(stops).toContain("onRetry={refresh}");
+    expect(stops).toContain("const checking = isFetching || isPending || !isFetchedAfterMount;");
     expect(stops).toContain("void refetch({ cancelRefetch: false })");
-    expect(stops).toMatch(/isFetching \|\| isPending \? \([\s\S]*?Checking delivery stops…[\s\S]*?\) : data \?/);
+    expect(stops).toMatch(/checking \? \([\s\S]*?Checking delivery stops…[\s\S]*?\) : data \?/);
     expect(screen).toMatch(/useRefreshOnForeground\(true, refresh\)/);
-    expect(screen).toMatch(/isError \|\| isPaused[\s\S]*?isFetching \|\| isPending[\s\S]*?data\.pickup \?\? "Pickup not recorded"/);
+    expect(screen).toMatch(/isError \|\| isPaused[\s\S]*?checking[\s\S]*?data\.pickup \?\? "Pickup not recorded"/);
     expect(screen).not.toContain("LiveTrackingMap");
     expect(merchantOrders).toMatch(/canReadOrders = user\?\.channel === "C1" && user\.dropiRole === "merchant" && !!token && !isDemo && !isPhantom/);
     expect(merchantOrders).toMatch(/!loading && canReadOrders[\s\S]*?<MerchantOrders key=\{user.id\} viewerId=\{user.id\}/);
