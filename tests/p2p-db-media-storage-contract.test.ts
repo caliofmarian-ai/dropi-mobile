@@ -86,7 +86,7 @@ test("the stored first photo is identified in both moderation views", () => {
   assert.equal(communityOfferPhotoLabel(2), "Item photo 2");
   assert.match(moderation, /images\.map\(\(url, index\) => \([\s\S]*?number=\{index \+ 1\}/);
   assert.match(moderation, /function ModerationPhotoThumbnail[\s\S]*?const label = communityOfferPhotoLabel\(number\)[\s\S]*?\{label\}/);
-  assert.match(moderation, /function ModerationPhotoPreview[\s\S]*?const label = communityOfferPhotoLabel\(number\)[\s\S]*?accessibilityRole="header"[^>]*>\{label\}/);
+  assert.match(moderation, /function ModerationPhotoPreview[\s\S]*?const label = communityOfferPhotoLabel\(number\)[\s\S]*?accessibilityRole="header"[^>]*>\{total > 1 \? [^\n]+ : label\}/);
 });
 
 test("a failed moderation photo can retry the same scoped source inside the preview", () => {
@@ -95,17 +95,22 @@ test("a failed moderation photo can retry the same scoped source inside the prev
     moderation.indexOf("function ModerationPhotoPreview("),
     moderation.indexOf("export default function P2pModerationScreen("),
   );
-  assert.match(preview, /source && !failed \? \([\s\S]*?source=\{source\}[\s\S]*?onError=\{\(\) => setFailed\(true\)\}/);
-  assert.match(preview, /Photo unavailable[\s\S]*?\{source && \([\s\S]*?onPress=\{\(\) => setFailed\(false\)\}[\s\S]*?Retry photo/);
+  assert.match(preview, /source && failedUrl !== url \? \([\s\S]*?key=\{url\}[\s\S]*?source=\{source\}[\s\S]*?cachePolicy="none"[\s\S]*?onError=\{\(\) => setFailedUrl\(url\)\}/);
+  assert.match(preview, /Photo unavailable[\s\S]*?\{source && \([\s\S]*?onPress=\{\(\) => setFailedUrl\(null\)\}[\s\S]*?Retry photo/);
   assert.doesNotMatch(preview, /refetch\(|mutate\(|mutateAsync\(/);
 });
 
 test("the enlarged moderation photo must still belong to an item in the current queue", () => {
   const moderation = source("app/admin/p2p-moderation.tsx");
   assert.match(moderation, /const offers = queueReady \? pending\.data : \[\]/);
-  assert.match(moderation, /previewAvailable = preview !== null && offers\.some/);
-  assert.match(moderation, /listing\.id === preview\.listingId && listing\.imageUrls\?\.\[preview\.number - 1\] === preview\.url/);
-  assert.match(moderation, /setPreview\(\{ listingId: listing\.id, url, number: index \+ 1 \}\)/);
+  assert.match(moderation, /previewImages = offers\.find\(\(listing\) => listing\.id === preview\?\.listingId\)\?\.imageUrls/);
+  assert.match(moderation, /preview\.token === token && previewImages\[preview\.number - 1\] === preview\.url/);
+  assert.match(moderation, /setPreview\(\{ listingId: listing\.id, url, number: index \+ 1, token \}\)/);
+  assert.match(moderation, /if \(!preview \|\| !previewAvailable \|\| !mounted\.current \|\| !isCurrentSession\(token\)\) return;/);
+  assert.match(moderation, /if \(url\) setPreview\(\{ \.\.\.preview, url, number \}\)/);
+  assert.match(moderation, /disabled=\{number <= 1\}[\s\S]*?onPhotoChange\(number - 1\)/);
+  assert.match(moderation, /disabled=\{number >= total\}[\s\S]*?onPhotoChange\(number \+ 1\)/);
+  assert.match(moderation, /onPhotoChange=\{showPreviewPhoto\}/);
   assert.match(moderation, /if \(!previewAvailable\) setPreview\(null\)/);
   assert.match(moderation, /preview && previewAvailable && \([\s\S]*?<ModerationPhotoPreview/);
 });
