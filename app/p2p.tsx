@@ -17,6 +17,7 @@ import {
   getMarketplaceSubmissionAttempt,
   newMarketplaceSubmissionAttemptId,
   readMarketplaceSubmissionAttempt,
+  saveMarketplaceSubmissionAttempt,
 } from "@/lib/marketplace-submission-attempt";
 import { PARCEL_LOCATION_FIELDS, planParcelAddressReuse, selectRecordedParcelPoints, type ParcelAddressDraft, type ParcelAddressField, type ParcelAddresses } from "@/lib/private-parcel-addresses";
 import {
@@ -287,7 +288,26 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const [unconfirmedParcel, setUnconfirmedParcel] = useState<{ attemptId: string; token: string | null } | null>(null);
   const [checkingParcelReceipt, setCheckingParcelReceipt] = useState(false);
   const parcelReceiptInFlight = useRef(false);
-  const canCheckParcelReceipt = canUseSavedAddresses && unconfirmedParcel !== null && isCurrentSession(unconfirmedParcel.token);
+  const parcelAttemptKey = user && canUseSavedAddresses ? `@dropi_private_parcel_submission_v1:${user.id}` : null;
+  const [storedParcelCheckToken, setStoredParcelCheckToken] = useState<string | null>(null);
+  const parcelAttemptRevision = useRef(0);
+  const canCheckParcelReceipt = parcelAttemptKey !== null && isCurrentSession(token)
+    && (unconfirmedParcel?.token === token || storedParcelCheckToken === token);
+  useEffect(() => {
+    if (!parcelAttemptKey || !token) return;
+    let active = true;
+    const revision = parcelAttemptRevision.current;
+    const showCheck = (available: boolean) => {
+      if (active && revision === parcelAttemptRevision.current && isCurrentSession(token)) {
+        setStoredParcelCheckToken(available ? token : null);
+      }
+    };
+    void readMarketplaceSubmissionAttempt(parcelAttemptKey).then(
+      (attemptId) => showCheck(attemptId !== null),
+      () => showCheck(true),
+    );
+    return () => { active = false; };
+  }, [isCurrentSession, parcelAttemptKey, token]);
   const [parcelToCancel, setParcelToCancel] = useState<{ requestId: number; viewerId: number } | null>(null);
   const screenScroll = useRef<ScrollView>(null);
   const parcelFormTop = useRef(0);
@@ -367,7 +387,15 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
 
   const createOffer = trpc.p2p.createCommunityOfferWithReceipt.useMutation({ networkMode: "always", retry: false });
   const closeOffer = trpc.p2p.closeCommunityOffer.useMutation({ networkMode: "always", retry: false });
-  const createParcel = trpc.p2p.createPrivateParcelWithReference.useMutation({ networkMode: "always", retry: false });
+  const createParcel = trpc.p2p.createPrivateParcelWithReference.useMutation({
+    networkMode: "always",
+    retry: false,
+    onMutate: async ({ attemptId }) => {
+      if (!parcelAttemptKey) return;
+      await saveMarketplaceSubmissionAttempt(parcelAttemptKey, attemptId).catch(() => undefined);
+      if (!accountScreenActive.current || !isCurrentSession(token)) throw new Error("Parcel submission session changed");
+    },
+  });
   const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation({ networkMode: "always", retry: false });
   const parcelSubmissionInFlight = useRef(false);
   const parcelSubmissionAttempts = useMemo(() => new Map<string, string>(), [token]);
@@ -755,22 +783,34 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
 
   async function checkParcelReceipt() {
     const isCurrent = () => accountScreenActive.current && isCurrentSession(token);
-    if (!isCurrent() || !canCheckParcelReceipt || !unconfirmedParcel || !parcelHistoryInput
+    if (!isCurrent() || !canCheckParcelReceipt || !parcelAttemptKey || !parcelHistoryInput
       || parcelReceiptInFlight.current || parcelSubmissionInFlight.current) return;
     parcelReceiptInFlight.current = true;
+    parcelAttemptRevision.current += 1;
     setCheckingParcelReceipt(true);
     try {
+      const currentAttempt = unconfirmedParcel?.token === token ? unconfirmedParcel : null;
+      const attemptId = currentAttempt?.attemptId ?? await readMarketplaceSubmissionAttempt(parcelAttemptKey);
+      if (!isCurrent()) return;
+      if (!attemptId) {
+        setStoredParcelCheckToken(null);
+        return Alert.alert("No parcel submission to check", "There is no saved attempt for this account on this device.");
+      }
       const receipt = await utils.p2p.myPrivateParcelReceipt.fetch({
         viewerId: parcelHistoryInput.viewerId,
-        attemptId: unconfirmedParcel.attemptId,
+        attemptId,
       }, { staleTime: 0, retry: false, networkMode: "always" });
       if (!isCurrent()) return;
       if (!receipt) {
-        return Alert.alert("No parcel submission confirmed yet", "You can check again or retry with the same details.");
+        return Alert.alert("No parcel submission confirmed yet", currentAttempt
+          ? "You can check again or retry with the same details."
+          : "Check again or review My private parcels before sending another request.");
       }
       const { requestId, requestUid, status } = receipt;
       setLastParcelSubmission({ requestId, requestUid, token });
       setUnconfirmedParcel(null);
+      setStoredParcelCheckToken(null);
+      void finishMarketplaceSubmissionAttempt(parcelAttemptKey, attemptId).catch(() => undefined);
       refreshPrivateParcels();
       Alert.alert("Private parcel submission found",
         `Request ${requestUid}. Status: ${PARCEL_STATUS_LABELS[status] ?? "Status unavailable"}.`,
@@ -822,9 +862,12 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       },
     };
     parcelSubmissionInFlight.current = true;
+    parcelAttemptRevision.current += 1;
     try {
       const { requestId, requestUid, status } = await createParcel.mutateAsync({ ...draft, attemptId });
       if (!isCurrent()) return;
+      if (parcelAttemptKey) void finishMarketplaceSubmissionAttempt(parcelAttemptKey, attemptId).catch(() => undefined);
+      setStoredParcelCheckToken(null);
       parcelSubmissionAttempts.delete(draftKey);
       setLastParcelSubmission({ requestId, requestUid, token });
       setParcelAddresses(null);

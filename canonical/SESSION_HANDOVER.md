@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Recover a private parcel receipt after reopening the app (#362)
+
+On an authorized Android build, discard a successful private parcel response after an isolated write. Close the app, reopen it with the same personal C1 account and use **Shop → P2P → Check parcel submission**. Compare the receipt to **My private parcels** and verify that the lookup creates no request. Verify the action remains useful after a transient local read failure, sessions for other owners cannot access the saved reference, and no addresses, package details or coordinates are restored into a new draft. Physical verification stays open.
+
 ## 2026-12-18 — Read private parcel history again on open (#362)
 
 On an authorized Android build, open **Shop → P2P → My private parcels** for an isolated customer and expand a saved request. Leave the screen and reopen with a delayed read. The history shows a loading indicator before it reveals saved addresses or actions. A failed read offers **Retry private parcels**. Verify that reopening collapses previously expanded addresses, and that switching sessions while the read is pending keeps prior details hidden. Physical acceptance remains open.

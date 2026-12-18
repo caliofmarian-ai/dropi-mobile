@@ -16,6 +16,8 @@ For [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362), an uncon
 
 In **Shop → P2P → My private parcels**, each screen opening waits for a read for the current session before showing saved addresses and parcel actions. If the read fails, the customer can retry in place. Physical Android acceptance stays open in #362.
 
+For [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362), **Check parcel submission** can also recover an interrupted receipt after reopening the app on the same device and signing in to the same personal account. The device keeps only the opaque attempt reference for the lookup. The server verifies ownership and returns the saved reference and status. Physical Android acceptance is pending.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.

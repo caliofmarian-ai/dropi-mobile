@@ -410,11 +410,11 @@ test("reusing private parcel addresses only fills the current owner's draft", ()
 test("private parcel submission protects the draft during one outstanding request and refreshes owner history", () => {
   const screen = source("app/p2p.tsx");
   const submit = screen.split("async function submitParcel(")[1].split("async function cancelPrivateParcel(")[0];
-  assert.match(screen, /createPrivateParcelWithReference\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
+  assert.match(screen, /createPrivateParcelWithReference\.useMutation\(\{\s*networkMode: "always",\s*retry: false,/);
   assert.match(submit, /!parcelHistoryInput \|\| parcelSubmissionInFlight\.current/);
   assert.match(submit, /!pickupAddress\.trim\(\) \|\| !deliveryAddress\.trim\(\)[\s\S]*?!packageDescription\.trim\(\)/);
   assert.match(submit, /const draftKey = JSON\.stringify\(draft\);\s*const attemptId = parcelSubmissionAttempts\.get\(draftKey\) \?\? newMarketplaceSubmissionAttemptId\(\);/);
-  assert.match(submit, /parcelSubmissionAttempts\.set\(draftKey, attemptId\);[\s\S]*?parcelSubmissionInFlight.current = true;\s*try \{\s*const \{ requestId, requestUid, status \} = await createParcel\.mutateAsync\(\{ \.\.\.draft, attemptId \}\)/);
+  assert.match(submit, /parcelSubmissionAttempts\.set\(draftKey, attemptId\);[\s\S]*?parcelSubmissionInFlight.current = true;\s*parcelAttemptRevision.current \+= 1;\s*try \{\s*const \{ requestId, requestUid, status \} = await createParcel\.mutateAsync\(\{ \.\.\.draft, attemptId \}\)/);
   assert.match(screen, /parcelSubmissionAttempts = useMemo\(\(\) => new Map<string, string>\(\), \[token\]\)/);
   assert.match(submit, /catch \{\s*if \(!isCurrent\(\)\) return;\s*if \(canUseSavedAddresses\) setUnconfirmedParcel\(\{ attemptId, token \}\);\s*Alert\.alert\(\s*"Parcel submission could not be confirmed"[\s\S]*?Check My private parcels before sending different details/);
   assert.match(submit, /finally \{\s*if \(isCurrent\(\)\) void utils\.p2p\.myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\);\s*parcelSubmissionInFlight.current = false/);
@@ -427,12 +427,26 @@ test("private parcel submission protects the draft during one outstanding reques
 test("a personal session can check an uncertain parcel submission without resubmitting", () => {
   const screen = source("app/p2p.tsx");
   const check = screen.split("async function checkParcelReceipt(")[1].split("async function submitParcel(")[0];
-  assert.match(screen, /canCheckParcelReceipt = canUseSavedAddresses && unconfirmedParcel !== null && isCurrentSession\(unconfirmedParcel.token\)/);
-  assert.match(check, /myPrivateParcelReceipt\.fetch\(\{\s*viewerId: parcelHistoryInput\.viewerId,\s*attemptId: unconfirmedParcel\.attemptId,\s*\}, \{ staleTime: 0, retry: false, networkMode: "always" \}\);\s*if \(!isCurrent\(\)\) return/);
+  assert.match(screen, /canCheckParcelReceipt = parcelAttemptKey !== null && isCurrentSession\(token\)\s*&& \(unconfirmedParcel\?\.token === token \|\| storedParcelCheckToken === token\)/);
+  assert.match(check, /myPrivateParcelReceipt\.fetch\(\{\s*viewerId: parcelHistoryInput\.viewerId,\s*attemptId,\s*\}, \{ staleTime: 0, retry: false, networkMode: "always" \}\);\s*if \(!isCurrent\(\)\) return/);
   assert.match(check, /if \(!receipt\)[\s\S]*?No parcel submission confirmed yet/);
   assert.match(check, /setLastParcelSubmission\(\{ requestId, requestUid, token \}\)/);
   assert.doesNotMatch(check, /mutate|setParcelAddresses|setPackageDescription|setWeightGrams|parcelSubmissionAttempts/);
   assert.match(screen, /canCheckParcelReceipt && \([\s\S]*?onPress=\{\(\) => void checkParcelReceipt\(\)\}[\s\S]*?Check parcel submission/);
+});
+
+test("private parcel receipt recovery stores only an attempt reference for the personal viewer", () => {
+  const screen = source("app/p2p.tsx");
+  const check = screen.split("async function checkParcelReceipt(")[1].split("async function submitParcel(")[0];
+  const storage = source("lib/marketplace-submission-attempt.ts");
+  assert.match(screen, /parcelAttemptKey = user && canUseSavedAddresses \? `@dropi_private_parcel_submission_v1:\$\{user\.id\}` : null/);
+  assert.match(screen, /active && revision === parcelAttemptRevision\.current && isCurrentSession\(token\)/);
+  assert.match(screen, /readMarketplaceSubmissionAttempt\(parcelAttemptKey\)\.then\(\s*\(attemptId\) => showCheck\(attemptId !== null\),\s*\(\) => showCheck\(true\)/);
+  assert.match(screen, /onMutate: async \(\{ attemptId \}\) => \{\s*if \(!parcelAttemptKey\) return;\s*await saveMarketplaceSubmissionAttempt\(parcelAttemptKey, attemptId\)\.catch/);
+  assert.match(check, /currentAttempt\?\.attemptId \?\? await readMarketplaceSubmissionAttempt\(parcelAttemptKey\);\s*if \(!isCurrent\(\)\) return/);
+  assert.match(check, /finishMarketplaceSubmissionAttempt\(parcelAttemptKey, attemptId\)/);
+  assert.match(storage, /\(\) => AsyncStorage\.setItem\(key, id\)/);
+  assert.match(storage, /if \(await AsyncStorage\.getItem\(key\) === id\) await AsyncStorage\.removeItem\(key\)/);
 });
 
 test("switching P2P accounts remounts the draft and discards late parcel UI callbacks", () => {
@@ -444,7 +458,7 @@ test("switching P2P accounts remounts the draft and discards late parcel UI call
   assert.match(accountScreen, /useLayoutEffect\(\(\) => \{\s*accountScreenActive\.current = true;\s*return \(\) => \{ accountScreenActive\.current = false; \};/);
   assert.match(accountScreen, /if \(!accountScreenActive\.current \|\| parcelSubmissionInFlight\.current \|\| parcelLocationRequest\.current\) return;/);
   assert.match(accountScreen, /const isCurrent = \(\) => accountScreenActive\.current && isCurrentSession\(token\);/);
-  assert.match(accountScreen, /await createParcel\.mutateAsync\([\s\S]*?\}\);\s*if \(!isCurrent\(\)\) return;\s*parcelSubmissionAttempts\.delete\(draftKey\);\s*setLastParcelSubmission\(\{ requestId, requestUid, token \}\);\s*setParcelAddresses\(null\)/);
+  assert.match(accountScreen, /await createParcel\.mutateAsync\([\s\S]*?\}\);\s*if \(!isCurrent\(\)\) return;[\s\S]*?parcelSubmissionAttempts\.delete\(draftKey\);\s*setLastParcelSubmission\(\{ requestId, requestUid, token \}\);\s*setParcelAddresses\(null\)/);
 });
 
 test("private parcel confirmation links the acknowledged request to its owner's history", () => {
