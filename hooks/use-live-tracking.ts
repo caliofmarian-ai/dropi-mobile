@@ -9,7 +9,7 @@ import { AppState } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
 import { getRequiredApiBaseUrl } from "@/constants/oauth";
 import { useDropiAuth } from "@/lib/auth-context";
-import { liveTrackingPositionTime, liveTrackingSampleDeadline } from "@/shared/live-tracking-freshness";
+import { hasValidTrackingCoordinates, liveTrackingPositionTime, liveTrackingSampleDeadline } from "@/shared/live-tracking-freshness";
 
 const TRACKING_HANDSHAKE_TIMEOUT_MS = 15_000;
 
@@ -170,6 +170,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
           } else if (data.type === "position") {
             const position: PilotPosition = data.data || data;
             if (position.deliveryId !== deliveryId || (position.target && position.target !== target)) return;
+            if (!hasValidTrackingCoordinates(position.lat, position.lng)) return;
             const now = Date.now();
             const previous = latestPosition.current;
             const recordedAt = liveTrackingPositionTime(position.timestamp, now, previous?.scope === scope ? previous.recordedAt : undefined);
