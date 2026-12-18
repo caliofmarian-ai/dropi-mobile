@@ -155,6 +155,10 @@ describe("live-tracking client wiring", () => {
     expect(text).toContain('hasLivePosition ? "LIVE" : position ? "LAST KNOWN"');
     expect(text).toContain("Waiting for a new position update.");
     expect(text).toContain('position.vehicleType || "Unavailable"');
+    const details = text.slice(text.indexOf("{showDiagnostics && ("));
+    expect(details).toMatch(/Vehicle in position update[\s\S]*?\{position\.vehicleType \|\| "Unavailable"\}/);
+    expect(text.slice(0, text.indexOf("{showDiagnostics && ("))).not.toContain("position.vehicleType");
+    expect(text).toMatch(/Recorded transport[\s\S]*?\{transportLabel\}/);
     expect(text).not.toContain("Pilot in Flight");
     expect(text).not.toContain('position.vehicleType || "Drone"');
   });
