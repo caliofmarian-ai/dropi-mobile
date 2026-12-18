@@ -23,6 +23,8 @@ export interface PilotPosition {
   lng: number;
   heading: number;
   speed: number;
+  headingMeasured?: boolean;
+  speedMeasured?: boolean;
   altitude?: number;
   vehicleType: string;
   timestamp: string;

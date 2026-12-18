@@ -227,11 +227,13 @@ export default function LiveTrackingScreen() {
                   <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 12 }}>
                     <View>
                       <Text style={{ fontSize: 10, color: colors.muted }}>SPEED</Text>
-                      <Text style={{ fontSize: 14, fontWeight: "600", color: colors.primary }}>{formatSpeed(position.speed)}</Text>
+                      <Text style={{ fontSize: 14, fontWeight: "600", color: colors.primary }}>{position.speedMeasured === true ? formatSpeed(position.speed) : "Unavailable"}</Text>
                     </View>
                     <View style={{ alignItems: "center" }}>
                       <Text style={{ fontSize: 10, color: colors.muted }}>HEADING</Text>
-                      <Text style={{ fontSize: 14, fontWeight: "600", color: colors.foreground }}>{position.heading}° {headingToCompass(position.heading)}</Text>
+                      <Text style={{ fontSize: 14, fontWeight: "600", color: colors.foreground }}>
+                        {position.headingMeasured === true ? `${position.heading}° ${headingToCompass(position.heading)}` : "Unavailable"}
+                      </Text>
                     </View>
                     <View style={{ alignItems: "flex-end" }}>
                       <Text style={{ fontSize: 10, color: colors.muted }}>ALT</Text>

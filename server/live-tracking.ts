@@ -32,6 +32,8 @@ interface PositionUpdate {
   lng: number;
   heading: number;
   speed: number;
+  headingMeasured: boolean;
+  speedMeasured: boolean;
   altitude?: number;
   vehicleType: string;
   timestamp: string;
@@ -94,6 +96,12 @@ function finiteNumber(value: unknown): number | null {
   return Number.isFinite(numeric) ? numeric : null;
 }
 
+function isMeasuredReading(value: unknown, measured: unknown): boolean {
+  if (typeof value !== "number" || !Number.isFinite(value)) return false;
+  // Older broadcasters also sent zero for missing values.
+  return measured === true || (measured === undefined && value > 0);
+}
+
 function parsePositionMessage(
   msg: Record<string, unknown>,
   authorization: TrackingAuthorization,
@@ -129,6 +137,8 @@ function parsePositionMessage(
     lng,
     heading,
     speed,
+    headingMeasured: isMeasuredReading(msg.heading, msg.headingMeasured),
+    speedMeasured: isMeasuredReading(msg.speed, msg.speedMeasured),
     altitude: altitudeValue ?? undefined,
     vehicleType,
     timestamp: new Date().toISOString(),
