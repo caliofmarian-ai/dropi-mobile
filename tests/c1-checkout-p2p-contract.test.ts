@@ -264,7 +264,10 @@ test("cart persists an account-scoped attempt before sending and retires it afte
   assert.match(operations, /assertOrderReadViewer\(checkoutAttempt.viewerId, ctx.user!.id\)/);
 
   assert.match(storage, /@dropi_marketplace_checkout_v1:\$\{viewerId\}/);
-  assert.match(source("lib/marketplace-submission-attempt.ts"), /await AsyncStorage\.setItem\(key, id\)/);
+  const attemptStorage = source("lib/marketplace-submission-attempt.ts");
+  assert.match(attemptStorage, /await saveMarketplaceSubmissionAttempt\(key, id\);\s*return id/);
+  assert.match(attemptStorage, /return updateStoredAttempt\(key, \(\) => AsyncStorage\.setItem\(key, id\)\)/);
+  assert.match(attemptStorage, /const write = [^\n]+\.then\(operation\);[\s\S]*?await write/);
   assert.match(file, /await getMarketplaceCheckoutAttempt\(viewerId\)[\s\S]*?checkoutAttempt: \{ id: attemptId, viewerId \}/);
   assert.match(file, /if \(!result.recovery \|\| result.recovery.cartMatches\) \{[\s\S]*?clearMarketplaceCart\(cart.items\)[\s\S]*?finishMarketplaceCheckoutAttempt\(viewerId, attemptId\)/);
   assert.match(file, /Checkout not confirmed/);
