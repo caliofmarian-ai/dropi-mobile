@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Check an unconfirmed private parcel submission (#362)
+
+On an authorized Android build, open **Shop → P2P → Initiate private parcel** with an isolated customer. Simulate an interrupted reply after the parcel has been saved. Tap **Check parcel submission** in the open form and compare the reference and status with **My private parcels**. Verify that a missing receipt retains the draft and allows another check, a failed read allows retry, and changing accounts hides the action. An unchanged retry uses the same attempt. Physical-device acceptance remains open.
+
 ## 2026-12-18 — Keep malformed samples out of subscriber position (#396)
 
 In the isolated tracking regression, a missing or out-of-range coordinate and a non-text timestamp cannot replace a valid sample or advance the position clock. Zero remains valid. On an authorized Android build, verify the waiting state, the last valid sample and its timestamp, and the next valid broadcast on the isolated mission. Device verification remains separate.

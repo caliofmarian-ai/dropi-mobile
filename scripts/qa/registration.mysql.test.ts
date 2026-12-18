@@ -2810,6 +2810,8 @@ it("keeps account profiles consistent in the directory and when switching sessio
 
   const parcelAttempt = { ...parcel, attemptId: randomUUID() };
   const submitParcel = () => direct.p2p.createPrivateParcelWithReference.mutate(parcelAttempt);
+  const parcelReceiptInput = { viewerId: customer.id, attemptId: parcelAttempt.attemptId };
+  const readParcelReceipt = () => direct.p2p.myPrivateParcelReceipt.query(parcelReceiptInput);
   await store.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT parcel_create_qa_audit_failure
       CHECK (action <> 'p2p.private_parcel.created' OR userId <> ${sql.raw(String(customer.id))})
@@ -2820,6 +2822,7 @@ it("keeps account profiles consistent in the directory and when switching sessio
       message: "Private parcel request could not be recorded",
     });
     expect(await direct.p2p.myPrivateParcels.query({ viewerId: customer.id })).toEqual([]);
+    expect(await readParcelReceipt()).toBeNull();
     expect(await readParcelCreationAudit()).toHaveLength(0);
   } finally {
     await store.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT parcel_create_qa_audit_failure`);
@@ -2839,6 +2842,14 @@ it("keeps account profiles consistent in the directory and when switching sessio
   });
   expect(historyAfterInterruptedReply).toHaveLength(1);
   const [recordedParcel] = historyAfterInterruptedReply;
+  expect(await readParcelReceipt()).toEqual({
+    requestId: recordedParcel.id, requestUid: recordedParcel.requestUid, status: "initiated",
+  });
+  expect(await direct.p2p.myPrivateParcelReceipt.query({ ...parcelReceiptInput, attemptId: randomUUID() })).toBeNull();
+  await expect(direct.p2p.myPrivateParcelReceipt.query({ ...parcelReceiptInput, viewerId: login.user.id }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(client().p2p.myPrivateParcelReceipt.query(parcelReceiptInput))
+    .rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
   const [saved, concurrentReceipt] = await Promise.all([submitParcel(), submitParcel()]);
   expect(saved).toEqual({ requestId: recordedParcel.id, requestUid: recordedParcel.requestUid, status: "initiated" });
   expect(concurrentReceipt).toEqual(saved);
@@ -2875,6 +2886,8 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   expect(JSON.parse((await phantom.privacy.subjectExport.query()).content).savedAddresses).toEqual([]);
   await expect(phantom.p2p.createPrivateParcel.mutate(parcel)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(phantom.p2p.myPrivateParcelReceipt.query(parcelReceiptInput))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(phantom.p2p.createPrivateParcelWithReference.mutate(parcelAttempt))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   expect(await phantom.p2p.myPrivateParcels.query({ viewerId: customer.id, includeLocations: true })).toContainEqual(
@@ -2916,6 +2929,7 @@ it("keeps account profiles consistent in the directory and when switching sessio
     direct.p2p.cancelPrivateParcel.mutate(cancel),
   ])).toEqual([{ success: true }, { success: true }]);
   await expect(direct.p2p.cancelPrivateParcel.mutate(cancel)).resolves.toEqual({ success: true });
+  expect(await readParcelReceipt()).toEqual({ ...saved, status: "cancelled" });
   await expect(submitParcel()).resolves.toEqual({ ...saved, status: "cancelled" });
   expect(await direct.p2p.myPrivateParcels.query({ viewerId: customer.id, includeLocations: true })).toEqual([
     expect.objectContaining({ requestUid: saved.requestUid, status: "cancelled", pickupLocation: parcel.pickupLocation }),

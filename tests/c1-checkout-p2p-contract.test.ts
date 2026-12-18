@@ -406,12 +406,23 @@ test("private parcel submission protects the draft during one outstanding reques
   assert.match(submit, /const draftKey = JSON\.stringify\(draft\);\s*const attemptId = parcelSubmissionAttempts\.get\(draftKey\) \?\? newMarketplaceSubmissionAttemptId\(\);/);
   assert.match(submit, /parcelSubmissionAttempts\.set\(draftKey, attemptId\);[\s\S]*?parcelSubmissionInFlight.current = true;\s*try \{\s*const \{ requestId, requestUid, status \} = await createParcel\.mutateAsync\(\{ \.\.\.draft, attemptId \}\)/);
   assert.match(screen, /parcelSubmissionAttempts = useMemo\(\(\) => new Map<string, string>\(\), \[token\]\)/);
-  assert.match(submit, /catch \{\s*if \(!isCurrent\(\)\) return;\s*Alert\.alert\(\s*"Parcel submission could not be confirmed"[\s\S]*?Check My private parcels before sending different details/);
+  assert.match(submit, /catch \{\s*if \(!isCurrent\(\)\) return;\s*if \(canUseSavedAddresses\) setUnconfirmedParcel\(\{ attemptId, token \}\);\s*Alert\.alert\(\s*"Parcel submission could not be confirmed"[\s\S]*?Check My private parcels before sending different details/);
   assert.match(submit, /finally \{\s*if \(isCurrent\(\)\) void utils\.p2p\.myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\);\s*parcelSubmissionInFlight.current = false/);
   assert.match(screen, /editable=\{!createParcel\.isPending\} value=\{pickupAddress\}/);
   assert.match(submit, /const weight = parsePrivateParcelWeightGrams\(weightGrams\);\s*if \(weight === undefined\)[\s\S]*?Invalid weight[\s\S]*?createParcel\.mutateAsync/);
   assert.match(screen, /placeholder="Weight in grams"[\s\S]*?<Text[^>]*>\{PARCEL_WEIGHT_GUIDANCE\}<\/Text>/);
   assert.match(screen, /createParcel\.isPending \? "Sending request…" : "Initiate private parcel"/);
+});
+
+test("a personal session can check an uncertain parcel submission without resubmitting", () => {
+  const screen = source("app/p2p.tsx");
+  const check = screen.split("async function checkParcelReceipt(")[1].split("async function submitParcel(")[0];
+  assert.match(screen, /canCheckParcelReceipt = canUseSavedAddresses && unconfirmedParcel !== null && isCurrentSession\(unconfirmedParcel.token\)/);
+  assert.match(check, /myPrivateParcelReceipt\.fetch\(\{\s*viewerId: parcelHistoryInput\.viewerId,\s*attemptId: unconfirmedParcel\.attemptId,\s*\}, \{ staleTime: 0, retry: false, networkMode: "always" \}\);\s*if \(!isCurrent\(\)\) return/);
+  assert.match(check, /if \(!receipt\)[\s\S]*?No parcel submission confirmed yet/);
+  assert.match(check, /setLastParcelSubmission\(\{ requestId, requestUid, token \}\)/);
+  assert.doesNotMatch(check, /mutate|setParcelAddresses|setPackageDescription|setWeightGrams|parcelSubmissionAttempts/);
+  assert.match(screen, /canCheckParcelReceipt && \([\s\S]*?onPress=\{\(\) => void checkParcelReceipt\(\)\}[\s\S]*?Check parcel submission/);
 });
 
 test("switching P2P accounts remounts the draft and discards late parcel UI callbacks", () => {
