@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Recheck the recorded assignment before restarting GPS (#425)
+
+On an authorized Android build, open **Position Broadcasting** from an isolated active Marketplace order and a separately assigned B2B mission. Leave the screen or background the app and then return with an assignment read delayed. Verify **Checking vehicle assignment** and the absence of Start until the read resolves. Check Retry after failure, removed/inactive assignment, normal Start and Stop, and a delayed response after changing sessions. Physical verification stays open.
+
 ## 2026-12-18 — Confirm public approval of a Community Offer (#364)
 
 On an authorized Android build, open **Admin → Marketplace Overview → Review P2P Community Offers** and use an isolated pending offer. Verify that **Approve** opens the explanation and leaves the offer pending. Check **Cancel approval**, queue refresh, navigation away and expiry. On an eligible test offer, choose **Confirm approval** and verify one saved decision and visibility to an eligible isolated buyer in the same operating zone. Physical acceptance stays open.
