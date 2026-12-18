@@ -112,7 +112,7 @@ describe("live-tracking client wiring", () => {
     expect(hook).toMatch(/if \(!currentSocket\(\)\) \{\s*subscriber.remove\(\);\s*return;/);
     expect(hook).toMatch(/const scope = useMemo\([\s\S]*?\[deliveryId, target, vehicleType, dropoffLat, dropoffLng, token, viewerId\]/);
     expect(hook).toMatch(/useFocusEffect\(useCallback\(\(\) => \(\) => \{\s*if \(attemptRef.current\?\.scope === scope\) stopBroadcasting\(\)/);
-    expect(screen).toContain("onPress={canStopBroadcasting ? stopBroadcasting : startBroadcasting}");
+    expect(screen).toMatch(/if \(canStopBroadcasting\) \{\s*stopBroadcasting\(\);\s*\} else if \(isFocused && !checkingAssignment && isCurrentSession\(token\)\) \{\s*void startBroadcasting\(\)/);
   });
 
   it("ends the location watch in the background without an automatic restart", () => {
@@ -365,9 +365,17 @@ describe("live-tracking client wiring", () => {
   it("keeps GPS start behind a fresh assignment check without hiding Stop", () => {
     const screen = source("app/pilot/broadcast.tsx");
     expect(screen).toMatch(/refetchOnMount: "always"/);
-    expect(screen).toMatch(/const checkingAssignment = canReadAssignment && \([\s\S]*?assignmentQuery\.isFetching \|\|\s*\(!assignmentQuery\.isFetchedAfterMount && !assignmentQuery\.isError && !assignmentQuery\.isPaused\)/);
+    expect(screen).toMatch(/const checkingAssignment = canReadAssignment && !assignmentQuery\.isPaused && \(\s*checkedAssignment !== assignmentScope \|\| assignmentQuery\.isFetching/);
     expect(screen).toMatch(/if \(!signedIn \|\| !vehicleType \|\| \(checkingAssignment && !canStopBroadcasting\)\) \{[\s\S]*?Checking vehicle assignment/);
-    expect(screen).toContain("onPress={canStopBroadcasting ? stopBroadcasting : startBroadcasting}");
+    expect(screen).toMatch(/if \(canStopBroadcasting\) \{\s*stopBroadcasting\(\);\s*\} else if \(isFocused && !checkingAssignment && isCurrentSession\(token\)\) \{\s*void startBroadcasting\(\)/);
+  });
+
+  it("checks the assignment for the current focus and foreground visit before starting GPS", () => {
+    const screen = source("app/pilot/broadcast.tsx");
+    expect(screen).toMatch(/const assignmentScope = useMemo\(\(\) => \(\{\s*deliveryId, target, token, viewerId, foregroundReads/);
+    expect(screen).toMatch(/useRefreshOnForeground\(canReadAssignment, refreshOnForeground\)/);
+    expect(screen).toMatch(/setCheckedAssignment\(null\);\s*if \(!isFocused \|\| !canReadAssignment \|\| !isCurrentSession\(assignmentScope\.token\)\) return/);
+    expect(screen).toMatch(/refetchAssignment\(\{ cancelRefetch: true \}\)\.then\(\(\) => \{\s*if \(active && isCurrentSession\(assignmentScope\.token\)\) setCheckedAssignment\(assignmentScope\);\s*\}\);\s*return \(\) => \{ active = false; \};/);
   });
 
   it("requires a fresh recorded in-progress B2B vehicle instead of taking one from navigation", () => {

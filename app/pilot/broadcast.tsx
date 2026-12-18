@@ -5,11 +5,14 @@
  * Shows the last position queued by the device, connection status, and update counter.
  * Opens the existing proof form for B2B delivery completion.
  */
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { useIsFocused } from "@react-navigation/native";
 import { Text, View, Pressable, Platform } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
 import { usePilotBroadcasting } from "@/hooks/use-pilot-broadcasting";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
@@ -22,7 +25,8 @@ export default function PilotBroadcastScreen() {
   const deliveryId = Number(params.deliveryId);
   const target = params.target === "order" ? "order" : "b2b";
   const validDeliveryId = Number.isSafeInteger(deliveryId) && deliveryId > 0;
-  const { user, loading, token } = useDropiAuth();
+  const isFocused = useIsFocused();
+  const { user, loading, token, isCurrentSession } = useDropiAuth();
   const viewerId = user?.id;
   const signedIn = !loading && Boolean(token) && viewerId != null;
   const canReadMarketplace = target === "order" && validDeliveryId && signedIn;
@@ -38,9 +42,27 @@ export default function PilotBroadcastScreen() {
   });
   const assignmentQuery = target === "order" ? marketplaceOrders : b2bMission;
   const canReadAssignment = canReadMarketplace || canReadB2b;
-  const checkingAssignment = canReadAssignment && (
-    assignmentQuery.isFetching ||
-    (!assignmentQuery.isFetchedAfterMount && !assignmentQuery.isError && !assignmentQuery.isPaused)
+  const { refetch: refetchAssignment } = assignmentQuery;
+  const [foregroundReads, setForegroundReads] = useState(0);
+  const assignmentScope = useMemo(() => ({
+    deliveryId, target, token, viewerId, foregroundReads,
+  }), [deliveryId, target, token, viewerId, foregroundReads]);
+  const [checkedAssignment, setCheckedAssignment] = useState<typeof assignmentScope | null>(null);
+  const refreshOnForeground = useCallback(() => setForegroundReads((count) => count + 1), []);
+  useRefreshOnForeground(canReadAssignment, refreshOnForeground);
+
+  useLayoutEffect(() => {
+    setCheckedAssignment(null);
+    if (!isFocused || !canReadAssignment || !isCurrentSession(assignmentScope.token)) return;
+
+    let active = true;
+    void refetchAssignment({ cancelRefetch: true }).then(() => {
+      if (active && isCurrentSession(assignmentScope.token)) setCheckedAssignment(assignmentScope);
+    });
+    return () => { active = false; };
+  }, [assignmentScope, canReadAssignment, isCurrentSession, isFocused, refetchAssignment]);
+  const checkingAssignment = canReadAssignment && !assignmentQuery.isPaused && (
+    checkedAssignment !== assignmentScope || assignmentQuery.isFetching
   );
   const activeOrder = canReadMarketplace && marketplaceOrders.isSuccess && !marketplaceOrders.isPaused
     ? marketplaceOrders.data.orders.find((order) => order.id === deliveryId && order.status === "in_execution")
@@ -129,7 +151,13 @@ export default function PilotBroadcastScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={isStarting ? "Cancel GPS startup" : isBroadcasting ? "Stop GPS broadcasting" : "Start GPS broadcasting"}
-          onPress={canStopBroadcasting ? stopBroadcasting : startBroadcasting}
+          onPress={() => {
+            if (canStopBroadcasting) {
+              stopBroadcasting();
+            } else if (isFocused && !checkingAssignment && isCurrentSession(token)) {
+              void startBroadcasting();
+            }
+          }}
           style={({ pressed }) => [{
             width: 140,
             height: 140,

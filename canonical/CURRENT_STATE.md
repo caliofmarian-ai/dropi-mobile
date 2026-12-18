@@ -20,6 +20,8 @@ For [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362), **Check 
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, the first **Approve** opens a confirmation that explains buyer visibility. **Confirm approval** submits the decision for the currently loaded offer. Refreshing or leaving the queue dismisses the confirmation. Physical Android acceptance is pending in #364.
 
+In **Position Broadcasting** for Marketplace and B2B, returning to the screen or foreground checks the current delivery's recorded assignment before GPS can start. The check is scoped to the current session and delivery. A failed read offers **Retry vehicle assignment**. Physical Android acceptance is pending in #425.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.
