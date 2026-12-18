@@ -34,14 +34,14 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
   );
   const { refetch } = addresses;
   const refresh = useCallback(async () => {
-    if (refreshingAddresses.current) return;
+    if (!canRead || refreshingAddresses.current) return;
     refreshingAddresses.current = true;
     try {
       await refetch({ cancelRefetch: false });
     } finally {
       refreshingAddresses.current = false;
     }
-  }, [refetch]);
+  }, [canRead, refetch]);
   useRefreshOnForeground(canRead, refresh);
 
   const unavailable = addresses.isError || addresses.isPaused;
@@ -113,11 +113,20 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
               className="text-foreground min-h-11 px-2 border border-border rounded-lg"
             />
           )}
-          {unavailable ? (
-            <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={disabled} onPress={() => void refresh()}>
-              <Text className="text-primary">Retry saved addresses</Text>
+          {(addresses.isSuccess || unavailable) && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ busy: addresses.isFetching, disabled: disabled || addresses.isFetching }}
+              className={ACTION_STYLE}
+              disabled={disabled || addresses.isFetching}
+              onPress={() => void refresh()}
+            >
+              <Text className="text-primary">
+                {addresses.isFetching ? "Refreshing saved addresses…" : unavailable ? "Retry saved addresses" : "Refresh saved addresses"}
+              </Text>
             </TouchableOpacity>
-          ) : addresses.isPending || addresses.isFetching ? (
+          )}
+          {unavailable ? null : addresses.isPending || addresses.isFetching ? (
             <ActivityIndicator accessibilityLabel="Loading saved addresses" />
           ) : addresses.data.length === 0 ? (
             <Text className="text-muted">Add an address in Profile → Saved addresses.</Text>
