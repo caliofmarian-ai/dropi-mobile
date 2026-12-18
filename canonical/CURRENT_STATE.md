@@ -18,6 +18,8 @@ In **Shop → P2P → My private parcels**, each screen opening waits for a read
 
 For [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362), **Check parcel submission** can also recover an interrupted receipt after reopening the app on the same device and signing in to the same personal account. The device keeps only the opaque attempt reference for the lookup. The server verifies ownership and returns the saved reference and status. Physical Android acceptance is pending.
 
+In **Admin → Marketplace Overview → Review P2P Community Offers**, the first **Approve** opens a confirmation that explains buyer visibility. **Confirm approval** submits the decision for the currently loaded offer. Refreshing or leaving the queue dismisses the confirmation. Physical Android acceptance is pending in #364.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.

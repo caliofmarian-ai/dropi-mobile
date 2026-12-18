@@ -162,6 +162,18 @@ test("moderation reads distinguish an unavailable queue and share the approval r
   assert.match(screen, /MARKETPLACE_LISTING_DECLARATIONS\.map[\s\S]*?listing\.attestationData\?\.\[key\][\s\S]*?"Confirmed"[\s\S]*?"Not confirmed"[\s\S]*?"Not recorded"/);
 });
 
+test("moderation confirms public approval against the currently loaded offer", () => {
+  const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
+  assert.match(screen, /confirmingApproval = isFocused && !approvalBlock && approvalConfirmation\?\.listingId === listing\.id\s*&& approvalConfirmation\.queueUpdatedAt === pending\.dataUpdatedAt && approvalConfirmation\.token === token/);
+  assert.match(screen, /if \(!isFocused \|\| !queueReady\) setApprovalConfirmation\(null\)/);
+  assert.match(screen, /if \(!canApplyRefresh\(\)\) return;\s*setApprovalConfirmation\(null\)/);
+  assert.match(screen, /if \(!isFocused \|\| !queueReady \|\| !isCurrentSession\(token\) \|\| decisionInFlight\.current\) return;\s*const block = communityOfferApprovalBlock\(listing\)/);
+  assert.match(screen, /if \(!confirmingApproval\) \{\s*setApprovalConfirmation\(\{ listingId: listing\.id, queueUpdatedAt: pending\.dataUpdatedAt, token \}\);\s*return;\s*\}\s*setApprovalConfirmation\(null\);\s*void moderateListing\(listing\.id, "approve"\)/);
+  assert.match(screen, /Approving makes this offer available to eligible Marketplace buyers in its operating zone/);
+  assert.match(screen, /confirmingApproval \? "Cancel approval" : "Reject"/);
+  assert.match(screen, /confirmingApproval \? "Confirm approval" : "Approve"/);
+});
+
 test("the moderation views do not reuse another reviewer's pending queue or form", () => {
   const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
   const overview = readFileSync("app/admin/marketplace-overview.tsx", "utf8");
