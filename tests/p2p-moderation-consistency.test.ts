@@ -173,6 +173,38 @@ describe("Community Offer moderation consistency", () => {
     expect(where.insert).not.toHaveBeenCalled();
   });
 
+  it("reads only a recorded rejection belonging to the authenticated reviewer", async () => {
+    const input = { viewerId: 1, listingId: 11 };
+    await expect(moderator(2).myCommunityOfferRejection(input)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(dbMock.getDb).not.toHaveBeenCalled();
+
+    const rejectedAt = new Date("2026-01-03T11:00:00Z");
+    const limit = vi.fn()
+      .mockResolvedValueOnce([{ rejectedAt, reason: "Missing item photo" }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ rejectedAt: null, reason: "Missing item photo" }])
+      .mockResolvedValueOnce([{ rejectedAt, reason: null }]);
+    const where = vi.fn((_condition: SQL) => ({ limit }));
+    const db = { select: () => ({ from: () => ({ where }) }), update: vi.fn(), insert: vi.fn() };
+    dbMock.getDb.mockResolvedValue(db);
+
+    await expect(moderator(1).myCommunityOfferRejection(input))
+      .resolves.toEqual({ rejectedAt, reason: "Missing item photo" });
+    await expect(moderator(1).myCommunityOfferRejection(input)).resolves.toBeNull();
+    await expect(moderator(1).myCommunityOfferRejection(input)).resolves.toBeNull();
+    await expect(moderator(1).myCommunityOfferRejection(input)).resolves.toBeNull();
+
+    expect(where).toHaveBeenCalledTimes(4);
+    for (const [condition] of where.mock.calls) {
+      const query = new MySqlDialect().sqlToQuery(condition);
+      expect(query.sql).toMatch(/`id` = \?[\s\S]*`status` = \?[\s\S]*`moderatedBy` = \?/);
+      expect(query.params).toEqual([11, "rejected", 1]);
+    }
+    expect(db.update).not.toHaveBeenCalled();
+    expect(db.insert).not.toHaveBeenCalled();
+    expect(dbMock.createAuditLog).not.toHaveBeenCalled();
+  });
+
   it("fails the approval when the final read reports that the listing expired", async () => {
     const where = mockListingStore().mockResolvedValue([{ affectedRows: 1 }]);
     where.approvalRead.mockResolvedValue([]);

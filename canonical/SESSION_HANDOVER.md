@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Confirm an interrupted moderation rejection (#364)
+
+On a compatible Android build with an authorized moderator and an isolated pending offer, submit a rejection and interrupt the response after the decision is saved. Verify **Rejection recorded**, the refreshed queue, and one saved decision and audit entry. If the read is unavailable or the rejection belongs to a different reviewer or reason, the screen must leave the result unconfirmed. Verify that a session change suppresses a late result. Record the authenticated Android result and the installed revision.
+
 ## 2026-12-17 — Recheck the Community Offer moderation queue on foreground return (#364)
 
 In the authorized test environment, open **Admin → Marketplace Overview → Review P2P Community Offers**. Enter a rejection reason for an isolated pending offer and background Android. Return after the offer is resolved by an authorized moderator. Verify the queue checks its current contents before presenting decisions again and discards the obsolete draft. Interrupt a read to verify **Retry**. Repeat with an offer that remains pending to confirm its draft is retained. Record the authenticated device result and the exact installed revision. The previously delivered [grouped APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50175664641/artifacts/17175210086) includes #725 and #726. This queue change needs a later compatible Android bundle.
