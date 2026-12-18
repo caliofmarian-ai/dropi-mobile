@@ -392,9 +392,9 @@ test("private parcel submission protects the draft during one outstanding reques
   assert.match(screen, /createPrivateParcel\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
   assert.match(submit, /!parcelHistoryInput \|\| parcelSubmissionInFlight\.current/);
   assert.match(submit, /!pickupAddress\.trim\(\) \|\| !deliveryAddress\.trim\(\)[\s\S]*?!packageDescription\.trim\(\)/);
-  assert.match(submit, /parcelSubmissionInFlight.current = true;\s*try \{\s*await createParcel\.mutateAsync\(\{\s*\.\.\.parcelHistoryInput/);
-  assert.match(submit, /catch \{\s*if \(!accountScreenActive.current\) return;\s*Alert\.alert\("Parcel submission could not be confirmed"[\s\S]*?Check My private parcels before sending it again/);
-  assert.match(submit, /finally \{\s*void utils\.p2p\.myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\);\s*parcelSubmissionInFlight.current = false/);
+  assert.match(submit, /parcelSubmissionInFlight.current = true;\s*try \{\s*const \{ requestId, requestUid \} = await createParcel\.mutateAsync\(\{\s*\.\.\.parcelHistoryInput/);
+  assert.match(submit, /catch \{\s*if \(!isCurrent\(\)\) return;\s*Alert\.alert\("Parcel submission could not be confirmed"[\s\S]*?Check My private parcels before sending it again/);
+  assert.match(submit, /finally \{\s*if \(isCurrent\(\)\) void utils\.p2p\.myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\);\s*parcelSubmissionInFlight.current = false/);
   assert.match(screen, /editable=\{!createParcel\.isPending\} value=\{pickupAddress\}/);
   assert.match(submit, /const weight = parsePrivateParcelWeightGrams\(weightGrams\);\s*if \(weight === undefined\)[\s\S]*?Invalid weight[\s\S]*?createParcel\.mutateAsync/);
   assert.match(screen, /placeholder="Weight in grams"[\s\S]*?<Text[^>]*>\{PARCEL_WEIGHT_GUIDANCE\}<\/Text>/);
@@ -409,7 +409,21 @@ test("switching P2P accounts remounts the draft and discards late parcel UI call
   assert.match(accountScreen, /const \[weightGrams, setWeightGrams\] = useState\(""\)/);
   assert.match(accountScreen, /useLayoutEffect\(\(\) => \{\s*accountScreenActive\.current = true;\s*return \(\) => \{ accountScreenActive\.current = false; \};/);
   assert.match(accountScreen, /if \(!accountScreenActive\.current \|\| parcelSubmissionInFlight\.current \|\| parcelLocationRequest\.current\) return;/);
-  assert.match(accountScreen, /await createParcel\.mutateAsync\([\s\S]*?\}\);\s*if \(!accountScreenActive\.current\) return;\s*setParcelAddresses\(null\)/);
+  assert.match(accountScreen, /const isCurrent = \(\) => accountScreenActive\.current && isCurrentSession\(token\);/);
+  assert.match(accountScreen, /await createParcel\.mutateAsync\([\s\S]*?\}\);\s*if \(!isCurrent\(\)\) return;\s*setLastParcelSubmission\(\{ requestId, requestUid, token \}\);\s*setParcelAddresses\(null\)/);
+});
+
+test("private parcel confirmation links the acknowledged request to its owner's history", () => {
+  const screen = source("app/p2p.tsx");
+  const submit = screen.split("async function submitParcel(")[1].split("async function cancelPrivateParcel(")[0];
+  assert.match(submit, /Alert\.alert\("Private parcel initiated", `Request \$\{requestUid\} was saved/);
+  assert.match(submit, /text: "View private parcels"[\s\S]*?if \(isCurrent\(\)\) screenScroll\.current\?\.scrollTo\(\{ y: parcelHistoryTop\.current, animated: true \}\)/);
+  assert.match(screen, /parcelHistoryTop\.current = event\.nativeEvent\.layout\.y;[\s\S]*?>My private parcels<\/Text>/);
+  assert.match(screen, /lastParcelSubmission && isCurrentSession\(lastParcelSubmission\.token\)/);
+  assert.match(screen, /ownParcels = parcelHistoryReady \? parcelsQuery\.data\.filter\(\(parcel\) => parcel\.ownerId === user\?\.id\)/);
+  assert.match(screen, /recentParcel\?\.requestId === parcel\.id && recentParcel\.requestUid === parcel\.requestUid/);
+  assert.match(screen, /justSubmitted && [\s\S]*?Last confirmed submission/);
+  assert.doesNotMatch(submit.split("} catch {")[1], /setLastParcelSubmission|setParcelAddresses\(null\)/);
 });
 
 test("reusing one saved parcel address leaves the other field intact", () => {

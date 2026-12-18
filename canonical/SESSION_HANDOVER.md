@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Find a confirmed private parcel submission (#362)
+
+On a compatible Android build, initiate an isolated private parcel as an authorized test customer. Note the request reference and choose **View private parcels**. Check that the same record is marked **Last confirmed submission**, the draft clears, and the status comes from history. Interrupt a submission reply and check that the draft stays open and the interrupted request gains no confirmation marker. In a separate session-change case, verify that a late response cannot clear the draft or show a receipt in the new session. Record the installed revision and device result.
+
 ## 2026-12-18 — Refresh saved addresses within a private parcel draft (#362)
 
 On a compatible Android build with an authorized customer, open **Shop → P2P → Private parcel → Choose saved pickup address** or the delivery equivalent. Enter a search, select an isolated address and choose **Refresh saved addresses**. Verify that search survives, an unchanged selection is available after the read, and a changed or removed selection must be reviewed again. Repeat after a failed read and with a previously empty address book. Compare the draft fields before and after the refresh. Record the authenticated device result and installed revision.
