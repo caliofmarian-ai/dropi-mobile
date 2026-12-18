@@ -141,6 +141,14 @@ describe("live-tracking client wiring", () => {
     expect(hook).toMatch(/ws\.send\(JSON\.stringify\(\{[\s\S]*?speed: position\.speed \?\? 0,[\s\S]*?heading: position\.heading \?\? 0,[\s\S]*?lastPosition: position/);
     expect(screen).toContain('lastPosition.speed === null ? "Unavailable"');
     expect(screen).toContain('lastPosition.heading === null ? "Unavailable"');
+    expect(hook).toContain("speedMeasured: position.speed !== null");
+    expect(hook).toContain("headingMeasured: position.heading !== null");
+    const subscriber = source("app/pilot/live-tracking.tsx");
+    expect(subscriber).toContain('position.speedMeasured === true ? formatSpeed(position.speed) : "Unavailable"');
+    expect(subscriber).toMatch(/position\.headingMeasured === true \? [^\n]+ : "Unavailable"/);
+    const mission = source("app/mission/[id].tsx");
+    expect(mission).toMatch(/livePosition\.speedMeasured === true \? [^\n]+ : "Unavailable"/);
+    expect(mission).toMatch(/livePosition\.headingMeasured === true \? [^\n]+ : "Unavailable"/);
     expect(screen).toMatch(/lastPosition\.altitude != null[^\n]+: "Unavailable"/);
   });
 

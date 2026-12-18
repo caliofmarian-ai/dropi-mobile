@@ -188,6 +188,8 @@ export function usePilotBroadcasting({
                   ...position,
                   speed: position.speed ?? 0,
                   heading: position.heading ?? 0,
+                  speedMeasured: position.speed !== null,
+                  headingMeasured: position.heading !== null,
                   vehicleType,
                 }));
                 setState((s) => ({ ...s, lastPosition: position, updateCount: s.updateCount + 1 }));

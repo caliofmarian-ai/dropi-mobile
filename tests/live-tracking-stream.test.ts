@@ -137,6 +137,43 @@ it.each(["order", "b2b"] as const)("keeps %s tracking waiting until both coordin
   }
 });
 
+it.each([
+  { payload: {}, speed: 0, heading: 0, speedMeasured: false, headingMeasured: false },
+  { payload: { speed: 0, heading: 0 }, speed: 0, heading: 0, speedMeasured: false, headingMeasured: false },
+  { payload: { speed: 0, heading: 0, speedMeasured: true, headingMeasured: true }, speed: 0, heading: 0, speedMeasured: true, headingMeasured: true },
+  { payload: { speed: 12, heading: 90 }, speed: 12, heading: 90, speedMeasured: true, headingMeasured: true },
+  { payload: { speed: 12, heading: "90", speedMeasured: false, headingMeasured: true }, speed: 12, heading: 90, speedMeasured: false, headingMeasured: false },
+])("preserves measurement availability in live and replayed samples for $payload", async ({ payload, ...measurements }) => {
+  const server = initLiveTracking();
+  const connect = async (mode: "pilot" | "subscriber") => {
+    const socket = new TrackingSocket();
+    sockets.push(socket);
+    server.emit("connection", socket, {
+      url: "/ws/tracking?target=order&deliveryId=5",
+      headers: { host: "localhost" },
+    });
+    await socket.receive({ type: "authenticate", mode, token: mode });
+    return socket;
+  };
+
+  try {
+    const subscriber = await connect("subscriber");
+    const pilot = await connect("pilot");
+    await pilot.receive({ type: "position", lat: 1, lng: 2, ...payload });
+
+    const sample = { type: "position", data: measurements };
+    expect(subscriber.messages.at(-1)).toMatchObject(sample);
+    const replay = await connect("subscriber");
+    expect(replay.messages.find(({ type }) => type === "position")).toMatchObject(sample);
+    expect(recordTelemetrySample).toHaveBeenCalledWith(expect.objectContaining({
+      speed: measurements.speed,
+      heading: measurements.heading,
+    }));
+  } finally {
+    server.close();
+  }
+});
+
 it("does not register a broadcaster after its assignment lookup finishes on a closed socket", async () => {
   const server = initLiveTracking();
   const socket = new TrackingSocket();

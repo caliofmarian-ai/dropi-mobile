@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Distinguish missing speed and heading in subscriber tracking (#396)
+
+On a compatible Android build with an authorized isolated mission, open **Live Tracking → Show tracking details** as a subscriber. Verify an absent reading displays **Unavailable** and a measured zero stays visible. Verify reconnecting replays the same availability and labels it last known until a new sample. The server marks legacy zero without proof as ambiguous. Trace storage keeps its existing numeric contract. Record the installed revision and authorized physical result separately.
+
 ## 2026-12-18 — Show available GPS measurements on the pilot's screen (#396)
 
 On a compatible Android build with an authorized isolated mission, open **Broadcast Position** and inspect **Last position queued**. Missing speed, heading or altitude should read **Unavailable**, while a reported zero should appear as zero. In controlled testing, invalid coordinates must leave the count and previous sample intact. The pilot display is scoped to the device reading. The existing subscriber and storage contract still uses numeric defaults for absent speed and heading. Record exact device and build evidence separately.
