@@ -13,11 +13,12 @@ import { usePilotBroadcasting } from "@/hooks/use-pilot-broadcasting";
 import { useDropiAuth } from "@/lib/auth-context";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
+import { isB2bDeliveryInProgress } from "@/shared/b2b-delivery-status";
 
 export default function PilotBroadcastScreen() {
   const router = useRouter();
   const colors = useColors();
-  const params = useLocalSearchParams<{ deliveryId: string; target?: string; vehicleType?: string }>();
+  const params = useLocalSearchParams<{ deliveryId: string; target?: string }>();
   const deliveryId = Number(params.deliveryId);
   const target = params.target === "order" ? "order" : "b2b";
   const validDeliveryId = Number.isSafeInteger(deliveryId) && deliveryId > 0;
@@ -29,17 +30,28 @@ export default function PilotBroadcastScreen() {
     enabled: canReadMarketplace,
     refetchOnMount: "always",
   });
-  const checkingMarketplaceAssignment = canReadMarketplace && (
-    marketplaceOrders.isFetching ||
-    (!marketplaceOrders.isFetchedAfterMount && !marketplaceOrders.isError && !marketplaceOrders.isPaused)
+  const canReadB2b = target === "b2b" && validDeliveryId && signedIn && user?.dropiRole === "delivery_partner";
+  const b2bMission = trpc.operations.myPilotMissionById.useQuery({ id: deliveryId, viewerId }, {
+    enabled: canReadB2b,
+    refetchOnMount: "always",
+    trpc: { abortOnUnmount: true },
+  });
+  const assignmentQuery = target === "order" ? marketplaceOrders : b2bMission;
+  const canReadAssignment = canReadMarketplace || canReadB2b;
+  const checkingAssignment = canReadAssignment && (
+    assignmentQuery.isFetching ||
+    (!assignmentQuery.isFetchedAfterMount && !assignmentQuery.isError && !assignmentQuery.isPaused)
   );
   const activeOrder = canReadMarketplace && marketplaceOrders.isSuccess && !marketplaceOrders.isPaused
     ? marketplaceOrders.data.orders.find((order) => order.id === deliveryId && order.status === "in_execution")
     : undefined;
   const marketplaceVehicle = activeOrder?.vehicleType;
-  const vehicleType = target === "order"
-    ? marketplaceVehicle
-    : params.vehicleType;
+  const activeB2bMission = canReadB2b && b2bMission.isSuccess && b2bMission.isFetchedAfterMount &&
+    !b2bMission.isPaused && b2bMission.data?.id === deliveryId &&
+    isB2bDeliveryInProgress(b2bMission.data.recordedDeliveryStatus)
+    ? b2bMission.data
+    : undefined;
+  const vehicleType = target === "order" ? marketplaceVehicle : activeB2bMission?.vehicleType;
 
   const {
     isStarting,
@@ -65,19 +77,19 @@ export default function PilotBroadcastScreen() {
     );
   }
 
-  if (!signedIn || !vehicleType || (checkingMarketplaceAssignment && !canStopBroadcasting)) {
+  if (!signedIn || !vehicleType || (checkingAssignment && !canStopBroadcasting)) {
     return (
       <ScreenContainer className="items-center justify-center px-6" edges={["top", "left", "right", "bottom"]}>
         <Text accessibilityLiveRegion="polite" className="text-lg font-semibold text-foreground text-center">
-          {loading ? "Loading account…" : !signedIn ? "Sign in to broadcast." : checkingMarketplaceAssignment ? "Checking vehicle assignment…" : "Vehicle assignment unavailable"}
+          {loading ? "Loading account…" : !signedIn ? "Sign in to broadcast." : checkingAssignment ? "Checking vehicle assignment…" : "Vehicle assignment unavailable"}
         </Text>
-        {canReadMarketplace && (
+        {canReadAssignment && (
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: checkingMarketplaceAssignment }}
-            disabled={checkingMarketplaceAssignment}
+            accessibilityState={{ disabled: checkingAssignment }}
+            disabled={checkingAssignment}
             className="mt-4 min-h-11 justify-center px-3"
-            onPress={() => void marketplaceOrders.refetch({ cancelRefetch: false })}
+            onPress={() => void assignmentQuery.refetch({ cancelRefetch: false })}
           >
             <Text className="text-primary font-semibold">Retry vehicle assignment</Text>
           </Pressable>

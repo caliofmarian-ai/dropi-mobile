@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Read the recorded B2B assignment before GPS start (#425)
+
+On an authorized Android build, verify the B2B broadcast screen with an isolated assigned mission. While its read is pending, check **Checking vehicle assignment**. A recorded mode without a concrete vehicle must show **Vehicle assignment unavailable** and **Retry vehicle assignment**, with no GPS start. Check the same for an inactive or unavailable mission and when using a previously saved navigation link. Verify the Marketplace vehicle read, Start and Stop separately on an eligible isolated order.
+
 ## 2026-12-18 — Verify the moderation queue again on open (#364)
 
 On an authorized Android build, open **Admin → Marketplace Overview → Review P2P Community Offers** with isolated test data. Navigate away and reopen with a delayed read. Verify that cached photos, declarations and decision controls stay hidden while the new read runs. Verify retry after a failed read, the empty message after a successful empty read, and immediate removal of evidence on sign-out. No decision is needed for this check.
