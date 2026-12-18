@@ -32,6 +32,8 @@ Repository code/contracts remain the implementation source of truth. Canon remai
 
 ## 3. Canonical main checkpoint
 
+In **Admin → Marketplace Overview → Review P2P Community Offers**, reviewers can use **Previous photo** and **Next photo** in an open preview. The controls show the current position in that offer's gallery. A failed image retains its own retry. Refreshing the queue or losing access to the offer still closes its preview. Physical Android acceptance is tracked in #364.
+
 In **Shop → P2P → Private parcel**, a recovered receipt displays **Private parcel already cancelled** when the saved request has been cancelled. The confirmation and the interrupted-reply message both link to **My private parcels** for the current session. An interrupted reply keeps the draft intact. Physical Android acceptance is tracked in #362.
 
 In **Shop → P2P → Private parcel**, a retry with unchanged details in the same open screen and signed-in session reuses the parcel submission reference. The server returns the saved request when the first reply was interrupted. Each new request writes one parcel and one parcel creation audit. Reopening the screen after an interrupted reply requires reviewing **My private parcels**. The account-lifecycle CI scenario covers the write, interrupted client reply, concurrent receipt recovery, privacy restrictions and cancellation over HTTP against isolated MySQL. Physical Android acceptance is tracked in #362.

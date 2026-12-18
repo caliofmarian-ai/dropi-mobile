@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Browse photos in a Community Offer review (#364)
+
+On a compatible Android build, open **Admin → Marketplace Overview → Review P2P Community Offers** with an authorized reviewer and a pending isolated offer that has at least two photos. Open the primary image and use **Next photo** and **Previous photo**. Check positions, disabled boundary controls, the single-photo case, and recovery when one image is unavailable. Switch the session or refresh the queue and verify that the preview closes before reviewing again. No moderation decision is recorded from navigation.
+
 ## 2026-12-18 — Show the recorded status on a recovered private-parcel receipt (#362)
 
 On a compatible Android build with an authorized isolated account, interrupt a successful submission reply. Check that the draft stays intact and **View private parcels** opens its history. Cancel that same request in a second authorized session, then retry the unchanged draft in the first. Verify **Private parcel already cancelled**, the original reference, and one saved request. Also check a normal initiation and a history button pressed after switching accounts.
