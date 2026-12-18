@@ -173,7 +173,7 @@ test("mission never invents drone authority when vehicle type is missing or unsu
   assert.doesNotMatch(mission, /mission\?\.vehicleType\s*\|\|\s*["']drone["']/);
   assert.doesNotMatch(mission, /mission\.vehicleType\s*\|\|\s*["']drone["']/);
   assert.doesNotMatch(mission, /vehicleType:\s*mission\.vehicleType\s*\|\|/);
-  assert.match(mission, /vehicleType \} \} as any/);
+  assert.match(mission, /pathname: '\/pilot\/broadcast', params: \{ deliveryId: String\(mission\.orderId\), target: 'b2b' \}/);
 });
 
 test("mission state transitions fail closed without a persisted B2B delivery id", () => {
