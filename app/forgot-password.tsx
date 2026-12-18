@@ -116,7 +116,7 @@ export default function ForgotPasswordScreen() {
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }} keyboardShouldPersistTaps="handled">
           <View className="flex-1 justify-center max-w-sm w-full self-center">
             <View className="mb-8">
-              <TouchableOpacity onPress={() => safeGoBack(router)} style={{ marginBottom: 16 }}>
+              <TouchableOpacity onPress={() => safeGoBack(router, "/login")} style={{ marginBottom: 16 }}>
                 <Text className="text-primary text-base font-medium">← Back to Login</Text>
               </TouchableOpacity>
               <Text className="text-3xl font-bold text-foreground">

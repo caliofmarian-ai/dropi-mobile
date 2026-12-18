@@ -82,7 +82,7 @@ After each implementation, the test list is:
 ### 4.1 Mandatory Auto-Testing (Agent Responsibility)
 
 Before every checkpoint save, the agent MUST:
-- Run `npx vitest run` to execute all existing tests
+- Run `pnpm test` to execute the JavaScript and TypeScript suites using their corresponding Vitest or Node test runner
 - Verify 0 test failures before proceeding
 - If tests fail, fix the implementation before delivery
 - Report test results (pass/fail count) in the delivery message

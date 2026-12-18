@@ -2,8 +2,10 @@
  * Notification Preferences — Sprint 6B
  * Allows users to toggle push and in-app notifications per category.
  */
-import { useState, useEffect } from "react";
-import { Text, View, ScrollView, Switch, Pressable, ActivityIndicator } from "react-native";
+import { type ComponentProps, useCallback, useRef } from "react";
+import { useIsFocused } from "@react-navigation/native";
+import type { inferRouterOutputs } from "@trpc/server";
+import { Text, View, ScrollView, Switch, Pressable } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
@@ -12,15 +14,21 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { Platform } from "react-native";
 import * as Haptics from "expo-haptics";
 import { safeGoBack } from "@/lib/safe-back";
+import { useDropiAuth } from "@/lib/auth-context";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
+import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
+import type { AppRouter } from "@/server/routers";
+
+type PreferenceKey = keyof inferRouterOutputs<AppRouter>["notifications"]["getPreferences"];
 
 interface PreferenceCategory {
   key: string;
   label: string;
   description: string;
-  icon: string;
+  icon: ComponentProps<typeof IconSymbol>["name"];
   color: string;
-  pushKey: string;
-  inAppKey: string;
+  pushKey: PreferenceKey;
+  inAppKey: PreferenceKey;
 }
 
 const CATEGORIES: PreferenceCategory[] = [
@@ -81,141 +89,173 @@ const CATEGORIES: PreferenceCategory[] = [
 ];
 
 export default function NotificationPreferencesScreen() {
-  const colors = useColors();
   const router = useRouter();
-
-  const { data: prefs, isLoading } = trpc.notifications.getPreferences.useQuery();
-  const updatePrefs = trpc.notifications.updatePreferences.useMutation();
-  const utils = trpc.useUtils();
-
-  const [localPrefs, setLocalPrefs] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    if (prefs) {
-      setLocalPrefs(prefs as Record<string, boolean>);
-    }
-  }, [prefs]);
-
-  const handleToggle = async (key: string, value: boolean) => {
-    if (Platform.OS !== "web") {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-    setLocalPrefs((prev) => ({ ...prev, [key]: value }));
-    await updatePrefs.mutateAsync({ [key]: value });
-    utils.notifications.getPreferences.invalidate();
-  };
-
-  if (isLoading) {
-    return (
-      <ScreenContainer>
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
-      </ScreenContainer>
-    );
-  }
+  const focused = useIsFocused();
+  const { user, loading, token } = useDropiAuth();
+  const viewerId = user?.id;
+  if (!focused) return null;
 
   return (
     <ScreenContainer>
-      {/* Header */}
       <View className="flex-row items-center px-4 py-3 border-b border-border">
         <Pressable
-          onPress={() => router.replace("/notifications")}
-          style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1, marginRight: 12 }]}
+          accessibilityRole="button"
+          className="min-h-11 justify-center pr-4"
+          onPress={() => safeGoBack(router, "/notifications")}
         >
-          <IconSymbol name="chevron.right" size={24} color={colors.foreground} />
+          <Text className="text-sm text-primary">Back</Text>
         </Pressable>
         <Text className="text-lg font-bold text-foreground">Notification Preferences</Text>
       </View>
-
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-        {/* Push Notifications Section */}
-        <View className="px-4 pt-6 pb-2">
-          <Text className="text-xs font-semibold text-muted uppercase tracking-wider">
-            Push Notifications
-          </Text>
-          <Text className="text-xs text-muted mt-1">
-            Appear on lock screen and notification bar
-          </Text>
-        </View>
-
-        {CATEGORIES.map((cat) => (
-          <View
-            key={`push-${cat.key}`}
-            className="flex-row items-center px-4 py-3 border-b border-border"
-          >
-            <View style={{
-              width: 36,
-              height: 36,
-              borderRadius: 18,
-              backgroundColor: cat.color + "15",
-              alignItems: "center",
-              justifyContent: "center",
-              marginRight: 12,
-            }}>
-              <IconSymbol name={cat.icon as any} size={18} color={cat.color} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text className="text-sm font-medium text-foreground">{cat.label}</Text>
-              <Text className="text-xs text-muted">{cat.description}</Text>
-            </View>
-            <Switch
-              value={localPrefs[cat.pushKey] ?? true}
-              onValueChange={(val) => handleToggle(cat.pushKey, val)}
-              trackColor={{ false: colors.border, true: colors.primary + "80" }}
-              thumbColor={localPrefs[cat.pushKey] ? colors.primary : "#f4f3f4"}
-            />
-          </View>
-        ))}
-
-        {/* In-App Notifications Section */}
-        <View className="px-4 pt-8 pb-2">
-          <Text className="text-xs font-semibold text-muted uppercase tracking-wider">
-            In-App Notifications
-          </Text>
-          <Text className="text-xs text-muted mt-1">
-            Appear in the app notification center
-          </Text>
-        </View>
-
-        {CATEGORIES.map((cat) => (
-          <View
-            key={`inapp-${cat.key}`}
-            className="flex-row items-center px-4 py-3 border-b border-border"
-          >
-            <View style={{
-              width: 36,
-              height: 36,
-              borderRadius: 18,
-              backgroundColor: cat.color + "15",
-              alignItems: "center",
-              justifyContent: "center",
-              marginRight: 12,
-            }}>
-              <IconSymbol name={cat.icon as any} size={18} color={cat.color} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text className="text-sm font-medium text-foreground">{cat.label}</Text>
-              <Text className="text-xs text-muted">{cat.description}</Text>
-            </View>
-            <Switch
-              value={localPrefs[cat.inAppKey] ?? true}
-              onValueChange={(val) => handleToggle(cat.inAppKey, val)}
-              trackColor={{ false: colors.border, true: colors.primary + "80" }}
-              thumbColor={localPrefs[cat.inAppKey] ? colors.primary : "#f4f3f4"}
-            />
-          </View>
-        ))}
-
-        {/* Info note */}
-        <View className="px-4 pt-6">
-          <View className="bg-surface rounded-xl p-4">
-            <Text className="text-xs text-muted leading-relaxed">
-              Security notifications cannot be fully disabled — you will always receive critical security alerts in the app, regardless of settings.
-            </Text>
-          </View>
-        </View>
-      </ScrollView>
+      {loading || !token || viewerId == null ? (
+        <Text className="px-4 py-3 text-sm text-muted">
+          {loading ? "Loading account…" : "Sign in to manage notification preferences."}
+        </Text>
+      ) : (
+        <AccountNotificationPreferences key={viewerId} viewerId={viewerId} />
+      )}
     </ScreenContainer>
+  );
+}
+
+function AccountNotificationPreferences({ viewerId }: { viewerId: number }) {
+  const colors = useColors();
+  const query = trpc.notifications.getPreferences.useQuery({ viewerId }, {
+    refetchOnMount: "always",
+    networkMode: "always",
+    retry: false,
+    trpc: { abortOnUnmount: true },
+  });
+  const { refetch } = query;
+  const refresh = useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]);
+  useRefreshOnForeground(true, refresh);
+
+  const saveInProgress = useRef(false);
+  const updatePrefs = trpc.notifications.updatePreferences.useMutation({
+    networkMode: "always",
+    retry: false,
+    onSettled: async () => {
+      // A missed response can hide a committed write. Read the stored value either way.
+      await refetch();
+      saveInProgress.current = false;
+    },
+  });
+  const handleToggle = (key: PreferenceKey, value: boolean) => {
+    if (saveInProgress.current || query.isFetching || !query.isSuccess) return;
+    saveInProgress.current = true;
+    if (Platform.OS !== "web") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+    updatePrefs.mutate({ viewerId, [key]: value });
+  };
+
+  if (!query.isSuccess || query.isPaused || query.isFetching) {
+    return (
+      <MarketplaceOrderReadFeedback
+        loading={!query.isPaused && query.isFetching}
+        loadingMessage="Loading notification preferences…"
+        unavailableMessage="Notification preferences unavailable"
+        onRetry={refresh}
+      />
+    );
+  }
+
+  const prefs = query.data;
+  return (
+    <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+      {updatePrefs.isError && (
+        <Text accessibilityLiveRegion="polite" className="px-4 pt-4 text-sm text-muted">
+          Could not confirm the change. Review the saved setting and try again.
+        </Text>
+      )}
+      {/* Push Notifications Section */}
+      <View className="px-4 pt-6 pb-2">
+        <Text className="text-xs font-semibold text-muted uppercase tracking-wider">
+          Push Notifications
+        </Text>
+        <Text className="text-xs text-muted mt-1">
+          Appear on lock screen and notification bar
+        </Text>
+      </View>
+
+      {CATEGORIES.map((cat) => (
+        <View
+          key={`push-${cat.key}`}
+          className="flex-row items-center px-4 py-3 border-b border-border"
+        >
+          <View style={{
+            width: 36,
+            height: 36,
+            borderRadius: 18,
+            backgroundColor: cat.color + "15",
+            alignItems: "center",
+            justifyContent: "center",
+            marginRight: 12,
+          }}>
+            <IconSymbol name={cat.icon} size={18} color={cat.color} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text className="text-sm font-medium text-foreground">{cat.label}</Text>
+            <Text className="text-xs text-muted">{cat.description}</Text>
+          </View>
+          <Switch
+            accessibilityLabel={`Push ${cat.label}`}
+            disabled={updatePrefs.isPending}
+            value={prefs[cat.pushKey]}
+            onValueChange={(val) => handleToggle(cat.pushKey, val)}
+            trackColor={{ false: colors.border, true: colors.primary + "80" }}
+            thumbColor={prefs[cat.pushKey] ? colors.primary : "#f4f3f4"}
+          />
+        </View>
+      ))}
+
+      {/* In-App Notifications Section */}
+      <View className="px-4 pt-8 pb-2">
+        <Text className="text-xs font-semibold text-muted uppercase tracking-wider">
+          In-App Notifications
+        </Text>
+        <Text className="text-xs text-muted mt-1">
+          Appear in the app notification center
+        </Text>
+      </View>
+
+      {CATEGORIES.map((cat) => (
+        <View
+          key={`inapp-${cat.key}`}
+          className="flex-row items-center px-4 py-3 border-b border-border"
+        >
+          <View style={{
+            width: 36,
+            height: 36,
+            borderRadius: 18,
+            backgroundColor: cat.color + "15",
+            alignItems: "center",
+            justifyContent: "center",
+            marginRight: 12,
+          }}>
+            <IconSymbol name={cat.icon} size={18} color={cat.color} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text className="text-sm font-medium text-foreground">{cat.label}</Text>
+            <Text className="text-xs text-muted">{cat.description}</Text>
+          </View>
+          <Switch
+            accessibilityLabel={`In-app ${cat.label}`}
+            disabled={updatePrefs.isPending}
+            value={prefs[cat.inAppKey]}
+            onValueChange={(val) => handleToggle(cat.inAppKey, val)}
+            trackColor={{ false: colors.border, true: colors.primary + "80" }}
+            thumbColor={prefs[cat.inAppKey] ? colors.primary : "#f4f3f4"}
+          />
+        </View>
+      ))}
+
+      {/* Info note */}
+      <View className="px-4 pt-6">
+        <View className="bg-surface rounded-xl p-4">
+          <Text className="text-xs text-muted leading-relaxed">
+            Security notifications cannot be fully disabled — you will always receive critical security alerts in the app, regardless of settings.
+          </Text>
+        </View>
+      </View>
+    </ScrollView>
   );
 }

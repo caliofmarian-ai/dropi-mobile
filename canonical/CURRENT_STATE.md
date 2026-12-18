@@ -1,10 +1,16 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-09-13
+> Updated: 2026-12-18
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
+
+Customer registration and recovery on the same account were repaired in [#520](https://github.com/caliofmarian-ai/dropi-mobile/pull/520) and [#524](https://github.com/caliofmarian-ai/dropi-mobile/pull/524). The [standalone Android build](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47365963434) for `dc39954b` passed the [Android emulator navigation test](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47369095173). That test covers installation, login-screen navigation, registration-screen navigation and return. Physical-device acceptance remains open.
+
+The first [SMTP recovery check](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47362673036) failed. After the sender configuration was repaired, the [QA recovery request](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47368876847) succeeded and receipt was confirmed separately in the authorized inbox. The normal production login and protected profile read also succeeded for the existing C1 customer `human.customer` on revision `dc39954b`. The Delivery Partner reset and acceptance criteria remain tracked in [#379](https://github.com/caliofmarian-ai/dropi-mobile/issues/379).
+
+For acceptance tests, select an existing identity from [the canonical role registry](../shared/test-role-accounts.ts). Under the [owner decision in #397](https://github.com/caliofmarian-ai/dropi-mobile/issues/397), implemented in [#398](https://github.com/caliofmarian-ai/dropi-mobile/pull/398), the server bootstrap password initializes a new identity or fills a missing hash. Reconciliation preserves existing password hashes. An individual account can use its own recovered password. Use the existing role that matches the feature being tested.
 
 ## 1. Project isolation
 
@@ -25,6 +31,344 @@ For a new working session:
 Repository code/contracts remain the implementation source of truth. Canon remains the strategic/governance authority. Conflicts are documented and reconciled rather than silently ignored.
 
 ## 3. Canonical main checkpoint
+
+In **Mission Details → Broadcast Position** for B2B, DROPi checks the signed-in delivery partner's recorded mission before showing a vehicle or allowing GPS start. A mode alone leaves **Vehicle assignment unavailable** and offers a retry. The Marketplace assignment flow remains separate. Physical Android acceptance is tracked in #425 and #396.
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, opening the queue waits for a new authorized read before showing offer evidence or review actions. A failed read shows **Retry**. Physical Android acceptance is tracked in #364.
+
+In **Shop → P2P → My private parcels**, the saved request reference, readable status and recorded submission time identify a request after reopening the screen. In a personal session, **View private addresses** also shows the saved package description. A missing or invalid time is marked unavailable. Physical Android acceptance is tracked in #362.
+
+In **Live Tracking**, the **Delivery stops** panel hides recorded addresses immediately when tracking explicitly rejects the current session or target. A temporary connection failure leaves the independent stops read available. On opening the panel, addresses wait for a fresh read. Physical Android acceptance is tracked in #396 and #426.
+
+The production deployment procedure for the existing DROPi service is recorded in [Deployment](../DEPLOYMENT.md). For #274, the service settings preserve the existing build, migration, validation and restart commands before the legacy Railway config loader ends on 2027-01-01. The rollout receipt must identify the exact Railway revision, its startup validation and its health check.
+
+In **Live Tracking → Show tracking details** and **Mission Details**, speed and heading display **Unavailable** when the current server sample lacks measurement evidence. A reported zero with that evidence stays visible. Older native broadcasters can still stream numeric values, and a legacy zero without evidence remains ambiguous. The availability markers travel with live and replayed samples. Existing numeric fields and trace storage are unchanged. Physical Android acceptance is tracked in #396.
+
+On the pilot's **Broadcast Position** screen, an invalid latitude or longitude is skipped before queueing. **Last position queued** displays **Unavailable** for speed, heading or altitude absent from the device reading and shows measured zero correctly. Subscriber telemetry and trace storage still use the existing wire defaults for absent speed and heading. Physical Android acceptance and the wider tracking contract remain open in #396.
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, reviewers can use **Previous photo** and **Next photo** in an open preview. The controls show the current position in that offer's gallery. A failed image retains its own retry. Refreshing the queue or losing access to the offer still closes its preview. Physical Android acceptance is tracked in #364.
+
+In **Shop → P2P → Private parcel**, a recovered receipt displays **Private parcel already cancelled** when the saved request has been cancelled. The confirmation and the interrupted-reply message both link to **My private parcels** for the current session. An interrupted reply keeps the draft intact. Physical Android acceptance is tracked in #362.
+
+In **Shop → P2P → Private parcel**, a retry with unchanged details in the same open screen and signed-in session reuses the parcel submission reference. The server returns the saved request when the first reply was interrupted. Each new request writes one parcel and one parcel creation audit. Reopening the screen after an interrupted reply requires reviewing **My private parcels**. The account-lifecycle CI scenario covers the write, interrupted client reply, concurrent receipt recovery, privacy restrictions and cancellation over HTTP against isolated MySQL. Physical Android acceptance is tracked in #362.
+
+In **Shop → P2P → Private parcel**, a successful submission displays the saved request reference and offers **View private parcels**. The matching record in the signed-in customer’s refreshed history is marked **Last confirmed submission** for that session. An interrupted reply still leaves the draft available for review. Physical Android acceptance is tracked in #362.
+
+The standalone Android build checks the bundle revision stored inside the APK before uploading it. This links **Profile → App information** to the GitHub build commit. The APK signature and emulator result remain separate evidence. See #103.
+
+The current internal standalone APK embeds `d2ab3894ac9ad0e730a50dfd413f9a32ee638558` and groups the Community Offer closure and private parcel cancellation fixes from #725 and #726. Its [build ZIP](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50175664641/artifacts/17175210086) and [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50179281023/artifacts/17174731469) identify the same artifact. The APK SHA-256 is `292cd9cad898281fad3b4b521f8398f0fcb8487ced1bc494e71ac0f740372171`. The emulator verified installation, the built-in revision in **Profile → App information**, signed-out registration and recovery navigation, local demo restoration and the unavailable Logistics state. Authenticated physical acceptance remains open in #362 and #364. See [the release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/726#issuecomment-7824106539), #103 and #468.
+
+In Android **Profile → App information**, use the running bundle's version, update channel, source, revision and update ID to identify a QA observation. The panel displays a GitHub revision when the running bundle carries it. An unknown value is shown as unavailable. Match the panel to the APK or live manifest before recording a device result. See #103.
+
+The standalone Android smoke job verifies the GitHub artifact ID and archive SHA-256 before extraction. It records the APK SHA-256, package, target SDK and signing certificate alongside the source commit. Emulator results still cover the downloaded build. Physical acceptance and the separately signed Play bundle have their own evidence. See #468 and #103.
+
+After a Community Offer submission loses its confirmation, **Shop → P2P → My community offers → Check previous submission** can show the status recorded for that attempt on the same Android device. The owner can also retry and recover the same listing without adding another offer, photo or creation audit. The read leaves the draft in place. Android requires a bundle with this change. Physical acceptance remains tracked in #364 and #103.
+
+If local storage cannot be read after restart, **Check previous submission** stays available for the active session. A later successful read distinguishes a missing local attempt from an attempt the server has yet to confirm. The check never creates a new attempt or changes the draft. See #364 and #103.
+
+A confirmed Community Offer receipt or a recovered submission retry identifies the saved offer number. **My community offers** labels the matching card **Recovered submission** for that session, even when two offers have the same title. See #364 and #103.
+
+When a Community Offer closure response is interrupted, **Shop → P2P → My community offers** reads the current owner's history. DROPi confirms the closure only if that history records the same offer as closed. A failed read leaves the outcome unconfirmed, and the app sends no second closure request. Physical Android acceptance is tracked in #364.
+
+When a private parcel cancellation response is interrupted, **Shop → P2P → My private parcels** checks the same account's history. DROPi confirms the cancellation when the history records the same request as cancelled. The check sends no second cancellation and leaves the parcel draft open. Physical acceptance is tracked in #362.
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, the focused queue reloads when Android returns to the foreground. The queue hides review controls while reading, offers **Retry** if the read fails, and keeps a rejection draft only for an offer still in that queue. This change requires an Android bundle that includes it. Physical acceptance remains tracked in #364.
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, an interrupted response to rejection can be confirmed by reading the saved rejection for the same moderator and offer. DROPi checks the recorded reason against the submitted reason before showing **Rejection recorded**. A failed or unmatched read leaves confirmation open. The app sends one decision. Physical Android acceptance is tracked in #364.
+
+In **Shop → P2P → My community offers**, refreshing the seller's recorded history closes an open closure confirmation. After refresh, the owner can start closure again for an offer that is still eligible. The draft form and the existing uncertain-closure read-back remain available. Physical Android acceptance is tracked in #364.
+
+In **Live Tracking**, the saved mode remains under **Recorded transport**. **Show tracking details** labels the vehicle reported with the latest position as **Vehicle in position update**. A position update does not fill an unavailable saved assignment. Physical Android acceptance is tracked in #425 and #396.
+
+In **Shop → P2P → Private parcel**, each open pickup or delivery saved-address picker can refresh the account's list, including an empty list. **Refresh saved addresses** uses the same read as foreground return and **Retry saved addresses**, keeps the search text, and blocks application of a selection until the read settles. A changed or removed address requires a new selection. Physical Android acceptance is tracked in #362.
+
+In **History**, signed-in Marketplace customers and merchants can pull to refresh completed and cancelled orders. The focused screen also rechecks when the app returns to the foreground. A failed refresh labels previously loaded orders and offers **Try again**. Order details and older-page actions resume after a successful refresh. An access rejection hides the retained list. A failed older page still offers **Retry older orders**. Physical Android acceptance is tracked in #103.
+
+In **Shop → P2P → Private parcel**, an open saved-address chooser rechecks the signed-in address book when the app returns to the foreground. The search field remains available while reading or retrying. The chooser keeps the parcel draft and clears a selection invalidated by a changed or removed address. The user must select again even if a later read restores the prior address. Physical Android acceptance is tracked in #362.
+
+In **History → Mission History**, the delivery partner can load older completed B2B missions. The server pages the current account's delivered records by recorded date and mission ID. Already loaded missions stay visible during refresh. If a refresh fails, DROPi labels the previously loaded results and offers **Try again**. A failed next page offers **Retry older missions**. An access rejection hides the retained list. Physical Android acceptance is tracked in #103.
+
+In **Shop → P2P**, the **Offer expiry** field and the owner's history show the local time with its UTC offset. The offset is evaluated at the selected or saved instant, including daylight-saving changes. The stored deadline and the server's future-only validation remain authoritative. Physical Android acceptance is tracked in #362.
+
+In **Cart → Check previous order**, a signed-in customer can reopen a saved Marketplace checkout on the same Android device after restarting the app. The read uses the retained account-specific attempt and takes no delivery address. It creates no order and changes no stock or merchant notice. The action distinguishes an unconfirmed attempt from an unavailable read and leaves the cart intact. Physical acceptance is tracked in #172 and #103.
+
+The cart binds a checkout or receipt result and its **View order** action to the session that initiated it, including when a customer signs out and signs back into the same account. If the receipt read fails while offline, the action can be retried after reconnecting with the same saved attempt. See #103.
+
+In **Cart → Place order**, retrying a Marketplace checkout after a lost response can recover the same saved order. The client keeps the attempt ID for the signed-in customer. If the cart or address changed after the first request, DROPi confirms the earlier order and leaves the edited cart available. Retrying adds no second stock change, order or merchant notice. Compatible Android and physical acceptance are tracked in #172 and #103.
+
+Tapping a new Marketplace status push on Android opens the saved order for the intended C1 customer or merchant after their session is restored. The notification matches the signed-in recipient and role, and the details still use the server's participant access check. Earlier pushes without a recipient still open the app normally. Physical acceptance with an authorized device remains tracked in #173.
+
+In **Store → Order Queue → In delivery**, merchants can find their accepted, in-delivery and fallback Marketplace orders and open the existing details and Verified History. **Preparation** remains the default queue. The delivery view has its own cursor and account scope. Existing Android builds need an updated client to use this view. Physical acceptance remains tracked in #103.
+
+In **History → View order**, a merchant can reopen a completed or cancelled Marketplace order from their own history and see its verified transitions. Closed orders list the recorded items without preparation instructions. This Android navigation requires a bundle with the update. Physical acceptance remains tracked in #103.
+
+In **Store → Order Queue → Order details → Verified History**, merchants can see recorded transitions for their own Marketplace orders. The screen refreshes the history after a transition, on return and on request. A failed history read can be retried independently. The Android screen requires a bundle with this update. Physical acceptance remains tracked in #103.
+
+In **Mission Radar → Proof of Delivery → Record proof & complete delivery**, the assigned active, verified courier can retry a matching proof after a response is lost. DROPi returns the existing proof ID and completes the screen without recording another delivery, audit or notice. Conflicting proof details prompt review of the saved proof. Physical acceptance remains tracked in #103.
+
+In **Mission Radar → Confirm pickup & start delivery**, an active, verified courier can repeat their start request while the assigned order is IN_EXECUTION. DROPi returns the saved state without recording a second pickup, audit entry or participant notice. A completed order cannot be reopened by a late retry. Physical acceptance remains tracked in #103.
+
+In **Mission Radar → Accept Voluntarily**, the same active, verified courier can repeat an acceptance while their order remains ACCEPTED. DROPi returns the saved assignment so the app refreshes the available and assigned lists. The retry adds no assignment event, audit entry or participant notice. Physical acceptance remains tracked in #103.
+
+In the courier **Active Deliveries** tab, assigned Marketplace order status and its recorded vehicle are read from one committed database snapshot. A concurrent change appears on the next refresh. The existing Android client uses the same response. Physical acceptance remains tracked in #425.
+
+Marketplace order lists and details read the recorded order status, parties and transport assignment from the same committed database snapshot. A concurrent change appears on the next refresh. The existing Android client uses the same responses. Physical acceptance remains tracked in #425.
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, an uncertain approval triggers a private read for the same reviewer. The editor confirms the recorded approval if the offer is still approved and unexpired. The app does not resubmit the decision. This recovery requires an updated Android bundle. Physical acceptance is tracked in #364.
+
+In **Profile → Saved addresses**, retrying an edit after a lost response confirms the saved address when the label, street and GPS point match the request. The server does not write the address again. A different newer edit still requires a fresh review. Compatible clients already send the reviewed address. Physical Android acceptance is tracked in #362.
+
+The merchant **Store** tab keeps the order queue and adds **Manage store**. It opens the existing store dashboard, including **Store Setup**, **Manage Products** and **Customer Reviews**. A failed store read offers retry. **Create Store** follows a successful read confirming the signed-in merchant has no store. This requires an Android bundle with the navigation change. Physical acceptance is tracked in #71.
+
+In **Store → Store Setup**, a merchant can clear **Contact Phone** or **Store Address** and save. Existing orders keep their saved pickup address. This change requires an Android bundle with the updated form. Physical Android acceptance is tracked in #71.
+
+**Store → Reviews** shows the recorded store-wide review total, mean and rating distribution with stable pages. The Android screen requires a bundle with this update. The endpoint keeps each page and its summary in one committed read. Physical Android acceptance is tracked in #71.
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, retrying a rejection with the same reviewer and trimmed reason confirms the recorded decision. The timestamp and domain audit stay as recorded. A different reviewer or reason still gets a refresh conflict. Physical Android acceptance is tracked in #364.
+
+In **Marketplace → Product details**, the listing, delivery badges and reviews come from the same committed database snapshot. A concurrent edit is reflected on a later read. The existing Android client uses the same response. Physical Android acceptance is tracked in #71.
+
+**Admin → Marketplace Overview → Review Stores** opens the read-only, administrator-scoped directory with the recorded Pending, Active, Suspended and Closed statuses. The Android screen requires a bundle that includes this route. Store decisions and physical Android acceptance remain separate in #71.
+
+In **Store → Add New Product → Save as Draft**, drafts created during a store move use the committed operating zone. The server waits for the move before reading the zone and rejects a conflicting explicit zone from an older client. Physical Android acceptance is tracked in #71.
+
+In **Store → Store Setup → Save Changes**, changing the store zone saves the store and catalogue together. A failed product write keeps the former zone and listings. A successful move sends published products back to review and preserves drafts. Physical Android acceptance is tracked in #71.
+
+In **Store → Store Setup**, simultaneous first-store submissions from the same merchant save one store pending review. The second request directs the merchant to reopen the saved store. Creation still requires an active merchant and the existing approval step. Physical Android acceptance is tracked in #71.
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, the server requires a nonblank reason to reject a pending offer. A rejected request without a reason leaves the offer in the queue. A valid rejection stores the same trimmed reason on the offer and its decision audit. Physical Android acceptance is tracked in #364.
+
+In **Cart → Place order**, a cart with several recorded currencies names an item per currency and asks the customer to keep one currency per order. The Android cart displays the server message even when it submitted prices before one item changed currencies. A price change that leaves one currency still prompts price review. Rejected requests preserve the cart, inventory and order records. Physical acceptance remains tracked in #362 and #103.
+
+In **Marketplace → Product details → View store**, product reads return the published listing fields, including price, stock and images. The moderation note, reviewer, timestamp and revision are available in authorized merchant and moderator views. The existing Android client uses the public listing fields. Physical acceptance remains tracked in #71.
+
+In **Store → Order Queue**, an active merchant retrying **Validate Order** or **Start Preparation** on their own order confirms the saved status while it still matches the request. The retry adds no second customer notice or audit entry. The existing transition rules preserve a later status. Physical Android acceptance is tracked in #103.
+
+In **Store → Order Queue → Mark as Ready (Colet)**, a merchant retry of an already READY Marketplace order confirms the saved status. It generates no second transition audit, customer notice or courier alert. If the order has since been accepted, the existing transition rules preserve its current status. Physical Android acceptance is tracked in #103.
+
+In **My Deliveries → Order details → Cancel Order**, an active customer repeating cancellation on their own already-cancelled Marketplace order gets the saved status. The Android order details can refresh after an uncertain response. The retry writes no second transition, reason, audit or participant notice. Physical Android acceptance is tracked in #103.
+
+In **Cart → Place order**, a store that no longer accepts DROPi orders prompts the customer to choose another store in Marketplace. If the store is unavailable in the cart's zone, the message asks the customer to browse and add products again for their zone. Rejected requests preserve the cart and write no order, inventory update or merchant notification. Physical Android acceptance is tracked in #71 and #103.
+
+In **Cart → Place order**, a withdrawn or sold-out Marketplace item prompts the customer to remove unavailable items. If an eligible item still has some stock, the checkout message shows the quantity the customer can request. The cart stays open for correction. Rejected requests create no order, inventory update or merchant notification. Physical Android acceptance is tracked in #71 and #103.
+
+In **Admin → Product Moderation**, a manual rejection requires a nonblank reason in the server request. An omitted or whitespace-only reason preserves the previous status and review revision. The merchant can read the saved reason in the existing rejected product details. Physical Android acceptance is tracked in #71.
+
+In **Merchant → Products → Product Details → Submit for Review**, a product enters the review queue in the same transaction that records the merchant's submission in the Marketplace audit log. If the event cannot be saved, the product keeps its previous state and the merchant can retry. Concurrent submissions for one draft create one queue entry and one event. Physical Android acceptance is tracked in #71.
+
+In **Merchant → Products → Product Details → Delete Product**, a merchant deactivates their own listing and records the change in the Marketplace audit log in the same transaction. The listing and its photo leave public discovery, while the owner retains the draft and photo. Retrying an already completed withdrawal does not add another event. Physical Android acceptance is tracked in #71.
+
+In **Marketplace Overview → Review Pending Products**, the server accepts approval only while the product is awaiting review. Older Android requests use the same state check. Concurrent approval attempts for one pending product produce one decision and one audit event. Physical Android acceptance is tracked in #71.
+
+In **Profile → Saved addresses** and the saved address chooser for private parcels, a missing or invalid historical GPS point leaves the label and address available. The personal account can save a replacement point. A newer valid point saved by another session still blocks a stale edit or removal. Physical Android acceptance is tracked in #362.
+
+In **Shop → P2P → My private parcels**, historical addresses remain readable when a stored GPS pair is incomplete or invalid. Each endpoint gets its own validation. A valid point still appears at the other endpoint. The direct personal session remains required to receive saved coordinates. Physical acceptance is tracked in #362.
+
+In **Marketplace → Community offers**, the list, total, offer detail and public photo require a recorded category from the existing Marketplace policy. Older approved offers without an eligible category remain visible to the seller in their history, with authorized photo previews. Physical acceptance remains tracked in #364.
+
+In **Store → Manage Products**, the list and the total for the selected filter come from the same committed database snapshot. Products updated in the same second follow a stable newest-ID-first order. Refresh shows any later status changes. The existing Android client uses the same response. Physical acceptance remains tracked in #71.
+
+Marketplace moderation rejects a product with an invalid recorded shipping weight before approval. The public catalogue, product details and product photos require a positive weight and a valid recorded price and currency. Merchants and moderators keep their authorized previews. The installed Android client uses these responses. Physical acceptance remains tracked in #71.
+
+Public **Community offers** reads use one committed database snapshot for the page and its total. A withdrawal after the page starts is reflected on the next read. The page and the food disclosure revision use the same expiry cutoff. The installed Android client uses the existing response. Physical acceptance remains tracked in #364.
+
+Marketplace order history and details mark a non-positive recorded commercial total as unavailable. The merchant and C1 analyst totals by currency count those records as unverifiable without removing them from the order lifecycle. The existing Android client uses these response fields. Physical acceptance remains tracked in #362 and #103.
+
+Marketplace order lists, order details and courier cards use the recorded profile name. If the merchant name is blank, the existing merchant reference is displayed. An absent courier name is omitted. The order and mission read paths no longer select email addresses for labels. The existing Android client reads the same response fields. Physical acceptance remains tracked in #103.
+
+In **History**, compatible Android builds let customers and merchants load older completed and cancelled Marketplace orders. A failed next page leaves the current rows on screen with **Retry older orders**. The account-scoped history continues from the saved timestamp and order ID. Older builds still load the first page. Standalone distribution and physical acceptance remain tracked in #103.
+
+In **Cart → Place order**, Marketplace checkout checks each recorded item weight and rejects a package that exceeds the order weight field before stock or order writes. The cart explains the rejection on the installed Android client. The order retains exact recorded line weights. A positive total below the package field's precision is saved as unavailable. Physical acceptance remains tracked in #103.
+
+In **Marketplace → Community offers**, an approved fixed-price offer with a missing or invalid amount or an unsupported currency stays out of public lists and details. Its gallery stays available to the seller and moderator, and the offer cannot generate a new buyer reading receipt. Older receipts remain available to their buyer. The installed Android app uses the same public endpoint. Physical acceptance remains tracked in #362 and #364.
+
+In **Marketplace** and **View store**, products available for DROPi checkout come from stores that sell inside DROPi. External partner storefront information remains accessible in its zone. The server blocks creation, submission and approval of Marketplace products for external stores, and older product entries and their photos stay out of public discovery. Existing Android product and storefront screens use these responses. Physical acceptance remains tracked in #71.
+
+In **Marketplace → Product details → View store**, public storefront reads return the information used to display the active store in the selected zone. Private merchant settings stay in the merchant area. Store names, branding, the public address and recorded reputation statistics continue to display in the installed Android client. Physical acceptance remains tracked in #71.
+
+In **Cart → Place order**, Marketplace checkout calculates the total in whole minor units from the recorded unit prices. If the total exceeds what one order can store, the customer gets a message to reduce quantities or remove an item. Inventory, orders, audits and merchant notices stay unchanged on rejection. The existing Android client displays the message. Physical acceptance remains tracked in #362 and #103.
+
+Commercial Marketplace listings require a positive price representable with two decimals and a supported fiat currency. Merchant edits validate the amount for existing and current clients. Moderation checks the stored price, and public product lists and details return only eligible prices. Checkout rechecks recorded amounts and currencies before saving an order or reducing stock. The existing Android client uses these responses. Physical acceptance remains tracked in #71 and #103.
+
+New Marketplace orders save the store's recorded physical address as the pickup stop. If that field is missing or blank, order details can display **Pickup from: Unavailable**. The store name remains in the merchant field. An address saved on an order stays with that order after the store edits its address. Android uses the existing response fields. Physical acceptance remains in #103, and authoritative fixed coordinates remain in #426.
+
+In **Marketplace** and **View store**, a failed or paused catalogue request offers **Retry products**. Product totals and empty states follow successful reads. Community offers in Marketplace and verified store details have their own load states. A failed storefront lookup offers **Retry store**. The production API explicitly reports database unavailability. The Android screens require an updated JavaScript bundle, and physical acceptance remains in #71 and #103.
+
+In **Marketplace** and the public store catalogue, each refresh reads eligible products and the matching total from the same database snapshot. Products with equal order counts follow a stable order by product ID. A later refresh reflects stock changes. Physical Android acceptance is tracked in #103.
+
+In **Merchant → B2B Orders**, refresh reads the filtered page and its total from one database snapshot. Orders created in the same second use the recorded ID to keep the newest-first order stable. Physical Android acceptance is tracked with #103.
+
+Community Offer moderation checks the stored amount and supported fiat currency of a pending fixed-price offer before approval. An incomplete price leaves the offer pending and absent from Marketplace. A valid amount and currency are published as stored. Physical Android acceptance remains open in #362 and #364.
+
+Live Tracking accepts a pilot position only when both GPS coordinates are finite numbers in range. Missing or blank coordinates leave the viewer waiting for a measured position or showing the last valid observation. This applies to Marketplace and B2B. Fixed mission points, the map and physical Android acceptance remain open in #396/#426.
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, the approval transaction checks and locks the current listing and its referenced photos before recording the decision. A missing attachment leaves the offer pending and keeps it out of Marketplace discovery. Physical Android acceptance is tracked in #364.
+
+In **Merchant → B2B Orders** and **Active → B2B Logistics**, assigning the courier preserves a recorded transport mode and leaves an unknown mode unavailable. The delivery preference remains available as a request. The Android screens and status webhooks use the recorded value. Physical Android acceptance is tracked in #425.
+
+In **Profile → Display currency**, saving confirms the preference recorded by the current request even when two signed-in sessions save at once. Reopening the settings reads the latest saved preference. Existing Android builds use the same account-only API. Physical Android acceptance and reference FX remain open in #362.
+
+In **Marketplace → Community offers**, the public photo route serves only the recorded gallery photos belonging to the seller of an approved, unexpired offer. Removing a gallery reference keeps that photo private on the next request. The seller and moderator retain authorized previews of valid attachments. The existing Android client uses this route. Physical Android acceptance is tracked in #364.
+
+In **Admin → System Monitoring → Push Notifications**, FCM Status reflects the configuration selected by the running push transport. The admin test reports provider acceptance and directs the tester to check the device for receipt. The existing Android client uses both responses. Physical push receipt remains open in #76 and #114.
+
+In **Notifications → Notification Preferences → Push Notifications → Verification**, the server applies the saved setting to routine role and document decision pushes. The existing operational-verification suspension alert is still sent through its existing path. The current APK already saves this preference. Physical push receipt is tracked separately in #76.
+
+In **Notifications → Notification Preferences → In-App Notifications**, the server applies the account’s saved choices to new notices, including bulk notices. Previously received notices remain in the inbox, and security notices retain their existing exception. This works with existing APK preference and inbox calls. Physical Android acceptance is tracked in #76.
+
+In **Notifications**, a Marketplace order notice with a saved order ID offers **View order** to the customer or merchant. The link opens that role’s existing order screen, which verifies access to the order. The notice itself retains its mark-as-read action. Physical Android acceptance is tracked in #103.
+
+In **Notifications**, either entry point can load older notifications for the signed-in account after the first page. A failed next page leaves the current rows on screen with a retry. The server continues from the position in timestamp and ID order even when new notifications arrive, and earlier clients can still request pages by offset. Physical Android acceptance is tracked in #76 and #103.
+
+In **Notifications → Notification Preferences**, switches display the signed-in account’s saved settings. An unavailable read offers a retry, and a save whose response was lost refreshes the stored value. The server serializes first saves to preserve concurrent changes to different switches. Older clients keep their existing preference calls. Physical acceptance and receipt of a real push remain tracked in #76.
+
+In **Notifications**, the tab and the separate screen load the same inbox for the signed-in account. A failed read offers retry. An empty inbox is shown after a successful read. The unread badge and read actions use the same account, and earlier clients can still use their existing notification calls. Authenticated physical acceptance remains in #103.
+
+In **History → Mission History**, the delivery partner sees completed B2B deliveries for the signed-in account. A failed read offers a retry and only a successful empty read shows no completed missions. Recorded pickup and delivery timestamps determine duration. A missing completion date or invalid duration is explicit, and the screen omits unrecorded distance. The former APK query and fields remain compatible. Authenticated physical acceptance remains in #103.
+
+In Marketplace order details, the customer and merchant see the stored pickup and destination separately. The screen labels an unrecorded stop or total package weight as unavailable. Both views keep their existing order access and transition rules. Authenticated physical acceptance remains in #103.
+
+In **Active → B2B Logistics → Mission Details**, the assigned delivery partner can read the stored route and package weight while the vehicle assignment is unavailable. The card and details flag missing weight, and the details flag unrecorded stops, distance and transit estimates. Vehicle-dependent actions still require the existing assignment. Authenticated physical acceptance remains in #431.
+
+In **Mission Radar → Marketplace — READY**, compatible Android builds distinguish missing parcel weight, delivery estimates and route stops. Positive measurements and recorded stop text remain visible. Authenticated physical acceptance is tracked in #103.
+
+In **Active → Active Deliveries**, Marketplace and B2B route cards show **Unavailable** when a stored pickup or destination has only whitespace. The server trims the displayed stop text, and B2B mission details read the same normalized stops. Physical Android acceptance is tracked in #431.
+
+In **Profile → Saved addresses**, compatible Android builds check the saved address and GPS point before applying an edit or confirmed removal. If the record changed, the app refreshes the list and asks for a fresh review. The address remains private to its existing account scope. Standalone and physical acceptance are tracked in #362.
+
+In **Shop → P2P → Private parcel**, the saved-address picker confirms the label, street and GPS point selected for a draft endpoint. A refreshed entry with changed details or an entry that was removed must be selected again. Standalone and physical acceptance are tracked in #362.
+
+In **Admin → Product Moderation**, compatible clients submit the saved review revision with each decision. A catalogue change or a new submission makes an older decision return a conflict and refresh the queue, even when both versions show Pending. Previously installed clients keep their existing API contract. Standalone and physical acceptance are tracked in #71.
+
+In **Admin → Product Moderation**, Pending, Approved and Rejected load the recorded status and matching count with pagination. A failed read offers a retry. The screen refreshes after a decision and compatible clients can only change a product while its current status is pending. Android release and physical evidence are tracked in #71.
+
+In **Admin → Product Moderation**, a manual approval or rejection saves the product state and its decision audit together. If the audit write fails, the product keeps its previous state and the moderator can retry. The audit identifies the moderator, product and status change. Physical Android acceptance is tracked in #71.
+
+In **Merchant → Products → Rejected**, an active store owner can correct the listing and its primary photo before resubmitting the same product. The price keeps its recorded currency. The prior rejection remains visible until a successful resubmission moves the product into the moderation queue. Buyer visibility still requires approval. Physical Android acceptance is tracked in #71.
+
+In **Merchant → Products**, an active store owner can add, replace or remove a primary photo from a draft. The photo is stored in the existing DROPi media store and normalized without device metadata. The moderation queue previews the saved photo. Buyers can view it when the product is available in the requested Marketplace zone. Physical Android acceptance is tracked in #71.
+
+In **Merchant → Products**, an active store owner can open a draft and edit its parcel measurements. Saving refreshes the product and catalogue delivery checks. Clearing the three sides removes the saved dimensions. The edit and submission use the same product lock, so moderation uses the recorded measurements. Physical Android acceptance is tracked in #71.
+
+In **Merchant → Products**, the server saves a new draft and its delivery badges together. A failed badge write rolls back the draft or edit. Concurrent parcel edits use the latest saved measurements. The Android screen, moderation rules and delivery assignment gates use the existing paths. Physical account acceptance remains open in #71 and #362.
+
+In **Merchant → Products**, a failed or paused catalogue read displays a retry. The list and count are scoped to the signed-in account. Empty filters have their own message, and pull-to-refresh reads the selected filter. Recent products on **Merchant Dashboard** use each product’s saved currency. Physical Android acceptance remains open in #71 and #362.
+
+In **Merchant → Products**, entering or reopening a product shows the catalogue check for drone parcel size and weight. Missing measurements are explicit. The saved package inputs and the merchant preview use the same limits, and the server rejects invalid measured sides. Delivery availability is checked separately for each order. Physical Android acceptance is tracked with #71.
+
+In **Merchant → Products**, a saved draft can be opened and submitted through the existing moderation route. Details reload the recorded status and keep the original price and currency. Only the owner of an active store can submit. Concurrent requests for a draft produce one moderation decision. Physical Android acceptance is tracked in #176 and #362.
+
+In **Merchant → Products → New Product**, compatible clients require a price currency. PHP, EUR, USD and RON are saved with the exact two-decimal amount. Older standalone builds that label their price RON still use the compatible create request. Currency conversion and physical Android acceptance remain open in #362.
+
+In **Mission Radar**, the available and assigned Marketplace feeds report loading, unavailable and empty states independently. Each unavailable feed offers a retry. The READY API reports a database outage as unavailable. Authenticated physical Android acceptance is tracked in #103.
+
+In **Analytics → Completed order totals**, the C1 analyst sees completed Marketplace amounts grouped by recorded currency. Orders with missing or inconsistent currency evidence are counted separately. The existing permission check applies. Physical Android acceptance is tracked in #362.
+
+In **Merchant Dashboard → Completed order totals**, completed Marketplace amounts are grouped by their stored currency. Orders with no verifiable amount or currency are counted separately. The C1 operations dashboard has a separate summary. Physical Android acceptance is tracked in #362.
+
+Marketplace checkout saves the catalogue currency on each new order line and rejects a cart whose products do not share a recorded currency. Compatible Android order details, active orders, the merchant queue and History use the saved currency and show an unavailable total for historical orders without currency evidence. #362 conversion and physical acceptance remain open.
+
+In Marketplace **Cart → Place order**, a client that submits the displayed product prices and currencies receives a conflict if the catalogue has changed. A compatible Cart refreshes the prices and waits for a new tap. The existing standalone APK still uses the compatible request without price confirmation. Physical Android acceptance is tracked in #103.
+
+In Marketplace **Cart → Place order**, checkout reads the active store and product catalogue inside the same transaction that saves the order, inventory and audit. If a concurrent catalogue edit commits first, checkout uses the updated catalogue values and rechecks product availability. Authenticated physical Android acceptance remains open in #103.
+
+In Marketplace **Cart → Place order**, repeated lines for a product are saved as one line with the combined quantity. The stock and the product’s order count update once per product, with stock writes taking product locks in a consistent order across carts. Authenticated physical Android acceptance remains open in #103.
+
+In **Mission Radar**, Marketplace READY orders use recorded creation time and assigned orders use recorded update time. The order ID breaks ties in both feeds before their row limit, keeping the display consistent on refresh. Authenticated physical Android acceptance remains open in #103.
+
+In Marketplace **Store → Order Queue**, confirming READY returns the saved status even if the courier notification lookup fails after commit. Eligible couriers can still find the order in **Mission Radar**. Delivery of a push and authenticated physical Android acceptance remain open in #103.
+
+Live Tracking checks the persisted login session before admitting a new connection. After logout, reconnecting requires a fresh sign-in. Each sign-in produces a distinct token, including sign-ins within the same second. Open streams recheck the session on their existing 30-second heartbeat. Viewers and broadcasters disconnect when that session ends or the account is inactive. Authenticated physical Android acceptance remains open in #396.
+
+Live Tracking limits access to recorded Marketplace delivery stops to the customer, merchant or assigned courier in the corresponding role on the active order. Governed map coordinates and physical Android acceptance remain open in #426.
+
+An owner retry of the same private-parcel cancellation confirms the stored cancelled state. The conditional write and its cancellation audit commit together. If the audit write fails, the request stays initiated and the owner can retry. Private parcel history can refresh after an uncertain response. Authorized physical Android acceptance remains open.
+
+Community Offer approval checks that the buyer-visible photos exist in DROPi storage for the same offer and seller. A pending listing with missing or external-only photos can still be rejected. The existing moderator app displays the approval failure and leaves the decision pending. Approval and rejection commit together with their decision audit. If the audit write fails, the offer stays pending and the existing moderator screen asks for a refresh. Physical acceptance remains tracked in #364.
+
+Community Offer submission enforces the existing three-active-offer limit inside the seller transaction. A concurrent submission at the last available slot can save one pending offer. Other drafts receive the limit message and stay available for editing. Android physical acceptance remains in #364.
+
+Community Offer photo requests check the current status and expiry on every reload. Public and protected preview responses now prohibit HTTP caching, so new responses cannot be reused after a seller closes the offer. The existing Android client requests these previews without its image cache. Physical acceptance remains tracked in #364.
+
+The [#572 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/572#issuecomment-7632317758) verifies new Community Offer photo normalization on Railway at `bc25f1b` and the separate development OTA. The installed internal APK already uses its submission API. Authenticated physical acceptance remains open.
+
+The [#571 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/571#issuecomment-7631217990) verifies metadata-free Community Offer previews on Railway at `d90de4a` and the separate development OTA. The installed internal APK already uses this photo route. Authenticated physical acceptance remains open.
+
+The [#570 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/570#issuecomment-7629139330) verifies the grouped APK at `5ad11d9`, the Android 11 guest emulator on that APK, Railway and the development OTA. The installed APK includes both the Live Tracking stops refresh and the saved parcel point warnings. Authenticated physical acceptance remains open.
+
+The [#565 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/565#issuecomment-7621730334) verifies the seller food declaration history on Railway at `f5b5bdd` and the separate Android development OTA. The standalone APK at `8408ba9` precedes that change.
+
+The [#564 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/564#issuecomment-7621297252) verifies the grouped internal APK at `8408ba9`, the successful Android 11 guest emulator retry and the development OTA. The app uses the compatible Railway backend at `9b667ef`. Authenticated physical acceptance remains open.
+
+The [#563 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/563#issuecomment-7619143179) verifies Railway at `9b667ef` and the separate development OTA. That change asks for confirmation before replacing or removing a draft GPS point. The standalone APK at `3390013` precedes it.
+
+The [#562 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/562#issuecomment-7618248598) verifies the grouped internal APK at `3390013`, its Android 11 guest emulator test, the equivalent development OTA and the same Railway revision. The APK embeds the Marketplace and B2B recorded transport changes. Authenticated physical acceptance remains open.
+
+The [#561 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/561#issuecomment-7617088615) verifies the recorded B2B mode on Railway at `9421f5e` and the separate Android development update. The prior standalone APK `8fc08fc` predates that change.
+
+The [#560 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/560#issuecomment-7616341401) verifies the grouped standalone APK at `8fc08fc`, its Android 11 guest emulator smoke, the separate EAS development update and the same Railway revision. That APK embeds the private parcel point reuse and the seller photo gallery. Physical acceptance with authorized roles remains open.
+
+The [#559 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/559#issuecomment-7614892206) verifies the seller photo gallery on the Android development channel and Railway at `a027ab0`. The standalone `3a48e64` APK precedes the gallery.
+
+The [#558 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/558#issuecomment-7614056697) verifies the grouped standalone APK at `3a48e64`, its exact Android 11 emulator smoke, the separate development OTA, and the same Railway revision. The APK embeds both private parcel history refresh and the primary photo label in moderation. Authenticated physical acceptance remains open.
+
+The [#557 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/557#issuecomment-7612572006) verifies the private parcel history update on Railway at `b476be2` and the separate Android development OTA. The installed owner APK at `c9fd99e` predates the change.
+
+The [grouped #554–#555 delivery record](https://github.com/caliofmarian-ai/dropi-mobile/pull/555#issuecomment-7611633410) verifies the standalone APK at `c9fd99e`, its exact Android 11 x86-64 emulator smoke, the Railway revision and the separate development OTA. The APK embeds both Community Offer changes. Authenticated physical acceptance remains open. The [mobile release guide](../docs/MOBILE_FIRST_SETUP.md) describes how to match the delivered APK with the emulator evidence.
+
+The [#554 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/554#issuecomment-7610077760) verifies Railway at `00bc919` and the Android development OTA on runtime `1.0.3`. The standalone owner APK at `dea123a` precedes the seller history change.
+
+The [#553 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/553#issuecomment-7609246971) verifies Railway and the standalone owner APK at `dea123a`, including #552 and #553, the Android 11 x86-64 emulator smoke and the development OTA for runtime `1.0.3`. Authenticated physical acceptance remains open.
+
+The [#552 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/552#issuecomment-7607908315) verifies Railway at `13661a7` and an Android development OTA for runtime `1.0.3`. The standalone owner APK at `abd5c43` predates the Active Deliveries refresh.
+
+The [#551 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/551#issuecomment-7607192165) verifies the owner APK at `abd5c43` with both #550 and #551, its exact Android 11 x86-64 emulator smoke, and the development OTA for runtime `1.0.3`. Railway remained on compatible revision `2ebbecb`. Authenticated physical acceptance remains open.
+
+The [#550 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/550#issuecomment-7605535011) verifies Railway and the development OTA at `2ebbecb`. The owner APK at `cf0186d` uses its embedded bundle.
+
+The [#549 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/549#issuecomment-7604628022) verifies the grouped #548 and #549 owner APK at `cf0186d`, the matching Railway revision and the development OTA. The exact APK passed guest navigation on Android 11. Authenticated physical acceptance remains open.
+
+The [#548 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/548#issuecomment-7603089507) verifies Railway and the development OTA at `6c4e015`. The owner APK at `926696d` uses its embedded bundle.
+
+The [#547 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/547#issuecomment-7602085063) verifies the grouped #546 and #547 standalone Android APK at `926696d`, the matching Railway revision and the development OTA. The [exact APK passed guest navigation on Android 11](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48658060390). Authenticated physical acceptance remains open.
+
+The [#546 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/546#issuecomment-7600632398) verifies recorded B2B delivery times on Railway revision `f770ae5e0a8e8c40138d9ded8b2dcdf2203853b5` and the development OTA for runtime `1.0.3`. At that checkpoint, the owner standalone APK still predated the change.
+
+The [#545 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/545#issuecomment-7600269465) verifies the grouped #544 and #545 standalone APK on revision `607e9f87d012d6fc3fe34cd06e515da8f4e45f1d`. The [Android 11 emulator test](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48645229517) covered cold start and guest navigation on the exact APK. Railway and the development OTA reached the same revision. Authenticated physical acceptance remains open.
+
+The [#544 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/544#issuecomment-7598330382) verifies private B2B delivery stops on Railway revision `8eaa412da66532f191dc97d8a47a01f00d49f7cf` and the development OTA for runtime `1.0.3`. The earlier owner APK uses its embedded bundle.
+
+The [#543 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/543#issuecomment-7597199097) verifies the approved Community Offer panel and #542's recorded B2B mission statuses in the [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48618323994) for `2d45c0ebcc795624a8b27f0609f8bb2581ca7c41`. This revision reached Railway and development OTA. Installation and guest navigation passed on the [Android 11 emulator](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48622600797). Authenticated physical acceptance remains open.
+
+The [#541 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/541#issuecomment-7594270027) verifies saved private GPS points on main and Railway at `a8b0e19f05dc6fd19ed9d48f43104fe00aa921e9`. The [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48597121129) passed guest navigation on the [Android 11 emulator](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48601539975). Authenticated physical GPS acceptance remains open.
+
+The [#540 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/540#issuecomment-7593009652) verifies recorded Marketplace stops on main and Railway at `f93e0ca4525eae9e0e8478ee97e6139974a636db`. The [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48589104975) passed guest navigation on the [Android 11 emulator](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48593429266). Authenticated physical acceptance of the stops remains open.
+
+The [#539 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/539#issuecomment-7591880098) verifies the private account address book on main and Railway at `0cbd469a788fa2a5ebdb524a0be58dcd6f9d9aae`. The [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48582241266) passed guest navigation on the [Android 11 emulator](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48585209120). Authenticated physical acceptance of the address book remains open.
+
+The #538 private parcel location change reached main at `b3370006c86c1e991024eaddd57e5ace401cfe36` and Railway deployment `63034e01-230c-4578-b3af-6e985e160688`. The [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48571219926) passed guest navigation and recovery in its [Android 11 emulator run](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48575049545). The [release checkpoint](https://github.com/caliofmarian-ai/dropi-mobile/pull/538#issuecomment-7590425341) records Android publication and the remaining physical location acceptance.
+
+The #537 account display currency change reached main at `c3c97adc765db3a54d8c43528d5497a74fe438b0` and Railway deployment `a869c67c-1f61-48c2-8ce5-a700a31256b5`. The [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48558246178) passed its [Android 11 emulator test](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48561741341), including the visible currency selector in guest registration. The [release checkpoint](https://github.com/caliofmarian-ai/dropi-mobile/pull/537#issuecomment-7588418156) distinguishes the APK, the development OTA and the pending authenticated physical acceptance.
+
+The #517 fixed-price Community Offers change reached main at `ab246d245dd6437354d538ecad6402594a5796aa` and Railway deployment `6dfa2e11-4b32-450c-ab23-4f960632904e`. The [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48542392750) passed the [Android 11 emulator smoke](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48545357393) for guest navigation and local demo restoration. The [release checkpoint](https://github.com/caliofmarian-ai/dropi-mobile/pull/517#issuecomment-7586015371) records its SHA-256 and separates physical acceptance from the development OTA.
+
+The #515 Marketplace courier GPS update reached main at `cab3ded0ba7f3a25a7ca4ebb197596b41172a035` and Railway deployment `a3540efb-9cf2-4d45-b67d-cc192a197461`. The [standalone APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48537013539) had SHA-256 `60231d794b545352d604504f95bb1b31a9518defe8bd0a7474cdcfb889a89fef`. The [Android 11 emulator run](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48539543812) passed guest entry, navigation and demo restoration on that binary. The [release checkpoint](https://github.com/caliofmarian-ai/dropi-mobile/pull/515#issuecomment-7585095794) records the development OTA and the pending authenticated GPS acceptance on a physical Android device.
+
+The #518 B2B update reached main at `4bc9014cb6be8eba01261f1e798a3e25c90fae88` and Railway deployment `5f546668-fec1-419e-b6a4-3448d1a30088`. The [standalone APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48527241692) had SHA-256 `5fecd388c53f2d904f705aaa4b694c4b22a43a16f088af6df32f49e925bf7c75`. The [Android 11 emulator run](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48530286305) installed the exact binary and passed guest navigation and local demo restoration. The [release checkpoint](https://github.com/caliofmarian-ai/dropi-mobile/pull/518#issuecomment-7583762235) records separate development OTA evidence and the remaining physical B2B acceptance.
+
+The #511 source was integrated at `270f57b10342d85853fe578e78f171217b0b76b7` with 15 applicable PR checks. Its first APK failed guest navigation in run `48519698805`. The #536 correction reached `96a119f44f43133430c82d1177ca305836ae0f6b` and Railway deployment `fce7c30a-d099-490f-8206-535ff3a4e223`. The replacement [standalone APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48521958520) has SHA-256 `40ed17f5c1debe27c3f5cc9e0d9f047f8100af8535ae85740ac594f55138bb50`. The [Android 11 emulator run](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/48524491179) passed guest registration and recovery navigation, Android Back and local demo restoration. The standalone embeds its bundle. EAS development group `3cf9b44b-b22d-4ed5-81de-ab79b9782eb0` is separate. Authenticated physical acceptance remains open.
+
+The [#514 release record](https://github.com/caliofmarian-ai/dropi-mobile/pull/514#issuecomment-7580859179) verifies main and Railway at `fb3c8a9621508a6d630463300dfa9f600926d866`, and the standalone APK from build `48507507675` with Android 11 smoke run `48510252288`. That APK contains the Live Tracking freshness and retry changes. It uses its embedded bundle, separately from the development OTA for runtime `1.0.3`. Physical acceptance of the authenticated tracking flow remains open.
+
+Verified on 2026-12-10: `408f703459aacfaa7ead9b6f86dfd7ed3e4714cc` was the main revision and the successful Railway production deployment (`a37c6d00-965c-42fa-88d4-b8332d9e2740`). The public health endpoint returned HTTP 200. This revision includes the Android cold-start correction (#534) and buyer food reading receipts (#535).
+
+The [owner APK build](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47388346307) embeds this revision. The APK SHA-256 `a49932a49a59848cfaf9f6faa7050580fc2f894f65488a7e0d14c1c245e57d65` matches the [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47391450758) for registration navigation, cold guest entry and local demo restoration. The [OTA](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47387935747) was published to EAS `development`, runtime `1.0.3`, group `644688ef-027e-44b4-851e-905c2aa62428`. The standalone manifest has no `development` channel header. Physical acceptance of the authenticated flows remains open.
+
+The [signed Android App Bundle build](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47338541635) verified the Expo-managed signer and a target SDK 36, 16 KB-aligned bundle from the earlier `8a87f87e` revision (version code 16). Current release and Play Console evidence remain open. The public privacy page still requires the approved contact address (`DROPI_PRIVACY_CONTACT_EMAIL`).
+
+Verified release baseline on 2026-11-30: `5921203b7d1475bb088b01ca57f34a4bef73d573` is the #508 commit on `main` and the revision of successful Railway deployment `275fcc87-f31c-411f-8abc-7f9828b0a4e9`. The public `/api/health` returned HTTP 200. PR #509 restored `pnpm test` on this baseline.
+
+The standalone owner Android APK from [run 46332749053](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/46332749053) contains the embedded JavaScript bundle for this revision. Its manifest uses the EAS project update URL and does not configure a `development` channel header. The [development OTA run 46332708629](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/46332708629) published EAS update group `3d5d6338-35ff-42d4-8e0c-77deb80865f5` for runtime `1.0.3` on `development`. Owner device acceptance for Logistics remains open in #468.
 
 Passenger Mobility integration checkpoint:
 
@@ -70,9 +414,39 @@ Missing transport authority must fail closed; UI/server code must not silently c
 Key state:
 
 - Auth & Accounts — substantial real implementation, still `in-progress` at epic level;
+- Private parcel address review (#362) — the candidate lets the owner reuse the recorded pickup and delivery addresses from private history individually or as a pair in the editable parcel form. History is cached per account and a failed or paused read shows a retry. The P2P form starts with a fresh draft after an account switch, and an earlier parcel confirmation or request response cannot alter that draft. The generic creation audit omits request content. Cancellation requires a second, account-bound confirmation. It shows progress, uses the acknowledged status and refreshes history if the outcome is uncertain. The server cancels only a request that still belongs to the owner and is still initiated. The form shows the existing 50,000 gram limit and validates it before sending. Map-pin selection remains open;
+  Parcel submission checks required fields, locks the visible draft during one outstanding request and keeps it when acknowledgement is unavailable. The app refreshes account-scoped history, and the server rejects an account mismatch on the submitted draft.
+  Android lets the signed-in customer attach a one-time device position to either typed address with foreground permission. Editing, replacing or removing the address discards its draft coordinates. The owner can read the stored positions privately on a compatible build. Marketplace discovery and generic logs exclude them, and account erasure deletes them with the request. Physical-device permission and acceptance and map selection remain open.
+  When an endpoint already has a point, the private parcel form asks before starting a replacement capture. Keeping the point, refusing permission or cancelling capture preserves the current draft. Navigation cancels an outstanding capture, and a late position can only update the original account's unchanged endpoint.
+  Signed-in account holders can add, edit or remove named addresses in Profile. The private parcel form lets a customer choose and confirm a saved pickup or delivery address, then edit the copied address. The book stays private to the personal session, participates in subject export and erasure, and never rewrites older parcel requests.
+  When a draft endpoint already has a point, the saved address chooser explains which action replaces it and which action removes it before the customer applies the address. The other endpoint stays unchanged.
+  From the current owner's private history, Android can explicitly copy a recorded address and its saved point into the corresponding parcel draft field. The history asks before replacing entered text or replacing or removing a draft GPS point, including when address text matches. The prompt describes what will happen to the point. Applying one endpoint preserves the other. If both recorded endpoints have valid points, an additional action copies both addresses with their matching points after one explicit confirmation. The address-only action remains available.
+  Private parcel history checks the current account again when opening the screen or returning to the foreground. While it checks, older records and their actions are hidden. Cancel and address-replacement prompts clear, while the draft remains editable. A failed read offers a retry.
 - Data Persistence & Sync — partial; offline strategy and some persisted preferences/addresses remain open;
+- Community Offer pricing (#362) — the form and the server require an explicit currency for each fixed price. The form previews the validated amount with its currency and enables submission only after both are present. The server rejects amounts that do not fit the stored precision. My community offers, moderation and Marketplace show the same stored amount and currency. A missing or unreadable fixed price is shown as unavailable. Account preference, conversion and Android acceptance remain open;
+  New fixed-price submissions use the same PHP, EUR, USD and RON choices on Android and the server. Existing offers still display their stored price and currency. Android offers confirmation before reassigning an entered amount to a different currency. A prior client without a currency selector must update to submit a new fixed-price offer.
+  The preview, seller history and Marketplace use the device's decimal format for display. The selected currency code and stored amount are preserved. The submission confirmation displays the amount and currency acknowledged by the server for a fixed-price offer.
+- Account display currency (#362) — registration lets users choose PHP, EUR, USD or RON or continue without a preference. Profile saves, reloads or clears the preference on the signed-in personal account. A device locale indicating the Philippines suggests PHP without choosing it. This preference leaves original offer prices intact. Android release and physical acceptance are tracked separately;
 - Order Management — partial/in-progress;
+- B2B delivery mode (#425) — the candidate shows the persisted delivery mode in merchant orders, delivery-partner active missions and mission details. Missing modes display as unavailable. Mission details distinguish an unavailable read from a missing mission and allow a retry. Acceptance and start require a recorded concrete vehicle assignment;
+  Mission details also display the recorded B2B delivery status, including when a concrete vehicle is unavailable. An in-progress delivery with a persisted ID links to authenticated, read-only Live Tracking. Both courier feeds and mission details are scoped to the signed-in account. The legacy mission status category remains in the API for installed clients.
+  Active Deliveries reports unavailable Marketplace orders and B2B missions separately. Each feed can be retried on its own. The combined count and empty state require successful reads from both feeds. The server reports unavailable database reads as errors for both feeds, including a failure to load Marketplace assignment details.
+  Active Deliveries shows the vehicle on Marketplace cards only when the assigned-delivery feed returns both a known vehicle type and a vehicle ID. Owner QA fixtures label this information as a test vehicle. Other cards show when the assignment is unavailable.
+  The B2B Active Deliveries card uses the recorded delivery step, matching Mission Details. The list and detail APIs expose the same recorded transport category and leave the concrete vehicle unavailable. The legacy status category remains available to installed clients.
+  Expanded B2B Orders show the saved pickup and delivery timestamps when present. The status badge reports the recorded outcome for a cancelled or failed delivery. The last row update keeps its own label.
+  STOP and fallback actions describe incident recording. The acknowledgement screen shows that the mission was marked failed after the server saves the incident.
 - Marketplace C1 — **reconciled on 2026-09-12 from `completed` back to `in-progress`** because #362/#364 and current source prove remaining canonical gaps;
+- Community Offer moderation (#364) — the admin screen and server share approval rules for seller declarations and expiry. If a listing expires while an approval audit is saving, the server rolls back the decision and its audit. The moderator can refresh the pending queue and reject the expired offer. An open photo closes if the listing or image disappears from the current queue or the queue becomes unavailable. Physical Android acceptance is tracked in #364;
+  Sellers can select the primary photo in the draft and remove photos before submission. The first photo is the primary one, with the next photo moving into that position after removal. Moderation and saved offer views keep the submitted image order. The existing required photo and moderation checks still apply.
+  In **My community offers**, sellers can expand their saved photos in submission order and retry one unavailable image. The primary photo stays in its stored slot. The history continues to require a fresh read for the current owner.
+  In moderation, the first saved item photo is labeled **Primary photo** in the queue and the full-size preview. Other photos retain their saved number. If the primary image cannot be loaded, the label stays with its original slot.
+  The DROPi-hosted Community Offer photo endpoint serves a rendered WebP preview without embedded device metadata. Existing authorization governs seller, moderator and buyer reads, including earlier DB-hosted photos. This slice changes the response and leaves source records in place.
+  New Community Offer submissions prepare photos before the listing transaction and store oriented WebP copies. An unreadable or oversized photo stops the submission with its position in the draft. Generic audit keeps the action and attribution without the original upload. The listing audit records the offer ID, image count and accepted policy version.
+  Queue data, previews and an unfinished rejection form are scoped to the current reviewer in Android. The server verifies that the reviewer supplied by current clients matches the authenticated account.
+  A rejection reason belongs to the offer selected by that reviewer. Opening another offer's rejection form starts a blank reason. The queue sends one moderation decision at a time. If the decision response cannot be confirmed, the queue hides review actions until a fresh read succeeds. A rejection draft is kept only for an offer that is still pending.
+  Submission and moderation validate the same food disclosure fields. Approval stays disabled when saved ingredients, allergens or storage instructions are incomplete, or when prepared food lacks its use-by or consumption date.
+  In **My community offers**, the seller sees the saved item condition or an unavailable label for a historical value. They can open the food declarations already recorded for their own offer. The card displays the saved ingredients, allergens, storage and applicable use-by information. Required details that were missing remain visibly unavailable. Buyer acknowledgement and moderation operate separately.
+  The buyer's existing approved-offer panel shows the saved description, recognized category and DROPi-hosted photos after a fresh scoped read. The food section keeps its separate declarations and acknowledgement. If the read fails or the offer expires, the panel stops showing the saved content.
 - Passenger Mobility (C1 extension) — **PLANNING CANON / NOT LIVE / FAIL-CLOSED**; merged through PR #478, with execution governed by epic #460 and #453–#459; no delivery verification, driving licence or catalog visibility grants passenger authority;
 - Cooperative Hub (C1 extension) — **CANONICAL PRODUCT DIRECTION / PLANNING ONLY / NOT IMPLEMENTED**; owner-approved through PR #479, with legal, accounting, PSP, seller-of-record, product-category and organization/RBAC gates still required before implementation;
 - COS/C2 — ready/planned; user-facing governed-unavailable scaffolding is not operational completion;
@@ -91,7 +465,7 @@ Key state:
 
 ### M4 — Physical Core / DronePort
 
-`FUTURE`, with prototype Logistics Network UI already present. Static station/fleet/battery/maintenance data are not live authority. #468 protects this truthfulness boundary.
+`FUTURE`. The Logistics Network route shows an unavailable state until #258/#259 provide authoritative station and fleet data. The #468 change removes synthetic operational values and actions from this route. Android release and device acceptance are tracked separately.
 
 ### M5 — Operational Core
 
@@ -103,19 +477,71 @@ Key state:
 
 ## 6. Current high-priority open gaps
 
-- #362 — Marketplace/Profile localization, currency, saved-address/map capture and related experience gaps.
-- #364 — P2P consumable transaction consumer-side safety disclosure/acknowledgement + remaining live acceptance.
+- #362 — PR #510 adds a future-only local calendar for Community Offer expiry and shows the stored expiry date and time in the current owner's history. Pending and approved offers display Expired once the deadline passes. Owners can refresh moderation status in place. The history distinguishes an empty result from a failed or paused read and offers a retry. The server still validates expiry. The standalone test APK has been delivered. Device acceptance, currency and saved-address/map capture remain open.
+  The offer and its photos are rolled back if expiry is reached during the save. The form keeps the draft and refreshes the expiry state so the seller can choose a new date.
+  The existing Close offer action reports when closure cannot be confirmed and refreshes owner history. The row changes to closed after the server acknowledges the request.
+  The server only closes pending or approved offers belonging to the authenticated owner. If moderation has already rejected the offer, history shows the changed status after refresh. A repeated request for an already closed offer acknowledges the saved state without a second closure audit event.
+  The open form and owner history schedule the next clock refresh for the closest visible expiry when it falls before the regular periodic recheck.
+  Closing a pending or approved offer from its history card requires a separate confirmation. The owner can keep the offer without sending a change.
+  A personal saved address can retain an optional foreground GPS point. The private-parcel chooser can apply the text alone or the text and point to one endpoint. An address edit invalidates its old point. Existing clients and text-only entries remain supported. Reference conversion, map-pin selection, address search and physical acceptance remain open.
+  The private-parcel chooser can filter the signed-in account's saved addresses by label or street. The app searches the already loaded address book locally and still requires a separate selection and apply action. External address lookup remains open.
+- #364 — the food panel now records a separate, versioned buyer reading receipt tied to the exact seller declarations. The database stores the receipt and required audit together, with duplicate, account, zone, expiry and personal-session checks. Subject export and buyer/seller erasure cover the new snapshots. Governed acquisition and remaining Android/live acceptance are still open; see [the implementation contract](../docs/implementation/COMMUNITY_FOOD_ACKNOWLEDGEMENT.md).
 - #425 — remove synthetic transport authority such as unknown state becoming `auto`.
+  New B2B position samples report the concrete vehicle as unavailable in Live Tracking and operational evidence. The separately recorded delivery mode remains visible in Delivery stops. Marketplace samples still use the server-authorized recorded vehicle.
+  The #515 candidate shows a recorded courier vehicle or an unavailable state in Mission Radar. A fresh, account-scoped assignment read is required before starting Marketplace GPS. The server independently checks the active order and its recorded vehicle when authenticating the broadcaster. A stopped, mismatched or fallback drone leg supplies no current authority. The saved owner QA fixtures retain their designated scope. Stopping, leaving the screen, backgrounding, or changing sessions ends the watch. The display reports queued updates and clears the sample after stopping. The B2B link opens the existing delivery proof form. Authenticated physical acceptance and the wider #425 criteria remain open.
 - #396 / #426 — map-first live tracking and authoritative private fixed-point/fallback data contract.
-- #468 — Logistics Network prototype/live truthfulness boundary.
+  The Marketplace Live Tracking screen reads the recorded pickup and destination from the active order. The existing assignment rule also supplies a recorded delivery mode when the latest leg matches the assigned courier and in-progress status. The read supplies no asset identifier. A missing, stopped or mismatched assignment shows the mode as unavailable. It loads these stops independently of pilot telemetry. The read is scoped to the current personal C1 session and the recorded customer, merchant or assigned courier. Unrecorded values stay unavailable and a failed read offers a retry. Fixed coordinates, map markers, operational fallback eligibility and physical Android acceptance remain open.
+  The same card can read stored B2B pickup and destination text for an in-progress delivery. A direct personal C1 session must belong to the assigned courier or the store owner. The tracking query returns the two addresses and the recorded B2B delivery mode. Live Tracking labels the saved mode as **Recorded transport** and shows an unavailable state if no mode was saved. The card hides its content when out of focus or rechecking. A concrete vehicle assignment, fixed coordinates and fallback eligibility remain open.
+  An authorized viewer can refresh the recorded stops from the same card after a successful read, including an unavailable result. The card hides previous stop details while checking. The tracking connection is managed separately.
+  The merchant's B2B Orders entry binds the list read to the current personal C1 account. An unavailable read hides the order rows and counts and offers retry. An empty successful read has its own message.
+- #468 — Logistics Network unavailable state; standalone build verified, owner device acceptance pending.
+- #431 — Active Deliveries rechecks both assigned-work feeds on opening, returning to the foreground and pull-to-refresh. Each feed hides its own prior rows during revalidation; both reads must confirm emptiness before showing the global empty state. Authenticated physical acceptance remains open.
 - #258 / #259 — real multimodal fleet registry and availability/assignment/location.
 - #461 — controlled future Express 5 migration; Express major is not routine dependency maintenance.
 - #475 — repository/public metadata still uses obsolete drone-only / `not a marketplace` identity and must be reconciled to current multimodal canon without rewriting historical archives.
-- #476 — `main` is currently unprotected; define and enforce a stable PR/required-check gate without deadlocking path-specific workflows.
+- #476 — the main promotion ruleset is active. Verify applicable checks and record the technical review on the current PR head before merge.
 - #165 — source/live test-role infrastructure exists; owner Android/Phantom acceptance remains explicit.
 - #460 / #453–#459 — Passenger Mobility Phase 0 legal/entity/jurisdiction-pack decisions remain open; runtime and public exposure stay disabled.
 
+### #425 — Marketplace order transport display
+
+The legacy Marketplace order responses now populate the optional assigned vehicle fields from the same authoritative assignment used by current clients. The optional fallback field is null until a fallback contract exists. The required legacy display mode remains for older Android clients.
+
+The courier sees consistent vehicle labels in Mission Radar and Active Deliveries. Both views require a recorded concrete type and asset ID, and owner QA fixtures read **Test vehicle**. Pending or unavailable assignments remain explicit. Mission Radar requires that same evidence before showing **Broadcast Position**. The oldest Marketplace order screens dereference the legacy mode without a null guard, so legacy order DTO retirement requires a compatible installed-client transition. Physical Android acceptance remains open.
+
+The customer delivery list and customer/merchant order details use the nullable `transportAssignment` in the `myOrders` and `myOrderById` responses. A persisted drone ID supplies an active assignment when the recorded leg matches the order state and its assigned courier. The same courier match is required when both records are completed. Missing, stopped, mismatched and fallback assignments show as unavailable. Active customer orders link to authenticated Live Tracking. Older standalone clients still read the legacy fields during the compatibility window. Partner and B2B vehicle authority, the retirement of legacy fields and owner Android acceptance remain open in #425.
+
+PR #511 also distinguishes unavailable Marketplace order reads from successful empty or missing results in My Deliveries, Order Queue, History and customer/merchant order details. The Android screens offer a retry and hide stale counts and order actions when a read fails. The order endpoints report a database outage as unavailable. This change is on the verified #536 standalone baseline above. Authenticated physical acceptance remains open.
+
+Customer order details in the same candidate show loading, unavailable and retry states independently for Verified History and Operational Evidence. Successful reads can show empty evidence. A failed or paused trace hides the proof and its receipt action until the trace can be read again.
+
+Customer and merchant order details support pull-to-refresh for the recorded status and assignment. The customer screen also refreshes Verified History and Operational Evidence in that gesture. Order detail, history and evidence reads use an account-specific cache key. The server verifies that scope against the authenticated account before reading, and still enforces the existing order access rules.
+
+Order Progress shows the recorded status for cancelled, fallback and completed orders. Verified History shows available events for those orders. The shared execution label is In Delivery across transport modes.
+
+Merchant order details show that in-app issue reporting is unavailable. The previous action displayed a confirmation without creating a report. A merchant reporting workflow requires an authorized channel that records the report and confirms receipt.
+
 ## 7. Current truthfulness rules
+
+The #364 disclosure slice uses the existing approved Community Offer read in Marketplace. The food panel displays seller-declared ingredients, allergens, storage and any applicable use-by information. The list and open panel respect the stored expiry while the app is open and on foreground return. A failed Community Offer read has a retry action and is displayed separately from an empty result. A signed-in human customer can explicitly save a reading receipt for the displayed revision; it does not reserve, purchase or certify the offer. Governed acquisition and owner Android verification remain open in #364.
+
+PR #513 rechecks the zone-scoped discovery result when a food panel opens or comes back to the foreground. The panel hides the previous declarations while checking. A paused or failed read can be retried directly in the panel.
+
+The seller's existing Community Offer form lists the requirements still outstanding before submission. It applies the existing food declaration limits, requires use-by information for prepared food and distinguishes a pending currency change. The client checks the same draft when the button is pressed. The server continues to validate the submission and keep it pending until moderation. Full Android acceptance of the seller and moderator roles remains open in #364.
+
+The Community Offer form requires the seller to choose **Item condition**. A new draft or a change of category clears the selection. **Other** remains available as an explicit choice. Moderation receives the existing condition field from the submission.
+
+The form shows the existing occasional Community Offer rules beside the Marketplace posting declarations. Opening or closing the guidance leaves the explicit acknowledgement as the seller's own choice. The guidance follows 04-ZIP Anexa 6B §§3.3–3.3.1 and the C1 positioning resolution.
+
+The approved Community Offer details show the recorded item condition after the current listing is rechecked. Missing or unsupported historical values display as unavailable. The same panel continues to show seller food declarations where applicable.
+
+The seller's **My community offers** history rechecks the signed-in account on return. Cards use readable moderation statuses and show the recorded decision time for approvals and rejections when it is available. While the read runs or fails, prior status and closure actions stay hidden.
+
+The food panel uses a listing-specific filter on the approved, unexpired discovery read. New entries can change the first page without hiding the selected offer. The panel keeps its own expiry and retry state. The selection belongs to the current Marketplace visit, account and zone. Leaving that context clears it.
+
+The food panel confirms that the current listing is still in the food category. Closing the panel via its Close button or Android Back revalidates the Marketplace page. The offer cards wait for the refreshed page, with the established retry state if the read fails.
+
+The Community Offers list also rechecks the current zone on Marketplace focus and when the focused app returns to the foreground. It shows a loading state during refresh so withdrawn offers disappear from the list as soon as the refreshed result arrives.
 
 1. `PROTOTYPE`, `MOCK`, `GOVERNED DATA UNAVAILABLE` and `LIVE` are different states and must never be conflated.
 2. UI existence does not equal backend authority.
@@ -125,6 +551,18 @@ Key state:
 6. Repository metadata/public claims must follow current multimodal canon and must not overstate future C2/C3/Payments/Physical capabilities.
 7. DROPi Cooperative Hub is an approved product direction, not a currently implemented formation, payment, B2B or export service; its capabilities must remain `PLANNING ONLY / NOT IMPLEMENTED` until the gates in `canonical/DROPI_COOPERATIVE_HUB.md` are satisfied.
 8. Passenger Mobility catalog visibility is not operational authority. Company/market/service and partner/person/operator/vehicle gates remain independent, and parcel-delivery authority never unlocks passenger rides.
+
+The #396 telemetry slice distinguishes an authenticated connection from a recent broadcast in Live Tracking and the B2B mission view. A replayed, interrupted or aging sample remains last known, with its timestamp, within the current session. A session switch hides the previous telemetry and closes its socket. Live Tracking uses an explicit order or B2B target, offers a retry when offline, and moves raw coordinates into tracking details. The server continues streaming authenticated positions and leaves arrival estimates and proximity alerts unavailable until #426 supplies a verified destination. Tracking shows the unavailable estimate alongside a live position. The map, recorded mission endpoints and fallback eligibility remain open in #396/#426.
+
+B2B mission supervision reports connection attempts and pilot interruptions alongside the last received sample. It offers Retry tracking when a recorded tracking target is offline and no connection attempt is running.
+
+PR #514 bounds a connection attempt that receives no authentication acknowledgement. After 15 seconds, Live Tracking returns to a retryable state and reports the timeout. The last known position stays labelled within the current session.
+
+The subscriber closes its connection when its route loses focus or the app goes to the background. Returning to the focused route reauthenticates and requires a fresh broadcast before marking a position live.
+
+Live Tracking distinguishes the departure of the last connected broadcaster from a viewer connection failure. The screen keeps any saved observation as last known, clears live ETA and waits for a new broadcast from the same authorized stream.
+
+The tracking server publishes and caches a position only after telemetry persistence. Samples that finish after the sending socket closes or after a newer published position do not return a stream to live.
 
 ## 8. Audit status
 
@@ -144,7 +582,7 @@ No replacement product-completion percentage is canonical yet; use phase/capabil
 
 ## 9. Repository governance state
 
-- `main` was observed as unprotected during the audit; #476 owns branch/ruleset enforcement.
+- GitHub activated [ruleset #28746677](https://github.com/caliofmarian-ai/dropi-mobile/rules/28746677) on 2026-12-04. It requires a pull request with a current base and the GitHub Actions check `Run DROPi test suites` (app ID `15368`), blocks deletion and force pushes, and has no bypass actors. The single-maintainer workflow requires a technical review recorded on the PR head. Its configured external approval count is zero. [Deployment](../DEPLOYMENT.md#5-protecția-promovării-în-main-476) covers review evidence, rule verification and recovery.
 - The repository description still reflects obsolete drone-only / `not a marketplace` wording; #475 owns current public repository identity.
 - Historical recovered packages may retain their original wording for provenance; they are not current product truth.
 - Issue/PR status must not substitute for source evidence when the two have drifted; reconcile explicitly (as done for Marketplace #71).

@@ -2,26 +2,31 @@
  * Merchant Orders Screen — Sprint E++
  *
  * Real-time B2B delivery list with status filters, tracking codes,
- * expandable detail with delivery timeline, pilot info, and webhook status.
+ * expandable details with recorded delivery times.
  */
 import { useState, useCallback } from "react";
 import { Text, View, TouchableOpacity, ScrollView, RefreshControl, ActivityIndicator, FlatList } from "react-native";
 import { useRouter } from "expo-router";
+import { useIsFocused } from "@react-navigation/native";
 import { ScreenContainer } from "@/components/screen-container";
+import { useDropiAuth } from "@/lib/auth-context";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
+import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
+import { B2B_DELIVERY_STATUS_LABELS, isB2bDeliveryInProgress } from "@/shared/b2b-delivery-status";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 
-type DeliveryStatus = "pending" | "assigned" | "pickup_enroute" | "picked_up" | "in_transit" | "delivered" | "cancelled" | "failed";
+type DeliveryStatus = keyof typeof B2B_DELIVERY_STATUS_LABELS;
 
 const STATUS_CONFIG: Record<DeliveryStatus, { label: string; color: string; icon: string }> = {
-  pending: { label: "Pending", color: "#F59E0B", icon: "⏳" },
-  assigned: { label: "Assigned", color: "#3B82F6", icon: "👤" },
-  pickup_enroute: { label: "En Route to Pickup", color: "#8B5CF6", icon: "🚗" },
-  picked_up: { label: "Picked Up", color: "#6366F1", icon: "📦" },
-  in_transit: { label: "In Transit", color: "#0a7ea4", icon: "🚁" },
-  delivered: { label: "Delivered", color: "#22C55E", icon: "✓" },
-  cancelled: { label: "Cancelled", color: "#6B7280", icon: "✗" },
-  failed: { label: "Failed", color: "#EF4444", icon: "⚠" },
+  pending: { label: B2B_DELIVERY_STATUS_LABELS.pending, color: "#F59E0B", icon: "⏳" },
+  assigned: { label: B2B_DELIVERY_STATUS_LABELS.assigned, color: "#3B82F6", icon: "👤" },
+  pickup_enroute: { label: B2B_DELIVERY_STATUS_LABELS.pickup_enroute, color: "#8B5CF6", icon: "↗" },
+  picked_up: { label: B2B_DELIVERY_STATUS_LABELS.picked_up, color: "#6366F1", icon: "📦" },
+  in_transit: { label: B2B_DELIVERY_STATUS_LABELS.in_transit, color: "#0a7ea4", icon: "→" },
+  delivered: { label: B2B_DELIVERY_STATUS_LABELS.delivered, color: "#22C55E", icon: "✓" },
+  cancelled: { label: B2B_DELIVERY_STATUS_LABELS.cancelled, color: "#6B7280", icon: "✗" },
+  failed: { label: B2B_DELIVERY_STATUS_LABELS.failed, color: "#EF4444", icon: "⚠" },
 };
 
 const FILTER_OPTIONS: { value: DeliveryStatus | "all"; label: string }[] = [
@@ -34,23 +39,59 @@ const FILTER_OPTIONS: { value: DeliveryStatus | "all"; label: string }[] = [
 
 export default function MerchantOrdersScreen() {
   const router = useRouter();
+  const { user, token, loading, isDemo, isPhantom } = useDropiAuth();
+  const canReadOrders = user?.channel === "C1" && user.dropiRole === "merchant" && !!token && !isDemo && !isPhantom;
+  if (!loading && canReadOrders) {
+    return <MerchantOrders key={user.id} viewerId={user.id} />;
+  }
+  return (
+    <ScreenContainer>
+      <View className="flex-1 items-center justify-center px-6 gap-3">
+        {loading ? <ActivityIndicator size="large" /> : (
+          <Text className="text-muted text-center">Sign in with your merchant account to view B2B orders.</Text>
+        )}
+        <TouchableOpacity onPress={() => safeGoBack(router)}>
+          <Text className="text-primary">← Back</Text>
+        </TouchableOpacity>
+      </View>
+    </ScreenContainer>
+  );
+}
+
+function MerchantOrders({ viewerId }: { viewerId: number }) {
+  const router = useRouter();
+  const isFocused = useIsFocused();
   const [statusFilter, setStatusFilter] = useState<DeliveryStatus | "all">("all");
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const deliveriesQuery = trpc.b2bDelivery.list.useQuery(
-    statusFilter === "all" ? undefined : { status: statusFilter },
-    { refetchInterval: 15000 } // Auto-refresh every 15s
+    { viewerId, status: statusFilter === "all" ? undefined : statusFilter },
+    {
+      enabled: isFocused,
+      gcTime: 0,
+      staleTime: 0,
+      refetchOnMount: "always",
+      refetchInterval: isFocused ? 15000 : false,
+      networkMode: "always",
+      retry: false,
+      trpc: { abortOnUnmount: true },
+    },
   );
 
-  const onRefresh = useCallback(async () => {
+  const { isSuccess, isPaused, isError, isFetching, refetch } = deliveriesQuery;
+  const refresh = useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]);
+  const onPullRefresh = useCallback(async () => {
     setRefreshing(true);
-    await deliveriesQuery.refetch();
-    setRefreshing(false);
-  }, []);
-
-  const deliveries = deliveriesQuery.data?.deliveries || [];
-  const total = deliveriesQuery.data?.total || 0;
+    try {
+      await refetch({ cancelRefetch: false });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refetch]);
+  useRefreshOnForeground(isFocused, refresh);
+  const orders = isSuccess && !isPaused ? deliveriesQuery.data : undefined;
+  const deliveries = orders?.deliveries ?? [];
 
   // Stats
   const activeCount = deliveries.filter((d) => ["assigned", "pickup_enroute", "picked_up", "in_transit"].includes(d.status)).length;
@@ -62,12 +103,14 @@ export default function MerchantOrdersScreen() {
     const isExpanded = expandedId === item.id;
 
     return (
-      <TouchableOpacity
-        activeOpacity={0.7}
-        onPress={() => setExpandedId(isExpanded ? null : item.id)}
-        style={{ marginBottom: 8 }}
-      >
-        <View className="bg-surface border border-border rounded-xl p-4">
+      <View style={{ marginBottom: 8 }}>
+        <TouchableOpacity
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: isExpanded }}
+          onPress={() => setExpandedId(isExpanded ? null : item.id)}
+          className="bg-surface border border-border rounded-xl p-4"
+        >
           {/* Header Row */}
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center flex-1">
@@ -99,9 +142,9 @@ export default function MerchantOrdersScreen() {
           </View>
 
           {/* Bottom Row */}
-          <View className="flex-row items-center justify-between mt-3 pt-2 border-t border-border/50">
+          <View className="flex-row flex-wrap items-center justify-between gap-2 mt-3 pt-2 border-t border-border/50">
             <Text className="text-xs text-muted">
-              {item.deliveryMode === "drone" ? "🚁 Drone" : item.deliveryMode === "terrestrial" ? "🚗 Terrestrial" : "📦 " + (item.deliveryMode || "Auto")}
+              {b2bDeliveryModeLabel(item.deliveryMode)}
             </Text>
             <Text className="text-xs text-muted">
               {item.quotedPrice ? `${item.quotedPrice} ${item.currency || "RON"}` : "—"}
@@ -114,20 +157,17 @@ export default function MerchantOrdersScreen() {
           {/* Expanded Detail */}
           {isExpanded && (
             <View className="mt-3 pt-3 border-t border-border">
-              {/* Delivery Timeline */}
-              <Text className="text-xs font-semibold text-foreground mb-2">Delivery Timeline</Text>
+              <Text className="text-xs font-semibold text-foreground mb-2">Recorded delivery times</Text>
               <View className="gap-1.5 mb-3">
-                {getTimeline(item).map((step, i) => (
-                  <View key={i} className="flex-row items-center">
-                    <View style={{
-                      width: 16, height: 16, borderRadius: 8,
-                      backgroundColor: step.completed ? config.color + "30" : "#E5E7EB",
-                      alignItems: "center", justifyContent: "center", marginRight: 8,
-                    }}>
-                      {step.completed && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: config.color }} />}
-                    </View>
-                    <Text className={`text-xs ${step.completed ? "text-foreground" : "text-muted"}`}>{step.label}</Text>
-                    {step.time && <Text className="text-xs text-muted ml-auto">{step.time}</Text>}
+                {([
+                  ["Order received", item.createdAt],
+                  ["Pickup", item.actualPickupAt],
+                  ["Delivery", item.actualDeliveryAt],
+                  ["Last updated", item.updatedAt],
+                ] as const).map(([label, at]) => (
+                  <View key={label} className="flex-row flex-wrap justify-between gap-x-3">
+                    <Text className="text-xs text-muted">{label}</Text>
+                    <Text className="text-xs text-foreground">{at ? new Date(at).toLocaleString() : "Not recorded"}</Text>
                   </View>
                 ))}
               </View>
@@ -144,19 +184,22 @@ export default function MerchantOrdersScreen() {
                 </View>
               )}
 
-              {/* Timestamps */}
-              <View className="flex-row justify-between">
-                <Text className="text-xs text-muted">Created</Text>
-                <Text className="text-xs text-foreground">{new Date(item.createdAt).toLocaleString()}</Text>
-              </View>
-              <View className="flex-row justify-between mt-1">
-                <Text className="text-xs text-muted">Last Updated</Text>
-                <Text className="text-xs text-foreground">{new Date(item.updatedAt).toLocaleString()}</Text>
-              </View>
             </View>
           )}
-        </View>
-      </TouchableOpacity>
+        </TouchableOpacity>
+        {isB2bDeliveryInProgress(item.status) && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            className="mt-2 self-start rounded-lg border border-border px-3 py-2"
+            onPress={() => router.push({
+              pathname: "/pilot/live-tracking",
+              params: { deliveryId: String(item.id), target: "b2b" },
+            })}
+          >
+            <Text className="text-sm font-semibold text-primary">Open live tracking</Text>
+          </TouchableOpacity>
+        )}
+      </View>
     );
   };
 
@@ -169,11 +212,11 @@ export default function MerchantOrdersScreen() {
             <Text className="text-primary text-base">← Back</Text>
           </TouchableOpacity>
           <Text className="text-lg font-bold text-foreground flex-1">B2B Orders</Text>
-          <Text className="text-xs text-muted">{total} total</Text>
+          {orders && <Text className="text-xs text-muted">{orders.total} total</Text>}
         </View>
 
         {/* Stats Row */}
-        <View className="flex-row px-4 gap-2 mb-3">
+        {orders && <View className="flex-row px-4 gap-2 mb-3">
           <View className="flex-1 bg-primary/10 rounded-xl p-3 items-center">
             <Text style={{ fontSize: 18, fontWeight: "700", color: "#0a7ea4" }}>{activeCount}</Text>
             <Text className="text-xs text-muted">Active</Text>
@@ -186,7 +229,7 @@ export default function MerchantOrdersScreen() {
             <Text style={{ fontSize: 18, fontWeight: "700", color: "#EF4444" }}>{failedCount}</Text>
             <Text className="text-xs text-muted">Failed</Text>
           </View>
-        </View>
+        </View>}
 
         {/* Status Filter */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} className="px-4 mb-3" contentContainerStyle={{ gap: 6 }}>
@@ -211,7 +254,14 @@ export default function MerchantOrdersScreen() {
         </ScrollView>
 
         {/* Delivery List */}
-        {deliveriesQuery.isLoading ? (
+        {isError || isPaused ? (
+          <View className="flex-1 items-center justify-center px-6 gap-3">
+            <Text className="text-muted text-center">B2B orders unavailable.</Text>
+            <TouchableOpacity accessibilityRole="button" onPress={refresh} disabled={isFetching}>
+              <Text className="text-primary font-semibold">Retry orders</Text>
+            </TouchableOpacity>
+          </View>
+        ) : !orders ? (
           <View className="flex-1 items-center justify-center">
             <ActivityIndicator size="large" />
             <Text className="text-muted text-sm mt-2">Loading orders...</Text>
@@ -232,32 +282,10 @@ export default function MerchantOrdersScreen() {
             renderItem={renderDeliveryItem}
             keyExtractor={(item) => String(item.id)}
             contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onPullRefresh} />}
           />
         )}
       </View>
     </ScreenContainer>
   );
-}
-
-/** Generate timeline steps based on delivery status */
-function getTimeline(delivery: { status: string; createdAt: string; updatedAt: string }) {
-  const statusOrder: DeliveryStatus[] = ["pending", "assigned", "pickup_enroute", "picked_up", "in_transit", "delivered"];
-  const currentIndex = statusOrder.indexOf(delivery.status as DeliveryStatus);
-  const isFailed = delivery.status === "failed" || delivery.status === "cancelled";
-
-  const steps = [
-    { label: "Order Received", completed: true, time: new Date(delivery.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) },
-    { label: "Pilot Assigned", completed: currentIndex >= 1 || isFailed },
-    { label: "En Route to Pickup", completed: currentIndex >= 2 },
-    { label: "Package Picked Up", completed: currentIndex >= 3 },
-    { label: "In Transit", completed: currentIndex >= 4 },
-    { label: "Delivered", completed: currentIndex >= 5 },
-  ];
-
-  if (isFailed) {
-    steps.push({ label: delivery.status === "cancelled" ? "Cancelled" : "Failed", completed: true, time: new Date(delivery.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
-  }
-
-  return steps;
 }

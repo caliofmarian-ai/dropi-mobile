@@ -1,10 +1,16 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
+import { TRPCClientError } from "@trpc/client";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
+import { useDropiAuth } from "@/lib/auth-context";
 import {
   clearMarketplaceCart,
+  finishMarketplaceCheckoutAttempt,
+  getMarketplaceCheckoutAttempt,
+  readMarketplaceCheckoutAttempt,
+  refreshMarketplaceCartPrices,
   removeMarketplaceCartItem,
   setMarketplaceCartQuantity,
   useMarketplaceCart,
@@ -16,35 +22,159 @@ export default function CartScreen() {
   const colors = useColors();
   const router = useRouter();
   const cart = useMarketplaceCart();
+  const { user, loading, token, isDemo, isPhantom, isCurrentSession } = useDropiAuth();
+  const viewerId = !loading && token && !isDemo && !isPhantom && user?.channel === "C1" && user.dropiRole === "customer"
+    ? user.id
+    : undefined;
+  const currentViewer = useRef(viewerId);
+  const cartActionInFlight = useRef(false);
+  const [checkoutAttempt, setCheckoutAttempt] = useState<{ viewerId: number; available: boolean } | null>(null);
   const [deliveryAddress, setDeliveryAddress] = useState("");
-  const placeOrder = trpc.operations.placeOrder.useMutation();
+  const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const [isCheckingReceipt, setIsCheckingReceipt] = useState(false);
+  useLayoutEffect(() => {
+    currentViewer.current = viewerId;
+    let active = true;
+    if (viewerId != null) {
+      const showAttempt = (available: boolean) => {
+        if (active && !cartActionInFlight.current && isCurrentSession(token)) {
+          setCheckoutAttempt({ viewerId, available });
+        }
+      };
+      void readMarketplaceCheckoutAttempt(viewerId)
+        .then((id) => showAttempt(id !== null), () => showAttempt(true));
+    }
+    return () => {
+      active = false;
+      currentViewer.current = undefined;
+    };
+  }, [isCurrentSession, token, viewerId]);
+  const placeOrder = trpc.operations.placeOrderWithRecovery.useMutation();
+  const utils = trpc.useUtils();
 
   const first = cart.items[0];
-  const oneCurrency = cart.items.every((item) => item.currency === first?.currency);
+  const oneCurrency = cart.items.every((item) => item.currency.toUpperCase() === first?.currency.toUpperCase());
   const displaySubtotal = useMemo(
     () => cart.items.reduce((sum, item) => sum + item.unitPriceDisplay * item.quantity, 0),
     [cart.items],
   );
 
+  function isCurrentCheckoutSession() {
+    return viewerId != null && currentViewer.current === viewerId && isCurrentSession(token);
+  }
+
+  function openCheckoutOrder(orderId: number) {
+    if (isCurrentCheckoutSession()) router.replace(`/order/${orderId}`);
+  }
+
+  async function handleCheckPreviousOrder() {
+    if (viewerId == null || cartActionInFlight.current || !isCurrentCheckoutSession()) return;
+    cartActionInFlight.current = true;
+    setIsCheckingReceipt(true);
+    try {
+      const id = await readMarketplaceCheckoutAttempt(viewerId);
+      if (!isCurrentCheckoutSession()) return;
+      if (id === null) {
+        setCheckoutAttempt({ viewerId, available: false });
+        Alert.alert("No checkout to check", "There is no saved checkout attempt for this account on this device.");
+        return;
+      }
+      const receipt = await utils.operations.myMarketplaceCheckoutReceipt.fetch(
+        { id, viewerId },
+        { staleTime: 0, retry: false, networkMode: "always" },
+      );
+      if (!isCurrentCheckoutSession()) return;
+      if (receipt === null) {
+        Alert.alert("No order confirmed yet", "Check again shortly or use Place order to retry the same checkout.");
+        return;
+      }
+      Alert.alert("Previous order found", "Open the saved order to see its current status.", [
+        { text: "View order", onPress: () => openCheckoutOrder(receipt.orderId) },
+      ]);
+    } catch {
+      if (isCurrentCheckoutSession()) {
+        Alert.alert("Could not check previous order", "Tap Check previous order to try again.");
+      }
+    } finally {
+      cartActionInFlight.current = false;
+      setIsCheckingReceipt(false);
+    }
+  }
+
   async function handleCheckout() {
-    if (!first || cart.items.length === 0) return;
+    if (!first || cartActionInFlight.current || viewerId == null || !isCurrentCheckoutSession()) return;
     if (deliveryAddress.trim().length < 3) {
       Alert.alert("Delivery address required", "Enter the actual delivery address before placing the order.");
       return;
     }
+    cartActionInFlight.current = true;
+    setIsCheckingOut(true);
     try {
+      const attemptId = await getMarketplaceCheckoutAttempt(viewerId);
+      if (!isCurrentCheckoutSession()) return;
+      setCheckoutAttempt({ viewerId, available: true });
       const result = await placeOrder.mutateAsync({
+        checkoutAttempt: { id: attemptId, viewerId },
         storeId: first.storeId,
         zone: first.zone,
         deliveryAddress: deliveryAddress.trim(),
-        items: cart.items.map((item) => ({ productId: item.productId, quantity: item.quantity })),
+        items: cart.items.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          acceptedPrice: { minor: Math.round(item.unitPriceDisplay * 100), currency: item.currency },
+        })),
       });
-      await clearMarketplaceCart();
-      Alert.alert("Order placed", "The order is now INITIATED and waiting for merchant validation.", [
-        { text: "View order", onPress: () => router.replace(`/order/${result.orderId}` as any) },
-      ]);
+      if (!isCurrentCheckoutSession()) return;
+
+      let cartKept = true;
+      try {
+        if (!result.recovery || result.recovery.cartMatches) {
+          cartKept = !await clearMarketplaceCart(cart.items);
+        }
+        await finishMarketplaceCheckoutAttempt(viewerId, attemptId);
+        if (isCurrentCheckoutSession()) setCheckoutAttempt({ viewerId, available: false });
+      } catch {
+        // Keep the durable attempt if local cleanup fails after a saved order.
+      }
+      if (!isCurrentCheckoutSession()) return;
+      Alert.alert(
+        result.recovery ? "Previous order confirmed" : "Order placed",
+        cartKept
+          ? "Your current cart was kept. Open the saved order to check its status."
+          : "Open the saved order to check its status.",
+        [{ text: "View order", onPress: () => openCheckoutOrder(result.orderId) }],
+      );
     } catch (error) {
-      Alert.alert("Order could not be placed", error instanceof Error ? error.message : "Checkout failed.");
+      if (!isCurrentCheckoutSession()) return;
+      if (!(error instanceof TRPCClientError) || error.data?.code !== "CONFLICT") {
+        if (error instanceof TRPCClientError && error.data?.code === "NOT_FOUND") {
+          Alert.alert("Checkout temporarily unavailable", "Try placing the order again shortly.");
+        } else if (error instanceof TRPCClientError && (!error.data?.code || error.data.code === "INTERNAL_SERVER_ERROR")) {
+          Alert.alert("Checkout not confirmed", "Use Check previous order to see whether it was saved.");
+        } else {
+          Alert.alert("Order could not be placed", error instanceof Error ? error.message : "Checkout failed.");
+        }
+        return;
+      }
+      try {
+        const refreshedItems = await Promise.all(cart.items.map(async (item) => {
+          const product = await utils.product.getById.fetch({ id: item.productId, zone: item.zone }, { staleTime: 0 });
+          if (!product || product.storeId !== item.storeId) {
+            throw new Error(`${item.name} is unavailable. Remove it from the cart to continue.`);
+          }
+          return { ...item, currency: product.currency, unitPriceDisplay: Number(product.price), stock: product.stock };
+        }));
+        if (!isCurrentCheckoutSession()) return;
+        await refreshMarketplaceCartPrices(cart.items, refreshedItems);
+        if (!isCurrentCheckoutSession()) return;
+        Alert.alert("Prices updated", "Review the updated prices in your cart, then tap Place order again.");
+      } catch (refreshError) {
+        if (!isCurrentCheckoutSession()) return;
+        Alert.alert("Prices could not be refreshed", refreshError instanceof Error ? refreshError.message : "Try again.");
+      }
+    } finally {
+      cartActionInFlight.current = false;
+      setIsCheckingOut(false);
     }
   }
 
@@ -57,6 +187,20 @@ export default function CartScreen() {
           </TouchableOpacity>
           <Text style={{ fontSize: 22, fontWeight: "800", color: colors.foreground, marginLeft: 16 }}>Cart ({cart.items.length})</Text>
         </View>
+
+        {viewerId != null && checkoutAttempt?.viewerId === viewerId && checkoutAttempt.available && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ busy: isCheckingReceipt, disabled: isCheckingReceipt || isCheckingOut }}
+            disabled={isCheckingReceipt || isCheckingOut}
+            onPress={() => void handleCheckPreviousOrder()}
+            style={{ marginHorizontal: 20, marginTop: 16, minHeight: 44, justifyContent: "center" }}
+          >
+            <Text style={{ color: colors.primary, fontWeight: "600" }}>
+              {isCheckingReceipt ? "Checking previous order…" : "Check previous order"}
+            </Text>
+          </TouchableOpacity>
+        )}
 
         {!cart.hydrated ? (
           <ActivityIndicator style={{ marginTop: 40 }} />
@@ -80,16 +224,17 @@ export default function CartScreen() {
                       <Text style={{ fontSize: 12, color: colors.primary, marginTop: 3 }}>{item.currency} {item.unitPriceDisplay.toFixed(2)} each</Text>
                       <Text style={{ fontSize: 10, color: colors.muted, marginTop: 3 }}>Displayed price only; server revalidates price and stock at checkout.</Text>
                     </View>
-                    <TouchableOpacity onPress={() => void removeMarketplaceCartItem(item.productId)}>
+                    <TouchableOpacity disabled={isCheckingOut} onPress={() => void removeMarketplaceCartItem(item.productId)}>
                       <Text style={{ fontSize: 18, color: colors.error }}>✕</Text>
                     </TouchableOpacity>
                   </View>
                   <View style={{ flexDirection: "row", alignItems: "center", marginTop: 12 }}>
-                    <TouchableOpacity onPress={() => void setMarketplaceCartQuantity(item.productId, Math.max(0, item.quantity - 1))} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}>
+                    <TouchableOpacity disabled={isCheckingOut} onPress={() => void setMarketplaceCartQuantity(item.productId, Math.max(0, item.quantity - 1))} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}>
                       <Text style={{ color: colors.foreground, fontSize: 18 }}>−</Text>
                     </TouchableOpacity>
                     <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 16, marginHorizontal: 14 }}>{item.quantity}</Text>
                     <TouchableOpacity
+                      disabled={isCheckingOut}
                       onPress={() => void setMarketplaceCartQuantity(item.productId, item.quantity + 1).catch((error) => Alert.alert("Quantity unavailable", error instanceof Error ? error.message : "Cannot update quantity."))}
                       style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}
                     >
@@ -119,7 +264,7 @@ export default function CartScreen() {
                 <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 10 }}>
                   <Text style={{ fontSize: 13, color: colors.muted }}>Displayed product subtotal</Text>
                   <Text style={{ fontSize: 13, color: colors.foreground }}>
-                    {oneCurrency && first ? `${first.currency} ${displaySubtotal.toFixed(2)}` : "Revalidated by server"}
+                    {oneCurrency && first ? `${first.currency} ${displaySubtotal.toFixed(2)}` : "Use one currency per order"}
                   </Text>
                 </View>
                 <Text style={{ fontSize: 11, color: colors.muted, marginTop: 10 }}>No delivery fee or delivery time is invented in the cart. The canonical order service calculates authoritative product totals from current database values.</Text>
@@ -133,12 +278,12 @@ export default function CartScreen() {
         <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.background, borderTopWidth: 0.5, borderTopColor: colors.border, paddingHorizontal: 20, paddingVertical: 16, paddingBottom: 34 }}>
           <TouchableOpacity
             onPress={() => void handleCheckout()}
-            disabled={placeOrder.isPending || deliveryAddress.trim().length < 3}
-            style={{ backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 16, alignItems: "center", opacity: placeOrder.isPending || deliveryAddress.trim().length < 3 ? 0.5 : 1 }}
+            disabled={isCheckingOut || isCheckingReceipt || viewerId == null || !oneCurrency || deliveryAddress.trim().length < 3}
+            style={{ backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 16, alignItems: "center", opacity: isCheckingOut || isCheckingReceipt || viewerId == null || !oneCurrency || deliveryAddress.trim().length < 3 ? 0.5 : 1 }}
           >
-            {placeOrder.isPending ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 16 }}>Place order</Text>}
+            {isCheckingOut ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 16 }}>Place order</Text>}
           </TouchableOpacity>
-          <Text style={{ fontSize: 10, color: colors.muted, textAlign: "center", marginTop: 8 }}>C1 checkout → canonical `operations.placeOrder`</Text>
+          {viewerId == null && <Text style={{ color: colors.muted, textAlign: "center", marginTop: 8 }}>Sign in as a customer to place orders.</Text>}
         </View>
       )}
     </ScreenContainer>

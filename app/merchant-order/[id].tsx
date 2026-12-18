@@ -1,8 +1,13 @@
-import { Text, View, ScrollView, TouchableOpacity, Alert } from "react-native";
+import { useCallback } from "react";
+import { Text, View, ScrollView, TouchableOpacity, Alert, RefreshControl } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
+import { MarketplaceOrderHistory } from "@/components/marketplace-order-history";
+import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { useColors } from "@/hooks/use-colors";
-import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
+import { useDropiAuth } from "@/lib/auth-context";
+import { DELIVERY_MODE_INFO, formatMarketplaceOrderStops, formatRecordedPackageWeight } from "@/lib/marketplace-data";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/shared/types";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
@@ -18,36 +23,60 @@ export default function MerchantOrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useColors();
+  const { user } = useDropiAuth();
   const orderId = Number(id);
+  const viewerId = user?.id;
+  const canReadOrder = viewerId != null && Number.isSafeInteger(orderId) && orderId > 0;
   const orderQuery = trpc.operations.myOrderById.useQuery(
-    { id: orderId },
-    { enabled: Number.isFinite(orderId) },
+    { id: orderId, viewerId },
+    { enabled: canReadOrder },
   );
   const order = orderQuery.data;
-  const transitionOrder = trpc.operations.transitionOrder.useMutation({
-    onSuccess: async () => {
-      await orderQuery.refetch();
-    },
-  });
+  const unavailable = orderQuery.isError || orderQuery.isPaused;
+  const showOrderFeedback = canReadOrder && (unavailable || orderQuery.isPending);
+  const canReadTimeline = canReadOrder && orderQuery.isSuccess && !unavailable &&
+    user?.dropiRole === "merchant" && order?.merchantId === viewerId;
+  const timelineQuery = trpc.operations.myOrderTimeline.useQuery(
+    { orderId, viewerId },
+    { enabled: canReadTimeline },
+  );
 
-  if (orderQuery.isLoading) {
+  const { refetch: refetchOrder } = orderQuery;
+  const { refetch: refetchTimeline } = timelineQuery;
+  const refreshOrder = useCallback(async () => {
+    await Promise.all([
+      refetchOrder({ cancelRefetch: false }),
+      canReadTimeline ? refetchTimeline({ cancelRefetch: false }) : undefined,
+    ]);
+  }, [refetchOrder, refetchTimeline, canReadTimeline]);
+  const transitionOrder = trpc.operations.transitionOrder.useMutation({ onSuccess: refreshOrder });
+
+  useRefreshOnForeground(canReadOrder, refreshOrder);
+
+  if (!canReadOrder || showOrderFeedback || !order) {
     return (
       <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center">
-        <Text className="text-muted">Loading order...</Text>
-      </ScreenContainer>
-    );
-  }
-
-  if (!order) {
-    return (
-      <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center">
-        <Text className="text-muted">Order not found</Text>
+        {showOrderFeedback ? (
+          <MarketplaceOrderReadFeedback
+            loading={!unavailable || orderQuery.isFetching}
+            unavailableMessage="Order details unavailable"
+            onRetry={refreshOrder}
+          />
+        ) : (
+          <Text className="text-muted">Order not found</Text>
+        )}
+        <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center px-4" onPress={() => safeGoBack(router)}>
+          <Text className="text-primary">Back</Text>
+        </TouchableOpacity>
       </ScreenContainer>
     );
   }
 
   const currentStatus = order.status;
-  const modeInfo = DELIVERY_MODE_INFO[order.deliveryMode];
+  const isClosed = currentStatus === "completed" || currentStatus === "cancelled";
+  const stops = formatMarketplaceOrderStops(order);
+  const assignment = order.transportAssignment;
+  const modeInfo = assignment ? DELIVERY_MODE_INFO[assignment.deliveryMode] : null;
 
   const handleValidateOrder = async () => {
     try {
@@ -76,13 +105,12 @@ export default function MerchantOrderDetailScreen() {
     }
   };
 
-  const handleReportIssue = () => {
-    Alert.alert("Report Issue", "Issue has been reported to the operations team.");
-  };
-
   return (
     <ScreenContainer edges={["top", "bottom", "left", "right"]}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 40 }}
+        refreshControl={<RefreshControl refreshing={orderQuery.isFetching || timelineQuery.isFetching} onRefresh={refreshOrder} />}
+      >
         {/* Header */}
         <View className="px-4 pt-4 pb-3 flex-row items-center">
           <TouchableOpacity onPress={() => safeGoBack(router)} className="mr-3 p-2">
@@ -101,29 +129,36 @@ export default function MerchantOrderDetailScreen() {
               </Text>
             </View>
           </View>
-          <Text className="text-sm text-muted">Delivery to: {order.deliveryAddress}</Text>
+          <Text className="text-sm text-muted">Pickup from: {stops.pickup}</Text>
+          <Text className="text-sm text-muted mt-1">Delivery to: {stops.destination}</Text>
         </View>
 
-        {/* Delivery Mode Info */}
-        <View className="mx-4 mb-4" style={{ backgroundColor: modeInfo.color + "10", borderRadius: 14, padding: 14, borderWidth: 1, borderColor: modeInfo.color + "30" }}>
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <Text style={{ fontSize: 22 }}>{modeInfo.icon}</Text>
-            <View style={{ marginLeft: 10, flex: 1 }}>
-              <Text style={{ fontSize: 14, fontWeight: "700", color: modeInfo.color }}>Delivery Mode: {modeInfo.label}</Text>
-              <Text style={{ fontSize: 11, color: colors.muted }}>{modeInfo.description}</Text>
+        <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
+          <Text className="text-sm font-semibold text-foreground mb-2">Delivery mode</Text>
+          {assignment && modeInfo ? (
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <Text style={{ fontSize: 22 }}>{VEHICLE_ICONS[assignment.vehicleType]}</Text>
+              <View style={{ marginLeft: 10, flex: 1 }}>
+                <Text style={{ fontSize: 14, fontWeight: "700", color: modeInfo.color }}>{modeInfo.label}</Text>
+                <Text style={{ fontSize: 11, color: colors.muted }}>Recorded vehicle: {assignment.vehicleId}</Text>
+              </View>
             </View>
-          </View>
-          {order.vehicleType && (
-            <View style={{ flexDirection: "row", alignItems: "center", marginTop: 8, paddingTop: 8, borderTopWidth: 0.5, borderTopColor: colors.border }}>
-              <Text style={{ fontSize: 16 }}>{VEHICLE_ICONS[order.vehicleType]}</Text>
-              <Text style={{ fontSize: 11, color: colors.foreground, marginLeft: 6 }}>Assigned Vehicle: {order.vehicleType.toUpperCase()}</Text>
-            </View>
+          ) : (
+            <Text className="text-sm text-muted">Transport assignment unavailable</Text>
           )}
         </View>
 
+        {canReadTimeline && (
+          <MarketplaceOrderHistory
+            events={timelineQuery.isSuccess && !timelineQuery.isPaused ? timelineQuery.data.events : undefined}
+            loading={!timelineQuery.isPaused && (timelineQuery.isPending || timelineQuery.isFetching)}
+            onRetry={() => { void refetchTimeline({ cancelRefetch: false }); }}
+          />
+        )}
+
         {/* Items */}
         <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
-          <Text className="text-base font-semibold text-foreground mb-2">Items to Prepare</Text>
+          <Text className="text-base font-semibold text-foreground mb-2">{isClosed ? "Items" : "Items to Prepare"}</Text>
           {order.items.map((item, idx) => (
             <View key={idx} className="flex-row justify-between py-2 border-b border-border">
               <Text className="text-sm text-foreground">{item.quantity}x {item.name}</Text>
@@ -132,34 +167,24 @@ export default function MerchantOrderDetailScreen() {
           ))}
           <View className="flex-row justify-between mt-3">
             <Text className="text-sm text-muted">Package Weight</Text>
-            <Text className="text-sm font-medium text-foreground">{order.packageWeight} kg</Text>
+            <Text className="text-sm font-medium text-foreground">{formatRecordedPackageWeight(order.packageWeight)}</Text>
           </View>
         </View>
 
-        {/* Packaging Instructions based on delivery mode */}
-        <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
-          <Text className="text-sm font-semibold text-foreground mb-2">Instructions Packaging</Text>
-          {order.deliveryMode === "drone" ? (
-            <View className="gap-1.5">
-              <Text className="text-xs text-muted">• Package must be secured for flight (vibrations)</Text>
-              <Text className="text-xs text-muted">• Max weight: {order.packageWeight} kg</Text>
-              <Text className="text-xs text-muted">• Dimensiuni compatibile cu compartimentul dronei</Text>
-              <Text className="text-xs text-muted">• QR label mandatory on package</Text>
-            </View>
-          ) : order.deliveryMode === "multimodal" ? (
-            <View className="gap-1.5">
-              <Text className="text-xs text-muted">• Coletul va trece prin DronePort (transfer)</Text>
-              <Text className="text-xs text-muted">• Packaging resistant to multiple handling</Text>
-              <Text className="text-xs text-muted">• QR label + transfer code mandatory</Text>
-            </View>
-          ) : (
-            <View className="gap-1.5">
-              <Text className="text-xs text-muted">• Packaging standard pentru transport terestru</Text>
-              <Text className="text-xs text-muted">• Label with visible delivery address</Text>
-              <Text className="text-xs text-muted">• Adequate protection for product type</Text>
-            </View>
-          )}
-        </View>
+        {!isClosed && (
+          <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
+            <Text className="text-sm font-semibold text-foreground mb-2">Instructions Packaging</Text>
+            {assignment?.deliveryMode === "drone" ? (
+              <View className="gap-1.5">
+                <Text className="text-xs text-muted">• Package must be secured for flight (vibrations)</Text>
+                <Text className="text-xs text-muted">• Package must fit the drone compartment</Text>
+                <Text className="text-xs text-muted">• QR label mandatory on package</Text>
+              </View>
+            ) : (
+              <Text className="text-xs text-muted">Protect the item with suitable packaging. Transport-specific instructions require a recorded delivery mode.</Text>
+            )}
+          </View>
+        )}
 
         {/* Actions */}
         <View className="mx-4 gap-3">
@@ -199,18 +224,12 @@ export default function MerchantOrderDetailScreen() {
           {currentStatus === "ready" && (
             <View className="bg-success/10 border border-success/30 rounded-xl p-4 items-center">
               <Text className="text-success font-semibold">
-                {order.deliveryMode === "drone" ? "Waiting for Drone Pilot" : "Waiting for Driver/Courier"}
+                Waiting for delivery partner
               </Text>
             </View>
           )}
 
-          <TouchableOpacity
-            className="bg-surface border border-error rounded-xl py-3 items-center"
-            activeOpacity={0.8}
-            onPress={handleReportIssue}
-          >
-            <Text className="text-error font-medium text-sm">Report Issue</Text>
-          </TouchableOpacity>
+          <Text className="text-sm text-muted px-1">Order issue reporting is unavailable in the app.</Text>
         </View>
       </ScrollView>
     </ScreenContainer>

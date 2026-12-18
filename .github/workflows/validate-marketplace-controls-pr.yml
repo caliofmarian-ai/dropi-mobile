@@ -14,6 +14,7 @@ on:
       - app/merchant/store-setup.tsx
       - app/merchant/product/[id].tsx
       - app/admin/marketplace-overview.tsx
+      - app/admin/marketplace-stores.tsx
       - tests/marketplace-policy.test.ts
       - tests/marketplace-controls-contract.test.ts
       - .github/workflows/validate-marketplace-controls-pr.yml
@@ -39,7 +40,7 @@ jobs:
           run_install: false
 
       - name: Set up Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: pnpm

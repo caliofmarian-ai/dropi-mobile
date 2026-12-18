@@ -1,6 +1,10 @@
-import { ActivityIndicator, FlatList, Image, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { Image } from "expo-image";
+import { getApiBaseUrl } from "@/constants/oauth";
+import { publicProductPhotoSource } from "@/lib/marketplace-product-photo-source";
 import { ScreenContainer } from "@/components/screen-container";
+import { MarketplaceReadError } from "@/components/marketplace-read-error";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
 import { DELIVERY_MODE_INFO } from "@/lib/marketplace-data";
@@ -51,10 +55,6 @@ function DeliveryModeChip({ mode }: { mode: string }) {
   );
 }
 
-function firstProductImage(images: unknown): string | null {
-  return Array.isArray(images) && typeof images[0] === "string" ? images[0] : null;
-}
-
 export default function StoreScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
@@ -74,7 +74,9 @@ export default function StoreScreen() {
   );
 
   const store = storeQuery.data;
-  const products = (productsQuery.data?.products || []) as LiveStoreProduct[];
+  const productsUnavailable = productsQuery.isError || productsQuery.isPaused;
+  const catalogue = productsQuery.isSuccess && !productsUnavailable ? productsQuery.data : undefined;
+  const products: LiveStoreProduct[] = catalogue?.products ?? [];
   const catalogModes = Array.from(new Set(products.flatMap(productModes)));
 
   if (!zone) {
@@ -102,7 +104,23 @@ export default function StoreScreen() {
     );
   }
 
-  if (storeQuery.isLoading || productsQuery.isLoading) {
+  if (storeQuery.isError || storeQuery.isPaused) {
+    return (
+      <ScreenContainer className="p-6">
+        <MarketplaceReadError
+          message="Marketplace store could not be loaded."
+          retryLabel="Retry store"
+          retrying={storeQuery.isFetching}
+          onRetry={() => void storeQuery.refetch({ cancelRefetch: false })}
+        />
+        <TouchableOpacity onPress={() => safeGoBack(router)} style={{ marginTop: 16 }}>
+          <Text style={{ color: colors.primary }}>← Back to Marketplace</Text>
+        </TouchableOpacity>
+      </ScreenContainer>
+    );
+  }
+
+  if (storeQuery.isPending) {
     return (
       <ScreenContainer className="items-center justify-center">
         <ActivityIndicator size="large" color={colors.primary} />
@@ -145,7 +163,7 @@ export default function StoreScreen() {
             {store.coverImageUrl ? (
               <Image
                 source={{ uri: store.coverImageUrl }}
-                resizeMode="cover"
+                contentFit="cover"
                 style={{ height: 130, marginHorizontal: 20, marginTop: 12, borderRadius: 20, backgroundColor: colors.surface }}
               />
             ) : null}
@@ -172,7 +190,7 @@ export default function StoreScreen() {
                   }}
                 >
                   {store.logoUrl ? (
-                    <Image source={{ uri: store.logoUrl }} resizeMode="cover" style={{ width: "100%", height: "100%" }} />
+                    <Image source={{ uri: store.logoUrl }} contentFit="cover" style={{ width: "100%", height: "100%" }} />
                   ) : (
                     <Text style={{ fontSize: 30 }}>🏪</Text>
                   )}
@@ -231,13 +249,13 @@ export default function StoreScreen() {
 
             <View style={{ paddingHorizontal: 20, marginTop: 20, marginBottom: 12 }}>
               <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>
-                Available products ({productsQuery.data?.total ?? products.length})
+                {catalogue ? `Available products (${catalogue.total})` : "Available products"}
               </Text>
             </View>
           </View>
         }
         renderItem={({ item }) => {
-          const imageUrl = firstProductImage(item.images);
+          const imageSource = publicProductPhotoSource(item.images, getApiBaseUrl(), zone);
           const modes = productModes(item);
           return (
             <TouchableOpacity
@@ -265,8 +283,8 @@ export default function StoreScreen() {
                     overflow: "hidden",
                   }}
                 >
-                  {imageUrl ? (
-                    <Image source={{ uri: imageUrl }} resizeMode="cover" style={{ width: "100%", height: "100%" }} />
+                  {imageSource ? (
+                    <Image source={imageSource} contentFit="cover" cachePolicy="none" style={{ width: "100%", height: "100%" }} />
                   ) : (
                     <Text style={{ fontSize: 24 }}>📦</Text>
                   )}
@@ -295,14 +313,25 @@ export default function StoreScreen() {
             </TouchableOpacity>
           );
         }}
-        ListEmptyComponent={
+        ListEmptyComponent={productsUnavailable ? (
+          <View className="px-5">
+            <MarketplaceReadError
+              message="Store products could not be loaded."
+              retryLabel="Retry products"
+              retrying={productsQuery.isFetching}
+              onRetry={() => void productsQuery.refetch({ cancelRefetch: false })}
+            />
+          </View>
+        ) : productsQuery.isPending ? (
+          <ActivityIndicator accessibilityLabel="Loading store products" color={colors.primary} />
+        ) : (
           <View style={{ alignItems: "center", paddingTop: 40, paddingHorizontal: 20 }}>
             <Text style={{ fontSize: 40 }}>📦</Text>
             <Text style={{ fontSize: 14, color: colors.muted, marginTop: 8, textAlign: "center" }}>
               No approved, active products are currently available from this store in your zone.
             </Text>
           </View>
-        }
+        )}
       />
     </ScreenContainer>
   );

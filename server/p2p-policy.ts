@@ -1,6 +1,36 @@
+import { inArray, sql } from "drizzle-orm";
+import { z } from "zod";
+import { p2pCommunityListings } from "../drizzle/p2p-schema";
+import { MARKETPLACE_CATEGORY_POLICIES } from "../shared/marketplace-policy";
+import type { TrpcContext } from "./_core/context";
+import { COMMUNITY_OFFER_CURRENCIES } from "../lib/community-offer-pricing";
+import { parseFixedPrice, readFiatCurrency } from "../shared/fiat-currency";
+import { isPrivateParcelWeightGrams, normalizePrivateParcelLocation, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
+
+export const privateParcelLocationSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+}).transform((location) => normalizePrivateParcelLocation(location)!);
+
 export const P2P_MAX_ACTIVE_COMMUNITY_LISTINGS = 3 as const;
 
+// Match the governed category IDs and labels also accepted by moderation.
+// Binary comparison prevents an accent-insensitive collation from admitting other values.
+export const communityOfferCategoryEligible = inArray(
+  sql`cast(lower(trim(${p2pCommunityListings.category})) as binary)`,
+  MARKETPLACE_CATEGORY_POLICIES.flatMap(({ id, label }) => [id, label.toLowerCase()]),
+).mapWith(Number);
+
 export type P2pOfferType = "donation" | "free_transfer" | "fixed_price";
+
+export function hasValidCommunityOfferPrice(offer: {
+  offerType: P2pOfferType;
+  fixedPrice: string | null;
+  currency: string;
+}): boolean {
+  return offer.offerType !== "fixed_price"
+    || (parseFixedPrice(offer.fixedPrice ?? "") !== undefined && readFiatCurrency(offer.currency) !== null);
+}
 
 export function assertP2pActor(actor: {
   dropiRole?: string | null;
@@ -26,20 +56,35 @@ export function normalizeP2pCommunityOffer(input: {
     throw new Error("Community offers must have a future expiry time.");
   }
 
+  const currency = input.currency ? input.currency.trim().toUpperCase() : undefined;
+  let fixedPrice: string | null = null;
   if (input.offerType === "fixed_price") {
-    if (input.fixedPrice == null || !Number.isFinite(input.fixedPrice) || input.fixedPrice <= 0) {
+    const amount = input.fixedPrice;
+    if (amount == null || !Number.isFinite(amount) || amount <= 0) {
       throw new Error("Occasional fixed-price offers require a positive fixed price.");
+    }
+    if (!currency) {
+      throw new Error("Select a currency for this fixed-price offer. Update DROPi if the currency selector is unavailable.");
+    }
+    if (!COMMUNITY_OFFER_CURRENCIES.some(({ code }) => code === currency)) {
+      throw new Error("Select a supported currency for this fixed-price offer: PHP, EUR, USD or RON.");
+    }
+    fixedPrice = amount.toFixed(2);
+    if (amount >= 100_000_000 || Number(fixedPrice) !== amount) {
+      throw new Error("Fixed prices must fit eight whole digits and two decimal places.");
     }
   } else if (input.fixedPrice != null) {
     throw new Error("Donation and free-transfer offers cannot carry a sale price.");
   }
 
-  const currency = (input.currency || "RON").trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Currency must use a 3-letter code.");
+  if (currency !== undefined && !/^[A-Z]{3}$/.test(currency)) {
+    throw new Error("Currency must use a 3-letter code.");
+  }
 
   return {
-    fixedPrice: input.offerType === "fixed_price" ? input.fixedPrice!.toFixed(2) : null,
-    currency,
+    fixedPrice,
+    // The existing non-null column still needs a value for offers without a price.
+    currency: currency ?? "RON",
     expiresAt: input.expiresAt,
   };
 }
@@ -59,7 +104,13 @@ export function assertPrivateParcel(input: {
 }) {
   if (!input.pickupAddress.trim() || !input.deliveryAddress.trim()) throw new Error("Pickup and delivery addresses are required.");
   if (!input.packageDescription.trim()) throw new Error("Package description is required.");
-  if (!Number.isSafeInteger(input.weightGrams) || input.weightGrams <= 0 || input.weightGrams > 50000) {
-    throw new Error("Package weight must be between 1 and 50000 grams.");
+  if (!isPrivateParcelWeightGrams(input.weightGrams)) {
+    throw new Error(`Package weight must be between 1 and ${PRIVATE_PARCEL_MAX_WEIGHT_GRAMS} grams.`);
   }
+}
+
+
+export function hasPersonalParcelSession({ user, session }: TrpcContext): boolean {
+  return !!user && !user.isAIAgent && !!session && session.userId === user.id
+    && session.isPhantom === false && session.phantomAdminId === null;
 }

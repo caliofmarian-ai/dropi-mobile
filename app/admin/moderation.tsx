@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useRef, useState } from "react";
 import {
   View,
   Text,
@@ -10,118 +10,37 @@ import {
   RefreshControl,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { MarketplaceProductPhoto } from "@/components/marketplace-product-photo";
+import { managedProductPhotoSource } from "@/lib/marketplace-product-photo-source";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
 import { safeGoBack } from "@/lib/safe-back";
-import { getRequiredApiBaseUrl } from "@/constants/oauth";
+import { getApiBaseUrl } from "@/constants/oauth";
+import { trpc } from "@/lib/trpc";
+
+const REVIEW_TABS = [
+  { status: "pending_review", label: "Pending" },
+  { status: "approved", label: "Approved" },
+  { status: "rejected", label: "Rejected" },
+] as const;
+type ReviewStatus = (typeof REVIEW_TABS)[number]["status"];
+const PAGE_SIZE = 30;
 
 export default function AdminModerationPanel() {
-  const colors = useColors();
   const router = useRouter();
-  const { user, token } = useDropiAuth();
+  const { user, token, loading, isDemo } = useDropiAuth();
+  if (loading) {
+    return <ScreenContainer className="p-6"><ActivityIndicator size="large" /></ScreenContainer>;
+  }
 
-  const [products, setProducts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [filter, setFilter] = useState<"pending_review" | "approved" | "rejected" | "all">("pending_review");
-  const [actionLoading, setActionLoading] = useState<number | null>(null);
-  const [rejectNote, setRejectNote] = useState<Record<number, string>>({});
-  const [showRejectInput, setShowRejectInput] = useState<number | null>(null);
-  const [stats, setStats] = useState({ pending: 0, approved: 0, rejected: 0 });
-
-  // Check admin access (system_administrator, security_officer, audit_manager can moderate)
-  const adminRoles = ["system_administrator", "security_officer", "audit_manager", "configuration_manager", "analytics_manager"];
-  const isAdmin = adminRoles.includes(user?.dropiRole || "");
-
-  const apiCall = useCallback(async (path: string, method = "GET", body?: any) => {
-    const baseUrl = getRequiredApiBaseUrl("admin moderation");
-    const res = await fetch(`${baseUrl}${path}`, {
-      method,
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
-    return res.json();
-  }, [token]);
-
-  const fetchProducts = useCallback(async () => {
-    try {
-      // Use the pendingReview endpoint for pending, or a general admin list
-      if (filter === "pending_review") {
-        const res = await apiCall("/api/trpc/product.pendingReview?input=" + encodeURIComponent(JSON.stringify({ json: { limit: 50, offset: 0 } })));
-        const data = res?.result?.data?.json;
-        setProducts(data?.products || []);
-        setStats((s) => ({ ...s, pending: data?.total || 0 }));
-      } else {
-        // For other filters, use listActive with admin override or just show pending
-        const res = await apiCall("/api/trpc/product.pendingReview?input=" + encodeURIComponent(JSON.stringify({ json: { limit: 100, offset: 0 } })));
-        const data = res?.result?.data?.json;
-        setProducts(data?.products || []);
-      }
-    } catch (e) {
-      console.error("Failed to fetch products:", e);
-    }
-  }, [filter, apiCall]);
-
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    await fetchProducts();
-    setLoading(false);
-  }, [fetchProducts]);
-
-  useEffect(() => { loadData(); }, [loadData]);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await fetchProducts();
-    setRefreshing(false);
-  };
-
-  const handleApprove = async (productId: number) => {
-    setActionLoading(productId);
-    try {
-      await apiCall("/api/trpc/product.moderate", "POST", {
-        json: { productId, action: "approve", note: "Approved by admin" },
-      });
-      setProducts((prev) => prev.filter((p) => p.id !== productId));
-      setStats((s) => ({ ...s, pending: Math.max(0, s.pending - 1), approved: s.approved + 1 }));
-    } catch (e) {
-      Alert.alert("Error", "Failed to approve product");
-    }
-    setActionLoading(null);
-  };
-
-  const handleReject = async (productId: number) => {
-    const note = rejectNote[productId]?.trim();
-    if (!note) {
-      Alert.alert("Required", "Please provide a rejection reason");
-      return;
-    }
-    setActionLoading(productId);
-    try {
-      await apiCall("/api/trpc/product.moderate", "POST", {
-        json: { productId, action: "reject", note },
-      });
-      setProducts((prev) => prev.filter((p) => p.id !== productId));
-      setStats((s) => ({ ...s, pending: Math.max(0, s.pending - 1), rejected: s.rejected + 1 }));
-      setShowRejectInput(null);
-      setRejectNote((prev) => { const n = { ...prev }; delete n[productId]; return n; });
-    } catch (e) {
-      Alert.alert("Error", "Failed to reject product");
-    }
-    setActionLoading(null);
-  };
-
-  if (!isAdmin) {
+  if (user?.dropiRole !== "system_administrator" || user.channel !== "ADMIN" || !token || isDemo) {
     return (
       <ScreenContainer className="p-6">
         <View className="flex-1 items-center justify-center">
           <Text className="text-xl font-bold text-error">Access Denied</Text>
           <Text className="text-muted mt-2 text-center">
-            Only administrators and marketplace moderators can access this panel.
+            Product moderation requires a system administrator account.
           </Text>
           <Pressable
             onPress={() => safeGoBack(router)}
@@ -136,10 +55,59 @@ export default function AdminModerationPanel() {
     );
   }
 
+  return <ProductModerationQueue key={user.id} viewerId={user.id} token={token} />;
+}
+
+function ProductModerationQueue({ viewerId, token }: { viewerId: number; token: string }) {
+  const router = useRouter();
+  const colors = useColors();
+  const [filter, setFilter] = useState<ReviewStatus>("pending_review");
+  const [page, setPage] = useState(0);
+  const [rejection, setRejection] = useState<{ productId: number; revision: number; note: string } | null>(null);
+  const decisionInFlight = useRef(false);
+  const utils = trpc.useUtils();
+  const queue = trpc.product.pendingReview.useQuery({
+    viewerId, status: filter, limit: PAGE_SIZE, offset: page * PAGE_SIZE,
+  });
+  const decision = trpc.product.moderate.useMutation({ networkMode: "always", retry: false });
+  const unavailable = queue.isError || queue.isPaused;
+  const data = queue.isSuccess && !unavailable && !queue.isFetching ? queue.data : undefined;
+  const actionsPaused = queue.isFetching || decision.isPending;
+  const filterLabel = REVIEW_TABS.find((tab) => tab.status === filter)?.label;
+
+  function openPage(index: number) {
+    setPage(index);
+    setRejection(null);
+  }
+
+  async function submitDecision(productId: number, revision: number, action: "approve" | "reject") {
+    if (decisionInFlight.current || actionsPaused) return;
+    if (!data?.products.some((product) =>
+      product.id === productId && product.status === "pending_review" && product.moderationRevision === revision,
+    )) return;
+    const note = action === "reject" ? rejection?.note.trim() : "Approved by admin";
+    if (!note) {
+      Alert.alert("Rejection reason required", "Enter a reason before rejecting this product.");
+      return;
+    }
+
+    decisionInFlight.current = true;
+    try {
+      await decision.mutateAsync({ viewerId, productId, action, note, expectedStatus: "pending_review", expectedRevision: revision });
+      setRejection(null);
+    } catch (error) {
+      setRejection(null);
+      Alert.alert("Could not save decision", error instanceof Error ? error.message : "Refresh the queue and try again.");
+    } finally {
+      await utils.product.pendingReview.invalidate();
+      decisionInFlight.current = false;
+    }
+  }
+
   return (
     <ScreenContainer className="p-0">
       <ScrollView
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={<RefreshControl refreshing={queue.isRefetching && !unavailable} onRefresh={() => void queue.refetch()} />}
         contentContainerStyle={{ paddingBottom: 100 }}
       >
         {/* Header */}
@@ -153,58 +121,50 @@ export default function AdminModerationPanel() {
           </View>
         </View>
 
-        {/* Stats Cards */}
-        <View className="px-6 flex-row gap-3 mb-4">
-          <View className="flex-1 bg-warning/10 rounded-xl p-3 items-center">
-            <Text className="text-2xl font-bold text-warning">{stats.pending}</Text>
-            <Text className="text-xs text-muted">Pending</Text>
-          </View>
-          <View className="flex-1 bg-success/10 rounded-xl p-3 items-center">
-            <Text className="text-2xl font-bold text-success">{stats.approved}</Text>
-            <Text className="text-xs text-muted">Approved</Text>
-          </View>
-          <View className="flex-1 bg-error/10 rounded-xl p-3 items-center">
-            <Text className="text-2xl font-bold text-error">{stats.rejected}</Text>
-            <Text className="text-xs text-muted">Rejected</Text>
-          </View>
-        </View>
-
-        {/* Filter Tabs */}
         <View className="px-6 flex-row gap-2 mb-4">
-          {(["pending_review", "approved", "rejected"] as const).map((f) => (
+          {REVIEW_TABS.map(({ status, label }) => (
             <Pressable
-              key={f}
-              onPress={() => setFilter(f)}
-              style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }]}
+              key={status}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: filter === status }}
+              onPress={() => {
+                if (filter !== status) {
+                  setFilter(status);
+                  openPage(0);
+                }
+              }}
             >
-              <View
-                className={`px-4 py-2 rounded-full ${filter === f ? "bg-primary" : "bg-surface"}`}
-              >
-                <Text className={`text-sm font-medium ${filter === f ? "text-background" : "text-muted"}`}>
-                  {f === "pending_review" ? "Pending" : f === "approved" ? "Approved" : "Rejected"}
-                </Text>
+              <View className={`px-4 py-2 rounded-full ${filter === status ? "bg-primary" : "bg-surface"}`}>
+                <Text className={`text-sm font-medium ${filter === status ? "text-background" : "text-muted"}`}>{label}</Text>
               </View>
             </Pressable>
           ))}
         </View>
 
-        {/* Product Queue */}
-        {loading ? (
+        {unavailable ? (
+          <View className="px-6 py-12 items-center gap-3">
+            <Text className="text-foreground font-semibold" accessibilityLiveRegion="polite">Product list unavailable</Text>
+            <Pressable accessibilityRole="button" onPress={() => void queue.refetch()} className="px-4 py-2 rounded-xl bg-primary">
+              <Text className="text-background font-semibold">Retry</Text>
+            </Pressable>
+          </View>
+        ) : !data ? (
           <View className="py-12 items-center">
             <ActivityIndicator size="large" color={colors.primary} />
-            <Text className="text-muted mt-2">Loading products...</Text>
-          </View>
-        ) : products.length === 0 ? (
-          <View className="py-12 items-center px-6">
-            <Text className="text-4xl mb-3">✓</Text>
-            <Text className="text-lg font-semibold text-foreground">Queue Empty</Text>
-            <Text className="text-muted text-center mt-1">
-              No products {filter === "pending_review" ? "pending review" : `with status "${filter}"`}.
-            </Text>
+            <Text className="text-muted mt-2">Loading products…</Text>
           </View>
         ) : (
           <View className="px-6 gap-4">
-            {products.map((product) => (
+            <Text className="text-muted" accessibilityLiveRegion="polite">{filterLabel} · {data.total}</Text>
+            {data.products.length === 0 && (
+              <Text className="text-foreground text-center py-8">
+                {data.total === 0 ? "No products in this status." : "This page has no products. Return to the previous page."}
+              </Text>
+            )}
+            {data.products.map((product) => {
+              const dimensions = product.dimensions as { l: number; w: number; h: number } | null;
+              const photoSource = managedProductPhotoSource(product.images, getApiBaseUrl(), token);
+              return (
               <View key={product.id} className="bg-surface rounded-2xl border border-border overflow-hidden">
                 {/* Product Header */}
                 <View className="p-4 border-b border-border">
@@ -239,17 +199,17 @@ export default function AdminModerationPanel() {
                         Weight: {parseFloat(product.weight).toFixed(0)}g
                       </Text>
                     </View>
-                    {product.dimensions && (
+                    {dimensions && (
                       <View className="bg-background px-2 py-1 rounded">
                         <Text className="text-xs text-muted">
-                          {product.dimensions.l}×{product.dimensions.w}×{product.dimensions.h}cm
+                          {dimensions.l}×{dimensions.w}×{dimensions.h}cm
                         </Text>
                       </View>
                     )}
-                    {product.deliveryModes && (
+                    {Array.isArray(product.deliveryModes) && (
                       <View className="bg-background px-2 py-1 rounded">
                         <Text className="text-xs text-muted">
-                          🚚 {(product.deliveryModes as string[]).join(", ")}
+                          🚚 {product.deliveryModes.join(", ")}
                         </Text>
                       </View>
                     )}
@@ -260,28 +220,28 @@ export default function AdminModerationPanel() {
                     )}
                   </View>
 
-                  {/* Auto-moderation notes */}
                   {product.moderationNote && (
                     <View className="bg-warning/5 border border-warning/20 rounded-lg p-3 mt-2">
-                      <Text className="text-xs font-medium text-warning mb-1">Auto-Moderation Notes:</Text>
+                      <Text className="text-xs font-medium text-warning mb-1">Moderation note</Text>
                       <Text className="text-xs text-muted">{product.moderationNote}</Text>
                     </View>
                   )}
 
+                  {photoSource && <MarketplaceProductPhoto key={photoSource.uri} source={photoSource} label="Primary product photo for review" />}
                   {/* Images count */}
                   <Text className="text-xs text-muted mt-1">
-                    📷 {product.images?.length || 0} image(s) • Stock: {product.stock ?? "∞"}
+                    📷 {Array.isArray(product.images) ? product.images.length : 0} image(s) • Stock: {product.stock ?? "∞"}
                   </Text>
                 </View>
 
                 {/* Action Buttons (only for pending) */}
-                {filter === "pending_review" && (
+                {product.status === "pending_review" && (
                   <View className="p-4 border-t border-border">
-                    {showRejectInput === product.id ? (
+                    {rejection?.productId === product.id && rejection.revision === product.moderationRevision ? (
                       <View className="gap-3">
                         <TextInput
-                          value={rejectNote[product.id] || ""}
-                          onChangeText={(t) => setRejectNote((prev) => ({ ...prev, [product.id]: t }))}
+                          value={rejection.note}
+                          onChangeText={(note) => setRejection({ productId: product.id, revision: product.moderationRevision, note })}
                           placeholder="Rejection reason (required)..."
                           placeholderTextColor={colors.muted}
                           multiline
@@ -291,7 +251,7 @@ export default function AdminModerationPanel() {
                         />
                         <View className="flex-row gap-2">
                           <Pressable
-                            onPress={() => { setShowRejectInput(null); }}
+                            onPress={() => { setRejection(null); }}
                             style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1, flex: 1 }]}
                           >
                             <View className="bg-surface border border-border py-3 rounded-xl items-center">
@@ -299,12 +259,12 @@ export default function AdminModerationPanel() {
                             </View>
                           </Pressable>
                           <Pressable
-                            onPress={() => handleReject(product.id)}
-                            disabled={actionLoading === product.id}
+                            onPress={() => void submitDecision(product.id, rejection.revision, "reject")}
+                            disabled={actionsPaused}
                             style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1, flex: 1 }]}
                           >
                             <View className="bg-error py-3 rounded-xl items-center">
-                              {actionLoading === product.id ? (
+                              {decision.isPending && decision.variables?.productId === product.id ? (
                                 <ActivityIndicator size="small" color="#fff" />
                               ) : (
                                 <Text className="text-background font-semibold">Confirm Reject</Text>
@@ -316,8 +276,8 @@ export default function AdminModerationPanel() {
                     ) : (
                       <View className="flex-row gap-3">
                         <Pressable
-                          onPress={() => setShowRejectInput(product.id)}
-                          disabled={actionLoading === product.id}
+                          onPress={() => setRejection({ productId: product.id, revision: product.moderationRevision, note: "" })}
+                          disabled={actionsPaused}
                           style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1, flex: 1 }]}
                         >
                           <View className="bg-error/10 border border-error/30 py-3 rounded-xl items-center">
@@ -325,12 +285,12 @@ export default function AdminModerationPanel() {
                           </View>
                         </Pressable>
                         <Pressable
-                          onPress={() => handleApprove(product.id)}
-                          disabled={actionLoading === product.id}
+                          onPress={() => void submitDecision(product.id, product.moderationRevision, "approve")}
+                          disabled={actionsPaused}
                           style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1, flex: 1 }]}
                         >
                           <View className="bg-success py-3 rounded-xl items-center">
-                            {actionLoading === product.id ? (
+                            {decision.isPending && decision.variables?.productId === product.id ? (
                               <ActivityIndicator size="small" color="#fff" />
                             ) : (
                               <Text className="text-background font-semibold">Approve</Text>
@@ -342,7 +302,21 @@ export default function AdminModerationPanel() {
                   </View>
                 )}
               </View>
-            ))}
+              );
+            })}
+            {(page > 0 || data.total > PAGE_SIZE) && (
+              <View className="flex-row justify-between items-center py-3">
+                <Pressable accessibilityRole="button" disabled={page === 0 || actionsPaused}
+                  onPress={() => openPage(page - 1)} className="px-3 py-2">
+                  <Text className={page === 0 ? "text-muted" : "text-primary"}>Previous</Text>
+                </Pressable>
+                <Text className="text-muted">Page {page + 1}</Text>
+                <Pressable accessibilityRole="button" disabled={(page + 1) * PAGE_SIZE >= data.total || actionsPaused}
+                  onPress={() => openPage(page + 1)} className="px-3 py-2">
+                  <Text className={(page + 1) * PAGE_SIZE >= data.total ? "text-muted" : "text-primary"}>Next</Text>
+                </Pressable>
+              </View>
+            )}
           </View>
         )}
       </ScrollView>

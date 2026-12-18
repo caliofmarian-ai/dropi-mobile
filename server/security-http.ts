@@ -67,11 +67,21 @@ export function httpsOnlyMiddleware(isProduction: boolean) {
   };
 }
 
+const PRIVACY_SELF_SERVICE_PROCEDURES = new Set([
+  "/api/trpc/dropiAuth.login",
+  "/api/trpc/privacy.eraseAccount",
+  "/api/trpc/dropiAuth.logout",
+]);
+
 export function strictCorsMiddleware(input: { isProduction: boolean; allowedOriginsRaw?: string }) {
   const allowedOrigins = parseAllowedOrigins(input.allowedOriginsRaw, input.isProduction);
   return (req: Request, res: Response, next: NextFunction) => {
     const origin = typeof req.headers.origin === "string" ? req.headers.origin : undefined;
-    if (!isAllowedBrowserOrigin(origin, allowedOrigins)) {
+    // These are also the endpoints used by the first-party deletion form.
+    // Keep independently hosted browser apps under the configured origin policy.
+    const fromDeletionSite = req.method === "POST" && PRIVACY_SELF_SERVICE_PROCEDURES.has(req.path)
+      && req.get("Sec-Fetch-Site") === "same-origin" && origin === `${req.protocol}://${req.get("host")}`;
+    if (!fromDeletionSite && !isAllowedBrowserOrigin(origin, allowedOrigins)) {
       res.status(403).json({ error: "ORIGIN_NOT_ALLOWED", message: "Browser origin is not allowed for this DROPi API." });
       return;
     }

@@ -10,11 +10,14 @@
  * from appearing on import. The warning "Android Push notifications... was removed
  * from Expo Go" is suppressed by deferring the import until actually needed.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { useRootNavigationState, useRouter } from "expo-router";
 import { Platform, LogBox } from "react-native";
 import Constants from "expo-constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { trpc } from "@/lib/trpc";
+import { listenForMarketplacePushOrderTaps } from "@/lib/marketplace-notification-link";
+import type { DropiRole } from "@/shared/types";
 
 // Suppress the known Expo Go push notification warning
 LogBox.ignoreLogs([
@@ -84,38 +87,30 @@ export function usePushNotifications(isAuthenticated: boolean, isDemo?: boolean)
     });
   }, [isAuthenticated, isDemo]);
 
-  // Listen for incoming notifications
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    if (Platform.OS === "web") return;
+  return { token: tokenRef.current };
+}
 
-    // Skip listeners in Expo Go
-    const projectId = Constants.expoConfig?.extra?.eas?.projectId;
-    if (!projectId) return;
+export function useMarketplacePushOrderNavigation(viewerId: number | undefined, role: DropiRole | undefined) {
+  const router = useRouter();
+  const navigationReady = Boolean(useRootNavigationState()?.key);
 
-    let notificationListener: any;
-    let responseListener: any;
+  useLayoutEffect(() => {
+    if (Platform.OS !== "android" || !navigationReady || viewerId == null ||
+      (role !== "customer" && role !== "merchant") || !Constants.expoConfig?.extra?.eas?.projectId) return;
 
-    (async () => {
-      const N = await getNotificationsModule();
-
-      notificationListener = N.addNotificationReceivedListener((notification) => {
-        console.log("[PUSH] Notification received:", notification.request.content.title);
-      });
-
-      responseListener = N.addNotificationResponseReceivedListener((response) => {
-        const data = response.notification.request.content.data;
-        console.log("[PUSH] Notification tapped, data:", data);
-      });
-    })();
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    void getNotificationsModule().then((notifications) => {
+      if (!disposed) {
+        stop = listenForMarketplacePushOrderTaps(notifications, { id: viewerId, role }, (link) => router.push(link));
+      }
+    }).catch(() => undefined);
 
     return () => {
-      notificationListener?.remove();
-      responseListener?.remove();
+      disposed = true;
+      stop?.();
     };
-  }, [isAuthenticated]);
-
-  return { token: tokenRef.current };
+  }, [navigationReady, role, router, viewerId]);
 }
 
 async function registerForPushNotifications(): Promise<string | null> {

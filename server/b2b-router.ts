@@ -17,6 +17,7 @@
  */
 
 import { router, protectedProcedure, adminProcedure } from "./_core/trpc";
+import { TRPCError } from "@trpc/server";
 import { getDb } from "./db";
 import { stores, apiKeys, webhookEndpoints, b2bDeliveries, webhookLogs, apiRequestLogs } from "../drizzle/schema";
 import { eq, and, desc, sql, like, inArray } from "drizzle-orm";
@@ -30,6 +31,7 @@ import { appendOperationalEventWithDb, createDeliveryProofWithDb } from "./opera
 import { RECEPTION_METHODS, assertB2bTransition } from "../shared/operational-trace-policy";
 import { validatePublicWebhookUrl } from "./outbound-url-policy";
 import { protectWebhookSigningSecret, revealWebhookSigningSecret } from "./webhook-secret-policy";
+import { hasPersonalParcelSession } from "./p2p-policy";
 
 // ===== HELPERS =====
 
@@ -469,15 +471,22 @@ export const b2bDeliveryRouter = router({
   /** List deliveries for the merchant's store */
   list: protectedProcedure
     .input(z.object({
+      viewerId: z.number().int().positive().optional(),
       status: z.enum(["pending", "assigned", "pickup_enroute", "picked_up", "in_transit", "delivered", "cancelled", "failed"]).optional(),
       page: z.number().min(1).optional(),
       limit: z.number().min(1).max(100).optional(),
     }).optional())
     .query(async ({ ctx, input }) => {
+      const user = ctx.user!;
+      if (input?.viewerId !== undefined && (
+        input.viewerId !== user.id || user.channel !== "C1" || user.dropiRole !== "merchant" ||
+        !hasPersonalParcelSession(ctx)
+      )) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "B2B orders require the current personal merchant account" });
+      }
       const db = await getDb();
-      if (!db) return { deliveries: [], total: 0 };
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "B2B orders unavailable" });
 
-      const user = ctx.user as any;
       const storeResult = await db.select().from(stores)
         .where(and(eq(stores.ownerId, user.id), eq(stores.type, "external")))
         .limit(1);
@@ -494,14 +503,15 @@ export const b2bDeliveryRouter = router({
       }
 
       const where = and(...conditions);
-      const deliveries = await db.select().from(b2bDeliveries)
-        .where(where)
-        .orderBy(desc(b2bDeliveries.createdAt))
-        .limit(limit)
-        .offset(offset);
-
-      const countResult = await db.select({ count: sql<number>`count(*)` })
-        .from(b2bDeliveries).where(where);
+      const { deliveries, total } = await db.transaction(async (tx) => {
+        const deliveries = await tx.select().from(b2bDeliveries)
+          .where(where)
+          .orderBy(desc(b2bDeliveries.createdAt), desc(b2bDeliveries.id))
+          .limit(limit)
+          .offset(offset);
+        const [count] = await tx.select({ count: sql<number>`count(*)` }).from(b2bDeliveries).where(where);
+        return { deliveries, total: count?.count || 0 };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
 
       return {
         deliveries: deliveries.map((d) => ({
@@ -515,10 +525,12 @@ export const b2bDeliveryRouter = router({
           quotedPrice: d.quotedPrice,
           finalPrice: d.finalPrice,
           currency: d.currency,
+          actualPickupAt: d.actualPickupAt?.toISOString() ?? null,
+          actualDeliveryAt: d.actualDeliveryAt?.toISOString() ?? null,
           createdAt: d.createdAt.toISOString(),
           updatedAt: d.updatedAt.toISOString(),
         })),
-        total: countResult[0]?.count || 0,
+        total,
       };
     }),
 
@@ -584,10 +596,9 @@ export const b2bDeliveryRouter = router({
       }
       const updateData: Record<string, any> = { status: input.newStatus };
 
-      // Assign pilot on first acceptance
+      // Assign the pilot independently of the partner's requested transport.
       if (input.newStatus === "assigned" && !delivery[0].assignedPilotId) {
         updateData.assignedPilotId = user.id;
-        updateData.deliveryMode = delivery[0].preferredMode === "drone" ? "drone" : "terrestrial";
       }
 
       if (input.estimatedArrival) updateData.estimatedArrival = new Date(input.estimatedArrival);
@@ -672,7 +683,7 @@ export const b2bDeliveryRouter = router({
         {
           estimatedArrival: input.estimatedArrival || delivery[0].estimatedArrival?.toISOString(),
           pilotId: user.id,
-          deliveryMode: updateData.deliveryMode || delivery[0].deliveryMode,
+          deliveryMode: delivery[0].deliveryMode,
         }
       );
 
@@ -767,6 +778,8 @@ export const b2bDeliveryRouter = router({
         throw new Error("Proof of delivery is required before a B2B mission can be delivered.");
       }
 
+      const pilotId = input.pilotId || delivery[0].assignedPilotId;
+
       // Build update payload
       const updateData: Record<string, any> = { status: input.newStatus };
 
@@ -779,9 +792,6 @@ export const b2bDeliveryRouter = router({
       // Set timestamps based on status
       if (input.newStatus === "picked_up") updateData.actualPickupAt = new Date();
       if (input.newStatus === "delivered") updateData.actualDeliveryAt = new Date();
-      if (input.newStatus === "assigned" && input.pilotId) {
-        updateData.deliveryMode = delivery[0].preferredMode === "drone" ? "drone" : "terrestrial";
-      }
 
       await db.transaction(async (tx) => {
         await tx.update(b2bDeliveries).set(updateData).where(eq(b2bDeliveries.id, input.deliveryId));
@@ -824,7 +834,6 @@ export const b2bDeliveryRouter = router({
       });
 
       // Trigger rating hooks based on status
-      const pilotId = input.pilotId || delivery[0].assignedPilotId;
       if (input.newStatus === "delivered" && pilotId) {
         onB2bDeliveryCompleted(delivery[0].id, pilotId);
       } else if (input.newStatus === "failed" && pilotId) {
@@ -844,8 +853,8 @@ export const b2bDeliveryRouter = router({
         previousStatus,
         {
           estimatedArrival: input.estimatedArrival || delivery[0].estimatedArrival?.toISOString(),
-          pilotId: input.pilotId || delivery[0].assignedPilotId,
-          deliveryMode: updateData.deliveryMode || delivery[0].deliveryMode,
+          pilotId,
+          deliveryMode: delivery[0].deliveryMode,
         }
       );
 

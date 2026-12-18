@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Alert, Platform, ScrollView, Share, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
+import { PrivacyPolicyLink } from "@/components/privacy-policy-link";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
@@ -120,6 +121,7 @@ export default function PrivacyScreen() {
           <Text className="text-primary font-medium">← Back</Text>
         </TouchableOpacity>
         <Text className="text-2xl font-bold text-foreground mb-3">Privacy & Data Use</Text>
+        <PrivacyPolicyLink />
         <View className="bg-surface border border-border rounded-xl p-4">
           <Text className="text-foreground font-semibold">Real privacy records are unavailable in demo mode.</Text>
           <Text className="text-muted text-sm mt-2">Sign in with a real account to view governed processing purposes and consent history.</Text>
@@ -141,6 +143,7 @@ export default function PrivacyScreen() {
           </TouchableOpacity>
         </View>
 
+        <PrivacyPolicyLink />
         {overview.isLoading ? (
           <Text className="text-muted">Loading privacy registry…</Text>
         ) : overview.isError ? (

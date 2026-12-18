@@ -7,6 +7,7 @@
 import { useState, useEffect } from "react";
 import { Text, View, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert, Platform } from "react-native";
 import { useRouter } from "expo-router";
+import { MarketplaceReadError } from "@/components/marketplace-read-error";
 import { ScreenContainer } from "@/components/screen-container";
 import { useDropiAuth } from "@/lib/auth-context";
 import { trpc } from "@/lib/trpc";
@@ -17,10 +18,34 @@ type StoreType = "internal" | "external";
 
 export default function StoreSetupScreen() {
   const router = useRouter();
-  const { user } = useDropiAuth();
+  const { loading, user } = useDropiAuth();
 
-  // Fetch existing store (if editing)
-  const storeQuery = trpc.store.getMyStore.useQuery();
+  if (loading) {
+    return (
+      <ScreenContainer className="items-center justify-center">
+        <ActivityIndicator size="large" />
+      </ScreenContainer>
+    );
+  }
+
+  if (!user?.isAuthenticated || user.channel !== "C1" || user.dropiRole !== "merchant") {
+    return (
+      <ScreenContainer className="gap-3 px-6 pt-6">
+        <Text className="text-muted">Sign in as a C1 merchant to manage your store.</Text>
+        <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center" onPress={() => safeGoBack(router)}>
+          <Text className="font-semibold text-primary">Go back</Text>
+        </TouchableOpacity>
+      </ScreenContainer>
+    );
+  }
+
+  return <StoreSetupForm key={user.id} viewerId={user.id} />;
+}
+
+function StoreSetupForm({ viewerId }: { viewerId: number }) {
+  const router = useRouter();
+  const utils = trpc.useUtils();
+  const storeQuery = trpc.store.getMyStore.useQuery({ viewerId });
   const createMutation = trpc.store.create.useMutation();
   const updateMutation = trpc.store.update.useMutation();
 
@@ -54,6 +79,7 @@ export default function StoreSetupScreen() {
   }, [store]);
 
   const handleSave = async () => {
+    if (!storeQuery.isSuccess || storeQuery.isPaused) return;
     if (!name.trim()) {
       Alert.alert("Error", "Store name is required");
       return;
@@ -73,24 +99,31 @@ export default function StoreSetupScreen() {
 
     setSaving(true);
     try {
-      const payload = {
+      const storeDetails = {
         name: name.trim(),
         description: description.trim(),
-        type: storeType,
         externalUrl: storeType === "external" ? externalUrl.trim() : undefined,
         zone: zone.trim(),
         category,
-        contactPhone: phone.trim() || undefined,
-        physicalAddress: address.trim() || undefined,
       };
+      const contactPhone = phone.trim();
+      const physicalAddress = address.trim();
 
-      if (isEditing && store) {
-        // update identifies store from ctx.user, no storeId needed
-        const { type: _type, ...updatePayload } = payload;
-        await updateMutation.mutateAsync(updatePayload);
+      if (store) {
+        await updateMutation.mutateAsync({
+          ...storeDetails,
+          contactPhone: phone === (store.contactPhone ?? "") ? undefined : contactPhone || null,
+          physicalAddress: address === (store.physicalAddress ?? "") ? undefined : physicalAddress || null,
+        });
       } else {
-        await createMutation.mutateAsync(payload as any);
+        await createMutation.mutateAsync({
+          ...storeDetails,
+          type: storeType,
+          contactPhone: contactPhone || undefined,
+          physicalAddress: physicalAddress || undefined,
+        });
       }
+      await utils.store.getMyStore.invalidate();
 
       Alert.alert("Success", isEditing ? "Store updated!" : "Store created! It will be reviewed by our team.", [
         { text: "OK", onPress: () => safeGoBack(router) },
@@ -102,7 +135,23 @@ export default function StoreSetupScreen() {
     }
   };
 
-  if (storeQuery.isLoading) {
+  if (storeQuery.isError || storeQuery.isPaused) {
+    return (
+      <ScreenContainer className="gap-3 px-6 pt-6">
+        <MarketplaceReadError
+          message="Your store could not be loaded."
+          retryLabel="Retry store"
+          retrying={storeQuery.isFetching}
+          onRetry={() => void storeQuery.refetch({ cancelRefetch: false })}
+        />
+        <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center" onPress={() => safeGoBack(router)}>
+          <Text className="font-semibold text-primary">Go back</Text>
+        </TouchableOpacity>
+      </ScreenContainer>
+    );
+  }
+
+  if (storeQuery.isPending) {
     return (
       <ScreenContainer className="items-center justify-center">
         <ActivityIndicator size="large" />

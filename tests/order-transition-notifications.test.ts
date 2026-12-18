@@ -22,7 +22,7 @@ describe("Marketplace order transition pushes", () => {
     expect(plan).toHaveLength(1);
     expect(plan[0].userId).toBe(10);
     expect(plan[0].preference).toBe("pushOrders");
-    expect(plan[0].message.data).toMatchObject({ target: "order", orderId: 77, status: "ready" });
+    expect(plan[0].message.data).toMatchObject({ target: "order", orderId: 77, status: "ready", recipientUserId: 10, recipientRole: "customer" });
   });
 
   it("uses pushMissions for the assigned pilot but skips the pilot actor", () => {
@@ -33,7 +33,12 @@ describe("Marketplace order transition pushes", () => {
       pilotId: 30,
       actorUserId: 99,
     });
-    expect(adminPlan.find((entry) => entry.userId === 30)?.preference).toBe("pushMissions");
+    const pilot = adminPlan.find((entry) => entry.userId === 30);
+    expect(pilot?.preference).toBe("pushMissions");
+    expect(pilot?.message.data).not.toHaveProperty("recipientUserId");
+    expect(adminPlan.find((entry) => entry.userId === 20)?.message.data).toMatchObject({
+      recipientUserId: 20, recipientRole: "merchant",
+    });
 
     const pilotPlan = buildOrderTransitionPushPlan({
       ...base,

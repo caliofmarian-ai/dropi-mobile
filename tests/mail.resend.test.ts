@@ -6,7 +6,7 @@ const { resolveMailTransportConfig, sendPlatformEmail } = await import(
   "../server/_core/mail"
 );
 
-describe("sendPlatformEmail — Resend-only HTTPS transport", () => {
+describe("sendPlatformEmail — Resend HTTPS transport", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubGlobal("fetch", fetchMock);
@@ -73,6 +73,20 @@ describe("sendPlatformEmail — Resend-only HTTPS transport", () => {
     expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining("via resend: HTTP 403"));
   });
 
+  it.each([
+    ["validation_error", "You can only send testing emails to your own email address", "test_recipient_restriction"],
+    ["validation_error", "The sender.example domain is not verified", "unverified_sender_domain"],
+    ["restricted_api_key", "API key inactive", "restricted_api_key"],
+    ["untrusted_provider_text", "unexpected body", "unclassified"],
+  ])("logs only the safe failure category for %s / %s", async (name, reason, category) => {
+    const privateValue = "private-fixture@example.invalid";
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ name, message: `${reason} ${privateValue}` }), { status: 403 }));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await sendPlatformEmail({ to: privateValue, html: "<p>secret fixture</p>", subject: "private subject", logLabel: "verification email" })).toBe(false);
+    expect(log).toHaveBeenCalledWith(`[MAIL] verification email failed via resend: HTTP 403 category=${category}`);
+    expect(log).toHaveBeenCalledTimes(1);
+  });
+
   it("returns false when Resend configuration is incomplete and never attempts fetch", async () => {
     vi.stubEnv("RESEND_API_KEY", "");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -84,6 +98,6 @@ describe("sendPlatformEmail — Resend-only HTTPS transport", () => {
     });
     expect(result).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining("Resend is not configured"));
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining("mail provider is not configured"));
   });
 });

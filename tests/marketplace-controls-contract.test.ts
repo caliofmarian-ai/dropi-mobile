@@ -68,6 +68,15 @@ test("product zone derives from store and merchant form cannot override it", () 
   assert.match(productNew, /Product listings inherit the store zone and cannot override it/);
 });
 
+test("the current merchant form requires a currency and submits the parsed amount", () => {
+  assert.match(productNew, /useState<FiatCurrency \| null>\(null\)/);
+  assert.match(productNew, /if \(!currency\).*Price currency required/);
+  assert.match(productNew, /const amount = parseFixedPrice\(price\)/);
+  assert.match(productNew, /mutateAsync\(\{[\s\S]*?price: amount,\s*currency,/);
+  assert.match(productNew, /Change currency[\s\S]*?setCurrency\(value\); setPrice\(""\)/);
+  assert.match(merchantProduct, /\{product\.currency\} \{product\.price\}/);
+});
+
 
 test("moving a store to another zone forces approved listings back through review", () => {
   assert.match(marketplaceRouter, /updateData\.zone && !sameMarketplaceZone\(updateData\.zone, store\.zone\)/);
@@ -91,4 +100,14 @@ test("checkout prep requires zone and validates listing visibility", () => {
 test("admin overview no longer misuses public product discovery for moderation stats", () => {
   assert.match(adminOverview, /trpc\.product\.pendingReview\.useQuery/);
   assert.doesNotMatch(adminOverview, /trpc\.product\.listActive\.useQuery/);
+});
+
+
+test("admin overview opens the signed-in, read-only store directory", () => {
+  const view = readFileSync("app/admin/marketplace-stores.tsx", "utf8");
+  assert.match(adminOverview, /router\.push\("\/admin\/marketplace-stores"/);
+  assert.match(view, /"system_administrator"/);
+  assert.match(view, /key=\{user\.id\}/);
+  assert.match(view, /trpc\.store\.adminList\.useQuery\(\{ viewerId, status, limit: PAGE_SIZE, offset \}\)/);
+  assert.doesNotMatch(view, /\.useMutation\(/);
 });

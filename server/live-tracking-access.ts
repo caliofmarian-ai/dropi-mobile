@@ -1,9 +1,11 @@
-import { eq } from "drizzle-orm";
-import type { User } from "../drizzle/schema";
-import { b2bDeliveries, orders, stores } from "../drizzle/schema";
+import { and, eq } from "drizzle-orm";
+import type { Session, User } from "../drizzle/schema";
+import { b2bDeliveries, orders, sessions, stores, users } from "../drizzle/schema";
+import { isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
 import * as db from "./db";
 import { isOperationalPilotVerified } from "./pilot-operational-verification";
-import { sdk } from "./_core/sdk";
+import { sdk, type SessionPayload } from "./_core/sdk";
+import { loadLatestCourierDeliveries, readCourierTransport } from "./marketplace-courier-transport";
 
 export type TrackingTarget = "order" | "b2b";
 export type TrackingMode = "pilot" | "subscriber";
@@ -21,15 +23,21 @@ export type TrackingResource =
       id: number;
       storeOwnerId: number;
       assignedPilotId: number | null;
+      status: (typeof b2bDeliveries.$inferSelect)["status"];
     };
 
+type TrackingSessionRecord = Pick<Session, "id" | "userId" | "expiresAt" | "isPhantom" | "phantomAdminId">;
+type TrackingSessionIdentity = Pick<TrackingSessionRecord, "id" | "userId" | "phantomAdminId">;
+
 export type TrackingAuthorization = {
+  session: TrackingSessionIdentity;
   user: User;
   target: TrackingTarget;
   resourceId: number;
   mode: TrackingMode;
   pilotId: number | null;
   notificationRecipientId: number | null;
+  marketplaceVehicleType: "drone" | "van" | null;
 };
 
 export class TrackingAccessError extends Error {
@@ -40,7 +48,8 @@ export class TrackingAccessError extends Error {
       | "ACCOUNT_INACTIVE"
       | "TARGET_NOT_FOUND"
       | "FORBIDDEN"
-      | "PILOT_NOT_VERIFIED",
+      | "PILOT_NOT_VERIFIED"
+      | "VEHICLE_ASSIGNMENT_UNAVAILABLE",
     message: string,
   ) {
     super(message);
@@ -48,12 +57,12 @@ export class TrackingAccessError extends Error {
   }
 }
 
-type VerifiedSession = { openId: string; appId: string; name: string } | null;
-
 type AccessDependencies = {
-  verifySession: (token: string) => Promise<VerifiedSession>;
+  verifySession: (token: string) => Promise<SessionPayload | null>;
+  getPersistedSession: (token: string) => Promise<TrackingSessionRecord | undefined>;
   getUserByOpenId: (openId: string) => Promise<User | undefined>;
   loadResource: (target: TrackingTarget, resourceId: number) => Promise<TrackingResource | null>;
+  loadMarketplacePilotVehicle: (orderId: number, pilotId: number) => Promise<TrackingAuthorization["marketplaceVehicleType"]>;
   // Tests can omit this and exercise legacy fixtures through the persisted flag.
   // Production DEFAULT_DEPENDENCIES always supplies the evidence-derived resolver.
   isOperationalPilotVerified?: (userId: number) => Promise<boolean>;
@@ -89,13 +98,31 @@ async function loadTrackingResource(target: TrackingTarget, resourceId: number):
     id: row.id,
     storeOwnerId: store.ownerId,
     assignedPilotId: row.assignedPilotId ?? null,
+    status: row.status,
   };
+}
+
+export async function loadMarketplacePilotVehicle(orderId: number, pilotId: number) {
+  const database = await db.getDb();
+  if (!database) return null;
+
+  const [order] = await database.select().from(orders).where(and(
+    eq(orders.id, orderId),
+    eq(orders.pilotId, pilotId),
+    eq(orders.status, "in_execution"),
+  )).limit(1);
+  if (!order) return null;
+
+  const latestDeliveries = await loadLatestCourierDeliveries(database, [orderId]);
+  return readCourierTransport(order, latestDeliveries.get(orderId))?.vehicleType ?? null;
 }
 
 const DEFAULT_DEPENDENCIES: AccessDependencies = {
   verifySession: sdk.verifySession.bind(sdk),
+  getPersistedSession: sdk.getPersistedSessionForToken.bind(sdk),
   getUserByOpenId: db.getUserByOpenId,
   loadResource: loadTrackingResource,
+  loadMarketplacePilotVehicle,
   isOperationalPilotVerified,
 };
 
@@ -118,6 +145,21 @@ function canSubscribe(user: User, resource: TrackingResource): boolean {
   return resource.storeOwnerId === user.id || resource.assignedPilotId === user.id;
 }
 
+export async function isTrackingSubscriberCurrent(
+  authorization: Pick<TrackingAuthorization, "session" | "target" | "resourceId">,
+): Promise<boolean> {
+  const [user, resource] = await Promise.all([
+    db.getUserById(authorization.session.userId),
+    loadTrackingResource(authorization.target, authorization.resourceId),
+  ]);
+  return !!user?.isActive && !!resource && canSubscribe(user, resource);
+}
+
+export async function isB2bBroadcastCurrent(deliveryId: number, pilotId: number): Promise<boolean> {
+  const resource = await loadTrackingResource("b2b", deliveryId);
+  return resource?.target === "b2b" && resource.assignedPilotId === pilotId && isB2bDeliveryInProgress(resource.status);
+}
+
 function assertPilotAccess(
   user: User,
   resource: TrackingResource,
@@ -137,6 +179,31 @@ function assertPilotAccess(
   if (resource.assignedPilotId !== user.id) {
     throw new TrackingAccessError("FORBIDDEN", "This tracking target is not assigned to the authenticated pilot.");
   }
+}
+
+function matchesTrackingSession(
+  persisted: TrackingSessionRecord | undefined,
+  userId: number,
+  phantomAdminId: number | null,
+): persisted is TrackingSessionRecord {
+  return !!persisted && persisted.userId === userId && persisted.expiresAt.getTime() > Date.now() &&
+    persisted.isPhantom === (phantomAdminId !== null) && persisted.phantomAdminId === phantomAdminId;
+}
+
+export async function isTrackingSessionCurrent(session: TrackingSessionIdentity): Promise<boolean> {
+  const database = await db.getDb();
+  if (!database) throw new Error("Tracking session store unavailable");
+  const [persisted] = await database.select({
+    id: sessions.id,
+    userId: sessions.userId,
+    expiresAt: sessions.expiresAt,
+    isPhantom: sessions.isPhantom,
+    phantomAdminId: sessions.phantomAdminId,
+  }).from(sessions).innerJoin(users, eq(users.id, sessions.userId)).where(and(
+    eq(sessions.id, session.id),
+    eq(users.isActive, true),
+  )).limit(1);
+  return matchesTrackingSession(persisted, session.userId, session.phantomAdminId);
 }
 
 export async function authorizeTrackingSession(
@@ -166,16 +233,34 @@ export async function authorizeTrackingSession(
     throw new TrackingAccessError("ACCOUNT_INACTIVE", "Inactive accounts cannot use live tracking.");
   }
 
+  const persistedSession = await dependencies.getPersistedSession(token);
+  const phantomAdminId = session.phantomAdminId ?? null;
+  if (!matchesTrackingSession(persistedSession, user.id, phantomAdminId)) {
+    throw new TrackingAccessError("AUTH_INVALID", "Your live-tracking session has ended. Sign in again.");
+  }
+
   const resource = await dependencies.loadResource(input.target, input.resourceId);
   if (!resource) {
     throw new TrackingAccessError("TARGET_NOT_FOUND", "Tracking target was not found.");
   }
 
+  let marketplaceVehicleType: TrackingAuthorization["marketplaceVehicleType"] = null;
   if (input.mode === "pilot") {
     const operationallyVerified = dependencies.isOperationalPilotVerified
       ? await dependencies.isOperationalPilotVerified(user.id)
       : Boolean(user.isVerified);
     assertPilotAccess(user, resource, operationallyVerified);
+    if (resource.target === "order") {
+      marketplaceVehicleType = await dependencies.loadMarketplacePilotVehicle(resource.id, user.id);
+      if (!marketplaceVehicleType) {
+        throw new TrackingAccessError(
+          "VEHICLE_ASSIGNMENT_UNAVAILABLE",
+          "An active delivery with a recorded vehicle assignment is required for live broadcasting.",
+        );
+      }
+    } else if (!isB2bDeliveryInProgress(resource.status)) {
+      throw new TrackingAccessError("FORBIDDEN", "Live broadcasting requires an in-progress delivery.");
+    }
   } else if (!canSubscribe(user, resource)) {
     throw new TrackingAccessError("FORBIDDEN", "This account is not allowed to subscribe to this tracking target.");
   }
@@ -188,11 +273,13 @@ export async function authorizeTrackingSession(
         : resource.storeOwnerId;
 
   return {
+    session: { id: persistedSession.id, userId: user.id, phantomAdminId },
     user,
     target: input.target,
     resourceId: input.resourceId,
     mode: input.mode,
     pilotId: input.mode === "pilot" ? user.id : null,
     notificationRecipientId,
+    marketplaceVehicleType,
   };
 }

@@ -1,0 +1,15 @@
+name: Sign DROPi Android on Expo
+on:
+  workflow_dispatch:
+    inputs:
+      public_api_url:
+        type: string
+        required: true
+jobs:
+  android_play:
+    type: build
+    env:
+      EXPO_PUBLIC_API_BASE_URL: ${{ inputs.public_api_url }}
+    params:
+      platform: android
+      profile: production

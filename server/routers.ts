@@ -2,6 +2,7 @@ import { COOKIE_NAME } from "../shared/const.js";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { accountProfile } from "./account-profile";
 import { dropiAuthRouter, adminAuthRouter } from "./auth-router";
 import { passwordRecoveryRouter } from "./password-recovery-router";
 import { phantomConsoleRouter } from "./phantom-console-router";
@@ -28,7 +29,7 @@ export const appRouter = router({
   // Legacy Manus OAuth auth (kept for backward compatibility).
   // Logout is authenticated so the central Audit Core captures the write action.
   auth: router({
-    me: publicProcedure.query((opts) => opts.ctx.user),
+    me: publicProcedure.query(({ ctx }) => ctx.user && accountProfile(ctx.user)),
     logout: protectedProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });

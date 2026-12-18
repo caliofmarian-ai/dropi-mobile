@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { managedProductPhotoSource, publicProductPhotoSource } from "../lib/marketplace-product-photo-source";
 
 const marketplaceRouter = readFileSync("server/marketplace-router.ts", "utf8");
 const trustEngine = readFileSync("server/trust-engine.ts", "utf8");
+const home = readFileSync("components/c1-transactional-dashboards.tsx", "utf8");
+const storeSetup = readFileSync("app/merchant/store-setup.tsx", "utf8");
 const merchantDashboard = readFileSync("app/merchant/dashboard.tsx", "utf8");
 const portfolioService = readFileSync("server/merchant-portfolio-service.ts", "utf8");
 
@@ -43,7 +46,40 @@ test("merchant dashboard uses portfolio summary for counts, not first five produ
   assert.doesNotMatch(merchantDashboard, /products\?\.products\.filter\(\(p: any\) => p\.status === "approved"\)/);
 });
 
-test("recent product query remains presentation-only", () => {
-  assert.match(merchantDashboard, /trpc\.product\.myProducts\.useQuery\(\{ limit: 5 \}\)/);
+test("the normal merchant queue opens its existing store dashboard and keeps the order list", () => {
+  const merchantHome = home.slice(home.indexOf("function MerchantDashboard"), home.indexOf("function DeliveryPartnerDashboard"));
+  assert.match(home, /case "merchant":\s*return <MerchantDashboard viewerId=\{viewerId\}/);
+  assert.match(merchantHome, /useState<[^>]+>\("merchant_queue"\)/);
+  assert.match(merchantHome, /myOrders\.useInfiniteQuery\(\s*\{ view, viewerId \}/);
+  assert.match(merchantHome, /value: "merchant_delivery", label: "In delivery"/);
+  assert.match(merchantHome, /getNextPageParam: \(lastPage\) => lastPage\.nextCursor/);
+  assert.match(merchantHome, /router\.push\(`\/merchant-order\/\$\{order\.id\}`\)/);
+  assert.match(merchantHome, /router\.push\("\/merchant\/dashboard"\)[\s\S]*?Manage store/);
+  assert.match(merchantDashboard, /Back to order queue/);
+  assert.match(merchantDashboard, /storeQuery\.isError \|\| storeQuery\.isPaused[\s\S]*?Retry store[\s\S]*?storeQuery\.isSuccess && store === null/);
+  assert.match(merchantDashboard, /accessibilityLabel="Store Setup"/);
+  assert.match(merchantDashboard, /router\.push\("\/merchant\/reviews"\)/);
+  assert.match(storeSetup, /<StoreSetupForm key=\{user.id\} viewerId=\{user.id\}/);
+  assert.match(storeSetup, /storeQuery\.isError \|\| storeQuery\.isPaused[\s\S]*?Retry store[\s\S]*?Create Store/);
+});
+
+test("recent products use the current account and each product’s stored currency", () => {
+  assert.match(merchantDashboard, /trpc\.product\.myProducts\.useQuery\(\{ viewerId, limit: 5 \}, \{ enabled: canReadCatalogue \}\)/);
+  assert.match(merchantDashboard, /\{product.currency\} \{product.price\}/);
   assert.match(merchantDashboard, /Recent Products/);
+});
+
+test("product photo authorization is attached only to a managed image on the DROPi API", () => {
+  const api = "https://dropi.example.test";
+  const path = `/api/dropi-media/product/01234567-89ab-cdef-0123-456789abcdef/${"a".repeat(64)}`;
+  assert.equal(managedProductPhotoSource([`https://outside.example.test${path}`], api, "private"), null);
+  assert.deepEqual(managedProductPhotoSource([path], api, "private"), {
+    uri: api + path, headers: { Authorization: "Bearer private" },
+  });
+  assert.deepEqual(publicProductPhotoSource([path], api, "Store zone, A"), {
+    uri: api + path + "?zone=Store%20zone%2C%20A",
+  });
+  assert.deepEqual(publicProductPhotoSource(["https://outside.example.test/product.jpg"], api, "Store zone"), {
+    uri: "https://outside.example.test/product.jpg",
+  });
 });

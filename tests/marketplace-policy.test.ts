@@ -1,13 +1,58 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { formatMarketplaceOrderTotal } from "../lib/marketplace-data";
 import {
   MARKETPLACE_CATEGORY_POLICIES,
   evaluateMarketplaceListingVisibility,
   getMarketplaceCategoryPolicy,
+  getMarketplaceDroneParcelFit,
+  isStorableMarketplaceWeight,
   normalizeMarketplaceCategory,
   normalizeMarketplaceZone,
+  parseMarketplaceParcelInputs,
+  readMarketplaceOrderCurrency,
   sameMarketplaceZone,
 } from "../shared/marketplace-policy";
+
+test("the drone catalogue check requires a complete package and includes the size and weight boundaries", () => {
+  const box = { l: 30, w: 30, h: 30 };
+  assert.equal(getMarketplaceDroneParcelFit(2000, box), "within_limits");
+  assert.equal(getMarketplaceDroneParcelFit(2000.01, box), "outside_limits");
+  assert.equal(getMarketplaceDroneParcelFit(2000, { ...box, l: 30.01 }), "outside_limits");
+  for (const dimensions of [null, { l: 10, w: 10 }, { ...box, h: 0 }, { ...box, h: -1 }, { ...box, h: "30" }]) {
+    assert.equal(getMarketplaceDroneParcelFit(2000, dimensions), "unavailable");
+  }
+  assert.equal(getMarketplaceDroneParcelFit(NaN, box), "unavailable");
+  assert.equal(isStorableMarketplaceWeight(0.001), false);
+  assert.equal(isStorableMarketplaceWeight(0.01), true);
+  assert.equal(isStorableMarketplaceWeight(999999.99), true);
+  assert.equal(isStorableMarketplaceWeight(1_000_000), false);
+});
+
+test("parcel forms accept decimal comma and distinguish cleared from incomplete dimensions", () => {
+  const box = { weight: "2000,005", l: "30", w: "29,5", h: "30.0" };
+  const full = parseMarketplaceParcelInputs(box);
+  assert.deepEqual(full.dimensions, { l: 30, w: 29.5, h: 30 });
+  assert.equal(full.invalidDimensions, false);
+  assert.equal(full.storedWeight, Number((2000.005).toFixed(2)));
+  const cleared = parseMarketplaceParcelInputs({ ...box, l: "", w: " ", h: "" });
+  assert.equal(cleared.dimensions, null);
+  assert.equal(cleared.invalidDimensions, false);
+  for (const h of ["", "0", "-1", "1e2"]) {
+    assert.equal(parseMarketplaceParcelInputs({ ...box, h }).invalidDimensions, true);
+  }
+  assert.ok(Number.isNaN(parseMarketplaceParcelInputs({ ...box, weight: ".001" }).storedWeight));
+});
+
+test("order totals use a recorded currency only when every saved line agrees", () => {
+  assert.equal(readMarketplaceOrderCurrency([{ currency: "EUR" }, { currency: "EUR" }]), "EUR");
+  assert.equal(readMarketplaceOrderCurrency([{ currency: "EUR" }, { currency: "PHP" }]), null);
+  assert.equal(readMarketplaceOrderCurrency([{ currency: "EUR" }, { quantity: 1 }]), null);
+  assert.equal(readMarketplaceOrderCurrency([{ currency: "12X" }]), null);
+  assert.equal(readMarketplaceOrderCurrency([]), null);
+  assert.match(formatMarketplaceOrderTotal({ totalAmount: 12.5, totalCurrency: "EUR" }), /^EUR /);
+  assert.equal(formatMarketplaceOrderTotal({ totalAmount: 12.5 }), "Total unavailable");
+});
 
 test("controlled Marketplace exposes one non-empty category policy set", () => {
   assert.ok(MARKETPLACE_CATEGORY_POLICIES.length > 0);

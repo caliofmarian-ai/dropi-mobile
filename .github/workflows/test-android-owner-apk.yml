@@ -1,0 +1,149 @@
+name: Test standalone DROPi APK on Android
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/test-android-owner-apk.yml
+      - scripts/qa/android-owner-smoke.py
+  workflow_run:
+    workflows: ['GitHub Build — Android APK (standalone owner test)']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      apk_run_id:
+        description: Completed standalone owner APK workflow run on main
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  smoke:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ANDROID_SERIAL: emulator-5554
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verify the standalone APK from the requested main build
+        id: apk
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_RUN_ID: ${{ inputs.apk_run_id || github.event.workflow_run.id }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == 'pull_request' ]]; then
+            APK_RUN_ID=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/build-android-apk-github.yml/runs" \
+              -f branch=main -f event=workflow_dispatch -f status=success -F per_page=1 \
+              --jq '.workflow_runs[0].id // empty')
+            if [[ -z "$APK_RUN_ID" ]]; then
+              echo '::notice::No successful owner APK build is available for this emulator check.'
+              exit 0
+            fi
+          fi
+          [[ "$APK_RUN_ID" =~ ^[0-9]+$ ]]
+          mkdir -p evidence
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APK_RUN_ID" > "$RUNNER_TEMP/apk-run.json"
+          source_sha=$(jq -er --arg repo "$GITHUB_REPOSITORY" '
+            select(.head_repository.full_name == $repo and .head_branch == "main" and
+              .path == ".github/workflows/build-android-apk-github.yml" and
+              .event == "workflow_dispatch" and .conclusion == "success")
+            | .head_sha | select(test("^[a-f0-9]{40}$"))
+          ' "$RUNNER_TEMP/apk-run.json")
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APK_RUN_ID/artifacts?per_page=100" \
+            --jq '[.artifacts[] | select(.name == "dropi-standalone-owner-apk" and .expired == false)]' \
+            > "$RUNNER_TEMP/apk-artifacts.json"
+          if [[ "$GITHUB_EVENT_NAME" == 'pull_request' ]] && jq -e 'length == 0' "$RUNNER_TEMP/apk-artifacts.json" >/dev/null; then
+            echo "::notice::Owner APK run $APK_RUN_ID has no downloadable APK. Emulator check skipped."
+            exit 0
+          fi
+          jq -e --arg sha "$source_sha" --argjson run "$APK_RUN_ID" '
+            select(length == 1) | .[0] |
+            select(.workflow_run.id == $run and .workflow_run.head_sha == $sha and .workflow_run.head_branch == "main")
+          ' "$RUNNER_TEMP/apk-artifacts.json" > "$RUNNER_TEMP/apk-artifact.json"
+          artifact_id=$(jq -er '.id | tostring | select(test("^[0-9]+$"))' "$RUNNER_TEMP/apk-artifact.json")
+          archive_sha=$(jq -er '.digest | select(test("^sha256:[a-f0-9]{64}$")) | ltrimstr("sha256:")' "$RUNNER_TEMP/apk-artifact.json")
+          archive="$RUNNER_TEMP/dropi-owner.zip"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 180 \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header 'Accept: application/vnd.github+json' \
+            --output "$archive" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip"
+          printf '%s  %s\n' "$archive_sha" "$archive" | sha256sum --check
+          mapfile -t entries < <(unzip -Z1 "$archive" | grep -E '\.apk$')
+          test "${#entries[@]}" = 1
+          apk="$RUNNER_TEMP/dropi-owner.apk"
+          unzip -p "$archive" "${entries[0]}" > "$apk"
+          jq -s '{
+            apk_run: .[0].id, source: .[0].head_sha, build_url: .[0].html_url,
+            artifact_id: .[1].id, archive_digest: .[1].digest
+          }' "$RUNNER_TEMP/apk-run.json" "$RUNNER_TEMP/apk-artifact.json" > evidence/build.json
+          sha256sum "$apk" | cut -d' ' -f1 > evidence/apk.sha256
+          signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          test -x "$signer"
+          "$signer" verify --verbose --print-certs "$apk" | tee evidence/apk-signature.txt
+          "${signer%/*}/aapt2" dump badging "$apk" | sed -n '/^package: /p; /^targetSdkVersion:/p' > evidence/apk-package.txt
+          grep -q '^package: ' evidence/apk-package.txt
+          printf 'APK origin: '; cat evidence/build.json
+          printf 'APK SHA-256: '; cat evidence/apk.sha256
+          cat evidence/apk-package.txt
+          echo 'available=true' >> "$GITHUB_OUTPUT"
+
+      - name: Boot Android 11 and exercise the installed application
+        if: steps.apk.outputs.available == 'true'
+        run: |
+          image='system-images;android-30;google_apis;x86_64'
+          export ANDROID_USER_HOME="$RUNNER_TEMP/dropi-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools "$image"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb version
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            --name dropi-smoke --package "$image" --device pixel_4 --path "$ANDROID_AVD_HOME/dropi-smoke.avd"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx dropi-smoke
+          "$ANDROID_HOME/emulator/emulator" -avd dropi-smoke -port 5554 -accel on -no-window -no-snapshot -no-boot-anim -no-audio -gpu software > "$RUNNER_TEMP/dropi-emulator.log" 2>&1 &
+          emulator_pid=$!
+          cleanup() {
+            if [[ $? != 0 ]]; then
+              tail -n 40 "$RUNNER_TEMP/dropi-emulator.log"
+              timeout 10s adb devices -l || true
+            fi
+            kill "$emulator_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          timeout 8m adb wait-for-device
+          timeout 6m bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          device_abis=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
+          printf '%s\n' "$device_abis" > evidence/device-abis.txt
+          primary_abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
+          apk_entries=$(unzip -Z1 "$RUNNER_TEMP/dropi-owner.apk")
+          if [[ -z "$primary_abi" ]] || ! grep -Fx "lib/$primary_abi/libreactnative.so" <<< "$apk_entries" > /dev/null; then
+            echo "ERROR: APK has no native React Native library for the emulator ABI ($primary_abi)."
+            exit 1
+          fi
+          printf '%s\n' "$primary_abi" > evidence/installation-abi.txt
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb install --abi "$primary_abi" "$RUNNER_TEMP/dropi-owner.apk"
+          python3 scripts/qa/android-owner-smoke.py evidence "$RUNNER_TEMP/dropi-owner.apk"
+
+      - name: Upload emulator evidence
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-owner-apk-emulator-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7

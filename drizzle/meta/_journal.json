@@ -25,6 +25,13 @@
     { "idx": 20, "version": "5", "when": 1788628000000, "tag": "0020_p2p_db_media", "breakpoints": true },
     { "idx": 21, "version": "5", "when": 1788685000000, "tag": "0021_dropi_account_media", "breakpoints": true },
     { "idx": 22, "version": "5", "when": 1788693000000, "tag": "0022_verification_evidence_attachments", "breakpoints": true },
-    { "idx": 23, "version": "5", "when": 1788697200000, "tag": "0023_usernames", "breakpoints": true }
+    { "idx": 23, "version": "5", "when": 1788697200000, "tag": "0023_usernames", "breakpoints": true },
+    { "idx": 24, "version": "5", "when": 1796385156894, "tag": "0024_email_verification_digest", "breakpoints": true },
+    { "idx": 25, "version": "5", "when": 1796404689423, "tag": "0025_community_food_acknowledgements", "breakpoints": true },
+    { "idx": 26, "version": "5", "when": 1796909800000, "tag": "0026_account_display_currency", "breakpoints": true },
+    { "idx": 27, "version": "5", "when": 1796914200000, "tag": "0027_private_parcel_locations", "breakpoints": true },
+    { "idx": 28, "version": "5", "when": 1796916600000, "tag": "0028_saved_account_addresses", "breakpoints": true },
+    { "idx": 29, "version": "5", "when": 1796920633548, "tag": "0029_saved_address_location", "breakpoints": true },
+    { "idx": 30, "version": "5", "when": 1797208560000, "tag": "0030_product_moderation_revision", "breakpoints": true }
   ]
 }

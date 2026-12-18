@@ -1,19 +1,24 @@
-import { and, desc, eq, inArray, not, or } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, not, or, sql } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { b2bDeliveries, deliveries, orders, stores, users } from "../drizzle/schema";
 import { deliveryProofAttestations, deliveryProofs } from "../drizzle/operational-trace-schema";
 import { getDb } from "./db";
-import { protectedProcedure, router } from "./_core/trpc";
+import { protectedProcedure, rbacProcedure, router } from "./_core/trpc";
 import {
   createMarketplaceOrder,
   getMarketplaceOrderTimeline,
-  listAssignedMarketplaceOrders,
   listReadyMarketplaceOrders,
+  readMarketplaceCheckoutReceipt,
   transitionMarketplaceOrder,
 } from "./order-management-service";
+import { B2B_IN_PROGRESS_STATUSES, isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
 import { RECEPTION_METHODS } from "../shared/operational-trace-policy";
-import { readOwnerQaMissionMetadata } from "../shared/owner-qa-mission-fixtures";
-import { attestDeliveryProof, getOperationalTrace } from "./operational-trace-service";
+import { loadLatestCourierDeliveries, readCourierTransport, readMarketplaceOrderTransport, readMarketplaceTransportAssignment } from "./marketplace-courier-transport";
+import { attestDeliveryProofWithDb, getOperationalTrace } from "./operational-trace-service";
+import { hasPersonalParcelSession } from "./p2p-policy";
+import { readMarketplaceOrderCurrency } from "../shared/marketplace-policy";
+import { isStorableFixedPrice } from "../shared/fiat-currency";
 
 const ORDER_STATUS_VALUES = [
   "initiated",
@@ -36,8 +41,16 @@ const COMPLETION_PROOF_SCHEMA = z.object({
   longitude: z.number().min(-180).max(180).optional(),
 });
 
-type MobileDeliveryMode = "drone" | "auto" | "van" | "ebike" | "multimodal";
 type MobileVehicleType = "drone" | "auto" | "van" | "ebike" | null;
+
+function readB2bMissionTransport(recordedDeliveryMode: (typeof b2bDeliveries.$inferSelect)["deliveryMode"]) {
+  return {
+    recordedDeliveryMode,
+    deliveryMode: recordedDeliveryMode === "drone" ? ("drone" as const) : null,
+    // The B2B delivery row stores a pilot and a mode, but no concrete vehicle assignment.
+    vehicleType: null as MobileVehicleType,
+  };
+}
 
 function toNumber(value: unknown, fallback = 0): number {
   if (typeof value === "number") return value;
@@ -48,16 +61,13 @@ function toNumber(value: unknown, fallback = 0): number {
   return fallback;
 }
 
-function inferDeliveryMode(orderStatus: string, deliveryRow?: { droneId: string | null } | null): MobileDeliveryMode {
-  if (deliveryRow?.droneId) return "drone";
-  if (orderStatus === "fallback") return "multimodal";
-  return "auto";
-}
+const orderReadViewer = z.object({ viewerId: z.number().int().positive().optional() });
 
-function inferVehicleType(orderStatus: string, deliveryRow?: { droneId: string | null } | null): MobileVehicleType {
-  if (deliveryRow?.droneId) return "drone";
-  if (["accepted", "in_execution", "completed", "fallback"].includes(orderStatus)) return "auto";
-  return null;
+function assertOrderReadViewer(viewerId: number | undefined, authenticatedUserId: number) {
+  // A request sent during an account switch must never fill another account's cache key.
+  if (viewerId !== undefined && viewerId !== authenticatedUserId) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Order read does not match the current account" });
+  }
 }
 
 function parseOrderItems(raw: unknown): Array<{ name: string; quantity: number; weight?: number }> {
@@ -76,55 +86,90 @@ function parseOrderItems(raw: unknown): Array<{ name: string; quantity: number; 
     .filter((item): item is NonNullable<typeof item> => item !== null);
 }
 
+async function readMarketplacePartyNames(db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">, userIds: number[]) {
+  const people = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds));
+  return new Map(people.map(({ id, name }) => [id, name?.trim() || null]));
+}
+
 function toMarketplacePilotCard(
   row: typeof orders.$inferSelect,
   merchantName: string,
+  transport: ReturnType<typeof readCourierTransport>,
 ) {
-  const ownerQaFixture = readOwnerQaMissionMetadata(row.items);
-  const deliveryMode: MobileDeliveryMode = ownerQaFixture
-    ? ownerQaFixture.deliveryMode === "drone" ? "drone" : "van"
-    : "auto";
-  const vehicleType: MobileVehicleType = ownerQaFixture?.vehicleType ?? "auto";
-
   return {
     id: row.id,
     orderId: row.id,
     orderUid: row.orderUid,
-    pickupZone: row.pickupAddress || "",
-    deliveryZone: row.deliveryAddress || "",
+    pickupZone: row.pickupAddress?.trim() ?? "",
+    deliveryZone: row.deliveryAddress?.trim() ?? "",
     packageWeight: toNumber(row.packageWeight, 0),
     distance: 0,
     estimatedTime: row.estimatedTime ?? 0,
     merchantName,
     status: row.status,
-    vehicleType,
-    deliveryMode,
-    vehicleId: ownerQaFixture?.vehicleId ?? null,
-    isOwnerQaFixture: Boolean(ownerQaFixture),
-    ownerQaLabel: ownerQaFixture?.label ?? null,
+    vehicleType: transport?.vehicleType ?? null,
+    deliveryMode: transport?.vehicleType ?? null,
+    vehicleId: transport?.vehicleId ?? null,
+    isOwnerQaFixture: Boolean(transport?.fixture),
+    ownerQaLabel: transport?.fixture?.label ?? null,
   };
 }
 
+function publicOrderTimelineDetails(details: unknown): unknown {
+  if (!details || typeof details !== "object" || !("checkoutFingerprint" in details)) return details;
+  const { checkoutFingerprint: _privateFingerprint, ...publicDetails } = details;
+  return publicDetails;
+}
+
+const marketplaceCheckoutAttemptInput = z.object({
+  id: z.string().regex(/^[a-z0-9-]{24,64}$/),
+  viewerId: z.number().int().positive(),
+});
+
+const marketplaceCheckoutInput = z.object({
+  storeId: z.number().int().positive(),
+  items: z.array(z.object({
+    productId: z.number().int().positive(),
+    quantity: z.number().int().positive(),
+    acceptedPrice: z.object({
+      minor: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+      currency: z.string().trim().length(3).toUpperCase(),
+    }).optional(),
+  })).min(1),
+  deliveryAddress: z.string().trim().min(3).max(1000),
+  zone: z.string().trim().min(1).max(100),
+});
+
 export const operationsRouter = router({
   placeOrder: protectedProcedure
-    .input(
-      z.object({
-        storeId: z.number().int().positive(),
-        items: z.array(z.object({ productId: z.number().int().positive(), quantity: z.number().int().positive() })).min(1),
-        deliveryAddress: z.string().trim().min(3).max(1000),
-        zone: z.string().trim().min(1).max(100),
-      }),
-    )
-    .mutation(async ({ ctx, input }) =>
-      createMarketplaceOrder({
-        actor: ctx.user as any,
-        storeId: input.storeId,
-        items: input.items,
-        deliveryAddress: input.deliveryAddress,
-        zone: input.zone,
-        auditSession: ctx.session,
-      }),
-    ),
+    .input(marketplaceCheckoutInput)
+    .mutation(async ({ ctx, input }) => createMarketplaceOrder({
+      ...input, actor: ctx.user!, auditSession: ctx.session,
+    })),
+
+  // Older servers must reject this request until they can guarantee recovery.
+  placeOrderWithRecovery: protectedProcedure
+    .input(marketplaceCheckoutInput.extend({
+      checkoutAttempt: marketplaceCheckoutAttemptInput,
+    }))
+    .mutation(async ({ ctx, input: { checkoutAttempt, ...checkout } }) => {
+      assertOrderReadViewer(checkoutAttempt.viewerId, ctx.user!.id);
+      return createMarketplaceOrder({
+        ...checkout, actor: ctx.user!, auditSession: ctx.session, checkoutAttemptId: checkoutAttempt.id,
+      });
+    }),
+
+  myMarketplaceCheckoutReceipt: protectedProcedure
+    .input(marketplaceCheckoutAttemptInput)
+    .query(async ({ ctx, input }) => {
+      const { user, session } = ctx;
+      if (!user || user.dropiRole !== "customer" || user.channel !== "C1" ||
+          !session || session.userId !== user.id || session.isPhantom) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Checkout receipts require your own customer session." });
+      }
+      assertOrderReadViewer(input.viewerId, user.id);
+      return readMarketplaceCheckoutReceipt(user.id, input.id);
+    }),
 
   transitionOrder: protectedProcedure
     .input(
@@ -146,47 +191,70 @@ export const operationsRouter = router({
       }),
     ),
 
-  availableMarketplaceOrders: protectedProcedure.query(async ({ ctx }) => {
-    const user = ctx.user as any;
-    const rows = await listReadyMarketplaceOrders(user);
-    if (rows.length === 0) return { orders: [] };
+  availableMarketplaceOrders: protectedProcedure
+    .input(orderReadViewer.optional())
+    .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input?.viewerId, ctx.user!.id);
+      const user = ctx.user as any;
+      const rows = await listReadyMarketplaceOrders(user);
+      if (rows.length === 0) return { orders: [] };
 
-    const db = await getDb();
-    if (!db) return { orders: [] };
-    const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
-    const merchants = await db.select().from(users).where(inArray(users.id, merchantIds));
-    const merchantNames = new Map(merchants.map((merchant) => [merchant.id, merchant.name || merchant.email || `Merchant #${merchant.id}`]));
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace missions unavailable" });
+      const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
+      const merchantNames = await readMarketplacePartyNames(db, merchantIds);
 
-    return {
-      orders: rows.map((row) => toMarketplacePilotCard(row, merchantNames.get(row.merchantId) || `Merchant #${row.merchantId}`)),
-    };
-  }),
+      return {
+        orders: rows.map((row) => toMarketplacePilotCard(
+          row, merchantNames.get(row.merchantId) ?? `Merchant #${row.merchantId}`, readCourierTransport(row),
+        )),
+      };
+    }),
 
-  myMarketplacePilotOrders: protectedProcedure.query(async ({ ctx }) => {
-    const user = ctx.user as any;
-    const rows = await listAssignedMarketplaceOrders(user);
-    if (rows.length === 0) return { orders: [] };
+  myMarketplacePilotOrders: protectedProcedure
+    .input(orderReadViewer.optional())
+    .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input?.viewerId, ctx.user!.id);
+      const user = ctx.user!;
+      if (user.dropiRole !== "delivery_partner" || !user.isVerified || !user.isActive) return { orders: [] };
 
-    const db = await getDb();
-    if (!db) return { orders: [] };
-    const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
-    const merchants = await db.select().from(users).where(inArray(users.id, merchantIds));
-    const merchantNames = new Map(merchants.map((merchant) => [merchant.id, merchant.name || merchant.email || `Merchant #${merchant.id}`]));
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace deliveries unavailable" });
 
-    return {
-      orders: rows.map((row) => toMarketplacePilotCard(row, merchantNames.get(row.merchantId) || `Merchant #${row.merchantId}`)),
-    };
-  }),
+      const snapshot = await db.transaction(async (tx) => {
+        const rows = await tx.select().from(orders).where(and(
+          eq(orders.pilotId, user.id),
+          inArray(orders.status, ["accepted", "in_execution", "fallback"]),
+        )).orderBy(desc(orders.updatedAt), desc(orders.id)).limit(100);
+        if (rows.length === 0) return null;
+
+        const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
+        const merchantNames = await readMarketplacePartyNames(tx, merchantIds);
+        const deliveryByOrderId = await loadLatestCourierDeliveries(tx, rows.map((row) => row.id));
+        return { rows, merchantNames, deliveryByOrderId };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
+      if (!snapshot) return { orders: [] };
+      const { rows, merchantNames, deliveryByOrderId } = snapshot;
+
+      return {
+        orders: rows.map((row) => toMarketplacePilotCard(
+          row,
+          merchantNames.get(row.merchantId) ?? `Merchant #${row.merchantId}`,
+          readCourierTransport(row, deliveryByOrderId.get(row.id)),
+        )),
+      };
+    }),
 
   myOrderTimeline: protectedProcedure
-    .input(z.object({ orderId: z.number().int().positive() }))
+    .input(orderReadViewer.extend({ orderId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input.viewerId, ctx.user!.id);
       const db = await getDb();
-      if (!db) return { events: [] };
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Order history unavailable" });
 
       const rows = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
       const order = rows[0];
-      if (!order) return { events: [] };
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
 
       const user = ctx.user as any;
       const authorized =
@@ -197,13 +265,13 @@ export const operationsRouter = router({
         user.dropiRole === "system_administrator";
       if (!authorized) throw new Error("Order timeline not accessible for current user");
 
-      const events = await getMarketplaceOrderTimeline(order.id);
+      const events = await getMarketplaceOrderTimeline(order.id, db);
       return {
         events: events.map((event) => ({
           id: event.id,
           action: event.action,
           actorRole: event.userRole,
-          details: event.details,
+          details: publicOrderTimelineDetails(event.details),
           severity: event.severity,
           createdAt: event.createdAt.toISOString(),
         })),
@@ -211,17 +279,18 @@ export const operationsRouter = router({
     }),
 
   myOrderTrace: protectedProcedure
-    .input(z.object({ orderId: z.number().int().positive() }))
+    .input(orderReadViewer.extend({ orderId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input.viewerId, ctx.user!.id);
       const db = await getDb();
-      if (!db) return { events: [], telemetry: [], proofs: [] };
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Operational evidence unavailable" });
       const rows = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
       const order = rows[0];
-      if (!order) throw new Error("Order not found.");
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
       const user = ctx.user as any;
       const authorized = order.customerId === user.id || order.merchantId === user.id || order.pilotId === user.id || user.role === "admin" || user.dropiRole === "system_administrator" || user.dropiRole === "audit_manager";
       if (!authorized) throw new Error("Operational trace not accessible for current user");
-      const trace = await getOperationalTrace("C1", "order", order.id);
+      const trace = await getOperationalTrace("C1", "order", order.id, db);
       return {
         events: trace.events.map((event) => ({ ...event, occurredAt: event.occurredAt.toISOString(), createdAt: event.createdAt.toISOString() })),
         telemetry: trace.telemetry.map((sample) => ({
@@ -256,47 +325,49 @@ export const operationsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
-      const orderRows = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
-      const order = orderRows[0];
-      if (!order || order.customerId !== ctx.user!.id || order.status !== "completed") {
-        throw new Error("Only the completed order customer can confirm receipt.");
-      }
-      const proofRows = await db.select().from(deliveryProofs).where(and(
-        eq(deliveryProofs.id, input.proofId),
-        eq(deliveryProofs.channel, "C1"),
-        eq(deliveryProofs.targetType, "order"),
-        eq(deliveryProofs.targetId, order.id),
-      )).limit(1);
-      if (!proofRows[0]) throw new Error("Delivery proof not found for this order.");
-      const existing = await db.select().from(deliveryProofAttestations).where(and(
-        eq(deliveryProofAttestations.proofId, input.proofId),
-        eq(deliveryProofAttestations.signerUserId, ctx.user!.id),
-        eq(deliveryProofAttestations.attestationKind, "recipient_confirmed"),
-      )).limit(1);
-      if (existing[0]) return { confirmed: true, alreadyConfirmed: true };
-      await attestDeliveryProof({
-        proofId: input.proofId,
-        signerUserId: ctx.user!.id,
-        signerRole: ctx.user!.dropiRole || "customer",
-        kind: "recipient_confirmed",
+      const user = ctx.user!;
+      return db.transaction(async (tx) => {
+        // Keep the duplicate check and write serialized for this order.
+        const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).limit(1).for("update");
+        if (!order || order.customerId !== user.id || order.status !== "completed") {
+          throw new Error("Only the completed order customer can confirm receipt.");
+        }
+        const [proof] = await tx.select({ id: deliveryProofs.id }).from(deliveryProofs).where(and(
+          eq(deliveryProofs.id, input.proofId),
+          eq(deliveryProofs.channel, "C1"),
+          eq(deliveryProofs.targetType, "order"),
+          eq(deliveryProofs.targetId, order.id),
+        )).limit(1);
+        if (!proof) throw new Error("Delivery proof not found for this order.");
+        const [existing] = await tx.select({ id: deliveryProofAttestations.id }).from(deliveryProofAttestations).where(and(
+          eq(deliveryProofAttestations.proofId, proof.id),
+          eq(deliveryProofAttestations.signerUserId, user.id),
+          eq(deliveryProofAttestations.attestationKind, "recipient_confirmed"),
+        )).limit(1);
+        if (existing) return { confirmed: true, alreadyConfirmed: true };
+        await attestDeliveryProofWithDb(tx, {
+          proofId: proof.id,
+          signerUserId: user.id,
+          signerRole: user.dropiRole || "customer",
+          kind: "recipient_confirmed",
+        });
+        return { confirmed: true, alreadyConfirmed: false };
       });
-      return { confirmed: true, alreadyConfirmed: false };
     }),
 
   myOrders: protectedProcedure
-    .input(
-      z
-        .object({
-          includeCompleted: z.boolean().optional(),
-        })
-        .optional(),
-    )
+    .input(orderReadViewer.extend({
+      includeCompleted: z.boolean().optional(),
+      view: z.enum(["history", "merchant_queue", "merchant_delivery"]).optional(),
+      cursor: z.object({ createdAt: z.date(), id: z.number().int().positive() }).optional(),
+    }).optional())
     .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) return { orders: [] };
-
-      const user = ctx.user as any;
-      const includeCompleted = input?.includeCompleted ?? true;
+      const user = ctx.user!;
+      assertOrderReadViewer(input?.viewerId, user.id);
+      const view = input?.view;
+      if ((view === "merchant_queue" || view === "merchant_delivery") && user.dropiRole !== "merchant") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Order queue requires a merchant account" });
+      }
 
       let roleFilter;
       if (user.dropiRole === "customer") {
@@ -307,34 +378,49 @@ export const operationsRouter = router({
         return { orders: [] };
       }
 
-      const filters: any[] = [roleFilter];
-      if (!includeCompleted) {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Orders unavailable" });
+
+      const filters = [roleFilter];
+      if (view === "merchant_queue") {
+        filters.push(inArray(orders.status, ["initiated", "validated", "preparing", "ready"]));
+      } else if (view === "merchant_delivery") {
+        filters.push(inArray(orders.status, ["accepted", "in_execution", "fallback"]));
+      } else if (view === "history") {
+        filters.push(inArray(orders.status, ["completed", "cancelled"]));
+      } else if (input?.includeCompleted === false) {
         filters.push(not(inArray(orders.status, ["completed", "cancelled"])));
       }
 
-      const orderRows = await db
-        .select()
-        .from(orders)
-        .where(and(...filters))
-        .orderBy(desc(orders.createdAt))
-        .limit(100);
+      const pageSize = 100;
+      const paginated = view === "history" || view === "merchant_delivery";
+      const cursor = paginated ? input?.cursor : undefined;
+      const beforeCursor = cursor ? or(
+        lt(orders.createdAt, cursor.createdAt),
+        and(eq(orders.createdAt, cursor.createdAt), lt(orders.id, cursor.id)),
+      ) : undefined;
+      const snapshot = await db.transaction(async (tx) => {
+        const rows = await tx.select().from(orders)
+          .where(and(...filters, beforeCursor))
+          .orderBy(desc(orders.createdAt), desc(orders.id))
+          .limit(paginated ? pageSize + 1 : pageSize);
+        const orderRows = rows.slice(0, pageSize);
+        if (orderRows.length === 0) return null;
 
-      if (orderRows.length === 0) return { orders: [] };
+        const last = orderRows[orderRows.length - 1];
+        const nextCursor = rows.length > pageSize ? { createdAt: last.createdAt, id: last.id } : undefined;
+        const orderIds = orderRows.map((row) => row.id);
+        const merchantIds = orderRows.map((row) => row.merchantId);
+        const pilotIds = orderRows.map((row) => row.pilotId).filter((id): id is number => typeof id === "number");
+        const userIds = [...new Set([...merchantIds, ...pilotIds])];
 
-      const orderIds = orderRows.map((row) => row.id);
-      const merchantIds = [...new Set(orderRows.map((row) => row.merchantId))];
-      const pilotIds = [...new Set(orderRows.map((row) => row.pilotId).filter((id): id is number => typeof id === "number"))];
-      const userIds = [...new Set([...merchantIds, ...pilotIds])];
-
-      const [userRows, deliveryRows] = await Promise.all([
-        userIds.length > 0 ? db.select().from(users).where(inArray(users.id, userIds)) : Promise.resolve([]),
-        db.select().from(deliveries).where(inArray(deliveries.orderId, orderIds)).orderBy(desc(deliveries.updatedAt)),
-      ]);
-
-      const namesByUserId = new Map<number, string>();
-      for (const userRow of userRows) {
-        namesByUserId.set(userRow.id, userRow.name || userRow.email || `User #${userRow.id}`);
-      }
+        const namesByUserId = await readMarketplacePartyNames(tx, userIds);
+        const deliveryRows = await tx.select().from(deliveries).where(inArray(deliveries.orderId, orderIds))
+          .orderBy(desc(deliveries.updatedAt), desc(deliveries.id));
+        return { orderRows, nextCursor, namesByUserId, deliveryRows };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
+      if (!snapshot) return { orders: [] };
+      const { orderRows, nextCursor, namesByUserId, deliveryRows } = snapshot;
 
       const deliveryByOrderId = new Map<number, (typeof deliveryRows)[number]>();
       for (const deliveryRow of deliveryRows) {
@@ -344,225 +430,336 @@ export const operationsRouter = router({
       }
 
       return {
+        ...(nextCursor ? { nextCursor } : {}),
         orders: orderRows.map((row) => {
           const deliveryRow = deliveryByOrderId.get(row.id);
-          const deliveryMode = inferDeliveryMode(row.status, deliveryRow);
-          const vehicleType = inferVehicleType(row.status, deliveryRow);
+          const totalAmount = toNumber(row.totalAmount, 0);
           return {
             id: row.id,
             orderUid: row.orderUid,
             customerId: row.customerId,
             merchantId: row.merchantId,
-            merchantName: namesByUserId.get(row.merchantId) || `Merchant #${row.merchantId}`,
+            merchantName: namesByUserId.get(row.merchantId) ?? `Merchant #${row.merchantId}`,
             pilotId: row.pilotId,
-            pilotName: row.pilotId ? namesByUserId.get(row.pilotId) || null : null,
+            pilotName: row.pilotId == null ? null : namesByUserId.get(row.pilotId) ?? null,
             status: row.status,
             items: parseOrderItems(row.items),
-            totalAmount: toNumber(row.totalAmount, 0),
+            totalAmount,
+            totalCurrency: isStorableFixedPrice(totalAmount) ? readMarketplaceOrderCurrency(row.items) : null,
             deliveryAddress: row.deliveryAddress || "",
             pickupAddress: row.pickupAddress || "",
             zone: row.zone || "",
             estimatedTime: row.estimatedTime ?? 0,
             packageWeight: toNumber(row.packageWeight, 0),
             createdAt: row.createdAt.toISOString(),
-            deliveryMode,
-            fallbackMode: row.status === "fallback" ? "auto" : null,
+            ...readMarketplaceOrderTransport(row, deliveryRow),
             receptionType: null as string | null,
-            vehicleId: deliveryRow?.droneId || null,
-            vehicleType,
           };
         }),
       };
     }),
 
   myOrderById: protectedProcedure
-    .input(z.object({ id: z.number() }))
+    .input(orderReadViewer.extend({ id: z.number() }))
     .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input.viewerId, ctx.user!.id);
       const db = await getDb();
-      if (!db) return null;
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Order details unavailable" });
 
-      const row = await db.select().from(orders).where(eq(orders.id, input.id)).limit(1);
-      if (row.length === 0) return null;
-      const orderRow = row[0];
+      const snapshot = await db.transaction(async (tx) => {
+        const [orderRow] = await tx.select().from(orders).where(eq(orders.id, input.id)).limit(1);
+        if (!orderRow) return null;
 
-      const user = ctx.user as any;
-      const isOwner =
-        orderRow.customerId === user.id ||
-        orderRow.merchantId === user.id ||
-        orderRow.pilotId === user.id ||
-        user.role === "admin" ||
-        user.dropiRole === "system_administrator";
+        const user = ctx.user!;
+        const isOwner =
+          orderRow.customerId === user.id ||
+          orderRow.merchantId === user.id ||
+          orderRow.pilotId === user.id ||
+          user.role === "admin" ||
+          user.dropiRole === "system_administrator";
 
-      if (!isOwner) {
-        throw new Error("Order not accessible for current user");
-      }
+        if (!isOwner) {
+          throw new Error("Order not accessible for current user");
+        }
 
-      const [merchant, pilot, deliveryRow] = await Promise.all([
-        db.select().from(users).where(eq(users.id, orderRow.merchantId)).limit(1),
-        orderRow.pilotId ? db.select().from(users).where(eq(users.id, orderRow.pilotId)).limit(1) : Promise.resolve([]),
-        db.select().from(deliveries).where(eq(deliveries.orderId, orderRow.id)).orderBy(desc(deliveries.updatedAt)).limit(1),
-      ]);
-
-      const delivery = deliveryRow[0];
-      const deliveryMode = inferDeliveryMode(orderRow.status, delivery);
-      const vehicleType = inferVehicleType(orderRow.status, delivery);
+        const partyIds = [orderRow.merchantId];
+        if (orderRow.pilotId != null) partyIds.push(orderRow.pilotId);
+        const namesByUserId = await readMarketplacePartyNames(tx, partyIds);
+        const [delivery] = await tx.select().from(deliveries).where(eq(deliveries.orderId, orderRow.id))
+          .orderBy(desc(deliveries.updatedAt), desc(deliveries.id)).limit(1);
+        return { orderRow, namesByUserId, delivery };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
+      if (!snapshot) return null;
+      const { orderRow, namesByUserId, delivery } = snapshot;
+      const totalAmount = toNumber(orderRow.totalAmount, 0);
 
       return {
         id: orderRow.id,
         orderUid: orderRow.orderUid,
         customerId: orderRow.customerId,
         merchantId: orderRow.merchantId,
-        merchantName: merchant[0]?.name || merchant[0]?.email || `Merchant #${orderRow.merchantId}`,
+        merchantName: namesByUserId.get(orderRow.merchantId) ?? `Merchant #${orderRow.merchantId}`,
         pilotId: orderRow.pilotId,
-        pilotName: pilot[0]?.name || pilot[0]?.email || null,
+        pilotName: orderRow.pilotId == null ? null : namesByUserId.get(orderRow.pilotId) ?? null,
         status: orderRow.status,
         items: parseOrderItems(orderRow.items),
-        totalAmount: toNumber(orderRow.totalAmount, 0),
+        totalAmount,
+        totalCurrency: isStorableFixedPrice(totalAmount) ? readMarketplaceOrderCurrency(orderRow.items) : null,
         deliveryAddress: orderRow.deliveryAddress || "",
         pickupAddress: orderRow.pickupAddress || "",
         zone: orderRow.zone || "",
         estimatedTime: orderRow.estimatedTime ?? 0,
         packageWeight: toNumber(orderRow.packageWeight, 0),
         createdAt: orderRow.createdAt.toISOString(),
-        deliveryMode,
-        fallbackMode: orderRow.status === "fallback" ? "auto" : null,
+        ...readMarketplaceOrderTransport(orderRow, delivery),
         receptionType: null as string | null,
-        vehicleId: delivery?.droneId || null,
-        vehicleType,
       };
     }),
 
-  myPilotMissions: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
-    if (!db) return { missions: [] };
-
-    const user = ctx.user as any;
-    const isAdmin = user.role === "admin" || user.dropiRole === "system_administrator";
-    if (!isAdmin && user.dropiRole !== "delivery_partner") return { missions: [] };
-
-    const rows = await db
-      .select()
-      .from(b2bDeliveries)
-      .where(
-        and(
-          inArray(b2bDeliveries.status, ["pending", "assigned", "pickup_enroute", "picked_up", "in_transit"]),
-          or(eq(b2bDeliveries.assignedPilotId, user.id), eq(b2bDeliveries.status, "pending")),
-        ),
-      )
-      .orderBy(desc(b2bDeliveries.createdAt))
-      .limit(100);
-
-    if (rows.length === 0) return { missions: [] };
-
-    const storeIds = [...new Set(rows.map((row) => row.storeId))];
-    const storeRows = await db.select().from(stores).where(inArray(stores.id, storeIds));
-    const storeNameById = new Map(storeRows.map((store) => [store.id, store.name]));
-
-    return {
-      missions: rows.map((row) => {
-        const mode: MobileDeliveryMode = row.deliveryMode === "drone" || row.preferredMode === "drone" ? "drone" : "auto";
-        const vehicleType: Exclude<MobileVehicleType, null> = mode === "drone" ? "drone" : "auto";
-        const status =
-          row.status === "pending"
-            ? "available"
-            : row.status === "in_transit" || row.status === "picked_up" || row.status === "pickup_enroute"
-              ? "in_progress"
-              : "accepted";
-
-        return {
-          id: row.id,
-          orderId: row.id,
-          pickupZone: row.pickupAddress,
-          deliveryZone: row.deliveryAddress,
-          packageWeight: row.packageWeight ? row.packageWeight / 1000 : 0,
-          distance: 0,
-          estimatedTime: 0,
-          merchantName: storeNameById.get(row.storeId) || `Store #${row.storeId}`,
-          status,
-          vehicleType,
-          deliveryMode: mode,
-        };
-      }),
-    };
-  }),
-
-  myPilotMissionById: protectedProcedure
-    .input(z.object({ id: z.number() }))
+  myMarketplaceTrackingStops: rbacProcedure({
+    channels: ["C1"],
+    roles: ["customer", "merchant", "delivery_partner"],
+    allowPlatformAdmin: false,
+  })
+    .input(z.object({ orderId: z.number().int().positive(), viewerId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
+      const viewer = ctx.user;
+      if (!viewer || !hasPersonalParcelSession(ctx)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "A personal account session is required" });
+      }
+      assertOrderReadViewer(input.viewerId, viewer.id);
+      const participantColumn = {
+        customer: orders.customerId,
+        merchant: orders.merchantId,
+        delivery_partner: orders.pilotId,
+      };
+      const role = viewer.dropiRole;
+      if (role !== "customer" && role !== "merchant" && role !== "delivery_partner") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Marketplace tracking requires a current participant role" });
+      }
+
       const db = await getDb();
-      if (!db) return null;
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Delivery stops unavailable" });
+
+      const [stops] = await db.select({
+        id: orders.id,
+        status: orders.status,
+        pilotId: orders.pilotId,
+        pickup: orders.pickupAddress,
+        destination: orders.deliveryAddress,
+        delivery: {
+          orderId: deliveries.orderId,
+          pilotId: deliveries.pilotId,
+          droneId: deliveries.droneId,
+          status: deliveries.status,
+        },
+      }).from(orders).leftJoin(deliveries, eq(deliveries.orderId, orders.id)).where(and(
+        eq(orders.id, input.orderId),
+        eq(orders.status, "in_execution"),
+        eq(participantColumn[role], viewer.id),
+      )).orderBy(desc(deliveries.updatedAt), desc(deliveries.id)).limit(1);
+
+      return stops ? {
+        pickup: stops.pickup?.trim() || null,
+        destination: stops.destination?.trim() || null,
+        recordedDeliveryMode: readMarketplaceTransportAssignment(stops, stops.delivery ?? undefined)?.deliveryMode ?? null,
+      } : null;
+    }),
+
+  myB2bTrackingStops: rbacProcedure({
+    channels: ["C1"],
+    roles: ["merchant", "delivery_partner"],
+    allowPlatformAdmin: false,
+  })
+    .input(z.object({ deliveryId: z.number().int().positive(), viewerId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const viewer = ctx.user;
+      if (!viewer || !hasPersonalParcelSession(ctx)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "A personal account session is required" });
+      }
+      assertOrderReadViewer(input.viewerId, viewer.id);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Delivery stops unavailable" });
+
+      const participant = viewer.dropiRole === "merchant"
+        ? eq(stores.ownerId, viewer.id)
+        : eq(b2bDeliveries.assignedPilotId, viewer.id);
+      const [stops] = await db.select({
+        pickup: b2bDeliveries.pickupAddress,
+        destination: b2bDeliveries.deliveryAddress,
+        recordedDeliveryMode: b2bDeliveries.deliveryMode,
+      }).from(b2bDeliveries).innerJoin(stores, eq(stores.id, b2bDeliveries.storeId)).where(and(
+        eq(b2bDeliveries.id, input.deliveryId),
+        inArray(b2bDeliveries.status, B2B_IN_PROGRESS_STATUSES),
+        participant,
+      )).limit(1);
+
+      return stops ? {
+        pickup: stops.pickup?.trim() || null,
+        destination: stops.destination?.trim() || null,
+        recordedDeliveryMode: stops.recordedDeliveryMode,
+      } : null;
+    }),
+
+  myPilotMissions: protectedProcedure
+    .input(orderReadViewer.optional())
+    .query(async ({ ctx, input }) => {
+      assertOrderReadViewer(input?.viewerId, ctx.user!.id);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "B2B missions unavailable" });
 
       const user = ctx.user as any;
       const isAdmin = user.role === "admin" || user.dropiRole === "system_administrator";
+      if (!isAdmin && user.dropiRole !== "delivery_partner") return { missions: [] };
+
+      const rows = await db
+        .select()
+        .from(b2bDeliveries)
+        .where(
+          and(
+            inArray(b2bDeliveries.status, ["assigned", ...B2B_IN_PROGRESS_STATUSES]),
+            eq(b2bDeliveries.assignedPilotId, user.id),
+          ),
+        )
+        .orderBy(desc(b2bDeliveries.updatedAt), desc(b2bDeliveries.id))
+        .limit(100);
+
+      if (rows.length === 0) return { missions: [] };
+
+      const storeIds = [...new Set(rows.map((row) => row.storeId))];
+      const storeRows = await db.select().from(stores).where(inArray(stores.id, storeIds));
+      const storeNameById = new Map(storeRows.map((store) => [store.id, store.name]));
+
+      return {
+        missions: rows.map((row) => {
+          const status =
+            row.status === "pending"
+              ? "available"
+              : isB2bDeliveryInProgress(row.status)
+                ? "in_progress"
+                : "accepted";
+
+          return {
+            id: row.id,
+            orderId: row.id,
+            pickupZone: row.pickupAddress?.trim() ?? "",
+            deliveryZone: row.deliveryAddress?.trim() ?? "",
+            packageWeight: row.packageWeight ? row.packageWeight / 1000 : 0,
+            distance: 0,
+            estimatedTime: 0,
+            merchantName: storeNameById.get(row.storeId) || `Store #${row.storeId}`,
+            status,
+            recordedDeliveryStatus: row.status,
+            ...readB2bMissionTransport(row.deliveryMode),
+          };
+        }),
+      };
+    }),
+
+  myPilotMissionById: protectedProcedure
+    .input(orderReadViewer.extend({ id: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const user = ctx.user!;
+      assertOrderReadViewer(input.viewerId, user.id);
+      const isAdmin = user.role === "admin" || user.dropiRole === "system_administrator";
       if (!isAdmin && user.dropiRole !== "delivery_partner") return null;
+
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Mission data unavailable" });
 
       const rows = await db.select().from(b2bDeliveries).where(eq(b2bDeliveries.id, input.id)).limit(1);
       if (rows.length === 0) return null;
       const row = rows[0];
 
-      if (!isAdmin && row.assignedPilotId && row.assignedPilotId !== user.id) {
-        throw new Error("Mission not accessible for current user");
-      }
+      if (!isAdmin && row.assignedPilotId !== user.id) return null;
 
       const storeRows = await db.select().from(stores).where(eq(stores.id, row.storeId)).limit(1);
 
-      const mode: MobileDeliveryMode = row.deliveryMode === "drone" || row.preferredMode === "drone" ? "drone" : "auto";
-      const vehicleType: Exclude<MobileVehicleType, null> = mode === "drone" ? "drone" : "auto";
       const status =
         row.status === "pending"
           ? "available"
-          : row.status === "in_transit" || row.status === "picked_up" || row.status === "pickup_enroute"
+          : isB2bDeliveryInProgress(row.status)
             ? "in_progress"
             : "accepted";
 
       return {
         id: row.id,
         orderId: row.id,
-        pickupZone: row.pickupAddress,
-        deliveryZone: row.deliveryAddress,
+        pickupZone: row.pickupAddress?.trim() ?? "",
+        deliveryZone: row.deliveryAddress?.trim() ?? "",
         packageWeight: row.packageWeight ? row.packageWeight / 1000 : 0,
         distance: 0,
         estimatedTime: 0,
         merchantName: storeRows[0]?.name || `Store #${row.storeId}`,
         status,
-        vehicleType,
-        deliveryMode: mode,
+        recordedDeliveryStatus: row.status,
+        ...readB2bMissionTransport(row.deliveryMode),
       };
     }),
 
-  myPilotMissionHistory: protectedProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
-    if (!db) return { missions: [] };
+  myPilotMissionHistory: protectedProcedure
+    .input(orderReadViewer.extend({
+      cursor: z.object({ recordedAt: z.date(), id: z.number().int().positive() }).optional(),
+    }).optional())
+    .query(async ({ ctx, input }) => {
+      const user = ctx.user!;
+      assertOrderReadViewer(input?.viewerId, user.id);
+      if (user.dropiRole !== "delivery_partner") return { missions: [] };
 
-    const user = ctx.user as any;
-    if (user.dropiRole !== "delivery_partner") return { missions: [] };
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Mission history unavailable" });
 
-    const rows = await db
-      .select()
-      .from(b2bDeliveries)
-      .where(and(eq(b2bDeliveries.assignedPilotId, user.id), inArray(b2bDeliveries.status, ["delivered", "failed", "cancelled"])))
-      .orderBy(desc(b2bDeliveries.updatedAt))
-      .limit(100);
+      const pageSize = 100;
+      const recordedAt = sql`coalesce(${b2bDeliveries.actualDeliveryAt}, ${b2bDeliveries.updatedAt})`;
+      const cursor = input?.cursor;
+      let beforeCursor;
+      if (cursor) {
+        const cursorDate = sql.param(cursor.recordedAt, b2bDeliveries.updatedAt);
+        beforeCursor = or(
+          lt(recordedAt, cursorDate),
+          and(eq(recordedAt, cursorDate), lt(b2bDeliveries.id, cursor.id)),
+        );
+      }
 
-    if (rows.length === 0) return { missions: [] };
+      // Installed Android clients label every row in this feed as Completed.
+      const rows = await db
+        .select()
+        .from(b2bDeliveries)
+        .where(and(eq(b2bDeliveries.assignedPilotId, user.id), eq(b2bDeliveries.status, "delivered"), beforeCursor))
+        .orderBy(desc(recordedAt), desc(b2bDeliveries.id))
+        .limit(pageSize + 1);
 
-    const storeIds = [...new Set(rows.map((row) => row.storeId))];
-    const storeRows = await db.select().from(stores).where(inArray(stores.id, storeIds));
-    const storeNameById = new Map(storeRows.map((store) => [store.id, store.name]));
+      if (rows.length === 0) return { missions: [] };
 
-    return {
-      missions: rows.map((row) => ({
-        id: row.id,
-        merchantName: storeNameById.get(row.storeId) || `Store #${row.storeId}`,
-        pickupZone: row.pickupAddress,
-        deliveryZone: row.deliveryAddress,
-        distance: 0,
-        time: row.actualDeliveryAt && row.actualPickupAt ? `${Math.max(1, Math.round((row.actualDeliveryAt.getTime() - row.actualPickupAt.getTime()) / 60000))} min` : "—",
-        date: row.updatedAt.toISOString(),
-        status: row.status,
-      })),
-    };
-  }),
+      const missionRows = rows.slice(0, pageSize);
+      const last = missionRows[missionRows.length - 1];
+      const nextCursor = rows.length > pageSize
+        ? { recordedAt: last.actualDeliveryAt ?? last.updatedAt, id: last.id }
+        : undefined;
+      const storeIds = [...new Set(missionRows.map((row) => row.storeId))];
+      const storeRows = await db.select().from(stores).where(inArray(stores.id, storeIds));
+      const storeNameById = new Map(storeRows.map((store) => [store.id, store.name]));
+
+      return {
+        ...(nextCursor ? { nextCursor } : {}),
+        missions: missionRows.map((row) => {
+          const durationMs = row.actualDeliveryAt && row.actualPickupAt
+            ? row.actualDeliveryAt.getTime() - row.actualPickupAt.getTime() : 0;
+          return {
+            id: row.id,
+            merchantName: storeNameById.get(row.storeId) || `Store #${row.storeId}`,
+            pickupZone: row.pickupAddress,
+            deliveryZone: row.deliveryAddress,
+            completedAt: row.actualDeliveryAt?.toISOString() ?? null,
+            // Older APKs still expect a numeric distance and a fallback date.
+            distance: 0,
+            time: durationMs > 0 ? `${Math.max(1, Math.round(durationMs / 60000))} min` : "—",
+            date: (row.actualDeliveryAt ?? row.updatedAt).toISOString(),
+            status: row.status,
+          };
+        }),
+      };
+    }),
 
   orderStatusValues: protectedProcedure.query(() => ({ values: ORDER_STATUS_VALUES })),
 });

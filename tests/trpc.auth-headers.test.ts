@@ -27,3 +27,25 @@ describe("getTrpcAuthHeaders", () => {
     await expect(getTrpcAuthHeaders()).resolves.toEqual({});
   });
 });
+
+const webStorage = vi.hoisted(() => ({ multiGet: vi.fn() }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: webStorage }));
+
+describe("web tRPC session headers", () => {
+  it.each([
+    ["dropi-session", "false", { Authorization: "Bearer dropi-session" }],
+    [null, null, {}],
+    ["previous-session", "true", {}],
+  ])("uses the current DROPi session and keeps demo and cookie-only requests token-free", async (token, demo, headers) => {
+    const { getTrpcAuthHeaders: webHeaders } = await import("../lib/_core/trpc-auth.web");
+    webStorage.multiGet.mockResolvedValue([["@dropi_token", token], ["@dropi_demo", demo]]);
+    await expect(webHeaders()).resolves.toEqual(headers);
+    expect(webStorage.multiGet).toHaveBeenCalledWith(["@dropi_token", "@dropi_demo"]);
+  });
+
+  it("allows cookie-only requests when browser storage is unavailable", async () => {
+    const { getTrpcAuthHeaders: webHeaders } = await import("../lib/_core/trpc-auth.web");
+    webStorage.multiGet.mockRejectedValueOnce(new Error("Local storage unavailable"));
+    await expect(webHeaders()).resolves.toEqual({});
+  });
+});

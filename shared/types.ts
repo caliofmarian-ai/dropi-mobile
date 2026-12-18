@@ -191,7 +191,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   preparing: "Preparing",
   ready: "Ready for Pickup",
   accepted: "Accepted",
-  in_execution: "In Flight",
+  in_execution: "In Delivery",
   completed: "Completed",
   cancelled: "Cancelled",
   fallback: "Fallback",

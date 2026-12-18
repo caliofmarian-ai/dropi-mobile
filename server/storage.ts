@@ -63,6 +63,20 @@ function assertKnownFileSignature(buffer: Buffer, contentType: string, purpose: 
   }
 }
 
+export function prepareDropiMediaRow(sourceKey: string, ownerId: number | null, purpose: DropiMediaPurpose, buffer: Buffer, contentType: string) {
+  return {
+    mediaUid: randomUUID(),
+    ownerId,
+    purpose,
+    sourceKey,
+    fileName: safeFileName(sourceKey),
+    contentType,
+    byteLength: buffer.length,
+    sha256: createHash("sha256").update(buffer).digest("hex"),
+    dataBase64: buffer.toString("base64"),
+  };
+}
+
 /**
  * Persist media in DROPi's canonical Railway MySQL database.
  *
@@ -90,9 +104,8 @@ export async function storagePut(
   if (buffer.length === 0) throw new Error("Cannot persist an empty media object");
   assertKnownFileSignature(buffer, contentType, purpose);
 
-  const mediaUid = randomUUID();
-  const sha256 = createHash("sha256").update(buffer).digest("hex");
-  const url = mediaUrl(purpose, mediaUid, sha256);
+  const row = prepareDropiMediaRow(sourceKey, ownerId, purpose, buffer, contentType);
+  const url = mediaUrl(purpose, row.mediaUid, row.sha256);
 
   // A profile photo is one replaceable public object per account. Delete every
   // previous profile-photo row for the owner even when the replacement changes
@@ -104,19 +117,8 @@ export async function storagePut(
     ));
   }
 
-  await db.insert(dropiAccountMedia).values({
-    mediaUid,
-    ownerId,
-    purpose,
-    sourceKey,
-    fileName: safeFileName(sourceKey),
-    contentType,
-    byteLength: buffer.length,
-    sha256,
-    dataBase64: buffer.toString("base64"),
-  });
-
-  return { key: mediaUid, url };
+  await db.insert(dropiAccountMedia).values(row);
+  return { key: row.mediaUid, url };
 }
 
 /**

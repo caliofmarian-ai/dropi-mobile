@@ -1,6 +1,9 @@
 import { useState, useCallback } from "react";
 import { Text, View, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
 import { useRouter } from "expo-router";
+import { DisplayCurrencyPicker } from "@/components/display-currency-picker";
+import type { FiatCurrency } from "@/shared/fiat-currency";
+import { PrivacyPolicyLink } from "@/components/privacy-policy-link";
 import { ScreenContainer } from "@/components/screen-container";
 import { useDropiAuth } from "@/lib/auth-context";
 import { safeGoBack } from "@/lib/safe-back";
@@ -29,10 +32,12 @@ export default function RegisterScreen() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [zone, setZone] = useState("");
+  const [displayCurrency, setDisplayCurrency] = useState<FiatCurrency | null>(null);
   const [accountType, setAccountType] = useState<AccountType>("customer");
   const [merchantSubType, setMerchantSubType] = useState<MerchantSubType>("verified_business");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [awaitingApproval, setAwaitingApproval] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
   const handleRegister = useCallback(async () => {
@@ -70,17 +75,34 @@ export default function RegisterScreen() {
       dropiRole,
       channel: "C1",
       zone: zone.trim(),
+      displayCurrency: displayCurrency ?? undefined,
       merchantSubType: accountType === "merchant" ? merchantSubType : undefined,
       isVerified: accountType !== "delivery_partner",
     });
     setLoading(false);
 
-    if (result.success) {
+    if (result.accountPendingApproval) {
+      setAwaitingApproval(true);
+    } else if (result.success) {
       router.replace("/verify-email");
     } else {
       setError(result.error || "Registration failed");
     }
-  }, [name, email, password, confirmPassword, zone, accountType, merchantSubType, register, router]);
+  }, [name, email, password, confirmPassword, zone, displayCurrency, accountType, merchantSubType, register, router]);
+
+  if (awaitingApproval) {
+    return (
+      <ScreenContainer className="p-6 justify-center">
+        <Text accessibilityRole="header" className="text-xl font-bold text-foreground">Application submitted</Text>
+        <Text accessibilityLiveRegion="polite" className="my-4 text-foreground">
+          Your account is waiting for administrator approval. You can sign in once it is approved.
+        </Text>
+        <TouchableOpacity accessibilityRole="button" onPress={() => router.replace("/login")}>
+          <Text className="text-primary font-medium">Back to sign in</Text>
+        </TouchableOpacity>
+      </ScreenContainer>
+    );
+  }
 
   return (
     <ScreenContainer edges={["top", "bottom", "left", "right"]} className="p-6">
@@ -88,7 +110,7 @@ export default function RegisterScreen() {
         <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           <View className="flex-1 max-w-sm w-full self-center">
             <View className="mb-6 mt-4">
-              <TouchableOpacity onPress={() => safeGoBack(router)} style={{ marginBottom: 16 }}>
+              <TouchableOpacity onPress={() => safeGoBack(router, "/login")} style={{ marginBottom: 16 }}>
                 <Text className="text-primary text-base font-medium">← Back</Text>
               </TouchableOpacity>
               <Text className="text-3xl font-bold text-foreground">Create Account</Text>
@@ -167,6 +189,10 @@ export default function RegisterScreen() {
             </View>
 
             <View className="mb-4">
+              <DisplayCurrencyPicker value={displayCurrency} onChange={setDisplayCurrency} disabled={loading} />
+            </View>
+
+            <View className="mb-4">
               <Text className="text-sm font-medium text-foreground mb-1.5">Password</Text>
               <View className="flex-row items-center bg-surface border border-border rounded-xl">
                 <TextInput className="flex-1 px-4 py-3.5 text-foreground text-base" placeholder="Min 8 chars, 1 uppercase, 1 number" placeholderTextColor="#9BA1A6" value={password} onChangeText={(t) => { setPassword(t); setError(""); }} secureTextEntry={!showPassword} />
@@ -187,9 +213,10 @@ export default function RegisterScreen() {
               </View>
             </TouchableOpacity>
 
+            <PrivacyPolicyLink />
             <View className="flex-row justify-center mt-4">
               <Text className="text-muted text-sm">Already have an account? </Text>
-              <TouchableOpacity onPress={() => safeGoBack(router)}>
+              <TouchableOpacity onPress={() => safeGoBack(router, "/login")}>
                 <Text className="text-primary text-sm font-medium">Login</Text>
               </TouchableOpacity>
             </View>
