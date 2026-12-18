@@ -12,6 +12,8 @@ The first [SMTP recovery check](https://github.com/caliofmarian-ai/dropi-mobile/
 
 For acceptance tests, select an existing identity from [the canonical role registry](../shared/test-role-accounts.ts). Under the [owner decision in #397](https://github.com/caliofmarian-ai/dropi-mobile/issues/397), implemented in [#398](https://github.com/caliofmarian-ai/dropi-mobile/pull/398), the server bootstrap password initializes a new identity or fills a missing hash. Reconciliation preserves existing password hashes. An individual account can use its own recovered password. Use the existing role that matches the feature being tested.
 
+For [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362), an unconfirmed private parcel submission can be checked from the personal customer's open P2P form. The read uses that attempt and returns the saved reference and status. An unchanged retry still reuses the attempt. Android delivery and physical acceptance are recorded separately.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.

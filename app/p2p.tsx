@@ -284,6 +284,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     requestUid: string;
     token: string | null;
   } | null>(null);
+  const [unconfirmedParcel, setUnconfirmedParcel] = useState<{ attemptId: string; token: string | null } | null>(null);
+  const [checkingParcelReceipt, setCheckingParcelReceipt] = useState(false);
+  const parcelReceiptInFlight = useRef(false);
+  const canCheckParcelReceipt = canUseSavedAddresses && unconfirmedParcel !== null && isCurrentSession(unconfirmedParcel.token);
   const [parcelToCancel, setParcelToCancel] = useState<{ requestId: number; viewerId: number } | null>(null);
   const screenScroll = useRef<ScrollView>(null);
   const parcelFormTop = useRef(0);
@@ -729,9 +733,44 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     screenScroll.current?.scrollTo({ y: parcelFormTop.current, animated: true });
   }
 
+  async function checkParcelReceipt() {
+    const isCurrent = () => accountScreenActive.current && isCurrentSession(token);
+    if (!isCurrent() || !canCheckParcelReceipt || !unconfirmedParcel || !parcelHistoryInput
+      || parcelReceiptInFlight.current || parcelSubmissionInFlight.current) return;
+    parcelReceiptInFlight.current = true;
+    setCheckingParcelReceipt(true);
+    try {
+      const receipt = await utils.p2p.myPrivateParcelReceipt.fetch({
+        viewerId: parcelHistoryInput.viewerId,
+        attemptId: unconfirmedParcel.attemptId,
+      }, { staleTime: 0, retry: false, networkMode: "always" });
+      if (!isCurrent()) return;
+      if (!receipt) {
+        return Alert.alert("No parcel submission confirmed yet", "You can check again or retry with the same details.");
+      }
+      const { requestId, requestUid, status } = receipt;
+      setLastParcelSubmission({ requestId, requestUid, token });
+      setUnconfirmedParcel(null);
+      refreshPrivateParcels();
+      Alert.alert("Private parcel submission found",
+        `Request ${requestUid}. Status: ${PARCEL_STATUS_LABELS[status] ?? "Status unavailable"}.`,
+        [{ text: "OK" }, {
+          text: "View private parcels",
+          onPress: () => {
+            if (isCurrent()) screenScroll.current?.scrollTo({ y: parcelHistoryTop.current, animated: true });
+          },
+        }]);
+    } catch {
+      if (isCurrent()) Alert.alert("Parcel receipt unavailable", "Try Check parcel submission again.");
+    } finally {
+      parcelReceiptInFlight.current = false;
+      if (accountScreenActive.current) setCheckingParcelReceipt(false);
+    }
+  }
+
   async function submitParcel() {
     const isCurrent = () => accountScreenActive.current && isCurrentSession(token);
-    if (!isCurrent() || !parcelHistoryInput || parcelSubmissionInFlight.current) return;
+    if (!isCurrent() || !parcelHistoryInput || parcelSubmissionInFlight.current || parcelReceiptInFlight.current) return;
     if (parcelLocationRequest.current) return;
     if (!zone) return Alert.alert("Operating zone required");
     if (!pickupAddress.trim() || !deliveryAddress.trim()) {
@@ -771,6 +810,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       setParcelAddresses(null);
       setPackageDescription("");
       setWeightGrams("");
+      setUnconfirmedParcel((current) => current?.attemptId === attemptId ? null : current);
       if (status === "cancelled") {
         Alert.alert(
           "Private parcel already cancelled",
@@ -786,9 +826,12 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       }
     } catch {
       if (!isCurrent()) return;
+      if (canUseSavedAddresses) setUnconfirmedParcel({ attemptId, token });
       Alert.alert(
         "Parcel submission could not be confirmed",
-        "Your draft has been kept. If you retry with the same details on this screen, DROPi reuses the request reference. Check My private parcels before sending different details.",
+        canUseSavedAddresses
+          ? "Your draft has been kept. Use Check parcel submission to look up this request. If you retry with the same details, DROPi reuses the request reference."
+          : "Your draft has been kept. If you retry with the same details on this screen, DROPi reuses the request reference. Check My private parcels before sending different details.",
         [{ text: "OK" }, historyAction],
       );
     } finally {
@@ -1322,13 +1365,26 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>{PARCEL_WEIGHT_GUIDANCE}</Text>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityState={{ busy: createParcel.isPending, disabled: createParcel.isPending || capturingLocation !== null }}
-            disabled={createParcel.isPending || capturingLocation !== null}
+            accessibilityState={{ busy: createParcel.isPending, disabled: createParcel.isPending || checkingParcelReceipt || capturingLocation !== null }}
+            disabled={createParcel.isPending || checkingParcelReceipt || capturingLocation !== null}
             onPress={() => void submitParcel()}
             style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 12, opacity: createParcel.isPending ? 0.5 : 1 }}
           >
             <Text style={{ color: "#fff", fontWeight: "700" }}>{createParcel.isPending ? "Sending request…" : "Initiate private parcel"}</Text>
           </TouchableOpacity>
+          {canCheckParcelReceipt && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ busy: checkingParcelReceipt, disabled: createParcel.isPending || checkingParcelReceipt }}
+              disabled={createParcel.isPending || checkingParcelReceipt}
+              onPress={() => void checkParcelReceipt()}
+              style={{ minHeight: 44, justifyContent: "center" }}
+            >
+              <Text style={{ color: colors.primary, fontWeight: "600" }}>
+                {checkingParcelReceipt ? "Checking parcel submission…" : "Check parcel submission"}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         <View

@@ -139,15 +139,19 @@ type CommunityOfferConfirmation = {
   recovered?: true;
 };
 
-const communityOfferAttempt = z.string().regex(/^[a-z0-9-]{24,64}$/);
+const p2pSubmissionAttemptId = z.string().regex(/^[a-z0-9-]{24,64}$/);
 
-function requireCommunityOfferAttempt(ctx: TrpcContext, viewerId: number, attemptId: string) {
+function requirePersonalP2pSubmissionViewer(ctx: TrpcContext, viewerId: number) {
   if (!hasPersonalParcelSession(ctx) || ctx.user?.id !== viewerId) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Submission checks require your own account session." });
   }
   if (!ctx.user.isActive || ctx.user.channel !== "C1" || ctx.user.dropiRole !== "customer") {
     throw new TRPCError({ code: "FORBIDDEN", message: "Submission checks require an active Channel 1 customer account." });
   }
+}
+
+function requireCommunityOfferAttempt(ctx: TrpcContext, viewerId: number, attemptId: string) {
+  requirePersonalP2pSubmissionViewer(ctx, viewerId);
   return createHash("sha256").update(`dropi:community-offer:v1:${viewerId}:${attemptId}`).digest("hex");
 }
 
@@ -336,6 +340,10 @@ const privateParcelInput = z.object({
   zone: z.string().trim().min(1).max(100),
 });
 
+function privateParcelRequestUid(ownerId: number, attemptId: string) {
+  return createHash("sha256").update(`dropi:private-parcel:v1:${ownerId}:${attemptId}`).digest("hex").slice(0, 32);
+}
+
 async function createPrivateParcel(ctx: TrpcContext, input: z.infer<typeof privateParcelInput>, attemptId?: string) {
   const actor = actorFromContext(ctx.user);
   assertP2pActor(actor);
@@ -351,7 +359,7 @@ async function createPrivateParcel(ctx: TrpcContext, input: z.infer<typeof priva
   assertPrivateParcel(input);
   const zone = normalizeMarketplaceZone(input.zone);
   const requestUid = attemptId
-    ? createHash("sha256").update(`dropi:private-parcel:v1:${actor.id}:${attemptId}`).digest("hex").slice(0, 32)
+    ? privateParcelRequestUid(actor.id, attemptId)
     : randomUUID();
   // Erasure takes the same account lock before removing private parcels.
   return db.transaction(async (tx) => {
@@ -426,14 +434,14 @@ export const p2pRouter = router({
   createCommunityOfferWithReceipt: protectedProcedure
     .input(communityOfferSubmissionInput.extend({
       viewerId: z.number().int().positive(),
-      attemptId: communityOfferAttempt,
+      attemptId: p2pSubmissionAttemptId,
     }))
     .mutation(({ ctx, input }) => createCommunityOffer(ctx, input,
       requireCommunityOfferAttempt(ctx, input.viewerId, input.attemptId),
     )),
 
   myCommunityOfferSubmissionReceipt: protectedProcedure
-    .input(z.object({ viewerId: z.number().int().positive(), attemptId: communityOfferAttempt }))
+    .input(z.object({ viewerId: z.number().int().positive(), attemptId: p2pSubmissionAttemptId }))
     .query(async ({ ctx, input }) => {
       const attemptHash = requireCommunityOfferAttempt(ctx, input.viewerId, input.attemptId);
       const db = await getDb();
@@ -590,8 +598,25 @@ export const p2pRouter = router({
 
   // Older servers must reject this endpoint rather than silently discard its attempt ID.
   createPrivateParcelWithReference: protectedProcedure
-    .input(privateParcelInput.extend({ viewerId: z.number().int().positive(), attemptId: communityOfferAttempt }))
+    .input(privateParcelInput.extend({ viewerId: z.number().int().positive(), attemptId: p2pSubmissionAttemptId }))
     .mutation(({ ctx, input }) => createPrivateParcel(ctx, input, input.attemptId)),
+
+  myPrivateParcelReceipt: protectedProcedure
+    .input(z.object({ viewerId: z.number().int().positive(), attemptId: p2pSubmissionAttemptId }))
+    .query(async ({ ctx, input }) => {
+      requirePersonalP2pSubmissionViewer(ctx, input.viewerId);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Private parcel receipt unavailable" });
+      const [receipt] = await db.select({
+        requestId: p2pParcelRequests.id,
+        requestUid: p2pParcelRequests.requestUid,
+        status: p2pParcelRequests.status,
+      }).from(p2pParcelRequests).where(and(
+        eq(p2pParcelRequests.ownerId, input.viewerId),
+        eq(p2pParcelRequests.requestUid, privateParcelRequestUid(input.viewerId, input.attemptId)),
+      )).limit(1);
+      return receipt ?? null;
+    }),
 
   myPrivateParcels: protectedProcedure
     .input(z.object({ viewerId: z.number().int().positive(), includeLocations: z.boolean().optional() }).optional())
