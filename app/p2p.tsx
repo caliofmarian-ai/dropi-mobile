@@ -49,6 +49,10 @@ const OFFER_STATUS_LABELS = {
   rejected: "Rejected",
   closed: "Closed",
 };
+const PARCEL_STATUS_LABELS = {
+  initiated: "Request initiated",
+  cancelled: "Cancelled",
+} as const;
 type OwnedParcelAddresses = ParcelAddressDraft & { ownerId: number };
 type ParcelHistoryAddress = ParcelAddresses & {
   id: number;
@@ -1358,6 +1362,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         {ownParcels.map((parcel) => {
           const justSubmitted = recentParcel?.requestId === parcel.id && recentParcel.requestUid === parcel.requestUid;
           const expanded = expandedParcelId === parcel.id;
+          const createdAt = parcel.createdAt ? new Date(parcel.createdAt) : null;
+          const submittedAt = createdAt && Number.isFinite(createdAt.getTime())
+            ? createdAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+            : null;
           const confirmingCancellation = parcelToCancel?.requestId === parcel.id
             && parcelToCancel.viewerId === parcel.ownerId;
           const cancelling = cancellingParcelId === parcel.id;
@@ -1365,7 +1373,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             <View key={parcel.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}>
               <Text style={{ color: colors.foreground, fontWeight: "700" }}>{parcel.requestUid}</Text>
               {justSubmitted && <Text style={{ color: colors.primary, fontWeight: "600" }}>Last confirmed submission</Text>}
-              <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{parcel.status} • {parcel.weightGrams} g • {parcel.zone}</Text>
+              <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{PARCEL_STATUS_LABELS[parcel.status] ?? "Status unavailable"} • {parcel.weightGrams} g • {parcel.zone}</Text>
+              <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>
+                {submittedAt ? `Submitted ${submittedAt}` : "Submission time unavailable"}
+              </Text>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityState={{ expanded }}
@@ -1381,6 +1392,12 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               </TouchableOpacity>
               {expanded && (
                 <View style={{ backgroundColor: colors.background, borderRadius: 10, padding: 10, gap: 4 }}>
+                  {canUseSavedAddresses && !!parcel.packageDescription?.trim() && (
+                    <View>
+                      <Text style={{ color: colors.muted, fontSize: 12 }}>Package description</Text>
+                      <Text style={{ color: colors.foreground }}>{parcel.packageDescription}</Text>
+                    </View>
+                  )}
                   <Text style={{ color: colors.muted, fontSize: 12 }}>Pickup address</Text>
                   <Text style={{ color: colors.foreground }}>{parcel.pickupAddress}</Text>
                   {parcel.pickupLocation && canAttachParcelLocation && (
