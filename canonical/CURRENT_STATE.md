@@ -54,6 +54,8 @@ In **Admin → Marketplace Overview → Review P2P Community Offers**, the focus
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, an interrupted response to rejection can be confirmed by reading the saved rejection for the same moderator and offer. DROPi checks the recorded reason against the submitted reason before showing **Rejection recorded**. A failed or unmatched read leaves confirmation open. The app sends one decision. Physical Android acceptance is tracked in #364.
 
+In **Shop → P2P → My community offers**, refreshing the seller's recorded history closes an open closure confirmation. After refresh, the owner can start closure again for an offer that is still eligible. The draft form and the existing uncertain-closure read-back remain available. Physical Android acceptance is tracked in #364.
+
 In **History**, signed-in Marketplace customers and merchants can pull to refresh completed and cancelled orders. The focused screen also rechecks when the app returns to the foreground. A failed refresh labels previously loaded orders and offers **Try again**. Order details and older-page actions resume after a successful refresh. An access rejection hides the retained list. A failed older page still offers **Retry older orders**. Physical Android acceptance is tracked in #103.
 
 In **Shop → P2P → Private parcel**, an open saved-address chooser rechecks the signed-in address book when the app returns to the foreground. The search field remains available while reading or retrying. The chooser keeps the parcel draft and clears a selection invalidated by a changed or removed address. The user must select again even if a later read restores the prior address. Physical Android acceptance is tracked in #362.

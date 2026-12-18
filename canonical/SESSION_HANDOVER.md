@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-18 — Reconfirm Community Offer closure after a history refresh (#364)
+
+In **Shop → P2P → My community offers**, open **Close offer** for an isolated eligible offer. Refresh the history or background and resume Android. Verify that the previous confirmation closes. Check that the owner can open a fresh confirmation for a still-eligible offer, and that no closure control appears for a no-longer-eligible offer. Verify that refreshing has no effect on the draft. Record the authenticated device result and installed revision.
+
 ## 2026-12-18 — Confirm an interrupted moderation rejection (#364)
 
 On a compatible Android build with an authorized moderator and an isolated pending offer, submit a rejection and interrupt the response after the decision is saved. Verify **Rejection recorded**, the refreshed queue, and one saved decision and audit entry. If the read is unavailable or the rejection belongs to a different reviewer or reason, the screen must leave the result unconfirmed. Verify that a session change suppresses a late result. Record the authenticated Android result and the installed revision.

@@ -118,14 +118,14 @@ test("offer history uses an account-specific query and distinguishes errors from
   assert.match(form, /myCommunityOffers\.useQuery\(offerHistoryInput/);
   assert.match(form, /offerHistory\.filter\(\(offer\) => offer.ownerId === user\?\.id\)/);
   assert.match(form, /offerHistoryUnavailable = offersQuery\.isError \|\| offersQuery\.isPaused/);
-  assert.match(form, /offerHistory = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching \? offersQuery\.data : \[\]/);
+  assert.match(form, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
   assert.match(form, /offerHistoryUnavailable \? \([\s\S]*?Offer history could not be loaded/);
   assert.match(form, /offersQuery.isPending[\s\S]*?ownOffers.length === 0[\s\S]*?No community offers yet/);
 });
 
 test("the owner can refresh moderation status and expiry without leaving the offer form", () => {
   const form = readFileSync("app/p2p.tsx", "utf8");
-  assert.match(form, /const refreshOfferHistory = useCallback\(\(\) => \{\s*setExpiryClock\(new Date\(\)\);\s*void refetchOfferHistory\(\{ cancelRefetch: false \}\);/);
+  assert.match(form, /const refreshOfferHistory = useCallback\(\(\) => \{\s*setOfferToClose\(null\);\s*setExpiryClock\(new Date\(\)\);\s*void refetchOfferHistory\(\{ cancelRefetch: false \}\);/);
   assert.match(form, /useRefreshOnForeground\(offerHistoryInput !== undefined, refreshOfferHistory\)/);
   assert.match(form, /enabled: isFocused && offerHistoryInput !== undefined/);
   assert.match(form, /disabled=\{offersQuery\.isFetching\}\s*onPress=\{refreshOfferHistory\}/);
@@ -190,7 +190,7 @@ test("closing an offer shows the recorded result or asks the owner to check the 
   const handler = form.slice(form.indexOf("async function closeCommunityOffer("), form.indexOf("function selectPriceCurrency("));
   assert.match(form, /closeCommunityOffer\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
   assert.match(handler, /const isCurrent = \(\) => accountScreenActive\.current && isCurrentSession\(token\)/);
-  assert.match(handler, /if \(!offerHistoryInput \|\| !isCurrent\(\) \|\| offerCloseInFlight\.current\s*\|\| offerToClose\?\.listingId !== listingId \|\| offerToClose\.viewerId !== offerHistoryInput\.viewerId\) return;/);
+  assert.match(handler, /if \(!offerHistoryInput \|\| !isCurrent\(\) \|\| !offerHistoryReady \|\| offerCloseInFlight\.current\s*\|\| offerToClose\?\.listingId !== listingId \|\| offerToClose\.viewerId !== offerHistoryInput\.viewerId\s*\|\| !ownOffers\.some/);
   assert.match(handler, /offerCloseInFlight\.current = true;[\s\S]*?await closeOffer\.mutateAsync\(\{ listingId, viewerId: offerHistoryInput\.viewerId \}\);\s*if \(!isCurrent\(\)\) return;[\s\S]*?setData\(offerHistoryInput,[\s\S]*?offer\.id === listingId \? \{ \.\.\.offer, status: "closed" \}/);
   assert.match(handler, /catch \(error\) \{\s*if \(!isCurrent\(\)\) return;[\s\S]*?code === "CONFLICT"[\s\S]*?Alert\.alert\("Offer status changed"[\s\S]*?Alert\.alert\("Offer closure could not be confirmed"/);
   assert.match(handler, /await refetchOfferHistory\(\{ cancelRefetch: true \}\)[\s\S]*?if \(!isCurrent\(\)\) return;/);
@@ -214,4 +214,13 @@ test("moderation rechecks on foreground return and waits for a successful curren
   assert.match(screen, /Checking moderation queue/);
   assert.match(screen, /refetchPending\(\{ cancelRefetch: true \}\)[\s\S]*?!canApplyRefresh\(\) \|\| !result\.isSuccess \|\| result\.isPaused \|\| result\.isFetching/);
   assert.match(screen, /result\.data\.some\(\(listing\) => listing\.id === current\.listingId\) \? current : null/);
+});
+
+test("an owner must reconfirm closure after their offer history is rechecked", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  const handler = form.slice(form.indexOf("async function closeCommunityOffer("), form.indexOf("function selectPriceCurrency("));
+  assert.match(form, /refreshOfferHistory = useCallback\(\(\) => \{\s*setOfferToClose\(null\);\s*setExpiryClock/);
+  assert.match(form, /if \(!offerHistoryReady\) setOfferToClose\(null\);\s*\}, \[offerHistoryReady\]\)/);
+  assert.match(form, /offerHistory = offerHistoryReady \? offersQuery\.data : \[\]/);
+  assert.match(handler, /!offerHistoryReady[\s\S]*?!ownOffers\.some\(\(\{ offer, canClose \}\) => offer\.id === listingId && canClose\)\) return;/);
 });

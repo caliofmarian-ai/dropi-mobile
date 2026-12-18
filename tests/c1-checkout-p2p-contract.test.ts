@@ -78,13 +78,13 @@ test("seller history shows the saved condition from the refreshed owner rows", (
   const history = screen.slice(screen.indexOf("ownOffers.map("), screen.indexOf("My private parcels</Text>"));
   assert.match(history, /Item condition: \{communityOfferConditionLabel\(offer\.itemCondition\)\}/);
   assert.match(screen, /offerHistory\.filter\(\(offer\) => offer\.ownerId === user\?\.id\)/);
-  assert.match(screen, /offerHistory = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
+  assert.match(screen, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
 });
 
 test("seller history displays the owner's recorded food declarations with no acknowledgement action", () => {
   const screen = source("app/p2p.tsx");
   const section = screen.slice(screen.indexOf("function OfferHistoryFoodDeclarations"), screen.indexOf("export default function P2pScreen"));
-  assert.match(screen, /offerHistory = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
+  assert.match(screen, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
   assert.match(screen, /offerHistory\.filter\(\(offer\) => offer\.ownerId === user\?\.id\)/);
   assert.match(screen, /ownOffers\.map[\s\S]*?getMarketplaceCategoryPolicy\(offer\.category \?\? ""\)\?\.id === "food-groceries" && \([\s\S]*?<OfferHistoryFoodDeclarations declarations=\{offer\.foodSafety\} itemCondition=\{offer\.itemCondition\}/);
   assert.match(section, /accessibilityState=\{\{ expanded \}\}/);
