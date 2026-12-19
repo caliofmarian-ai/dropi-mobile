@@ -115,6 +115,17 @@ test("the Community Offer draft cannot change while the submission awaits a resu
   assert.match(submit, /finally \{\s*offerSubmission.current = false;\s*setIsSubmittingOffer\(false\);/);
 });
 
+test("clearing a draft offer expiry keeps the future date requirement and respects the submission lock", () => {
+  const screen = source("app/p2p.tsx");
+  const field = screen.slice(screen.indexOf("Offer expiry *</Text>"), screen.indexOf("Marketplace posting declarations *</Text>"));
+  const clear = field.slice(field.indexOf("{expiryDate !== null && ("), field.indexOf("This date has expired"));
+  assert.match(clear, /disabled=\{offerDraftLocked\}[\s\S]*?editOfferDraft\(\(\) => \{\s*setExpiryDate\(null\);\s*setShowExpiryCalendar\(false\);[\s\S]*?Clear expiry date/);
+  assert.doesNotMatch(clear, /resetOfferForm|setAttestation|submitOffer/);
+  assert.match(field, /expiryLabel \?\? "Choose expiry date"/);
+  assert.match(screen, /function editOfferDraft\(change: \(\) => void\) \{\s*if \(!offerSubmission.current\) change\(\);/);
+  assert.match(screen, /expiresAt: expiryDate[\s\S]*?communityOfferRequirements\(offerDraft, expiryClock\)[\s\S]*?offerSubmitDisabled = [^;]*offerRequirements.length > 0/);
+});
+
 test("moderation preview reports loading, completion and retry for the selected photo", () => {
   const screen = source("app/admin/p2p-moderation.tsx");
   const image = screen.slice(screen.indexOf("function ModerationPreviewImage("), screen.indexOf("function ModerationPhotoPreview("));

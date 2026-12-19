@@ -1318,6 +1318,22 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               {expiryLabel ?? "Choose expiry date"}
             </Text>
           </TouchableOpacity>
+          {expiryDate !== null && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ disabled: offerDraftLocked }}
+              disabled={offerDraftLocked}
+              onPress={() => editOfferDraft(() => {
+                setExpiryDate(null);
+                setShowExpiryCalendar(false);
+              })}
+              style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
+            >
+              <Text style={{ color: offerDraftLocked ? colors.muted : colors.primary, fontWeight: "600" }}>
+                Clear expiry date
+              </Text>
+            </TouchableOpacity>
+          )}
           <Text style={{ color: expiryDate && !hasFutureExpiry ? colors.error : colors.muted, fontSize: 11, marginTop: 4 }}>
             {expiryDate && !hasFutureExpiry ? "This date has expired. Choose a new one." : "The offer expires at the end of the selected day in your local time."}
           </Text>

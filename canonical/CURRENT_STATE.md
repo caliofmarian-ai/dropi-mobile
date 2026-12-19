@@ -80,6 +80,8 @@ The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, authorized moderators can tap **Refresh queue** from a loaded or empty queue. **Checking moderation queue…** appears while the fresh read runs. The existing retry and decision verification gates still apply. Physical Android acceptance is pending in #364.
 
+In **Shop → P2P → Community offer**, sellers can clear the selected expiry on an unsent draft and then choose a new future date. Other draft fields stay in place. The existing required-expiry validation and submission lock still apply. Physical Android acceptance is pending in #362.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.
