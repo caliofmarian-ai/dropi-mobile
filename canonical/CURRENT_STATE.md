@@ -1,7 +1,7 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-12-18
+> Updated: 2026-12-19
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
@@ -26,11 +26,13 @@ In **Live Tracking** for Marketplace and B2B, a failed server session recheck hi
 
 In **Shop → P2P → Private parcel**, applying a saved pickup or delivery address asks for confirmation if it would replace entered text or remove or replace an attached GPS point. Keeping the entered details leaves the draft intact. Physical Android acceptance is pending in #362.
 
-The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50437973066/artifacts/17289687305) embeds `7ac886132979f450bc8a2a513caea08e1f3aae6d` and includes #751 and #752. The [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50440114407/artifacts/17290730517) confirms installation, the embedded revision, guest path, registration and recovery screens, local visual demo restoration, and the unavailable Logistics state. Authenticated physical acceptance remains open in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7860446606).
+The earlier [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50437973066/artifacts/17289687305) embeds `7ac886132979f450bc8a2a513caea08e1f3aae6d` and includes #751 and #752. The [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50440114407/artifacts/17290730517) confirms installation, the embedded revision, guest path, registration and recovery screens, local visual demo restoration, and the unavailable Logistics state. Authenticated physical acceptance remains open in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7860446606).
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, the rejection form counts the trimmed reason against the existing 1,000-character limit. **Confirm rejection** becomes available when the reason is valid. Moderators can edit pasted text before submitting. Physical Android acceptance is pending in #364.
 
 In **Shop → P2P → Private parcel**, editing only leading or trailing spaces preserves the attached GPS point because the submitted address is unchanged. Typing a different address removes that endpoint's point and explains how to attach it again. Physical Android acceptance is pending in #362.
+
+The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50454642152/artifacts/17296708757) embeds `28b9e15321328b9d61ce6d4d33b32e674738cdbb` with #754 and #755. The [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50456571207/artifacts/17297391468) verifies the APK, signed-out navigation, demo restoration, the displayed built-in revision and unavailable Logistics. Use [the physical acceptance entry](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7862717099) for the authorized customer and moderator checks. The APK archive is available through 26 December 2026 at 06:51 UTC.
 
 ## 1. Project isolation
 
