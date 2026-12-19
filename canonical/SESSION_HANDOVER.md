@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Make missing P2P moderation evidence explicit (#364)
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, check an isolated offer with no photo evidence and one with recorded photos. Verify the count, the existing preview, and the empty state. Open **View seller declarations** and compare the localized recorded time with an unavailable time for a legacy fixture. Review eligibility still follows the existing approval rules. Physical Android acceptance is pending.
+
 ## 2026-12-19 — Deliver the grouped standalone APK through #755 (#103)
 
 The [standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50454642152/artifacts/17296708757) embeds `28b9e15321328b9d61ce6d4d33b32e674738cdbb`, version 1.0.3, target API 36. APK SHA-256 `2faec5c0849f3dae9815db31bcbadee604038c734a48b710f492c3fa53b65a7f`. Archive SHA-256 `75e00c41d93a080c52125b05df67eee0b77eca378c9ce0e7a6051c5e6bbea971`. The [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50456571207/artifacts/17297391468) records installation, the built-in bundle and revision, signed-out registration and recovery navigation, demo restoration and unavailable Logistics. On an authorized Android phone, follow [the acceptance matrix](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7862717099) for the parcel GPS draft and P2P rejection form. Authenticated physical acceptance and Play release remain open.
