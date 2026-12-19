@@ -190,7 +190,11 @@ test("moderation starts a new rejection draft for each offer and submits only it
   assert.match(screen, /rejectionDraft\?\.listingId === listing\.id \? rejectionDraft : null/);
   assert.match(screen, /current\?\.listingId === listing\.id \? \{ \.\.\.current, note \} : current/);
   assert.match(screen, /const rejectNote = rejectionDraft\?\.listingId === listingId \? rejectionDraft\.note\.trim\(\) : ""/);
-  assert.match(screen, /if \(action === "reject" && !rejectNote\) return Alert\.alert\("Rejection reason required"\)/);
+  assert.match(screen, /if \(action === "reject"\) \{\s*if \(!rejectNote\) return Alert\.alert\("Rejection reason required"\)/);
+  assert.match(screen, /if \(rejectNote\.length > COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH\) \{\s*return Alert\.alert\("Shorten the rejection reason"/);
+  assert.match(screen, /const reasonLength = draft\?\.note\.trim\(\)\.length \?\? 0;/);
+  assert.match(screen, /const rejectDisabled = moderate\.isPending \|\| reasonLength === 0 \|\| reasonTooLong;/);
+  assert.match(screen, /disabled=\{rejectDisabled\} onPress=\{\(\) => void moderateListing\(listing\.id, "reject"\)\}[\s\S]*?Confirm rejection/);
   assert.match(screen, /if \(decisionInFlight\.current \|\| !queueReady\) return;[\s\S]*?decisionInFlight\.current = true;[\s\S]*?await moderate\.mutateAsync[\s\S]*?finally \{\s*decisionInFlight\.current = false/);
 });
 
