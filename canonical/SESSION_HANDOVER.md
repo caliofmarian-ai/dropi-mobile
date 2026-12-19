@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Explain when current location is unavailable in the private parcel form (#362)
+
+In **Shop → P2P → Private parcel**, an empty pickup or delivery address explains why its **Use current location** control is disabled. Enter an address for that endpoint to enable attaching a GPS point. Physical Android acceptance is pending in #362. With an authorized personal test account, open the private parcel form and check blank and whitespace-only addresses. Fill one endpoint and verify its own hint clears while the other endpoint still shows guidance. No parcel submission is needed.
+
 ## 2026-12-19 — Show photo load status in Community Offer moderation (#364)
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, the preview shows **Loading photo…** until the selected photo loads. A failure offers **Retry photo** when there is a known source. Use the existing authorized moderator and an isolated offer with several photos. Check a delayed load, moving to another photo before it finishes, a failed load and retry. The preview still closes when its offer leaves the authorized moderation queue. Physical Android acceptance remains open.

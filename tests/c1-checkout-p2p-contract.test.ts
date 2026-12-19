@@ -24,6 +24,15 @@ test("Private parcel confirms current location before replacing an attached poin
   assert.match(screen, /if \(!isFocused\) parcelLocationRequest\.current\?\.controller\.abort\(\);\s*\}, \[isFocused, token\]\)/);
 });
 
+test("Private parcel explains why GPS requires the address for that endpoint", () => {
+  const screen = source("app/p2p.tsx");
+  const view = screen.slice(screen.indexOf("function renderParcelLocation("), screen.indexOf("async function cancelPrivateParcel("));
+  assert.match(view, /const endpoint = field === "pickupAddress" \? "pickup" : "delivery";/);
+  assert.match(view, /const addressMissing = !address\.trim\(\);/);
+  assert.match(view, /const disabled = createParcel\.isPending \|\| \(!capturing && \(!!capturingLocation \|\| addressMissing\)\);/);
+  assert.match(view, /\{addressMissing && \([\s\S]*?Enter a \{endpoint\} address to attach its GPS point\./);
+});
+
 test("Marketplace discovery uses live APIs and contains no product or merchant mocks", () => {
   const file = source("app/(tabs)/marketplace.tsx");
   assert.match(file, /trpc\.product\.listActive\.useQuery/);
