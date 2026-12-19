@@ -132,6 +132,13 @@ export default function HistoryScreen() {
   );
 }
 
+function missionCompletionLabel(completedAt: string | null) {
+  const completion = completedAt ? new Date(completedAt) : null;
+  return completion && Number.isFinite(completion.getTime())
+    ? `Completed at ${completion.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`
+    : "Completion time unavailable";
+}
+
 function CourierMissionHistory({ viewerId }: { viewerId: number }) {
   const historyQuery = trpc.operations.myPilotMissionHistory.useInfiniteQuery({ viewerId }, {
     gcTime: 0,
@@ -190,9 +197,7 @@ function CourierMissionHistory({ viewerId }: { viewerId: number }) {
             </Text>
             <View className="flex-row flex-wrap justify-between items-center mt-2">
               <Text className="text-xs text-muted">{item.time === "—" ? "Duration unavailable" : item.time}</Text>
-              <Text className="text-xs text-muted">
-                {item.completedAt ? new Date(item.completedAt).toLocaleDateString() : "Completion date unavailable"}
-              </Text>
+              <Text className="text-xs text-muted">{missionCompletionLabel(item.completedAt)}</Text>
             </View>
           </View>
         )}
