@@ -54,6 +54,8 @@ In **Live Tracking → Delivery stops**, a successful authorized read shows the 
 
 The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50493329068/artifacts/17311883491) embeds `68a1f6bacd3c27bccd83df4d1f8a5f34cf932215` and includes #764 and #765. The Android 11 x86-64 emulator verified installation, the APK v2 signature, the displayed built-in revision, signed-out navigation, registration and recovery navigation, local demo restoration and unavailable Logistics. [Emulator archive](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50494683047/artifacts/17312975249). The APK archive is available through 26 December 2026 at 13:44 UTC. [Physical acceptance for the B2B cards and Live Tracking](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7868242224) remains open.
 
+In **Shop → P2P → Community offer**, the draft stays read-only while DROPi prepares photos and waits for moderation submission. The form shows **Submitting offer…**. A failed or recovered submission reopens the existing draft for editing. Physical Android acceptance is pending in #364.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.

@@ -81,6 +81,31 @@ test("seller history shows the saved condition from the refreshed owner rows", (
   assert.match(screen, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
 });
 
+test("the Community Offer draft cannot change while the submission awaits a result", () => {
+  const screen = source("app/p2p.tsx");
+  const form = screen.slice(screen.indexOf(">Community offer</Text>"), screen.indexOf(">My community offers</Text>"));
+  const submit = screen.slice(screen.indexOf("async function submitOffer()"), screen.indexOf("function stopParcelLocation("));
+  assert.match(screen, /offerDraftLocked = isSubmittingOffer \|\| isCheckingOfferSubmission/);
+  assert.match(screen, /photoControlsDisabled = isPickingPhoto \|\| offerDraftLocked/);
+  assert.match(screen, /function editOfferDraft\(change: \(\) => void\) \{\s*if \(!offerSubmission.current\) change\(\);/);
+  const textFields = [...form.matchAll(/<TextInput\b[\s\S]*?\/>/g)].map(([field]) => field);
+  assert.equal(textFields.length, 7);
+  for (const field of textFields) {
+    assert.match(field, /editable=\{!offerDraftLocked\}/);
+    assert.match(field, /onChangeText=\{\(value\) => editOfferDraft\(/);
+  }
+  for (const key of ["type", "policy.id", "condition", "key"]) {
+    const control = form.split(`key={${key}}`)[1]?.split("onPress=")[0];
+    assert.ok(control, `Missing offer control ${key}`);
+    assert.match(control, /disabled=\{offerDraftLocked\}/);
+  }
+  assert.match(form, /if \(offerSubmission.current\) return;\s*setExpiryDate\(expiry\)/);
+  assert.match(form, /isSubmittingOffer \? "Submitting offer…"/);
+  assert.match(submit, /offerSubmission.current = true;\s*setIsSubmittingOffer\(true\);[\s\S]*await Promise.all/);
+  assert.match(submit, /if \(!savedOffer.recovered\) resetOfferForm\(\);/);
+  assert.match(submit, /finally \{\s*offerSubmission.current = false;\s*setIsSubmittingOffer\(false\);/);
+});
+
 test("moderators see the missing required food evidence even before a decision", () => {
   const screen = source("app/admin/p2p-moderation.tsx");
   assert.match(screen, /getMarketplaceCategoryPolicy\(listing\.category \?\? ""\)\?\.id === "food-groceries" \|\| listing\.foodSafety\s*\? communityOfferFoodFields\(listing\.foodSafety, listing\.itemCondition\)\s*: \[\]/);

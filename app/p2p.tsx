@@ -255,7 +255,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const [selectedImages, setSelectedImages] = useState<SelectedImage[]>([]);
   const photoPickerInFlight = useRef(false);
   const [isPickingPhoto, setIsPickingPhoto] = useState(false);
-  const photoControlsDisabled = isPickingPhoto || isSubmittingOffer;
+  const offerDraftLocked = isSubmittingOffer || isCheckingOfferSubmission;
+  const photoControlsDisabled = isPickingPhoto || offerDraftLocked;
   const [ingredients, setIngredients] = useState("");
   const [allergens, setAllergens] = useState("");
   const [storageInstructions, setStorageInstructions] = useState("");
@@ -428,7 +429,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     ingredients, allergens, storageInstructions, useByDate,
   };
   const offerRequirements = communityOfferRequirements(offerDraft, expiryClock);
-  const offerSubmitDisabled = !offerAttemptKey || photoControlsDisabled || isCheckingOfferSubmission || offerRequirements.length > 0;
+  const offerSubmitDisabled = !offerAttemptKey || photoControlsDisabled || offerRequirements.length > 0;
   const offerHistoryUnavailable = offersQuery.isError || offersQuery.isPaused;
   const offerHistoryReady = isFocused && offersQuery.isSuccess && !offerHistoryUnavailable && !offersQuery.isFetching;
   const offerHistory = offerHistoryReady ? offersQuery.data : [];
@@ -517,6 +518,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       if (isCurrent() && !rereadHistory) void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
       offerCloseInFlight.current = false;
     }
+  }
+
+  function editOfferDraft(change: () => void) {
+    if (!offerSubmission.current) change();
   }
 
   function selectPriceCurrency(next: CommunityOfferCurrency) {
@@ -1078,10 +1083,26 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground }}>Community offer</Text>
           <Text style={{ fontSize: 11, color: colors.muted, marginTop: 4 }}>Maximum 3 active offers. Every physical listing requires item evidence, declarations and moderation before it can become public.</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 12 }}>
-            {(["donation", "free_transfer", "fixed_price"] as OfferType[]).map((type) => <TouchableOpacity key={type} disabled={isSubmittingOffer} onPress={() => { setOfferType(type); setPendingPriceCurrency(undefined); }} style={{ backgroundColor: offerType === type ? colors.primary : colors.background, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginRight: 6, marginBottom: 6 }}><Text style={{ color: offerType === type ? "#fff" : colors.foreground, fontSize: 11, fontWeight: "600" }}>{type.replace("_", " ")}</Text></TouchableOpacity>)}
+            {(["donation", "free_transfer", "fixed_price"] as OfferType[]).map((type) => (
+              <TouchableOpacity
+                key={type}
+                accessibilityRole="button"
+                accessibilityState={{ selected: offerType === type, disabled: offerDraftLocked }}
+                disabled={offerDraftLocked}
+                onPress={() => editOfferDraft(() => {
+                  setOfferType(type);
+                  setPendingPriceCurrency(undefined);
+                })}
+                style={{ backgroundColor: offerType === type ? colors.primary : colors.background, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginRight: 6, marginBottom: 6 }}
+              >
+                <Text style={{ color: offerType === type ? "#fff" : colors.foreground, fontSize: 11, fontWeight: "600" }}>{type.replace("_", " ")}</Text>
+              </TouchableOpacity>
+            ))}
           </View>
-          <TextInput value={title} onChangeText={setTitle} placeholder="Offer title" placeholderTextColor={colors.muted} style={inputStyle} />
-          <TextInput value={description} onChangeText={setDescription} placeholder="Description (optional)" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 70, textAlignVertical: "top" }} />
+          <TextInput value={title} editable={!offerDraftLocked} onChangeText={(value) => editOfferDraft(() => setTitle(value))}
+            placeholder="Offer title" placeholderTextColor={colors.muted} style={inputStyle} />
+          <TextInput value={description} editable={!offerDraftLocked} onChangeText={(value) => editOfferDraft(() => setDescription(value))}
+            placeholder="Description (optional)" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 70, textAlignVertical: "top" }} />
           {offerType === "fixed_price" && (
             <View>
               <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 14 }}>Price currency *</Text>
@@ -1093,8 +1114,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                       key={code}
                       accessibilityRole="radio"
                       accessibilityLabel={`${name} (${code})`}
-                      accessibilityState={{ checked: selected, disabled: isSubmittingOffer }}
-                      disabled={isSubmittingOffer}
+                      accessibilityState={{ checked: selected, disabled: offerDraftLocked }}
+                      disabled={offerDraftLocked}
                       onPress={() => selectPriceCurrency(code)}
                       style={{ minWidth: 54, minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.primary : colors.background, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }}
                     >
@@ -1108,8 +1129,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               <TextInput
                 accessibilityLabel={priceCurrency ? `Fixed price in ${priceCurrency}` : "Fixed price"}
                 value={fixedPrice}
-                editable={!isSubmittingOffer}
-                onChangeText={(value) => { setFixedPrice(value); setPendingPriceCurrency(undefined); }}
+                editable={!offerDraftLocked}
+                onChangeText={(value) => editOfferDraft(() => {
+                  setFixedPrice(value);
+                  setPendingPriceCurrency(undefined);
+                })}
                 placeholder={priceCurrency ? `Fixed price (${priceCurrency})` : "Fixed price"}
                 placeholderTextColor={colors.muted}
                 keyboardType="decimal-pad"
@@ -1128,12 +1152,20 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                     Change {formatCommunityOfferPrice(price, currency)} to {formatCommunityOfferPrice(price, pendingPriceCurrency)}? The amount stays the same.
                   </Text>
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-                    <TouchableOpacity accessibilityRole="button" onPress={() => setPendingPriceCurrency(undefined)} style={{ minHeight: 44, justifyContent: "center" }}>
+                    <TouchableOpacity accessibilityRole="button" disabled={offerDraftLocked}
+                      accessibilityState={{ disabled: offerDraftLocked }}
+                      onPress={() => editOfferDraft(() => setPendingPriceCurrency(undefined))}
+                      style={{ minHeight: 44, justifyContent: "center" }}>
                       <Text style={{ color: colors.primary, fontWeight: "600" }}>Keep {currency}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       accessibilityRole="button"
-                      onPress={() => { setPriceCurrency(pendingPriceCurrency); setPendingPriceCurrency(undefined); }}
+                      disabled={offerDraftLocked}
+                      accessibilityState={{ disabled: offerDraftLocked }}
+                      onPress={() => editOfferDraft(() => {
+                        setPriceCurrency(pendingPriceCurrency);
+                        setPendingPriceCurrency(undefined);
+                      })}
                       style={{ minHeight: 44, justifyContent: "center" }}
                     >
                       <Text style={{ color: colors.primary, fontWeight: "600" }}>Use {pendingPriceCurrency}</Text>
@@ -1149,11 +1181,14 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             {MARKETPLACE_CATEGORY_POLICIES.map((policy) => (
               <TouchableOpacity
                 key={policy.id}
-                onPress={() => {
+                accessibilityRole="button"
+                accessibilityState={{ selected: category === policy.label, disabled: offerDraftLocked }}
+                disabled={offerDraftLocked}
+                onPress={() => editOfferDraft(() => {
                   if (category === policy.label) return;
                   setCategory(policy.label);
                   setItemCondition(null);
-                }}
+                })}
                 style={{ backgroundColor: category === policy.label ? colors.primary : colors.background, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginRight: 7 }}
               >
                 <Text style={{ color: category === policy.label ? "#fff" : colors.foreground, fontSize: 11, fontWeight: "600" }}>{policy.label}</Text>
@@ -1171,8 +1206,9 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                   accessibilityRole="radio"
                   accessibilityLabel={condition}
                   aria-checked={checked}
-                  accessibilityState={{ checked }}
-                  onPress={() => setItemCondition(condition)}
+                  accessibilityState={{ checked, disabled: offerDraftLocked }}
+                  disabled={offerDraftLocked}
+                  onPress={() => editOfferDraft(() => setItemCondition(condition))}
                   style={{ backgroundColor: checked ? colors.primary : colors.background, borderRadius: 12, paddingHorizontal: 12, minHeight: 44, justifyContent: "center" }}
                 >
                   <Text style={{ color: checked ? "#fff" : colors.foreground, fontSize: 12, fontWeight: "600", textTransform: "capitalize" }}>{checked ? "✓ " : ""}{condition}</Text>
@@ -1239,15 +1275,32 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             </View>
           )}
 
-          {isFood && <View style={{ marginTop: 14, borderTopWidth: 0.5, borderColor: colors.border, paddingTop: 12 }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>Food / consumption information *</Text><Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>These declarations are shown to moderation and, after approval, to recipients/customers. They are user-provided information, not a DROPi safety certification.</Text><TextInput value={ingredients} onChangeText={setIngredients} placeholder="Ingredients" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 55 }} /><TextInput value={allergens} onChangeText={setAllergens} placeholder="Allergens (write ‘none known’ if applicable)" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 55 }} /><TextInput value={storageInstructions} onChangeText={setStorageInstructions} placeholder="Storage instructions" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 55 }} />{itemCondition === "prepared" && <TextInput value={useByDate} onChangeText={setUseByDate} placeholder="Use-by / consumption date" placeholderTextColor={colors.muted} style={inputStyle} />}</View>}
+          {isFood && (
+            <View style={{ marginTop: 14, borderTopWidth: 0.5, borderColor: colors.border, paddingTop: 12 }}>
+              <Text style={{ color: colors.foreground, fontWeight: "700" }}>Food / consumption information *</Text>
+              <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
+                These declarations are shown to moderation and, after approval, to recipients/customers. They are user-provided information, not a DROPi safety certification.
+              </Text>
+              <TextInput value={ingredients} editable={!offerDraftLocked} onChangeText={(value) => editOfferDraft(() => setIngredients(value))}
+                placeholder="Ingredients" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 55 }} />
+              <TextInput value={allergens} editable={!offerDraftLocked} onChangeText={(value) => editOfferDraft(() => setAllergens(value))}
+                placeholder="Allergens (write ‘none known’ if applicable)" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 55 }} />
+              <TextInput value={storageInstructions} editable={!offerDraftLocked} onChangeText={(value) => editOfferDraft(() => setStorageInstructions(value))}
+                placeholder="Storage instructions" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 55 }} />
+              {itemCondition === "prepared" && (
+                <TextInput value={useByDate} editable={!offerDraftLocked} onChangeText={(value) => editOfferDraft(() => setUseByDate(value))}
+                  placeholder="Use-by / consumption date" placeholderTextColor={colors.muted} style={inputStyle} />
+              )}
+            </View>
+          )}
 
           <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 14 }}>Offer expiry *</Text>
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel={expiryLabel ? `Offer expiry, ${expiryLabel}` : "Choose offer expiry date"}
             aria-expanded={showExpiryCalendar}
-            accessibilityState={{ expanded: showExpiryCalendar, disabled: isSubmittingOffer }}
-            disabled={isSubmittingOffer}
+            accessibilityState={{ expanded: showExpiryCalendar, disabled: offerDraftLocked }}
+            disabled={offerDraftLocked}
             onPress={() => {
               if (offerSubmission.current) return;
               setExpiryClock(new Date());
@@ -1302,8 +1355,9 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                 accessibilityRole="checkbox"
                 accessibilityLabel={label}
                 aria-checked={attestation[key]}
-                accessibilityState={{ checked: attestation[key] }}
-                onPress={() => setAttestation((current) => ({ ...current, [key]: !current[key] }))}
+                accessibilityState={{ checked: attestation[key], disabled: offerDraftLocked }}
+                disabled={offerDraftLocked}
+                onPress={() => editOfferDraft(() => setAttestation((current) => ({ ...current, [key]: !current[key] })))}
                 style={{ flexDirection: "row", alignItems: "center", marginTop: 4, minHeight: 44 }}
               >
                 <View style={{ width: 22, height: 22, borderRadius: 5, borderWidth: 1, borderColor: attestation[key] ? colors.primary : colors.border, backgroundColor: attestation[key] ? colors.primary : colors.background, alignItems: "center", justifyContent: "center", marginRight: 9 }}>
@@ -1324,15 +1378,15 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           )}
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Submit complete listing for moderation"
+            accessibilityLabel={isSubmittingOffer ? "Submitting offer for moderation" : "Submit complete listing for moderation"}
             accessibilityState={{ busy: isSubmittingOffer, disabled: offerSubmitDisabled }}
             disabled={offerSubmitDisabled}
             onPress={() => void submitOffer()}
             style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 14, opacity: offerSubmitDisabled ? 0.5 : 1 }}
           >
-            {isSubmittingOffer
-              ? <ActivityIndicator color="#fff" />
-              : <Text style={{ color: "#fff", fontWeight: "700" }}>Submit complete listing for moderation</Text>}
+            <Text accessibilityLiveRegion="polite" style={{ color: "#fff", fontWeight: "700" }}>
+              {isSubmittingOffer ? "Submitting offer…" : "Submit complete listing for moderation"}
+            </Text>
           </TouchableOpacity>
         </View>
 
