@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Deliver the grouped standalone APK through #771 (#103)
+
+[Standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50511825988/artifacts/17320455862) embeds `3ee1265a3795b374b661640cfdcb588c2d22a8ba`, app/runtime 1.0.3 and target API 36. APK SHA-256 `7a4b5c118dd50049e21f55e686c7d82e038c7374835751959d9690873672f4d5`. Archive SHA-256 `08f6325eebba0661f79def50e78241072be7a9985ea938d660eac654deeab146`. The Android 11 x86-64 emulator verified installation, APK v2 signature, displayed built-in revision, signed-out navigation, registration and recovery navigation, local visual demo restoration and unavailable Logistics. [Emulator archive](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50514154564/artifacts/17320476174). [Physical acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7871125635) remains open for **History → Mission History** and **Admin → Marketplace Overview → Review P2P Community Offers** with existing authorized test roles and isolated data. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50511770095/job/155857428365). Railway deployed it as `82b45856-a2a0-4723-89e5-1469c2caee2b` and the public read-only health check returned HTTP 200 at 17:03:40 UTC. The first APK attempt hit Maven Central HTTP 429. The retry succeeded on the same Git commit and the exact APK passed the subsequent emulator run.
+
 ## 2026-12-19 — Separate mode from vehicle in completed B2B mission history (#425)
 
 In **History → Mission History** for the delivery-partner role, completed B2B rows show the saved delivery mode and independently report the vehicle assignment. The history read adds two fields from the existing transport authority. With an existing authorized test role and assigned, isolated completed mission, verify the recorded terrestrial or drone mode, the unavailable vehicle type and older-page refresh. No real delivery is needed. Authoritative vehicle assignment and physical Android acceptance remain open.
