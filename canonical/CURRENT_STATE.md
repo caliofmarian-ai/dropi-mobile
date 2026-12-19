@@ -56,6 +56,8 @@ The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/
 
 In **Shop → P2P → Community offer**, the draft stays read-only while DROPi prepares photos and waits for moderation submission. The form shows **Submitting offer…**. A failed or recovered submission reopens the existing draft for editing. Physical Android acceptance is pending in #364.
 
+In **Shop → P2P → My private parcels → View private addresses**, the authorized personal session shows the saved GPS point or **Saved GPS point unavailable** separately at pickup and delivery. Saved addresses remain visible and an unavailable point cannot be reused. Physical Android acceptance is pending in #362.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.
