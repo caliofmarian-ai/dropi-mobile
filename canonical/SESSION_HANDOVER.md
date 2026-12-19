@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Validate displayed private parcel history points (#362)
+
+In **Shop → P2P → My private parcels → View private addresses**, coordinate display uses the same validated points as address reuse. An invalid or incomplete saved point appears as **Saved GPS point unavailable** for its endpoint. The other endpoint and saved address text remain available. Physical Android acceptance is pending in #362. Use an authorized personal test account with isolated history that has one valid point and one invalid or unavailable point. Verify the valid point is shown and can be reused, the unavailable endpoint keeps its text address and the combined action still requires two valid saved points. No parcel submission is needed.
+
 ## 2026-12-19 — Identify previously loaded missions during history refresh (#425)
 
 In **History → Mission History** for delivery partners, the list marks previously loaded completed missions while the app refreshes. If refresh fails, the existing retry remains available. An authorization rejection hides the rows. Physical Android acceptance is pending in #425. With the existing authorized delivery-partner test account, open completed B2B mission history. Delay a pull-to-refresh and verify the notice disappears when it succeeds. Check failure and retry with loaded rows, older-page loading, and authorization rejection with no rows. No real delivery is needed.
