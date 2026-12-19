@@ -44,6 +44,8 @@ The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/
 
 In **Shop → P2P → Private parcel**, pickup and delivery show their own GPS messages. Editing, replacing or collecting a new location for one endpoint leaves any notice at the other endpoint in place. Physical Android acceptance is pending in #362.
 
+In **Admin → Marketplace Overview → Review P2P Community Offers**, food offers show each required seller field even when the stored declaration is incomplete or absent. Missing fields are labelled **Not recorded**. Prepared food includes the use-by or consumption date. The existing approval rules still apply. Physical Android acceptance is pending in #364.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.
