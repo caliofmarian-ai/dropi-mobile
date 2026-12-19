@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Deliver the grouped standalone APK through #759 (#103)
+
+[Standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50471498032/artifacts/17304056021) embeds `58c3212e91b96c8c03de412199e454a0ce4f14f2`, app/runtime 1.0.3 and target API 36. APK SHA-256 `fc1c193d171186ccd3eac94121a4727eb22c3638d5f360d828ac4b3ac5a97bf0`. Archive SHA-256 `b8edac76a0005f1935cf341cc3fcc2b58b4bfafe6612ccef9a5aee5612d53217`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50472914700/artifacts/17304340236) records installation, exact built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. [Physical acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7864981393) covers pre-submission parcel form validation and moderation evidence with existing authorized test roles. Physical device acceptance and the Play release remain open.
+
 ## 2026-12-19 — Explain private parcel text limits before submission (#362)
 
 In **Shop → P2P → Private parcel**, use an isolated draft. Paste more than 1,000 characters in either address or more than 2,000 in **Package description**. Verify that only the affected fields display errors and submission is disabled. Shorten to the limits, including leading and trailing spaces, and verify recovery without submitting a parcel. Physical Android acceptance is pending.
