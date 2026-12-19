@@ -743,6 +743,7 @@ export const operationsRouter = router({
       return {
         ...(nextCursor ? { nextCursor } : {}),
         missions: missionRows.map((row) => {
+          const { recordedDeliveryMode, vehicleType } = readB2bMissionTransport(row.deliveryMode);
           const durationMs = row.actualDeliveryAt && row.actualPickupAt
             ? row.actualDeliveryAt.getTime() - row.actualPickupAt.getTime() : 0;
           return {
@@ -750,6 +751,8 @@ export const operationsRouter = router({
             merchantName: storeNameById.get(row.storeId) || `Store #${row.storeId}`,
             pickupZone: row.pickupAddress,
             deliveryZone: row.deliveryAddress,
+            recordedDeliveryMode,
+            vehicleType,
             completedAt: row.actualDeliveryAt?.toISOString() ?? null,
             // Older APKs still expect a numeric distance and a fallback date.
             distance: 0,

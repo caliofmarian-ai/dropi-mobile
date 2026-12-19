@@ -62,6 +62,8 @@ The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, the decision controls and rejection reason stay locked while DROPi verifies an approval or rejection, including after an interrupted response. **Checking moderation decision…** explains the wait. Physical Android acceptance is pending in #364.
 
+In **History → Mission History** for couriers, completed B2B missions show the recorded mode and a separate vehicle assignment state. The history uses the same server transport authority as the active B2B list. A saved mode alone leaves the vehicle type unavailable. Physical Android acceptance is pending in #425.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.
