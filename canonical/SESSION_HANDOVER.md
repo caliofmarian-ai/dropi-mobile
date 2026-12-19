@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Keep a private parcel point when only surrounding spaces change (#362)
+
+In **Shop → P2P → Private parcel**, attach a point to an existing test address. Add and remove leading or trailing spaces and verify the point stays visible. Change the address itself and verify the point is cleared and the explanation stays visible while editing. Verify the other endpoint is unchanged and that applying a saved address without its point still clears that endpoint's attachment after confirmation. This check uses the local draft and requires no parcel submission. Physical Android acceptance is pending.
+
 ## 2026-12-19 — Validate the rejection reason before submitting (#364)
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, open **Reject** on a pending isolated test offer. Check an empty reason, a reason with only spaces, a pasted reason over 1,000 characters, and correction to the accepted limit. Verify **Cancel** clears the form and that a valid **Confirm rejection** records one decision and audit entry in the isolated test environment. Physical Android acceptance is pending.

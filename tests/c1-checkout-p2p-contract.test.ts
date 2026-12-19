@@ -590,9 +590,20 @@ test("a chosen saved address changes one editable private parcel field after con
   assert.match(picker, /const addressOnlyLabel = savedLocation \? `Use address only for/);
   assert.match(picker, /accessibilityLabel=\{addressOnlyLabel\} accessibilityHint=\{addressOnlyHint\} onPress=\{\(\) => apply\(false\)\}/);
   assert.doesNotMatch(picker, /createPrivateParcel|\.mutate/);
-  assert.match(screen, /onUse=\{\(address, location\) => editParcelAddress\("pickupAddress", address, location\)\}/);
-  assert.match(screen, /onUse=\{\(address, location\) => editParcelAddress\("deliveryAddress", address, location\)\}/);
-  assert.match(screen, /\[PARCEL_LOCATION_FIELDS\[field\]\]: canAttachParcelLocation \? location : undefined/);
+  assert.match(screen, /onUse=\{\(address, location\) => editParcelAddress\("pickupAddress", address, \{ location \}\)\}/);
+  assert.match(screen, /onUse=\{\(address, location\) => editParcelAddress\("deliveryAddress", address, \{ location \}\)\}/);
+  assert.match(screen, /\[pointKey\]: canAttachParcelLocation \? location : undefined/);
+});
+
+test("typing in a private parcel address keeps the point only when the submitted text is unchanged", () => {
+  const screen = source("app/p2p.tsx");
+  const edit = screen.split("function editParcelAddress(")[1].split("function getReusableParcelPoints(")[0];
+  assert.match(edit, /parcelDraft\[field\]\.trim\(\) !== value\.trim\(\)/);
+  assert.match(edit, /draft\[field\]\.trim\(\) === value\.trim\(\) \? draft\[pointKey\] : undefined/);
+  assert.match(edit, /savedAddress \? savedAddress\.location : unchangedPoint/);
+  assert.match(edit, /stopParcelLocation\(field, !savedAddress\)/);
+  assert.match(edit, /changedByTyping && canAttachParcelLocation && parcelDraft\[pointKey\]/);
+  assert.match(edit, /The GPS point was removed because you edited this address/);
 });
 
 test("the open saved address picker rechecks before applying a selection after foreground return", () => {
