@@ -126,6 +126,18 @@ test("moderation preview reports loading, completion and retry for the selected 
   assert.match(screen, /<ModerationPreviewImage key=\{\x60\$\{number\}:\$\{url\}\x60\} url=\{url\} token=\{token\}/);
 });
 
+test("moderators can refresh both a loaded and an empty queue without a swipe", () => {
+  const screen = source("app/admin/p2p-moderation.tsx");
+  const queue = screen.slice(screen.indexOf("P2P Community Moderation</Text>"), screen.indexOf("{offers.map"));
+  const manual = queue.slice(queue.indexOf("{queueReady && ("), queue.indexOf("{isDeciding && ("));
+  assert.match(manual, /accessibilityRole="button"\s*accessibilityState=\{\{ disabled: isDeciding \}\}\s*disabled=\{isDeciding\}/);
+  assert.match(manual, /if \(!decisionInFlight\.current\) refreshQueue\(\);[\s\S]*?Refresh queue/);
+  assert.doesNotMatch(manual, /hasOffers/);
+  assert.match(queue, /queueChecking && !queueUnavailable[\s\S]*?accessibilityLiveRegion="polite"[\s\S]*?Checking moderation queue…/);
+  assert.match(queue, /queueUnavailable && \([\s\S]*?onPress=\{refreshQueue\}/);
+  assert.match(queue, /queueReady && !hasOffers[\s\S]*?Queue empty/);
+});
+
 test("moderation controls stay locked until an uncertain decision has been checked", () => {
   const screen = source("app/admin/p2p-moderation.tsx");
   const decision = screen.slice(screen.indexOf("async function moderateListing("), screen.indexOf("  return (\n    <ScreenContainer", screen.indexOf("async function moderateListing(")));

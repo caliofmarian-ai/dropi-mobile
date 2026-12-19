@@ -318,13 +318,29 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
         <Text style={{ color: colors.foreground, fontSize: 25, fontWeight: "800", marginTop: 14 }}>P2P Community Moderation</Text>
         <Text style={{ color: colors.muted, marginTop: 5 }}>Review item evidence, classification, declarations and category-specific safety information before approval.</Text>
 
+        {queueReady && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isDeciding }}
+            disabled={isDeciding}
+            onPress={() => {
+              if (!decisionInFlight.current) refreshQueue();
+            }}
+            style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
+          >
+            <Text style={{ color: isDeciding ? colors.muted : colors.primary, fontWeight: "600" }}>Refresh queue</Text>
+          </TouchableOpacity>
+        )}
         {isDeciding && (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground, marginTop: 12 }}>
             Checking moderation decision…
           </Text>
         )}
         {queueChecking && !queueUnavailable ? (
-          <ActivityIndicator accessibilityLabel="Checking moderation queue" color={colors.primary} style={{ marginTop: 30 }} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 30 }}>
+            <ActivityIndicator color={colors.primary} />
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>Checking moderation queue…</Text>
+          </View>
         ) : null}
         {queueUnavailable && (
           <View style={{ marginTop: 28, alignItems: "center" }}>

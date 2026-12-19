@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Refresh a loaded or empty Community Offer moderation queue (#364)
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, **Refresh queue** starts the existing fresh queue read without a swipe. The screen identifies the check in progress and retains the existing error retry. The new action is unavailable while a moderation decision is being verified. On an authorized Android device, check a loaded queue and an empty queue, the delayed read, a failed read and retry, and the decision verification state with isolated test data. Physical Android acceptance remains open in #364.
+
 ## 2026-12-19 — Deliver the grouped standalone APK through #777 (#103)
 
 The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50537317050/artifacts/17329862843) embeds `b4c9b509955bc4471b31834b80ba1d3617edaa14` and includes #776 and #777 at app/runtime 1.0.3, target API 36. APK SHA-256 `017864ba03939d98cf10d1fac8de068679db913beb277aceee6e2b661418ce15`. Archive SHA-256 `97ae6fbcf1be08dc996eea2eee419ae0e9d1f92ff8df9549807a70f1ca70e3ec`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50538841899/artifacts/17329794376) verifies installation, APK v2 signature, the displayed built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. The APK archive is available through 2026-12-26 20:57:35 UTC. [Physical acceptance for the saved parcel GPS states and B2B history refresh](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7874650506) remains open. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50537114799/job/155936410062). Railway deployed that revision as `bdabf539-942d-44d7-bc52-e990b3091704` and served the read-only `GET /api/health` with HTTP 200 at 20:43:24 UTC.
