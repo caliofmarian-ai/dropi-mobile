@@ -162,6 +162,15 @@ test("moderation reads distinguish an unavailable queue and share the approval r
   assert.match(screen, /MARKETPLACE_LISTING_DECLARATIONS\.map[\s\S]*?listing\.attestationData\?\.\[key\][\s\S]*?"Confirmed"[\s\S]*?"Not confirmed"[\s\S]*?"Not recorded"/);
 });
 
+test("moderation identifies missing photos and unavailable seller attestation time", () => {
+  const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
+  assert.match(screen, /images\.length > 0[\s\S]*?Item photos on record: \$\{images\.length\}[\s\S]*?No item photos are recorded\./);
+  assert.match(screen, /images\.length > 0 && \(\s*<ScrollView horizontal[\s\S]*?images\.map/);
+  assert.match(screen, /listing\.attestedAt \? new Date\(listing\.attestedAt\) : null/);
+  assert.match(screen, /attestedAt !== null && Number\.isFinite\(attestedAt\.getTime\(\)\)/);
+  assert.match(screen, /Poster attestation time: \{hasAttestationTime \? attestedAt\.toLocaleString\(\) : "Unavailable"\}/);
+});
+
 test("moderation confirms public approval against the currently loaded offer", () => {
   const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
   assert.match(screen, /confirmingApproval = isFocused && !approvalBlock && approvalConfirmation\?\.listingId === listing\.id\s*&& approvalConfirmation\.queueUpdatedAt === pending\.dataUpdatedAt && approvalConfirmation\.token === token/);
