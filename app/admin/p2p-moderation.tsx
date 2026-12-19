@@ -325,6 +325,8 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
           const confirmingApproval = isFocused && !approvalBlock && approvalConfirmation?.listingId === listing.id
             && approvalConfirmation.queueUpdatedAt === pending.dataUpdatedAt && approvalConfirmation.token === token;
           const expiresAt = new Date(listing.expiresAt);
+          const attestedAt = listing.attestedAt ? new Date(listing.attestedAt) : null;
+          const hasAttestationTime = attestedAt !== null && Number.isFinite(attestedAt.getTime());
           const declarationsExpanded = expandedDeclarationsId === listing.id;
           const draft = rejectionDraft?.listingId === listing.id ? rejectionDraft : null;
           const reasonLength = draft?.note.trim().length ?? 0;
@@ -341,18 +343,25 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
               )}
               {listing.description ? <Text style={{ color: colors.foreground, marginTop: 8 }}>{listing.description}</Text> : null}
 
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
-                {images.map((url, index) => (
-                  <ModerationPhotoThumbnail
-                    key={`${url}-${index}`}
-                    url={url}
-                    token={token}
-                    apiBaseUrl={apiBaseUrl}
-                    number={index + 1}
-                    onOpen={() => setPreview({ listingId: listing.id, url, number: index + 1, token })}
-                  />
-                ))}
-              </ScrollView>
+              <Text style={{ color: colors.muted, fontSize: 12, marginTop: 10 }}>
+                {images.length > 0
+                  ? `Item photos on record: ${images.length}`
+                  : "No item photos are recorded."}
+              </Text>
+              {images.length > 0 && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }}>
+                  {images.map((url, index) => (
+                    <ModerationPhotoThumbnail
+                      key={`${url}-${index}`}
+                      url={url}
+                      token={token}
+                      apiBaseUrl={apiBaseUrl}
+                      number={index + 1}
+                      onOpen={() => setPreview({ listingId: listing.id, url, number: index + 1, token })}
+                    />
+                  ))}
+                </ScrollView>
+              )}
               {approvalBlock && (
                 <Text style={{ color: colors.error, fontWeight: "700", fontSize: 12, marginTop: 8 }}>
                   {approvalBlock}
@@ -376,11 +385,9 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
                   <Text style={{ color: colors.muted, fontSize: 11 }}>
                     Policy version: {listing.policyVersion || "Unavailable"}
                   </Text>
-                  {listing.attestedAt && (
-                    <Text style={{ color: colors.muted, fontSize: 11 }}>
-                      Poster attested: {new Date(listing.attestedAt).toLocaleString()}
-                    </Text>
-                  )}
+                  <Text style={{ color: colors.muted, fontSize: 11 }}>
+                    Poster attestation time: {hasAttestationTime ? attestedAt.toLocaleString() : "Unavailable"}
+                  </Text>
                   {MARKETPLACE_LISTING_DECLARATIONS.map(({ key, label }) => {
                     const value = listing.attestationData?.[key];
                     return (
