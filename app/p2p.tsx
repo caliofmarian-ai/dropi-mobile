@@ -959,7 +959,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     const capturing = capturingLocation === field;
     const location = parcelAddresses?.ownerId === user?.id
       ? parcelAddresses?.[PARCEL_LOCATION_FIELDS[field]] : undefined;
-    const disabled = createParcel.isPending || (!capturing && (!!capturingLocation || !address.trim()));
+    const addressMissing = !address.trim();
+    const disabled = createParcel.isPending || (!capturing && (!!capturingLocation || addressMissing));
     const confirmingReplacement = !!location && isFocused && devicePointReplacement?.field === field
       && devicePointReplacement.address === address && devicePointReplacement.point === location;
     const feedback = locationFeedback[field];
@@ -989,6 +990,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             </TouchableOpacity>
           )}
         </View>
+        {addressMissing && (
+          <Text style={{ color: colors.muted }}>
+            Enter a {endpoint} address to attach its GPS point.
+          </Text>
+        )}
         {capturing && <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>Finding current location…</Text>}
         {location && (
           <Text style={{ color: colors.foreground }}>

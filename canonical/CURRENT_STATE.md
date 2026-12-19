@@ -68,6 +68,8 @@ The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, the preview shows **Loading photo…** for the selected photo. A failed transfer shows **Photo unavailable** and offers **Retry photo** when there is a known source. Selecting another photo starts an independent load. Physical Android acceptance is pending in #364.
 
+In **Shop → P2P → Private parcel**, an empty pickup or delivery address explains why its **Use current location** control is disabled. Enter an address for that endpoint to enable attaching a GPS point. Physical Android acceptance is pending in #362.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.
