@@ -72,6 +72,8 @@ In **Shop → P2P → Private parcel**, an empty pickup or delivery address expl
 
 The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50524146384/artifacts/17325305544) embeds `3b1c63a324fe71405463b785821ebc54c0b4ef86` and includes #773 and #774 at app/runtime 1.0.3, target API 36. APK SHA-256 `f2e277bb1d76cb1eff2be7e83b406b1ecec69cdaf767bfa567742be9f83f95d0`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50525906984/artifacts/17324608075) verifies installation, APK v2 signature, the displayed built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. The APK archive is available through 26 December 2026 at 18:49 UTC. [Physical acceptance for the private parcel address guidance and moderation photo preview](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7872834895) remains open. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50524090226/job/155895659262). Railway deployed the same revision as `33bc040c-9932-4b41-9b2e-c195b6174889` and served `GET /api/health` with HTTP 200 at 18:54:39 UTC.
 
+In **History → Mission History** for delivery partners, the list marks previously loaded completed missions while the app refreshes. If refresh fails, the existing retry remains available. An authorization rejection hides the rows. Physical Android acceptance is pending in #425.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Identify previously loaded missions during history refresh (#425)
+
+In **History → Mission History** for delivery partners, the list marks previously loaded completed missions while the app refreshes. If refresh fails, the existing retry remains available. An authorization rejection hides the rows. Physical Android acceptance is pending in #425. With the existing authorized delivery-partner test account, open completed B2B mission history. Delay a pull-to-refresh and verify the notice disappears when it succeeds. Check failure and retry with loaded rows, older-page loading, and authorization rejection with no rows. No real delivery is needed.
+
 ## 2026-12-19 — Deliver the grouped standalone APK through #774 (#103)
 
 [Standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50524146384/artifacts/17325305544) embeds `3b1c63a324fe71405463b785821ebc54c0b4ef86`, app/runtime 1.0.3 and target API 36. APK SHA-256 `f2e277bb1d76cb1eff2be7e83b406b1ecec69cdaf767bfa567742be9f83f95d0`. Archive SHA-256 `ad5a5e8de0348f14eb6f1c0160ab4c6299d0e0b67a04a484dce88b99c406574d`. The Android 11 x86-64 emulator verified the APK v2 signature, installation, displayed built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. [Emulator archive](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50525906984/artifacts/17324608075). [Physical acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7872834895) remains open for **Shop → P2P → Private parcel** and **Admin → Marketplace Overview → Review P2P Community Offers** with existing authorized test roles and isolated data. EAS published the application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50524090226/job/155895659262); Railway deployed it as `33bc040c-9932-4b41-9b2e-c195b6174889` and the public read-only health check returned HTTP 200 at 18:54:39 UTC.
