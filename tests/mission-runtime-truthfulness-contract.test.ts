@@ -133,7 +133,8 @@ test("courier mission history distinguishes failure from an empty read and uses 
   assert.match(history, /const accessRejected = errorCode === "UNAUTHORIZED" \|\| errorCode === "FORBIDDEN"/);
   assert.match(history, /const completedMissions = !accessRejected\s*\? historyQuery\.data\?\.pages\.flatMap/);
   assert.match(history, /const unavailable = accessRejected \|\| historyQuery\.isPaused \|\| \(!nextPageFailed && historyQuery\.isError\)/);
-  assert.match(history, /ListHeaderComponent=\{unavailable && completedMissions.length > 0[\s\S]*?Showing previously loaded missions\.[\s\S]*?onRetry=\{refresh\}/);
+  assert.match(history, /ListHeaderComponent=\{completedMissions\.length > 0 && \(unavailable \|\| historyQuery\.isRefetching\) \? \(/);
+  assert.match(history, /loading=\{historyQuery\.isFetching\}[\s\S]*?loadingMessage="Refreshing mission history\. Showing previously loaded missions\."[\s\S]*?unavailableMessage="Could not refresh\. Showing previously loaded missions\."[\s\S]*?onRetry=\{refresh\}/);
   assert.match(history, /ListFooterComponent=\{!unavailable && historyQuery.hasNextPage[\s\S]*?disabled=\{historyQuery.isFetching\}/);
   assert.match(history, /historyQuery\.fetchNextPage\(\{ cancelRefetch: false \}\)/);
   assert.match(history, /Retry older missions/);

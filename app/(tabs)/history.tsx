@@ -165,10 +165,10 @@ function CourierMissionHistory({ viewerId }: { viewerId: number }) {
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={{ paddingBottom: 100 }}
         refreshControl={<RefreshControl refreshing={historyQuery.isRefetching} onRefresh={refresh} />}
-        ListHeaderComponent={unavailable && completedMissions.length > 0 ? (
+        ListHeaderComponent={completedMissions.length > 0 && (unavailable || historyQuery.isRefetching) ? (
           <MarketplaceOrderReadFeedback
             loading={historyQuery.isFetching}
-            loadingMessage="Refreshing missions…"
+            loadingMessage="Refreshing mission history. Showing previously loaded missions."
             unavailableMessage="Could not refresh. Showing previously loaded missions."
             onRetry={refresh}
           />
