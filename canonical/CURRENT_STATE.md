@@ -50,6 +50,8 @@ The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/
 
 In **Active → B2B Logistics**, the courier sees the recorded delivery mode and a separate vehicle assignment state before opening the mission. A mode alone displays **Vehicle assignment unavailable**. The card still opens the existing mission details. Physical Android acceptance is pending in #425.
 
+In **Live Tracking → Delivery stops**, a successful authorized read shows the recorded addresses and marks pickup, destination and fallback map points unavailable. The position update still has its own live or last-known state. The map data and physical Android acceptance remain open in #396 and #426.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.

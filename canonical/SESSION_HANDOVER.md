@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Identify unavailable map points beside recorded delivery stops (#426)
+
+With the authorized role on an isolated Marketplace order or B2B mission, open **Live Tracking → Delivery stops**. A successful read displays the recorded addresses and transport, then indicates that pickup, destination and fallback map points are unavailable. Compare with the separate pilot position, and check that loading, failure and access loss hide the stop details. No operation, address mutation or native map integration is involved. Governed fixed points, fallback eligibility and physical Android acceptance remain open under #396 and #426.
+
 ## 2026-12-19 — Separate recorded mode from vehicle assignment in the B2B active list (#425)
 
 With the authorized delivery-partner test role, open **Active → B2B Logistics** for isolated missions with a recorded mode and no concrete vehicle. Check that the card shows the mode separately from **Vehicle assignment unavailable** and gives the same assignment state as **Open mission**. An unset mode remains unavailable as well. Marketplace cards, legacy order responses and mission eligibility still follow the existing rules. Physical Android acceptance is pending.
