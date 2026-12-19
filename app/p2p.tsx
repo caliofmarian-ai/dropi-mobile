@@ -282,6 +282,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   } | null>(null);
   const [packageDescription, setPackageDescription] = useState("");
   const [weightGrams, setWeightGrams] = useState("");
+  const parcelWeight = parsePrivateParcelWeightGrams(weightGrams);
+  const hasInvalidParcelWeight = weightGrams.length > 0 && parcelWeight === undefined;
   const [addressReplacement, setAddressReplacement] = useState<{ requestId: number; field?: ParcelAddressField; withLocation: boolean; pointChange?: "replace" | "remove" } | null>(null);
   const [expandedParcelId, setExpandedParcelId] = useState<number | null>(null);
   const [lastParcelSubmission, setLastParcelSubmission] = useState<{
@@ -400,6 +402,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       if (!accountScreenActive.current || !isCurrentSession(token)) throw new Error("Parcel submission session changed");
     },
   });
+  const parcelSubmitDisabled = createParcel.isPending || checkingParcelReceipt || capturingLocation !== null || hasInvalidParcelWeight;
   const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation({ networkMode: "always", retry: false });
   const parcelSubmissionInFlight = useRef(false);
   const parcelSubmissionAttempts = useMemo(() => new Map<string, string>(), [token]);
@@ -864,8 +867,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     if (!packageDescription.trim()) {
       return Alert.alert("Package description required", "Describe the contents of the parcel.");
     }
-    const weight = parsePrivateParcelWeightGrams(weightGrams);
-    if (weight === undefined) return Alert.alert("Invalid weight", PARCEL_WEIGHT_GUIDANCE);
+    if (parcelWeight === undefined) return Alert.alert("Invalid weight", PARCEL_WEIGHT_GUIDANCE);
     setAddressReplacement(null);
     setDevicePointReplacement(null);
     const draft = {
@@ -875,7 +877,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         ? parcelAddresses.pickupLocation : undefined,
       deliveryLocation: canAttachParcelLocation && parcelAddresses?.ownerId === parcelHistoryInput.viewerId
         ? parcelAddresses.deliveryLocation : undefined,
-      packageDescription: packageDescription.trim(), weightGrams: weight, zone,
+      packageDescription: packageDescription.trim(), weightGrams: parcelWeight, zone,
     };
     const draftKey = JSON.stringify(draft);
     const attemptId = parcelSubmissionAttempts.get(draftKey) ?? newMarketplaceSubmissionAttemptId();
@@ -1452,14 +1454,19 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               onUse={(address, location) => editParcelAddress("deliveryAddress", address, { location })} />
           )}
           <TextInput editable={!createParcel.isPending} value={packageDescription} onChangeText={setPackageDescription} placeholder="Package description" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
-          <TextInput editable={!createParcel.isPending} value={weightGrams} onChangeText={setWeightGrams} placeholder="Weight in grams" placeholderTextColor={colors.muted} keyboardType="number-pad" style={inputStyle} />
-          <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>{PARCEL_WEIGHT_GUIDANCE}</Text>
+          <TextInput accessibilityLabel="Weight in grams" editable={!createParcel.isPending}
+            value={weightGrams} onChangeText={setWeightGrams} placeholder="Weight in grams"
+            placeholderTextColor={colors.muted} keyboardType="number-pad" style={inputStyle} />
+          <Text accessibilityLiveRegion="polite"
+            style={{ color: hasInvalidParcelWeight ? colors.error : colors.muted, fontSize: 12, marginTop: 4 }}>
+            {hasInvalidParcelWeight ? "Invalid weight. " : ""}{PARCEL_WEIGHT_GUIDANCE}
+          </Text>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityState={{ busy: createParcel.isPending, disabled: createParcel.isPending || checkingParcelReceipt || capturingLocation !== null }}
-            disabled={createParcel.isPending || checkingParcelReceipt || capturingLocation !== null}
+            accessibilityState={{ busy: createParcel.isPending, disabled: parcelSubmitDisabled }}
+            disabled={parcelSubmitDisabled}
             onPress={() => void submitParcel()}
-            style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 12, opacity: createParcel.isPending ? 0.5 : 1 }}
+            style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 12, opacity: parcelSubmitDisabled ? 0.5 : 1 }}
           >
             <Text style={{ color: "#fff", fontWeight: "700" }}>{createParcel.isPending ? "Sending request…" : "Initiate private parcel"}</Text>
           </TouchableOpacity>

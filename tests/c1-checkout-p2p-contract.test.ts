@@ -422,8 +422,12 @@ test("private parcel submission protects the draft during one outstanding reques
   assert.match(submit, /catch \{\s*if \(!isCurrent\(\)\) return;\s*if \(canUseSavedAddresses\) setUnconfirmedParcel\(\{ attemptId, token \}\);\s*Alert\.alert\(\s*"Parcel submission could not be confirmed"[\s\S]*?Check My private parcels before sending different details/);
   assert.match(submit, /finally \{\s*if \(isCurrent\(\)\) void utils\.p2p\.myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\);\s*parcelSubmissionInFlight.current = false/);
   assert.match(screen, /editable=\{!createParcel\.isPending\} value=\{pickupAddress\}/);
-  assert.match(submit, /const weight = parsePrivateParcelWeightGrams\(weightGrams\);\s*if \(weight === undefined\)[\s\S]*?Invalid weight[\s\S]*?createParcel\.mutateAsync/);
-  assert.match(screen, /placeholder="Weight in grams"[\s\S]*?<Text[^>]*>\{PARCEL_WEIGHT_GUIDANCE\}<\/Text>/);
+  assert.match(screen, /const parcelWeight = parsePrivateParcelWeightGrams\(weightGrams\)/);
+  assert.match(submit, /if \(parcelWeight === undefined\)[\s\S]*?Invalid weight[\s\S]*?weightGrams: parcelWeight[\s\S]*?createParcel\.mutateAsync/);
+  assert.match(screen, /const hasInvalidParcelWeight = weightGrams\.length > 0 && parcelWeight === undefined/);
+  assert.match(screen, /accessibilityLabel="Weight in grams"[\s\S]*?<Text accessibilityLiveRegion="polite"[\s\S]*?\{hasInvalidParcelWeight \? "Invalid weight\. " : ""\}\{PARCEL_WEIGHT_GUIDANCE\}/);
+  assert.match(screen, /const parcelSubmitDisabled = createParcel\.isPending \|\| checkingParcelReceipt \|\| capturingLocation !== null \|\| hasInvalidParcelWeight/);
+  assert.match(screen, /disabled=\{parcelSubmitDisabled\}\s*onPress=\{\(\) => void submitParcel\(\)\}/);
   assert.match(screen, /createParcel\.isPending \? "Sending request…" : "Initiate private parcel"/);
 });
 

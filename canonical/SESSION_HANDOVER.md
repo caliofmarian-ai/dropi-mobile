@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Show invalid private parcel weight while editing (#362)
+
+In **Shop → P2P → Private parcel**, enter `0`, a pasted decimal or `50001` in **Weight in grams**. Verify the inline range guidance and disabled submission. Correct the field to `1` or `50000` and verify the error clears. Check that the address and description drafts stay intact. This check needs no parcel submission. Physical Android acceptance is pending.
+
 ## 2026-12-19 — Make missing P2P moderation evidence explicit (#364)
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, check an isolated offer with no photo evidence and one with recorded photos. Verify the count, the existing preview, and the empty state. Open **View seller declarations** and compare the localized recorded time with an unavailable time for a legacy fixture. Review eligibility still follows the existing approval rules. Physical Android acceptance is pending.
