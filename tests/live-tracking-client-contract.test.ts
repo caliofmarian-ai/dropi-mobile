@@ -60,6 +60,13 @@ describe("live-tracking client wiring", () => {
     expect(stops).toContain("const checking = isFetching || isPending || !isFetchedAfterMount;");
     expect(stops).toContain("void refetch({ cancelRefetch: false })");
     expect(stops).toMatch(/checking \? \([\s\S]*?Checking delivery stops…[\s\S]*?\) : data \?/);
+    const [beforeRead, readAndEmptyState] = stops.split(") : data ? (");
+    const [successfulRead, emptyState] = readAndEmptyState.split(") : (");
+    for (const otherState of [beforeRead, emptyState]) {
+      expect(otherState).not.toContain("Pickup, destination and fallback points unavailable");
+    }
+    expect(successfulRead).toMatch(/Recorded pickup[\s\S]*?Recorded destination[\s\S]*?Recorded transport[\s\S]*?Map points[\s\S]*?Pickup, destination and fallback points unavailable/);
+    expect(successfulRead).not.toMatch(/position\.|STATIONS|(?:latitude|longitude)/);
     expect(screen).toMatch(/useRefreshOnForeground\(true, refresh\)/);
     expect(screen).toMatch(/isError \|\| isPaused[\s\S]*?checking[\s\S]*?data\.pickup \?\? "Pickup not recorded"/);
     expect(screen).not.toContain("LiveTrackingMap");

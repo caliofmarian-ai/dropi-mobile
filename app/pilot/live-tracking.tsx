@@ -88,6 +88,10 @@ function DeliveryTrackingStops({ data, transportLabel, isPending, isFetchedAfter
             <Text className="text-xs text-muted">Recorded transport</Text>
             <Text className="text-sm text-foreground">{transportLabel}</Text>
           </View>
+          <View>
+            <Text className="text-xs text-muted">Map points</Text>
+            <Text className="text-sm text-muted">Pickup, destination and fallback points unavailable</Text>
+          </View>
         </View>
       ) : (
         <Text className="mt-2 text-sm text-muted">Delivery stops unavailable</Text>
