@@ -1611,6 +1611,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         {ownParcels.map((parcel) => {
           const justSubmitted = recentParcel?.requestId === parcel.id && recentParcel.requestUid === parcel.requestUid;
           const expanded = expandedParcelId === parcel.id;
+          const pickupPoint = expanded ? getReusableParcelPoints(parcel, "pickupAddress")?.pickupLocation : undefined;
+          const deliveryPoint = expanded ? getReusableParcelPoints(parcel, "deliveryAddress")?.deliveryLocation : undefined;
           const createdAt = parcel.createdAt ? new Date(parcel.createdAt) : null;
           const submittedAt = createdAt && Number.isFinite(createdAt.getTime())
             ? createdAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
@@ -1651,8 +1653,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                   <Text style={{ color: colors.foreground }}>{parcel.pickupAddress}</Text>
                   {canAttachParcelLocation && (
                     <Text style={{ color: colors.muted }}>
-                      {parcel.pickupLocation
-                        ? `Saved coordinates: ${parcel.pickupLocation.latitude.toFixed(5)}, ${parcel.pickupLocation.longitude.toFixed(5)}`
+                      {pickupPoint
+                        ? `Saved coordinates: ${pickupPoint.latitude.toFixed(5)}, ${pickupPoint.longitude.toFixed(5)}`
                         : "Saved GPS point unavailable"}
                     </Text>
                   )}
@@ -1660,8 +1662,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                   <Text style={{ color: colors.foreground }}>{parcel.deliveryAddress}</Text>
                   {canAttachParcelLocation && (
                     <Text style={{ color: colors.muted }}>
-                      {parcel.deliveryLocation
-                        ? `Saved coordinates: ${parcel.deliveryLocation.latitude.toFixed(5)}, ${parcel.deliveryLocation.longitude.toFixed(5)}`
+                      {deliveryPoint
+                        ? `Saved coordinates: ${deliveryPoint.latitude.toFixed(5)}, ${deliveryPoint.longitude.toFixed(5)}`
                         : "Saved GPS point unavailable"}
                     </Text>
                   )}

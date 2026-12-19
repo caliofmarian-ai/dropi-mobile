@@ -74,6 +74,8 @@ The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/
 
 In **History → Mission History** for delivery partners, the list marks previously loaded completed missions while the app refreshes. If refresh fails, the existing retry remains available. An authorization rejection hides the rows. Physical Android acceptance is pending in #425.
 
+In **Shop → P2P → My private parcels → View private addresses**, coordinate display uses the same validated points as address reuse. An invalid or incomplete saved point appears as **Saved GPS point unavailable** for its endpoint. The other endpoint and saved address text remain available. Physical Android acceptance is pending in #362.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.
