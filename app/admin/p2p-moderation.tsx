@@ -15,7 +15,11 @@ import { getApiBaseUrl } from "@/constants/oauth";
 import { communityOfferPhotoLabel, p2pMediaSource } from "@/lib/p2p-media-url";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
-import { MARKETPLACE_LISTING_DECLARATIONS, communityOfferApprovalBlock } from "@/shared/marketplace-policy";
+import {
+  COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH,
+  MARKETPLACE_LISTING_DECLARATIONS,
+  communityOfferApprovalBlock,
+} from "@/shared/marketplace-policy";
 
 const MODERATOR_ROLES = ["system_administrator", "security_officer", "audit_manager", "configuration_manager", "analytics_manager"];
 
@@ -230,7 +234,12 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
     const canShowDecision = () => mounted.current && isCurrentSession(token);
     if (!canShowDecision()) return;
     const rejectNote = rejectionDraft?.listingId === listingId ? rejectionDraft.note.trim() : "";
-    if (action === "reject" && !rejectNote) return Alert.alert("Rejection reason required");
+    if (action === "reject") {
+      if (!rejectNote) return Alert.alert("Rejection reason required");
+      if (rejectNote.length > COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH) {
+        return Alert.alert("Shorten the rejection reason", `Use at most ${COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH} characters.`);
+      }
+    }
     decisionInFlight.current = true;
     try {
       await moderate.mutateAsync({ viewerId, listingId, action, note: action === "reject" ? rejectNote : "Approved after governed review" });
@@ -318,6 +327,9 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
           const expiresAt = new Date(listing.expiresAt);
           const declarationsExpanded = expandedDeclarationsId === listing.id;
           const draft = rejectionDraft?.listingId === listing.id ? rejectionDraft : null;
+          const reasonLength = draft?.note.trim().length ?? 0;
+          const reasonTooLong = reasonLength > COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH;
+          const rejectDisabled = moderate.isPending || reasonLength === 0 || reasonTooLong;
           return (
             <View key={listing.id} style={{ backgroundColor: colors.surface, borderWidth: 0.5, borderColor: colors.border, borderRadius: 14, padding: 14, marginTop: 14 }}>
               <Text style={{ color: colors.foreground, fontWeight: "800", fontSize: 17 }}>{listing.title}</Text>
@@ -391,6 +403,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
               {draft ? (
                 <View style={{ marginTop: 12 }}>
                   <TextInput
+                    accessibilityLabel="Rejection reason"
                     value={draft.note}
                     editable={!moderate.isPending}
                     onChangeText={(note) => setRejectionDraft((current) => current?.listingId === listing.id ? { ...current, note } : current)}
@@ -399,12 +412,23 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
                     multiline
                     style={{ backgroundColor: colors.background, color: colors.foreground, borderRadius: 10, padding: 11, minHeight: 65, textAlignVertical: "top" }}
                   />
+                  <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>
+                    {reasonLength}/{COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH} characters
+                  </Text>
+                  {reasonTooLong && (
+                    <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontSize: 12 }}>
+                      Shorten the reason to continue.
+                    </Text>
+                  )}
                   <View style={{ flexDirection: "row", marginTop: 8 }}>
-                    <TouchableOpacity disabled={moderate.isPending} onPress={() => setRejectionDraft(null)} style={{ flex: 1, padding: 11, alignItems: "center" }}>
+                    <TouchableOpacity accessibilityRole="button" disabled={moderate.isPending}
+                      onPress={() => setRejectionDraft(null)} style={{ flex: 1, padding: 11, alignItems: "center" }}>
                       <Text style={{ color: colors.muted }}>Cancel</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity disabled={moderate.isPending} onPress={() => void moderateListing(listing.id, "reject")} style={{ flex: 1, backgroundColor: colors.error, borderRadius: 10, padding: 11, alignItems: "center" }}>
-                      <Text style={{ color: "#fff", fontWeight: "700" }}>Reject</Text>
+                    <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: rejectDisabled }}
+                      disabled={rejectDisabled} onPress={() => void moderateListing(listing.id, "reject")}
+                      style={{ flex: 1, backgroundColor: colors.error, borderRadius: 10, padding: 11, alignItems: "center", opacity: rejectDisabled ? 0.45 : 1 }}>
+                      <Text style={{ color: "#fff", fontWeight: "700" }}>Confirm rejection</Text>
                     </TouchableOpacity>
                   </View>
                 </View>

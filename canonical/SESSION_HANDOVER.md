@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Validate the rejection reason before submitting (#364)
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, open **Reject** on a pending isolated test offer. Check an empty reason, a reason with only spaces, a pasted reason over 1,000 characters, and correction to the accepted limit. Verify **Cancel** clears the form and that a valid **Confirm rejection** records one decision and audit entry in the isolated test environment. Physical Android acceptance is pending.
+
 ## 2026-12-19 — Deliver the grouped standalone APK through #752 (#103)
 
 The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50437973066/artifacts/17289687305) embeds `7ac886132979f450bc8a2a513caea08e1f3aae6d` and includes #751 and #752. The [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50440114407/artifacts/17290730517) confirms installation, the embedded revision, guest path, registration and recovery screens, local visual demo restoration, and the unavailable Logistics state. Authenticated physical acceptance remains open in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7860446606). The GitHub archive is available until **26.12.2026 03:52 UTC**. APK SHA-256 `ffe6d2c72b2c513c75f7eba5e17caf88371c5f9d3166ba711a8362483ebf4dc8`. Archive SHA-256 `f5e0376780f67d1894d6878982f32a1024818bb9272a9a680ceaad6d3699a69c`. On the authorized device, confirm **Profil → App information → Built-in bundle**. Use **Shop → P2P → Private parcel** to check saved address replacement and an isolated **Live Tracking** scenario to check masking during failed session revalidation and recovery. Keep the existing authenticated acceptance matrix and Play gates.
