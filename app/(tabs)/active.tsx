@@ -6,7 +6,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
-import { formatRecordedPackageWeight, marketplaceVehicleAssignmentLabel } from "@/lib/marketplace-data";
+import { DELIVERY_MODE_INFO, formatRecordedPackageWeight, marketplaceVehicleAssignmentLabel } from "@/lib/marketplace-data";
 import { trpc } from "@/lib/trpc";
 import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
 import { b2bDeliveryStatusLabel, isB2bDeliveryInProgress } from "@/shared/b2b-delivery-status";
@@ -203,6 +203,7 @@ function AssignedDeliveries({ viewerId }: { viewerId: number }) {
             <Text className="text-base font-semibold text-foreground mb-2">B2B Logistics</Text>
             {b2bMissions.map((mission) => {
               const statusLabel = b2bDeliveryStatusLabel(mission.recordedDeliveryStatus);
+              const assignedVehicleLabel = mission.vehicleType ? DELIVERY_MODE_INFO[mission.vehicleType]?.label : null;
               const statusColor = isB2bDeliveryInProgress(mission.recordedDeliveryStatus) ? colors.primary : colors.muted;
               return (
                 <TouchableOpacity
@@ -231,6 +232,9 @@ function AssignedDeliveries({ viewerId }: { viewerId: number }) {
                     <Text className="text-xs text-foreground font-medium">{formatRecordedPackageWeight(mission.packageWeight)}</Text>
                   </View>
                   <Text className="text-xs text-muted mt-2">{b2bDeliveryModeLabel(mission.recordedDeliveryMode)}</Text>
+                  <Text className="text-xs text-muted mt-1">
+                    {assignedVehicleLabel ? `Assigned vehicle type: ${assignedVehicleLabel}` : "Vehicle assignment unavailable"}
+                  </Text>
                   <Text className="text-primary text-sm font-semibold mt-3">Open mission →</Text>
                 </TouchableOpacity>
               );

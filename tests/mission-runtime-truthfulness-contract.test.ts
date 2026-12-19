@@ -104,6 +104,10 @@ test("assigned B2B cards and mission details show recorded route and weight with
 
   const active = readFileSync("app/(tabs)/active.tsx", "utf8");
   assert.match(active, /formatRecordedPackageWeight\(mission\.packageWeight\)/);
+  const b2bCards = active.slice(active.indexOf("b2bMissions.map("));
+  assert.match(b2bCards, /const assignedVehicleLabel = mission\.vehicleType \? DELIVERY_MODE_INFO\[mission\.vehicleType\]\?\.label : null/);
+  assert.match(b2bCards, /b2bDeliveryModeLabel\(mission\.recordedDeliveryMode\)[\s\S]*?\{assignedVehicleLabel \? [^\n]+ : "Vehicle assignment unavailable"\}/);
+  assert.doesNotMatch(b2bCards, /DELIVERY_MODE_INFO\[mission\.recordedDeliveryMode\]|mission\.vehicleType\s*(\?\?|\|\|)/);
   const mission = missionSource();
   const routeDetails = mission.split("function MissionRouteDetails")[1].split("export default")[0];
   assert.match(routeDetails, /pickupZone\.trim\(\) \|\| "Unavailable"/);

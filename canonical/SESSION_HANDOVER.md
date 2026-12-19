@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Separate recorded mode from vehicle assignment in the B2B active list (#425)
+
+With the authorized delivery-partner test role, open **Active → B2B Logistics** for isolated missions with a recorded mode and no concrete vehicle. Check that the card shows the mode separately from **Vehicle assignment unavailable** and gives the same assignment state as **Open mission**. An unset mode remains unavailable as well. Marketplace cards, legacy order responses and mission eligibility still follow the existing rules. Physical Android acceptance is pending.
+
 ## 2026-12-19 — Deliver the grouped standalone APK through #762 (#103)
 
 [Standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50482708114/artifacts/17308825032) embeds `faac017c09a36cf4673b73758a6facabb7b669f7`, app/runtime 1.0.3 and target API 36. APK SHA-256 `7bf078df58eadec794d115d97325b30b9c7a55cec444c0514fbfb012dd1019c5`. Archive SHA-256 `0cda5ed372c992a027352400c6e7c7a0f2e7d3b5a682e3d8f7cc175d6813aa1e`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50484237028/artifacts/17307839140) records installation, exact built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. [Physical acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7866655292) covers independent pickup and delivery GPS notices and the food declaration fields with existing authorized test roles. Physical device acceptance and the Play release remain open.
