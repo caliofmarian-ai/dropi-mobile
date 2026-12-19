@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Explain private parcel text limits before submission (#362)
+
+In **Shop → P2P → Private parcel**, use an isolated draft. Paste more than 1,000 characters in either address or more than 2,000 in **Package description**. Verify that only the affected fields display errors and submission is disabled. Shorten to the limits, including leading and trailing spaces, and verify recovery without submitting a parcel. Physical Android acceptance is pending.
+
 ## 2026-12-19 — Show invalid private parcel weight while editing (#362)
 
 In **Shop → P2P → Private parcel**, enter `0`, a pasted decimal or `50001` in **Weight in grams**. Verify the inline range guidance and disabled submission. Correct the field to `1` or `50000` and verify the error clears. Check that the address and description drafts stay intact. This check needs no parcel submission. Physical Android acceptance is pending.
