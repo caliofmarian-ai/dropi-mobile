@@ -139,7 +139,11 @@ test("courier mission history distinguishes failure from an empty read and uses 
   assert.match(history, /historyQuery\.fetchNextPage\(\{ cancelRefetch: false \}\)/);
   assert.match(history, /Retry older missions/);
   assert.match(history, /ListEmptyComponent=\{unavailable \|\| loadingHistory \? \([\s\S]*?Mission history unavailable[\s\S]*?No completed missions/);
-  assert.match(history, /item\.completedAt\s*\? new Date\(item\.completedAt\)/);
+  assert.match(history, /missionCompletionLabel\(item\.completedAt\)/);
+  const completionLabel = screen.split("function missionCompletionLabel")[1]?.split("function CourierMissionHistory")[0];
+  assert.ok(completionLabel);
+  assert.match(completionLabel, /completedAt \? new Date\(completedAt\) : null/);
+  assert.match(completionLabel, /Number\.isFinite\(completion\.getTime\(\)\)[\s\S]*?dateStyle: "medium", timeStyle: "short"[\s\S]*?Completion time unavailable/);
   assert.doesNotMatch(history, /item\.(distance|date)\b/);
 });
 
