@@ -1643,16 +1643,20 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                   )}
                   <Text style={{ color: colors.muted, fontSize: 12 }}>Pickup address</Text>
                   <Text style={{ color: colors.foreground }}>{parcel.pickupAddress}</Text>
-                  {parcel.pickupLocation && canAttachParcelLocation && (
+                  {canAttachParcelLocation && (
                     <Text style={{ color: colors.muted }}>
-                      Saved coordinates: {parcel.pickupLocation.latitude.toFixed(5)}, {parcel.pickupLocation.longitude.toFixed(5)}
+                      {parcel.pickupLocation
+                        ? `Saved coordinates: ${parcel.pickupLocation.latitude.toFixed(5)}, ${parcel.pickupLocation.longitude.toFixed(5)}`
+                        : "Saved GPS point unavailable"}
                     </Text>
                   )}
                   <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>Delivery address</Text>
                   <Text style={{ color: colors.foreground }}>{parcel.deliveryAddress}</Text>
-                  {parcel.deliveryLocation && canAttachParcelLocation && (
+                  {canAttachParcelLocation && (
                     <Text style={{ color: colors.muted }}>
-                      Saved coordinates: {parcel.deliveryLocation.latitude.toFixed(5)}, {parcel.deliveryLocation.longitude.toFixed(5)}
+                      {parcel.deliveryLocation
+                        ? `Saved coordinates: ${parcel.deliveryLocation.latitude.toFixed(5)}, ${parcel.deliveryLocation.longitude.toFixed(5)}`
+                        : "Saved GPS point unavailable"}
                     </Text>
                   )}
                   {addressReplacement?.requestId === parcel.id ? (

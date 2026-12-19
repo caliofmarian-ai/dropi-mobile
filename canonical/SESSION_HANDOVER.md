@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Identify unavailable GPS points in private parcel history (#362)
+
+In **Shop → P2P → My private parcels → View private addresses**, the authorized personal session can see which endpoint has a saved GPS point. An unavailable point is marked beside its recorded address. Verify with a test parcel history row with one valid point and one unavailable point. Confirm that the valid point still has its existing reuse action and the other address can be reused as text. No request or address-book mutation is needed. The selectable map pin and Android physical acceptance remain open.
+
 ## 2026-12-19 — Keep the Community Offer draft stable during submission (#364)
 
 In **Shop → P2P → Community offer**, all draft controls are read-only while the app prepares item photos and awaits the submission. A busy label explains the wait. The same saved attempt and moderation rules still apply. On a compatible Android build, verify a delayed reply, failed reply and recovered prior attempt with an existing authorized seller and isolated test offer. Check that edits are unavailable while sending, that a new confirmed submission clears the form and that failure or recovery leaves the draft available for editing.

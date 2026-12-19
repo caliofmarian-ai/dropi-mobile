@@ -380,6 +380,15 @@ test("private parcel addresses are disclosed only in the owner's parcel history"
   assert.match(screen, /expanded && \([\s\S]*?\{parcel.pickupAddress\}[\s\S]*?\{parcel.deliveryAddress\}/);
 });
 
+test("private parcel history shows saved or unavailable GPS separately for each authorized endpoint", () => {
+  const screen = source("app/p2p.tsx");
+  const history = screen.slice(screen.indexOf("ownParcels.map((parcel)"));
+  const pickup = history.slice(history.indexOf(">Pickup address</Text>"), history.indexOf(">Delivery address</Text>"));
+  const delivery = history.slice(history.indexOf(">Delivery address</Text>"), history.indexOf("addressReplacement?.requestId"));
+  assert.match(pickup, /canAttachParcelLocation && \([\s\S]*?parcel\.pickupLocation[\s\S]*?Saved coordinates:[\s\S]*?Saved GPS point unavailable/);
+  assert.match(delivery, /canAttachParcelLocation && \([\s\S]*?parcel\.deliveryLocation[\s\S]*?Saved coordinates:[\s\S]*?Saved GPS point unavailable/);
+});
+
 test("private parcel history supports refresh and retry with the current account query", () => {
   const screen = source("app/p2p.tsx");
   assert.match(screen, /parcelHistoryInput = user \? \{ viewerId: user.id, includeLocations: canAttachParcelLocation \} : undefined/);
