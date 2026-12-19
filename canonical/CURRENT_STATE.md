@@ -36,6 +36,8 @@ The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, each offer shows how many item photos are on record or that none are recorded. **View seller declarations** reports an unavailable attestation time when the record is missing or invalid. Physical Android acceptance is pending in #364.
 
+In **Shop → P2P → Private parcel**, a mistyped weight shows an inline error and pauses submission until it meets the existing whole-gram range. Empty-weight and backend validation still apply at their existing boundaries. Physical Android acceptance is pending in #362.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.
