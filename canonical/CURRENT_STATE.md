@@ -34,6 +34,8 @@ In **Shop → P2P → Private parcel**, editing only leading or trailing spaces 
 
 The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50454642152/artifacts/17296708757) embeds `28b9e15321328b9d61ce6d4d33b32e674738cdbb` with #754 and #755. The [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50456571207/artifacts/17297391468) verifies the APK, signed-out navigation, demo restoration, the displayed built-in revision and unavailable Logistics. Use [the physical acceptance entry](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7862717099) for the authorized customer and moderator checks. The APK archive is available through 26 December 2026 at 06:51 UTC.
 
+In **Admin → Marketplace Overview → Review P2P Community Offers**, each offer shows how many item photos are on record or that none are recorded. **View seller declarations** reports an unavailable attestation time when the record is missing or invalid. Physical Android acceptance is pending in #364.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.
