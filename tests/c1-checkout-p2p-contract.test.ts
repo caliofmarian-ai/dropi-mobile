@@ -426,9 +426,20 @@ test("private parcel submission protects the draft during one outstanding reques
   assert.match(submit, /if \(parcelWeight === undefined\)[\s\S]*?Invalid weight[\s\S]*?weightGrams: parcelWeight[\s\S]*?createParcel\.mutateAsync/);
   assert.match(screen, /const hasInvalidParcelWeight = weightGrams\.length > 0 && parcelWeight === undefined/);
   assert.match(screen, /accessibilityLabel="Weight in grams"[\s\S]*?<Text accessibilityLiveRegion="polite"[\s\S]*?\{hasInvalidParcelWeight \? "Invalid weight\. " : ""\}\{PARCEL_WEIGHT_GUIDANCE\}/);
-  assert.match(screen, /const parcelSubmitDisabled = createParcel\.isPending \|\| checkingParcelReceipt \|\| capturingLocation !== null \|\| hasInvalidParcelWeight/);
+  assert.match(screen, /const parcelSubmitDisabled = createParcel\.isPending \|\| checkingParcelReceipt \|\| capturingLocation !== null \|\| hasInvalidParcelWeight \|\| parcelTextTooLong/);
   assert.match(screen, /disabled=\{parcelSubmitDisabled\}\s*onPress=\{\(\) => void submitParcel\(\)\}/);
   assert.match(screen, /createParcel\.isPending \? "Sending request…" : "Initiate private parcel"/);
+  assert.match(screen, /pickupAddress\.trim\(\)\.length > PRIVATE_PARCEL_ADDRESS_MAX_LENGTH/);
+  assert.match(screen, /deliveryAddress\.trim\(\)\.length > PRIVATE_PARCEL_ADDRESS_MAX_LENGTH/);
+  assert.match(screen, /packageDescription\.trim\(\)\.length > PRIVATE_PARCEL_DESCRIPTION_MAX_LENGTH/);
+  assert.match(screen, /pickupAddressTooLong && \([\s\S]*?Pickup address must be/);
+  assert.match(screen, /deliveryAddressTooLong && \([\s\S]*?Delivery address must be/);
+  assert.match(screen, /parcelDescriptionTooLong && \([\s\S]*?Package description must be/);
+  assert.match(submit, /if \(parcelTextTooLong\) return Alert\.alert\("Parcel details are too long"[\s\S]*?createParcel\.mutateAsync/);
+  const parcelRouter = source("server/p2p-router.ts");
+  assert.match(parcelRouter, /pickupAddress: z\.string\(\)\.trim\(\)\.min\(1\)\.max\(PRIVATE_PARCEL_ADDRESS_MAX_LENGTH\)/);
+  assert.match(parcelRouter, /deliveryAddress: z\.string\(\)\.trim\(\)\.min\(1\)\.max\(PRIVATE_PARCEL_ADDRESS_MAX_LENGTH\)/);
+  assert.match(parcelRouter, /packageDescription: z\.string\(\)\.trim\(\)\.min\(1\)\.max\(PRIVATE_PARCEL_DESCRIPTION_MAX_LENGTH\)/);
 });
 
 test("a personal session can check an uncertain parcel submission without resubmitting", () => {
