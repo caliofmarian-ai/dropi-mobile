@@ -1413,14 +1413,14 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           {renderParcelLocation("pickupAddress", pickupAddress)}
           {canUseSavedAddresses && (
             <ParcelSavedAddressPicker key={`${token}:pickup`} userId={user.id} endpoint="pickup"
-              disabled={createParcel.isPending} allowLocation={canAttachParcelLocation} draftLocation={parcelDraft.pickupLocation}
+              disabled={createParcel.isPending} allowLocation={canAttachParcelLocation} draftAddress={pickupAddress} draftLocation={parcelDraft.pickupLocation}
               onUse={(address, location) => editParcelAddress("pickupAddress", address, location)} />
           )}
           <TextInput editable={!createParcel.isPending} value={deliveryAddress} onChangeText={(value) => editParcelAddress("deliveryAddress", value)} placeholder="Delivery address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
           {renderParcelLocation("deliveryAddress", deliveryAddress)}
           {canUseSavedAddresses && (
             <ParcelSavedAddressPicker key={`${token}:delivery`} userId={user.id} endpoint="delivery"
-              disabled={createParcel.isPending} allowLocation={canAttachParcelLocation} draftLocation={parcelDraft.deliveryLocation}
+              disabled={createParcel.isPending} allowLocation={canAttachParcelLocation} draftAddress={deliveryAddress} draftLocation={parcelDraft.deliveryLocation}
               onUse={(address, location) => editParcelAddress("deliveryAddress", address, location)} />
           )}
           <TextInput editable={!createParcel.isPending} value={packageDescription} onChangeText={setPackageDescription} placeholder="Package description" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />

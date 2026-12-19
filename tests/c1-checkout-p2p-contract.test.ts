@@ -579,6 +579,12 @@ test("a chosen saved address changes one editable private parcel field after con
   assert.match(picker, /if \(!selected \|\| disabled \|\| !isCurrentSession\(token\)\) return;/);
   assert.match(picker, /selected\?\.id === item.id[\s\S]*?item.address/);
   assert.match(picker, /onUse\(selected.address, includeLocation \? savedLocation \?\? undefined : undefined\)/);
+  assert.match(picker, /const pointChange = parcelPointChange\(draftLocation, includeLocation \? savedLocation : undefined\)/);
+  assert.match(picker, /if \(confirmed && confirmation\?\.includeLocation !== includeLocation\) return/);
+  assert.match(picker, /if \(!confirmed && \(replacesAddress \|\| pointChange\)\) \{\s*setPendingUse\(\{ includeLocation, draftAddress, draftLocation \}\);\s*return;/);
+  assert.match(picker, /pendingUse\.draftAddress === draftAddress\s*&& pendingUse\.draftLocation === draftLocation/);
+  assert.match(picker, /onPress=\{\(\) => setPendingUse\(null\)\}[\s\S]*?Keep entered details/);
+  assert.match(picker, /onPress=\{\(\) => apply\(confirmation.includeLocation, true\)\}[\s\S]*?Replace \{endpoint\} details/);
   assert.match(picker, /const useSavedPointLabel = `Use address and GPS point for/);
   assert.match(picker, /accessibilityLabel=\{useSavedPointLabel\} accessibilityHint=\{useSavedPointHint\} onPress=\{\(\) => apply\(true\)\}/);
   assert.match(picker, /const addressOnlyLabel = savedLocation \? `Use address only for/);
@@ -593,7 +599,7 @@ test("the open saved address picker rechecks before applying a selection after f
   const picker = source("components/parcel-saved-address-picker.tsx");
   assert.match(picker, /const canRead = open && !disabled && Boolean\(token\)/);
   assert.match(picker, /useRefreshOnForeground\(canRead, refresh\)/);
-  assert.match(picker, /refreshingAddresses\.current = true;\s*try \{\s*await refetch\(\{ cancelRefetch: false \}\);[\s\S]*?finally \{\s*refreshingAddresses\.current = false/);
+  assert.match(picker, /refreshingAddresses\.current = true;\s*setPendingUse\(null\);\s*try \{\s*await refetch\(\{ cancelRefetch: false \}\);[\s\S]*?finally \{\s*refreshingAddresses\.current = false/);
   assert.match(picker, /const unavailable = addresses\.isError \|\| addresses\.isPaused/);
   assert.match(picker, /addressesReady = addresses\.isSuccess && !addresses\.isFetching && !unavailable/);
   assert.match(picker, /function apply[\s\S]*?if \(refreshingAddresses\.current\) return;[\s\S]*?onUse\(/);

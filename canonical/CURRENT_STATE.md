@@ -24,6 +24,8 @@ In **Position Broadcasting** for Marketplace and B2B, returning to the screen or
 
 In **Live Tracking** for Marketplace and B2B, a failed server session recheck hides the previous position and delivery stops. **Retry tracking** restores the view after authentication and a fresh stops read. The map data and Android device acceptance remain open in #396 and #426.
 
+In **Shop → P2P → Private parcel**, applying a saved pickup or delivery address asks for confirmation if it would replace entered text or remove or replace an attached GPS point. Keeping the entered details leaves the draft intact. Physical Android acceptance is pending in #362.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.

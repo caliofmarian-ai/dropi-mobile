@@ -43,6 +43,11 @@ export function parcelPointChange(current?: PrivateParcelLocation, next?: Privat
   return undefined;
 }
 
+export function replacesParcelAddress(current: string, next: string) {
+  const entered = current.trim();
+  return entered !== "" && entered !== next.trim();
+}
+
 export function planParcelAddressReuse(
   draft: ParcelAddressDraft,
   saved: ParcelAddresses,
@@ -61,9 +66,6 @@ export function planParcelAddressReuse(
     pointChange = parcelPointChange(currentPoint, nextPoint) ?? pointChange;
   }
 
-  const replacesEnteredAddress = fields.some((key) => {
-    const entered = draft[key].trim();
-    return entered !== "" && entered !== saved[key].trim();
-  });
+  const replacesEnteredAddress = fields.some((key) => replacesParcelAddress(draft[key], saved[key]));
   return { changes, replacesEnteredAddress, pointChange };
 }
