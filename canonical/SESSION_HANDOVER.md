@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Deliver the grouped standalone APK through #749 (#103)
+
+The authorized [APK archive](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50418338279/artifacts/17280906964) embeds `2e2d36aae61c4e0e1d0c1a289eca3a40654a2eb2`. The standalone release uses its built-in application bundle. The [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50420116879/artifacts/17281147001) records the exact package verification and guest/demo paths. On an authorized Android phone, open **Profil → App information**, verify the embedded revision and follow the [physical acceptance matrix](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7857734708) with the existing isolated roles. Preserve the separate Play signing and publication gates.
+
 ## 2026-12-18 — Recheck the recorded assignment before restarting GPS (#425)
 
 On an authorized Android build, open **Position Broadcasting** from an isolated active Marketplace order and a separately assigned B2B mission. Leave the screen or background the app and then return with an assignment read delayed. Verify **Checking vehicle assignment** and the absence of Start until the read resolves. Check Retry after failure, removed/inactive assignment, normal Start and Stop, and a delayed response after changing sessions. Physical verification stays open.
