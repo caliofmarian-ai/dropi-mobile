@@ -66,6 +66,8 @@ In **History → Mission History** for couriers, completed B2B missions show the
 
 The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50511825988/artifacts/17320455862) embeds `3ee1265a3795b374b661640cfdcb588c2d22a8ba` and includes #770 and #771 at app/runtime 1.0.3, target API 36. APK SHA-256 `7a4b5c118dd50049e21f55e686c7d82e038c7374835751959d9690873672f4d5`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50514154564/artifacts/17320476174) verified installation, the APK v2 signature, the displayed built-in revision, signed-out navigation, registration and recovery navigation, local demo restoration and unavailable Logistics. The APK archive is available through 26 December 2026 at 16:57 UTC. [Physical acceptance for B2B mission history and moderation receipt verification](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7871125635) remains open. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50511770095/job/155857428365). Railway deployed the same revision as `82b45856-a2a0-4723-89e5-1469c2caee2b` and served `GET /api/health` with HTTP 200 at 17:03:40 UTC.
 
+In **Admin → Marketplace Overview → Review P2P Community Offers**, the preview shows **Loading photo…** for the selected photo. A failed transfer shows **Photo unavailable** and offers **Retry photo** when there is a known source. Selecting another photo starts an independent load. Physical Android acceptance is pending in #364.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.

@@ -59,14 +59,60 @@ function ModerationPhotoThumbnail({ url, token, apiBaseUrl, number, onOpen }: Mo
   );
 }
 
+function ModerationPreviewImage({ url, token, apiBaseUrl, number }: ModerationPhoto) {
+  const colors = useColors();
+  const source = useMemo(() => p2pMediaSource(url, token, apiBaseUrl), [url, token, apiBaseUrl]);
+  const [loadState, setLoadState] = useState<"loading" | "loaded" | "failed">("loading");
+  const label = communityOfferPhotoLabel(number);
+
+  if (!source || loadState === "failed") {
+    return (
+      <View style={{ paddingVertical: 16 }}>
+        <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>
+          Photo unavailable
+        </Text>
+        {source && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`Retry ${label.toLowerCase()}`}
+            onPress={() => setLoadState("loading")}
+            style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
+          >
+            <Text style={{ color: colors.primary, fontWeight: "600" }}>Retry photo</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1 }}>
+      {loadState === "loading" && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 12 }}>
+          <ActivityIndicator color={colors.primary} />
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>Loading photo…</Text>
+        </View>
+      )}
+      <Image
+        accessible={loadState === "loaded"}
+        accessibilityLabel={label}
+        source={source}
+        cachePolicy="none"
+        contentFit="contain"
+        onLoad={() => setLoadState("loaded")}
+        onError={() => setLoadState("failed")}
+        style={{ flex: 1, width: "100%" }}
+      />
+    </View>
+  );
+}
+
 function ModerationPhotoPreview({ url, token, apiBaseUrl, number, total, onPhotoChange, onClose }: ModerationPhoto & {
   total: number;
   onPhotoChange: (number: number) => void;
   onClose: () => void;
 }) {
   const colors = useColors();
-  const source = useMemo(() => p2pMediaSource(url, token, apiBaseUrl), [url, token, apiBaseUrl]);
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const label = communityOfferPhotoLabel(number);
 
   return (
@@ -79,34 +125,7 @@ function ModerationPhotoPreview({ url, token, apiBaseUrl, number, total, onPhoto
               <Text style={{ color: colors.primary }}>Close</Text>
             </TouchableOpacity>
           </View>
-          {source && failedUrl !== url ? (
-            <Image
-              key={url}
-              accessible
-              accessibilityLabel={label}
-              source={source}
-              cachePolicy="none"
-              contentFit="contain"
-              onError={() => setFailedUrl(url)}
-              style={{ flex: 1, width: "100%" }}
-            />
-          ) : (
-            <View style={{ paddingVertical: 16 }}>
-              <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>
-                Photo unavailable
-              </Text>
-              {source && (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={`Retry ${label.toLowerCase()}`}
-                  onPress={() => setFailedUrl(null)}
-                  style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
-                >
-                  <Text style={{ color: colors.primary, fontWeight: "600" }}>Retry photo</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          )}
+          <ModerationPreviewImage key={`${number}:${url}`} url={url} token={token} apiBaseUrl={apiBaseUrl} number={number} />
           {total > 1 && (
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
               <TouchableOpacity
