@@ -75,6 +75,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
   const [connectingScope, setConnectingScope] = useState<TrackingScope | null>(null);
   const [pilotInterruptedScope, setPilotInterruptedScope] = useState<TrackingScope | null>(null);
   const [failure, setFailure] = useState<{ scope: TrackingScope; message: string; accessUnavailable?: boolean } | null>(null);
+  const [unverifiedScope, setUnverifiedScope] = useState<TrackingScope | null>(null);
   const [completedScope, setCompletedScope] = useState<TrackingScope | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const latestPosition = useRef<{ scope: TrackingScope; recordedAt: number } | null>(null);
@@ -164,6 +165,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
             clearHandshakeTimer();
             setConnectedScope(scope);
             setConnectingScope(null);
+            setUnverifiedScope(null);
             setCompletedScope(null);
             setFailure(null);
             attemptRef.current = 0;
@@ -205,8 +207,10 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
             ws.close();
           } else if (data.type === "error") {
             const accessUnavailable = ["AUTH_REQUIRED", "AUTH_INVALID", "ACCOUNT_INACTIVE", "FORBIDDEN", "TARGET_NOT_FOUND"].includes(data.code);
+            const accessUnverified = data.code === "SESSION_CHECK_UNAVAILABLE";
+            if (accessUnverified) setUnverifiedScope(scope);
             setFailure({ scope, message: data.message || "Live tracking error", accessUnavailable });
-            if (!authenticated || accessUnavailable) {
+            if (!authenticated || accessUnavailable || accessUnverified) {
               authFailedRef.current = true;
               allowReconnectRef.current = false;
               latestPosition.current = null;
@@ -275,7 +279,8 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
     return () => sub.remove();
   }, [connect, disconnect, enabled, isFocused]);
 
-  const currentSample = enabled && sessionToken && sample?.scope === scope ? sample : null;
+  const accessUnverified = enabled && unverifiedScope === scope;
+  const currentSample = enabled && sessionToken && sample?.scope === scope && !accessUnverified ? sample : null;
   const connected = enabled && connectedScope === scope && isFocused;
   const connecting = enabled && isFocused && (loading || connectingScope === scope);
   const hasLivePosition = connected && currentSample?.liveUntil != null;
@@ -299,6 +304,7 @@ export function useLiveTracking({ deliveryId, target = "order", enabled = true }
     connecting,
     error: enabled && failure?.scope === scope ? failure.message : null,
     accessUnavailable: enabled && failure?.scope === scope && failure.accessUnavailable === true,
+    accessUnverified,
     deliveryCompleted: enabled && completedScope === scope,
     disconnect,
     retry,

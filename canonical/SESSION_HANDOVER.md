@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Hide private tracking data when a session recheck fails (#396 / #426)
+
+In the isolated tracking environment, open **Live Tracking** for an existing C1 participant with a last known position and recorded stops. Fail the WebSocket server session recheck and verify that both disappear and **Retry tracking** remains available. Delay authentication on retry to verify that details stay hidden. Restore the session check and confirm that the view uses the current tracking stream and a fresh stops read. Also check that a normal disconnect retains the marked last known position. Physical Android acceptance is pending.
+
 ## 2026-12-19 — Deliver the grouped standalone APK through #749 (#103)
 
 The authorized [APK archive](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50418338279/artifacts/17280906964) embeds `2e2d36aae61c4e0e1d0c1a289eca3a40654a2eb2`. The standalone release uses its built-in application bundle. The [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50420116879/artifacts/17281147001) records the exact package verification and guest/demo paths. On an authorized Android phone, open **Profil → App information**, verify the embedded revision and follow the [physical acceptance matrix](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7857734708) with the existing isolated roles. Preserve the separate Play signing and publication gates.

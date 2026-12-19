@@ -278,7 +278,7 @@ describe("live-tracking client wiring", () => {
     expect(hook).toContain("setSample((current) => current?.scope === scope ? current : null)");
     expect(hook).toMatch(/const socket = wsRef.current;\s*wsRef.current = null;\s*socket\?\.close/);
     expect(hook).toMatch(/return \(\) => disconnect\(\);\s*\}, \[connect, disconnect, scope\]/);
-    expect(hook).toMatch(/if \(!authenticated \|\| accessUnavailable\) \{[\s\S]*?setSample\(null\);[\s\S]*?ws.close\(\)/);
+    expect(hook).toMatch(/if \(!authenticated \|\| accessUnavailable \|\| accessUnverified\) \{[\s\S]*?setSample\(null\);[\s\S]*?ws.close\(\)/);
   });
 
   it("distinguishes unavailable tracking access from a retryable connection failure", () => {
@@ -288,10 +288,26 @@ describe("live-tracking client wiring", () => {
     const accessCodes = hook.match(/const accessUnavailable = \[(.+?)\]\.includes\(data.code\)/)?.[1];
     expect(accessCodes).toBe('"AUTH_REQUIRED", "AUTH_INVALID", "ACCOUNT_INACTIVE", "FORBIDDEN", "TARGET_NOT_FOUND"');
     expect(hook).toContain("enabled && failure?.scope === scope && failure.accessUnavailable === true");
-    expect(screen).toContain('accessUnavailable ? "UNAVAILABLE" : "OFFLINE"');
+    expect(screen).toContain('accessUnverified || accessUnavailable ? "UNAVAILABLE" : "OFFLINE"');
     expect(screen).toMatch(/!connected && !connecting && !accessUnavailable && \([\s\S]*?onPress=\{retry\}/);
     expect(mission).toContain('liveTrackingAccessUnavailable ? "UNAVAILABLE" : "OFFLINE"');
     expect(mission).toMatch(/!liveConnecting && !liveTrackingAccessUnavailable && \([\s\S]*?onPress=\{retryLiveTracking\}/);
+  });
+
+  it("hides private tracking details until a failed session recheck is authenticated again", () => {
+    const server = source("server/live-tracking.ts");
+    const hook = source("hooks/use-live-tracking.ts");
+    const screen = source("app/pilot/live-tracking.tsx");
+    expect(server).toContain('closeWithPolicyError(ws, "SESSION_CHECK_UNAVAILABLE"');
+    expect(hook).toMatch(/const accessUnverified = data.code === "SESSION_CHECK_UNAVAILABLE";\s*if \(accessUnverified\) setUnverifiedScope\(scope\);/);
+    expect(hook).toMatch(/if \(!authenticated \|\| accessUnavailable \|\| accessUnverified\) \{\s*authFailedRef.current = true;\s*allowReconnectRef.current = false;[\s\S]*?setSample\(null\);\s*setGeofence\(null\);\s*finishConnection\(\);\s*ws.close\(\);/);
+    expect(hook.match(/setUnverifiedScope\(null\)/g)).toHaveLength(1);
+    expect(hook).toMatch(/if \(data.type === "authenticated"\) \{[^}]*setUnverifiedScope\(null\);/);
+    expect(hook).toContain("enabled && unverifiedScope === scope");
+    expect(hook).toContain("sample?.scope === scope && !accessUnverified");
+    expect(screen).toContain("!accessUnavailable && !accessUnverified");
+    expect(screen).toContain("Tracking access couldn’t be verified");
+    expect(screen).toMatch(/!connected && !connecting && !accessUnavailable && \([\s\S]*?onPress=\{retry\}/);
   });
 
   it("uses a separate freshness signal for both order and B2B tracking", () => {
