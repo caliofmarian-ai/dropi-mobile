@@ -156,7 +156,7 @@ test("moderation reads distinguish an unavailable queue and share the approval r
   const refreshHook = readFileSync("hooks/use-refresh-on-foreground.ts", "utf8");
   assert.match(screen, /useRefreshOnForeground\(token !== null, refreshQueue\)/);
   assert.match(refreshHook, /AppState\.addEventListener\("change"[\s\S]*?if \(state === "active"\) refresh\(\)[\s\S]*?subscription\.remove\(\)/);
-  assert.match(screen, /const approveDisabled = moderate\.isPending \|\| approvalBlock !== null/);
+  assert.match(screen, /const approveDisabled = isDeciding \|\| approvalBlock !== null/);
   assert.match(screen, /disabled=\{approveDisabled\}/);
   assert.match(screen, /View seller declarations/);
   assert.match(screen, /MARKETPLACE_LISTING_DECLARATIONS\.map[\s\S]*?listing\.attestationData\?\.\[key\][\s\S]*?"Confirmed"[\s\S]*?"Not confirmed"[\s\S]*?"Not recorded"/);
@@ -202,7 +202,7 @@ test("moderation starts a new rejection draft for each offer and submits only it
   assert.match(screen, /if \(action === "reject"\) \{\s*if \(!rejectNote\) return Alert\.alert\("Rejection reason required"\)/);
   assert.match(screen, /if \(rejectNote\.length > COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH\) \{\s*return Alert\.alert\("Shorten the rejection reason"/);
   assert.match(screen, /const reasonLength = draft\?\.note\.trim\(\)\.length \?\? 0;/);
-  assert.match(screen, /const rejectDisabled = moderate\.isPending \|\| reasonLength === 0 \|\| reasonTooLong;/);
+  assert.match(screen, /const rejectDisabled = isDeciding \|\| reasonLength === 0 \|\| reasonTooLong;/);
   assert.match(screen, /disabled=\{rejectDisabled\} onPress=\{\(\) => void moderateListing\(listing\.id, "reject"\)\}[\s\S]*?Confirm rejection/);
   assert.match(screen, /if \(decisionInFlight\.current \|\| !queueReady\) return;[\s\S]*?decisionInFlight\.current = true;[\s\S]*?await moderate\.mutateAsync[\s\S]*?finally \{\s*decisionInFlight\.current = false/);
 });
