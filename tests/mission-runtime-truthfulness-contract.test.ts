@@ -142,6 +142,19 @@ test("courier mission history distinguishes failure from an empty read and uses 
   assert.doesNotMatch(history, /item\.(distance|date)\b/);
 });
 
+test("completed B2B mission history separates recorded mode from concrete vehicle assignment", () => {
+  const screen = readFileSync("app/(tabs)/history.tsx", "utf8").split("function CourierMissionHistory")[1];
+  const router = readFileSync("server/operations-router.ts", "utf8");
+  const history = router.split("myPilotMissionHistory: protectedProcedure")[1].split("orderStatusValues:")[0];
+  assert.match(history, /eq\(b2bDeliveries.assignedPilotId, user.id\)[\s\S]*?eq\(b2bDeliveries.status, "delivered"\)/);
+  assert.match(history, /const \{ recordedDeliveryMode, vehicleType \} = readB2bMissionTransport\(row.deliveryMode\)/);
+  assert.match(history, /deliveryZone: row.deliveryAddress,\s*recordedDeliveryMode,\s*vehicleType,/);
+  assert.match(router, /function readB2bMissionTransport[\s\S]*?vehicleType: null as MobileVehicleType/);
+  assert.match(screen, /b2bDeliveryModeLabel\(item.recordedDeliveryMode\)/);
+  assert.match(screen, /item.vehicleType && DELIVERY_MODE_INFO\[item.vehicleType\]\?\.label\) \|\| "Unavailable"/);
+  assert.doesNotMatch(screen, /DELIVERY_MODE_INFO\[item.recordedDeliveryMode\]/);
+});
+
 test("mission hooks remain stable across loading and resolved renders", () => {
   const mission = missionSource();
   const mutationHook = mission.indexOf("trpc.b2bDelivery.pilotUpdateStatus.useMutation");

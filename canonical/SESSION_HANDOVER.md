@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Separate mode from vehicle in completed B2B mission history (#425)
+
+In **History → Mission History** for the delivery-partner role, completed B2B rows show the saved delivery mode and independently report the vehicle assignment. The history read adds two fields from the existing transport authority. With an existing authorized test role and assigned, isolated completed mission, verify the recorded terrestrial or drone mode, the unavailable vehicle type and older-page refresh. No real delivery is needed. Authoritative vehicle assignment and physical Android acceptance remain open.
+
 ## 2026-12-19 — Keep moderation controls locked through decision verification (#364)
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, the rejection draft and decision controls stay locked during submission, queue refresh and the check for a recorded decision after an interrupted response. The moderator can still read available evidence. On a compatible Android build, verify a delayed receipt for an isolated offer with the existing authorized moderator and confirm that controls return only after verification, subject to the existing queue and approval gates. Physical Android acceptance remains open.

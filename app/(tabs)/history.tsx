@@ -6,7 +6,8 @@ import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
-import { formatMarketplaceOrderTotal } from "@/lib/marketplace-data";
+import { DELIVERY_MODE_INFO, formatMarketplaceOrderTotal } from "@/lib/marketplace-data";
+import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/shared/types";
 import type { OrderStatus } from "@/shared/types";
 import { trpc } from "@/lib/trpc";
@@ -182,6 +183,10 @@ function CourierMissionHistory({ viewerId }: { viewerId: number }) {
             </View>
             <Text className="text-xs text-muted">
               {item.pickupZone.trim() || "Pickup unavailable"} → {item.deliveryZone.trim() || "Destination unavailable"}
+            </Text>
+            <Text className="text-xs text-muted mt-2">{b2bDeliveryModeLabel(item.recordedDeliveryMode)}</Text>
+            <Text className="text-xs text-muted mt-1">
+              Assigned vehicle type: {(item.vehicleType && DELIVERY_MODE_INFO[item.vehicleType]?.label) || "Unavailable"}
             </Text>
             <View className="flex-row flex-wrap justify-between items-center mt-2">
               <Text className="text-xs text-muted">{item.time === "—" ? "Duration unavailable" : item.time}</Text>
