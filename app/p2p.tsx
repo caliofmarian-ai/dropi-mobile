@@ -41,7 +41,13 @@ import {
   MARKETPLACE_MAX_LISTING_IMAGES,
   type MarketplaceItemCondition,
 } from "@/shared/marketplace-policy";
-import { parsePrivateParcelWeightGrams, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS, type PrivateParcelLocation } from "@/shared/private-parcel-policy";
+import {
+  parsePrivateParcelWeightGrams,
+  PRIVATE_PARCEL_ADDRESS_MAX_LENGTH,
+  PRIVATE_PARCEL_DESCRIPTION_MAX_LENGTH,
+  PRIVATE_PARCEL_MAX_WEIGHT_GRAMS,
+  type PrivateParcelLocation,
+} from "@/shared/private-parcel-policy";
 
 type OfferType = "donation" | "free_transfer" | "fixed_price";
 const OFFER_STATUS_LABELS = {
@@ -281,6 +287,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     point: PrivateParcelLocation;
   } | null>(null);
   const [packageDescription, setPackageDescription] = useState("");
+  const pickupAddressTooLong = pickupAddress.trim().length > PRIVATE_PARCEL_ADDRESS_MAX_LENGTH;
+  const deliveryAddressTooLong = deliveryAddress.trim().length > PRIVATE_PARCEL_ADDRESS_MAX_LENGTH;
+  const parcelDescriptionTooLong = packageDescription.trim().length > PRIVATE_PARCEL_DESCRIPTION_MAX_LENGTH;
+  const parcelTextTooLong = pickupAddressTooLong || deliveryAddressTooLong || parcelDescriptionTooLong;
   const [weightGrams, setWeightGrams] = useState("");
   const parcelWeight = parsePrivateParcelWeightGrams(weightGrams);
   const hasInvalidParcelWeight = weightGrams.length > 0 && parcelWeight === undefined;
@@ -402,7 +412,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       if (!accountScreenActive.current || !isCurrentSession(token)) throw new Error("Parcel submission session changed");
     },
   });
-  const parcelSubmitDisabled = createParcel.isPending || checkingParcelReceipt || capturingLocation !== null || hasInvalidParcelWeight;
+  const parcelSubmitDisabled = createParcel.isPending || checkingParcelReceipt || capturingLocation !== null || hasInvalidParcelWeight || parcelTextTooLong;
   const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation({ networkMode: "always", retry: false });
   const parcelSubmissionInFlight = useRef(false);
   const parcelSubmissionAttempts = useMemo(() => new Map<string, string>(), [token]);
@@ -868,6 +878,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       return Alert.alert("Package description required", "Describe the contents of the parcel.");
     }
     if (parcelWeight === undefined) return Alert.alert("Invalid weight", PARCEL_WEIGHT_GUIDANCE);
+    if (parcelTextTooLong) return Alert.alert("Parcel details are too long", "Shorten the marked fields before submitting.");
     setAddressReplacement(null);
     setDevicePointReplacement(null);
     const draft = {
@@ -1440,6 +1451,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             </Text>
           )}
           <TextInput editable={!createParcel.isPending} value={pickupAddress} onChangeText={(value) => editParcelAddress("pickupAddress", value)} placeholder="Pickup address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
+          {pickupAddressTooLong && (
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontSize: 12, marginTop: 4 }}>
+              Pickup address must be {PRIVATE_PARCEL_ADDRESS_MAX_LENGTH} characters or fewer.
+            </Text>
+          )}
           {renderParcelLocation("pickupAddress", pickupAddress)}
           {canUseSavedAddresses && (
             <ParcelSavedAddressPicker key={`${token}:pickup`} userId={user.id} endpoint="pickup"
@@ -1447,6 +1463,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               onUse={(address, location) => editParcelAddress("pickupAddress", address, { location })} />
           )}
           <TextInput editable={!createParcel.isPending} value={deliveryAddress} onChangeText={(value) => editParcelAddress("deliveryAddress", value)} placeholder="Delivery address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
+          {deliveryAddressTooLong && (
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontSize: 12, marginTop: 4 }}>
+              Delivery address must be {PRIVATE_PARCEL_ADDRESS_MAX_LENGTH} characters or fewer.
+            </Text>
+          )}
           {renderParcelLocation("deliveryAddress", deliveryAddress)}
           {canUseSavedAddresses && (
             <ParcelSavedAddressPicker key={`${token}:delivery`} userId={user.id} endpoint="delivery"
@@ -1454,6 +1475,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               onUse={(address, location) => editParcelAddress("deliveryAddress", address, { location })} />
           )}
           <TextInput editable={!createParcel.isPending} value={packageDescription} onChangeText={setPackageDescription} placeholder="Package description" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
+          {parcelDescriptionTooLong && (
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontSize: 12, marginTop: 4 }}>
+              Package description must be {PRIVATE_PARCEL_DESCRIPTION_MAX_LENGTH} characters or fewer.
+            </Text>
+          )}
           <TextInput accessibilityLabel="Weight in grams" editable={!createParcel.isPending}
             value={weightGrams} onChangeText={setWeightGrams} placeholder="Weight in grams"
             placeholderTextColor={colors.muted} keyboardType="number-pad" style={inputStyle} />

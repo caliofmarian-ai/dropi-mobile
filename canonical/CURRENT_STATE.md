@@ -38,6 +38,8 @@ In **Admin → Marketplace Overview → Review P2P Community Offers**, each offe
 
 In **Shop → P2P → Private parcel**, a mistyped weight shows an inline error and pauses submission until it meets the existing whole-gram range. Empty-weight and backend validation still apply at their existing boundaries. Physical Android acceptance is pending in #362.
 
+In **Shop → P2P → Private parcel**, text exceeding the server's existing address or description limit shows an error beside the affected field and pauses submission. The limit applies after trimming surrounding whitespace, so pasted text stays editable. Physical Android acceptance is pending in #362.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.
