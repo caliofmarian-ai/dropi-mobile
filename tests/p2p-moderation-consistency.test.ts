@@ -3,7 +3,7 @@ import type { SQL } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { p2pListingMedia } from "../drizzle/p2p-schema";
 import { auditLogs } from "../drizzle/schema";
-import { MARKETPLACE_MAX_IMAGE_BYTES } from "../shared/marketplace-policy";
+import { COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH, MARKETPLACE_MAX_IMAGE_BYTES } from "../shared/marketplace-policy";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
 
@@ -73,7 +73,7 @@ function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSaf
   dbMock.getDb.mockResolvedValue({
     transaction: (callback: (connection: typeof tx) => unknown) => callback(tx),
   });
-  return Object.assign(where, { listingLock, photoFilter, photoLock, auditValues, approvalRead, insert: tx.insert });
+  return Object.assign(where, { set, listingLock, photoFilter, photoLock, auditValues, approvalRead, insert: tx.insert });
 }
 
 describe("Community Offer moderation consistency", () => {
@@ -156,6 +156,23 @@ describe("Community Offer moderation consistency", () => {
       .resolves.toEqual({ success: true, status: "rejected" });
     expect(where.photoFilter).not.toHaveBeenCalled();
     expect(where.approvalRead).not.toHaveBeenCalled();
+  });
+
+  it("rejects an oversized moderation reason before opening the database", async () => {
+    const note = "x".repeat(COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH + 1);
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "reject", note }))
+      .rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(dbMock.getDb).not.toHaveBeenCalled();
+  });
+
+  it("records a rejection reason at the maximum length without truncation", async () => {
+    const where = mockListingStore().mockResolvedValue([{ affectedRows: 1 }]);
+    const note = "x".repeat(COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH);
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "reject", note }))
+      .resolves.toEqual({ success: true, status: "rejected" });
+    expect(where.set).toHaveBeenCalledWith(expect.objectContaining({ moderationNote: note }));
+    expect(where).toHaveBeenCalledOnce();
+    expect(where.insert).toHaveBeenCalledOnce();
   });
 
   it("confirms the saved rejection only for its reviewer and original reason", async () => {

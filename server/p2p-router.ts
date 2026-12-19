@@ -4,6 +4,7 @@ import { and, desc, eq, gt, inArray, lte, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { p2pCommunityListings, p2pListingMedia, p2pParcelRequests } from "../drizzle/p2p-schema";
 import {
+  COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH,
   MARKETPLACE_LISTING_POLICY_VERSION,
   MARKETPLACE_FOOD_DECLARATION_LIMITS,
   MARKETPLACE_MAX_IMAGE_BYTES,
@@ -740,7 +741,7 @@ export const p2pRouter = router({
       viewerId: z.number().int().positive().optional(),
       listingId: z.number().int().positive(),
       action: z.enum(["approve", "reject"]),
-      note: z.string().max(1000).optional(),
+      note: z.string().max(COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       if (input.viewerId !== undefined && input.viewerId !== ctx.user?.id) {

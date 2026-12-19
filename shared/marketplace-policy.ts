@@ -143,6 +143,7 @@ export function evaluateMarketplaceListingVisibility(input: ListingVisibilityInp
  */
 export const MARKETPLACE_LISTING_POLICY_VERSION = "marketplace-listing-v1-2026-09-05" as const;
 export const MARKETPLACE_MAX_LISTING_IMAGES = 3 as const;
+export const COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH = 1000;
 export const MARKETPLACE_MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 export const MARKETPLACE_ITEM_CONDITIONS = ["new", "used", "prepared", "other"] as const;
 export type MarketplaceItemCondition = (typeof MARKETPLACE_ITEM_CONDITIONS)[number];
