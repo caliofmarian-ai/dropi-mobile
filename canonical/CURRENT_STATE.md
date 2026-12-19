@@ -30,6 +30,8 @@ The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, the rejection form counts the trimmed reason against the existing 1,000-character limit. **Confirm rejection** becomes available when the reason is valid. Moderators can edit pasted text before submitting. Physical Android acceptance is pending in #364.
 
+In **Shop → P2P → Private parcel**, editing only leading or trailing spaces preserves the attached GPS point because the submitted address is unchanged. Typing a different address removes that endpoint's point and explains how to attach it again. Physical Android acceptance is pending in #362.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.

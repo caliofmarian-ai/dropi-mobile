@@ -270,7 +270,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const { pickupAddress, deliveryAddress } = parcelDraft;
   const parcelLocationRequest = useRef<{ controller: AbortController; field: ParcelAddressField } | null>(null);
   const [capturingLocation, setCapturingLocation] = useState<ParcelAddressField | null>(null);
-  const [locationFeedback, setLocationFeedback] = useState<{ field: ParcelAddressField; message: string } | null>(null);
+  const [locationFeedback, setLocationFeedback] = useState<{
+    field: ParcelAddressField;
+    message: string;
+    addressEdited?: boolean;
+  } | null>(null);
   const [devicePointReplacement, setDevicePointReplacement] = useState<{
     field: ParcelAddressField;
     address: string;
@@ -690,14 +694,17 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     }
   }
 
-  function stopParcelLocation(field?: ParcelAddressField) {
+  function stopParcelLocation(field?: ParcelAddressField, keepAddressEditNotice = false) {
     const active = parcelLocationRequest.current;
     if (active && (!field || active.field === field)) {
       parcelLocationRequest.current = null;
       active.controller.abort();
       setCapturingLocation(null);
     }
-    setLocationFeedback((current) => !field || current?.field === field ? null : current);
+    setLocationFeedback((current) => {
+      if (field && current?.field !== field) return current;
+      return keepAddressEditNotice && current?.addressEdited ? current : null;
+    });
     setDevicePointReplacement(null);
   }
 
@@ -743,16 +750,34 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       : current);
   }
 
-  function editParcelAddress(field: ParcelAddressField, value: string, location?: PrivateParcelLocation) {
+  function editParcelAddress(
+    field: ParcelAddressField,
+    value: string,
+    savedAddress?: { location?: PrivateParcelLocation },
+  ) {
     if (!user || parcelSubmissionInFlight.current) return;
+    const pointKey = PARCEL_LOCATION_FIELDS[field];
+    const changedByTyping = !savedAddress && parcelDraft[field].trim() !== value.trim();
     setAddressReplacement(null);
-    stopParcelLocation(field);
-    setParcelAddresses((current) => ({
-      ...(current?.ownerId === user.id ? current : EMPTY_PARCEL_ADDRESSES),
-      ownerId: user.id,
-      [field]: value,
-      [PARCEL_LOCATION_FIELDS[field]]: canAttachParcelLocation ? location : undefined,
-    }));
+    stopParcelLocation(field, !savedAddress);
+    if (changedByTyping && canAttachParcelLocation && parcelDraft[pointKey]) {
+      setLocationFeedback({
+        field,
+        message: "The GPS point was removed because you edited this address. Attach it again if you are at the new address.",
+        addressEdited: true,
+      });
+    }
+    setParcelAddresses((current) => {
+      const draft: ParcelAddressDraft = current?.ownerId === user.id ? current : EMPTY_PARCEL_ADDRESSES;
+      const unchangedPoint = draft[field].trim() === value.trim() ? draft[pointKey] : undefined;
+      const location = savedAddress ? savedAddress.location : unchangedPoint;
+      return {
+        ...draft,
+        ownerId: user.id,
+        [field]: value,
+        [pointKey]: canAttachParcelLocation ? location : undefined,
+      };
+    });
   }
 
   function getReusableParcelPoints(parcel: ParcelHistoryAddress, field?: ParcelAddressField) {
@@ -871,6 +896,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       parcelSubmissionAttempts.delete(draftKey);
       setLastParcelSubmission({ requestId, requestUid, token });
       setParcelAddresses(null);
+      setLocationFeedback(null);
       setPackageDescription("");
       setWeightGrams("");
       setUnconfirmedParcel((current) => current?.attemptId === attemptId ? null : current);
@@ -962,7 +988,9 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           </View>
         )}
         {locationFeedback?.field === field && (
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>{locationFeedback.message}</Text>
+          <Text accessibilityLiveRegion="polite" style={{ color: locationFeedback.addressEdited ? colors.muted : colors.error }}>
+            {locationFeedback.message}
+          </Text>
         )}
       </View>
     );
@@ -1414,14 +1442,14 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           {canUseSavedAddresses && (
             <ParcelSavedAddressPicker key={`${token}:pickup`} userId={user.id} endpoint="pickup"
               disabled={createParcel.isPending} allowLocation={canAttachParcelLocation} draftAddress={pickupAddress} draftLocation={parcelDraft.pickupLocation}
-              onUse={(address, location) => editParcelAddress("pickupAddress", address, location)} />
+              onUse={(address, location) => editParcelAddress("pickupAddress", address, { location })} />
           )}
           <TextInput editable={!createParcel.isPending} value={deliveryAddress} onChangeText={(value) => editParcelAddress("deliveryAddress", value)} placeholder="Delivery address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
           {renderParcelLocation("deliveryAddress", deliveryAddress)}
           {canUseSavedAddresses && (
             <ParcelSavedAddressPicker key={`${token}:delivery`} userId={user.id} endpoint="delivery"
               disabled={createParcel.isPending} allowLocation={canAttachParcelLocation} draftAddress={deliveryAddress} draftLocation={parcelDraft.deliveryLocation}
-              onUse={(address, location) => editParcelAddress("deliveryAddress", address, location)} />
+              onUse={(address, location) => editParcelAddress("deliveryAddress", address, { location })} />
           )}
           <TextInput editable={!createParcel.isPending} value={packageDescription} onChangeText={setPackageDescription} placeholder="Package description" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
           <TextInput editable={!createParcel.isPending} value={weightGrams} onChangeText={setWeightGrams} placeholder="Weight in grams" placeholderTextColor={colors.muted} keyboardType="number-pad" style={inputStyle} />
