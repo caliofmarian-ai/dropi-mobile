@@ -17,7 +17,11 @@ import {
 } from "../shared/marketplace-policy";
 import { auditLogs, users } from "../drizzle/schema";
 import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
-import { PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
+import {
+  PRIVATE_PARCEL_ADDRESS_MAX_LENGTH,
+  PRIVATE_PARCEL_DESCRIPTION_MAX_LENGTH,
+  PRIVATE_PARCEL_MAX_WEIGHT_GRAMS,
+} from "../shared/private-parcel-policy";
 import { FIAT_CURRENCIES } from "../shared/fiat-currency";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import type { TrpcContext } from "./_core/context";
@@ -332,11 +336,11 @@ async function createCommunityOffer(
 
 const privateParcelInput = z.object({
   viewerId: z.number().int().positive().optional(),
-  pickupAddress: z.string().trim().min(1).max(1000),
-  deliveryAddress: z.string().trim().min(1).max(1000),
+  pickupAddress: z.string().trim().min(1).max(PRIVATE_PARCEL_ADDRESS_MAX_LENGTH),
+  deliveryAddress: z.string().trim().min(1).max(PRIVATE_PARCEL_ADDRESS_MAX_LENGTH),
   pickupLocation: privateParcelLocationSchema.optional(),
   deliveryLocation: privateParcelLocationSchema.optional(),
-  packageDescription: z.string().trim().min(1).max(2000),
+  packageDescription: z.string().trim().min(1).max(PRIVATE_PARCEL_DESCRIPTION_MAX_LENGTH),
   weightGrams: z.number().int().positive().max(PRIVATE_PARCEL_MAX_WEIGHT_GRAMS),
   zone: z.string().trim().min(1).max(100),
 });
