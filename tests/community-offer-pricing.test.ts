@@ -64,7 +64,9 @@ test("the price preview and submission gate use the same validated amount and cu
   const screen = readFileSync("app/p2p.tsx", "utf8");
   assert.match(screen, /const price = offerType === "fixed_price" \? parseCommunityOfferPrice\(fixedPrice\) : undefined/);
   assert.match(screen, /const offerDraft = \{[\s\S]*?offerType, price, currency, pendingPriceCurrency/);
-  assert.match(screen, /const offerSubmitDisabled = !offerAttemptKey \|\| photoControlsDisabled \|\| isCheckingOfferSubmission \|\| offerRequirements.length > 0;/);
+  assert.match(screen, /const offerDraftLocked = isSubmittingOffer \|\| isCheckingOfferSubmission;/);
+  assert.match(screen, /const photoControlsDisabled = isPickingPhoto \|\| offerDraftLocked;/);
+  assert.match(screen, /const offerSubmitDisabled = !offerAttemptKey \|\| photoControlsDisabled \|\| offerRequirements.length > 0;/);
   assert.match(screen, /disabled=\{offerSubmitDisabled\}/);
   assert.match(screen, /\x60Offer price \$\{formatCommunityOfferPrice\(price, currency\)\}\x60/);
   assert.match(screen, /currency,\s*fixedPrice: price,/);
@@ -74,11 +76,11 @@ test("changing an entered price currency shows both amounts before applying the 
   const screen = readFileSync("app/p2p.tsx", "utf8");
   assert.match(screen, /function selectPriceCurrency[\s\S]*?if \(currency && price !== undefined && next !== currency\) \{\s*setPendingPriceCurrency\(next\);\s*return;/);
   assert.match(screen, /Change \{formatCommunityOfferPrice\(price, currency\)\} to \{formatCommunityOfferPrice\(price, pendingPriceCurrency\)\}\? The amount stays the same\./);
-  assert.match(screen, /onPress=\{\(\) => setPendingPriceCurrency\(undefined\)\}[\s\S]*?Keep \{currency\}/);
-  assert.match(screen, /onPress=\{\(\) => \{ setPriceCurrency\(pendingPriceCurrency\); setPendingPriceCurrency\(undefined\); \}\}[\s\S]*?Use \{pendingPriceCurrency\}/);
+  assert.match(screen, /onPress=\{\(\) => editOfferDraft\(\(\) => setPendingPriceCurrency\(undefined\)\)\}[\s\S]*?Keep \{currency\}/);
+  assert.match(screen, /onPress=\{\(\) => editOfferDraft\(\(\) => \{\s*setPriceCurrency\(pendingPriceCurrency\);\s*setPendingPriceCurrency\(undefined\);\s*\}\)\}[\s\S]*?Use \{pendingPriceCurrency\}/);
   assert.match(screen, /offerDraft = \{[\s\S]*?pendingPriceCurrency,[\s\S]*?offerRequirements = communityOfferRequirements\(offerDraft, expiryClock\)/);
   assert.match(screen, /async function submitOffer\(\) \{\s*if \(!offerAttemptKey \|\| !offerHistoryInput \|\| !accountScreenActive.current \|\| !isCurrentSession\(token\)\s*\|\| offerSubmission.current \|\| photoPickerInFlight.current\) return;/);
-  assert.match(screen, /onChangeText=\{\(value\) => \{ setFixedPrice\(value\); setPendingPriceCurrency\(undefined\); \}\}/);
+  assert.match(screen, /onChangeText=\{\(value\) => editOfferDraft\(\(\) => \{\s*setFixedPrice\(value\);\s*setPendingPriceCurrency\(undefined\);\s*\}\)\}/);
 });
 
 test("owner history and Marketplace present the recorded price or an unavailable state", () => {
