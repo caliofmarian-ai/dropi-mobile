@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Deliver the grouped standalone APK through #768 (#103)
+
+[Standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50499126343/artifacts/17314836213) embeds `53a201b9c689104a0fd7a323e43132555b46718d`, app/runtime 1.0.3 and target API 36. APK SHA-256 `ff154caa9f37a29dd08f9e77af16aa1186ac68986f54ca738ea0fe2295255eff`. Archive SHA-256 `3082685643cf3b46012df06aaf35bd0d0893de5962971609b5119dbde3a9cd38`. The Android 11 x86-64 emulator verified installation, the APK v2 signature, the displayed built-in revision, signed-out navigation, registration and recovery navigation, local demo restoration and unavailable Logistics. [Emulator archive](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50500420355/artifacts/17314676963). The [physical acceptance entry](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7869061922) covers **Shop → P2P → Community offer** and **Shop → P2P → My private parcels → View private addresses** using existing authorized test roles. EAS published this revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50499088884/job/155818234799).
+
 ## 2026-12-19 — Identify unavailable GPS points in private parcel history (#362)
 
 In **Shop → P2P → My private parcels → View private addresses**, the authorized personal session can see which endpoint has a saved GPS point. An unavailable point is marked beside its recorded address. Verify with a test parcel history row with one valid point and one unavailable point. Confirm that the valid point still has its existing reuse action and the other address can be reused as text. No request or address-book mutation is needed. The selectable map pin and Android physical acceptance remain open.
