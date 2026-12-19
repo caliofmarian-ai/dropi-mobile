@@ -106,6 +106,18 @@ test("the Community Offer draft cannot change while the submission awaits a resu
   assert.match(submit, /finally \{\s*offerSubmission.current = false;\s*setIsSubmittingOffer\(false\);/);
 });
 
+test("moderation controls stay locked until an uncertain decision has been checked", () => {
+  const screen = source("app/admin/p2p-moderation.tsx");
+  const decision = screen.slice(screen.indexOf("async function moderateListing("), screen.indexOf("  return (\n    <ScreenContainer", screen.indexOf("async function moderateListing(")));
+  assert.match(decision, /decisionInFlight.current = true;\s*setIsDeciding\(true\);\s*try \{\s*await moderate.mutateAsync/);
+  assert.match(decision, /myCommunityOfferApproval\.query[\s\S]*myCommunityOfferRejection\.query[\s\S]*finally \{\s*decisionInFlight.current = false;\s*if \(mounted.current\) setIsDeciding\(false\);/);
+  assert.match(screen, /isDeciding && \([\s\S]*?Checking moderation decision…/);
+  assert.match(screen, /approveDisabled = isDeciding \|\| approvalBlock !== null/);
+  assert.match(screen, /rejectDisabled = isDeciding \|\| reasonLength === 0 \|\| reasonTooLong/);
+  assert.match(screen, /editable=\{!isDeciding\}\s*onChangeText=\{\(note\) => \{\s*if \(decisionInFlight.current\) return;/);
+  assert.match(screen, /disabled=\{isDeciding\}\s*onPress=\{\(\) => \{ if \(!decisionInFlight.current\) setRejectionDraft\(null\);/);
+});
+
 test("moderators see the missing required food evidence even before a decision", () => {
   const screen = source("app/admin/p2p-moderation.tsx");
   assert.match(screen, /getMarketplaceCategoryPolicy\(listing\.category \?\? ""\)\?\.id === "food-groceries" \|\| listing\.foodSafety\s*\? communityOfferFoodFields\(listing\.foodSafety, listing\.itemCondition\)\s*: \[\]/);

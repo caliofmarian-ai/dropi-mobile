@@ -176,6 +176,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   } | null>(null);
   const [rejectionDraft, setRejectionDraft] = useState<{ listingId: number; note: string } | null>(null);
   const decisionInFlight = useRef(false);
+  const [isDeciding, setIsDeciding] = useState(false);
   const [decisionNeedsRefresh, setDecisionNeedsRefresh] = useState(false);
   const [preview, setPreview] = useState<PhotoPreview | null>(null);
   const [expandedDeclarationsId, setExpandedDeclarationsId] = useState<number | null>(null);
@@ -243,6 +244,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
       }
     }
     decisionInFlight.current = true;
+    setIsDeciding(true);
     try {
       await moderate.mutateAsync({ viewerId, listingId, action, note: action === "reject" ? rejectNote : "Approved after governed review" });
       if (!canShowDecision()) return;
@@ -283,6 +285,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
       Alert.alert("Decision could not be confirmed", "Review the refreshed queue before trying again.");
     } finally {
       decisionInFlight.current = false;
+      if (mounted.current) setIsDeciding(false);
     }
   }
 
@@ -296,6 +299,11 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
         <Text style={{ color: colors.foreground, fontSize: 25, fontWeight: "800", marginTop: 14 }}>P2P Community Moderation</Text>
         <Text style={{ color: colors.muted, marginTop: 5 }}>Review item evidence, classification, declarations and category-specific safety information before approval.</Text>
 
+        {isDeciding && (
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground, marginTop: 12 }}>
+            Checking moderation decision…
+          </Text>
+        )}
         {queueChecking && !queueUnavailable ? (
           <ActivityIndicator accessibilityLabel="Checking moderation queue" color={colors.primary} style={{ marginTop: 30 }} />
         ) : null}
@@ -323,7 +331,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
             ? formatStoredCommunityOfferPrice(listing.fixedPrice, listing.currency)
             : undefined;
           const approvalBlock = communityOfferApprovalBlock(listing, reviewTime);
-          const approveDisabled = moderate.isPending || approvalBlock !== null;
+          const approveDisabled = isDeciding || approvalBlock !== null;
           const confirmingApproval = isFocused && !approvalBlock && approvalConfirmation?.listingId === listing.id
             && approvalConfirmation.queueUpdatedAt === pending.dataUpdatedAt && approvalConfirmation.token === token;
           const expiresAt = new Date(listing.expiresAt);
@@ -336,7 +344,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
           const draft = rejectionDraft?.listingId === listing.id ? rejectionDraft : null;
           const reasonLength = draft?.note.trim().length ?? 0;
           const reasonTooLong = reasonLength > COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH;
-          const rejectDisabled = moderate.isPending || reasonLength === 0 || reasonTooLong;
+          const rejectDisabled = isDeciding || reasonLength === 0 || reasonTooLong;
           return (
             <View key={listing.id} style={{ backgroundColor: colors.surface, borderWidth: 0.5, borderColor: colors.border, borderRadius: 14, padding: 14, marginTop: 14 }}>
               <Text style={{ color: colors.foreground, fontWeight: "800", fontSize: 17 }}>{listing.title}</Text>
@@ -426,8 +434,11 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
                   <TextInput
                     accessibilityLabel="Rejection reason"
                     value={draft.note}
-                    editable={!moderate.isPending}
-                    onChangeText={(note) => setRejectionDraft((current) => current?.listingId === listing.id ? { ...current, note } : current)}
+                    editable={!isDeciding}
+                    onChangeText={(note) => {
+                      if (decisionInFlight.current) return;
+                      setRejectionDraft((current) => current?.listingId === listing.id ? { ...current, note } : current);
+                    }}
                     placeholder="Required rejection reason"
                     placeholderTextColor={colors.muted}
                     multiline
@@ -442,8 +453,9 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
                     </Text>
                   )}
                   <View style={{ flexDirection: "row", marginTop: 8 }}>
-                    <TouchableOpacity accessibilityRole="button" disabled={moderate.isPending}
-                      onPress={() => setRejectionDraft(null)} style={{ flex: 1, padding: 11, alignItems: "center" }}>
+                    <TouchableOpacity accessibilityRole="button" disabled={isDeciding}
+                      onPress={() => { if (!decisionInFlight.current) setRejectionDraft(null); }}
+                      style={{ flex: 1, padding: 11, alignItems: "center" }}>
                       <Text style={{ color: colors.muted }}>Cancel</Text>
                     </TouchableOpacity>
                     <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: rejectDisabled }}
@@ -457,8 +469,9 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
                 <View style={{ flexDirection: "row", marginTop: 12 }}>
                   <TouchableOpacity
                     accessibilityRole="button"
-                    disabled={moderate.isPending}
+                    disabled={isDeciding}
                     onPress={() => {
+                      if (decisionInFlight.current) return;
                       setApprovalConfirmation(null);
                       if (!confirmingApproval) setRejectionDraft({ listingId: listing.id, note: "" });
                     }}
