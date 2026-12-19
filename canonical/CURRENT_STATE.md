@@ -48,6 +48,8 @@ In **Admin → Marketplace Overview → Review P2P Community Offers**, food offe
 
 The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50482708114/artifacts/17308825032) embeds `faac017c09a36cf4673b73758a6facabb7b669f7` and includes #761 and #762. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50484237028/artifacts/17307839140) verifies installation, the APK v2 signature, the displayed built-in revision, signed-out navigation, demo restoration and unavailable Logistics. Use [the physical acceptance entry](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7866655292) for the authorized customer and moderator checks. The APK archive is available through 26 December 2026 at 11:55 UTC.
 
+In **Active → B2B Logistics**, the courier sees the recorded delivery mode and a separate vehicle assignment state before opening the mission. A mode alone displays **Vehicle assignment unavailable**. The card still opens the existing mission details. Physical Android acceptance is pending in #425.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.
