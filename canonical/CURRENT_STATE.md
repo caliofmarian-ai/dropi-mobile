@@ -42,6 +42,8 @@ In **Shop → P2P → Private parcel**, text exceeding the server's existing add
 
 The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50471498032/artifacts/17304056021) embeds `58c3212e91b96c8c03de412199e454a0ce4f14f2` and includes #757, #758 and #759. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50472914700/artifacts/17304340236) verifies installation, the APK v2 signature, the displayed built-in revision, signed-out navigation, demo restoration and unavailable Logistics. Use [the physical acceptance entry](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7864981393) for the authorized customer and moderator checks. The APK archive is available through 26 December 2026 at 09:51 UTC.
 
+In **Shop → P2P → Private parcel**, pickup and delivery show their own GPS messages. Editing, replacing or collecting a new location for one endpoint leaves any notice at the other endpoint in place. Physical Android acceptance is pending in #362.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.

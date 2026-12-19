@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Keep GPS feedback separate for each private parcel endpoint (#362)
+
+In **Shop → P2P → Private parcel**, use an isolated draft with pickup and delivery points. Change both addresses and check that each endpoint explains why its point was removed. Use or remove a point at one endpoint and verify the other message stays visible. Check that editing surrounding spaces keeps its removal notice and reusing both addresses clears both notices. Physical Android acceptance is pending. The selectable map pin remains open because the existing Delivery Map renders simulated data and the current standalone APK has no native Google Maps key configuration.
+
 ## 2026-12-19 — Deliver the grouped standalone APK through #759 (#103)
 
 [Standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50471498032/artifacts/17304056021) embeds `58c3212e91b96c8c03de412199e454a0ce4f14f2`, app/runtime 1.0.3 and target API 36. APK SHA-256 `fc1c193d171186ccd3eac94121a4727eb22c3638d5f360d828ac4b3ac5a97bf0`. Archive SHA-256 `b8edac76a0005f1935cf341cc3fcc2b58b4bfafe6612ccef9a5aee5612d53217`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50472914700/artifacts/17304340236) records installation, exact built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. [Physical acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7864981393) covers pre-submission parcel form validation and moderation evidence with existing authorized test roles. Physical device acceptance and the Play release remain open.

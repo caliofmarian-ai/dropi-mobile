@@ -621,6 +621,20 @@ test("typing in a private parcel address keeps the point only when the submitted
   assert.match(edit, /The GPS point was removed because you edited this address/);
 });
 
+test("private parcel keeps GPS feedback on the affected endpoint", () => {
+  const screen = source("app/p2p.tsx");
+  const stop = screen.slice(screen.indexOf("function stopParcelLocation("), screen.indexOf("async function attachParcelLocation("));
+  assert.match(stop, /if \(!field\) return \{\};[\s\S]*?const feedback = current\[field\];[\s\S]*?return \{ \.\.\.current, \[field\]: undefined \};/);
+  const capture = screen.slice(screen.indexOf("async function attachParcelLocation("), screen.indexOf("function removeParcelLocation("));
+  assert.match(capture, /setLocationFeedback\(\(current\) => \(\{ \.\.\.current, \[field\]: undefined \}\)\)/);
+  assert.match(capture, /setLocationFeedback\(\(current\) => \(\{\s*\.\.\.current,\s*\[field\]: \{ message: error instanceof Error/);
+  const edit = screen.slice(screen.indexOf("function editParcelAddress("), screen.indexOf("function getReusableParcelPoints("));
+  assert.match(edit, /setLocationFeedback\(\(current\) => \(\{\s*\.\.\.current,\s*\[field\]: \{\s*message: "The GPS point was removed/);
+  const view = screen.slice(screen.indexOf("function renderParcelLocation("), screen.indexOf("async function cancelPrivateParcel("));
+  assert.match(view, /const feedback = locationFeedback\[field\];[\s\S]*?\{feedback && \([\s\S]*?\{feedback\.message\}/);
+  assert.match(screen, /setParcelAddresses\(null\);\s*setLocationFeedback\(\{\}\);/);
+});
+
 test("the open saved address picker rechecks before applying a selection after foreground return", () => {
   const picker = source("components/parcel-saved-address-picker.tsx");
   assert.match(picker, /const canRead = open && !disabled && Boolean\(token\)/);
