@@ -26,6 +26,8 @@ In **Live Tracking** for Marketplace and B2B, a failed server session recheck hi
 
 In **Shop → P2P → Private parcel**, applying a saved pickup or delivery address asks for confirmation if it would replace entered text or remove or replace an attached GPS point. Keeping the entered details leaves the draft intact. Physical Android acceptance is pending in #362.
 
+The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50437973066/artifacts/17289687305) embeds `7ac886132979f450bc8a2a513caea08e1f3aae6d` and includes #751 and #752. The [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50440114407/artifacts/17290730517) confirms installation, the embedded revision, guest path, registration and recovery screens, local visual demo restoration, and the unavailable Logistics state. Authenticated physical acceptance remains open in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7860446606).
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.
