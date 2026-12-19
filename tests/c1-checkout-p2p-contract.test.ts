@@ -106,6 +106,17 @@ test("the Community Offer draft cannot change while the submission awaits a resu
   assert.match(submit, /finally \{\s*offerSubmission.current = false;\s*setIsSubmittingOffer\(false\);/);
 });
 
+test("moderation preview reports loading, completion and retry for the selected photo", () => {
+  const screen = source("app/admin/p2p-moderation.tsx");
+  const image = screen.slice(screen.indexOf("function ModerationPreviewImage("), screen.indexOf("function ModerationPhotoPreview("));
+  assert.match(image, /useState<"loading" \| "loaded" \| "failed">\("loading"\)/);
+  assert.match(image, /loadState === "loading" && \([\s\S]*?accessibilityLiveRegion="polite"[\s\S]*?Loading photo…/);
+  assert.match(image, /if \(!source \|\| loadState === "failed"\)[\s\S]*?Photo unavailable[\s\S]*?\{source && \([\s\S]*?onPress=\{\(\) => setLoadState\("loading"\)\}/);
+  assert.match(image, /onLoad=\{\(\) => setLoadState\("loaded"\)\}/);
+  assert.match(image, /onError=\{\(\) => setLoadState\("failed"\)\}/);
+  assert.match(screen, /<ModerationPreviewImage key=\{\x60\$\{number\}:\$\{url\}\x60\} url=\{url\} token=\{token\}/);
+});
+
 test("moderation controls stay locked until an uncertain decision has been checked", () => {
   const screen = source("app/admin/p2p-moderation.tsx");
   const decision = screen.slice(screen.indexOf("async function moderateListing("), screen.indexOf("  return (\n    <ScreenContainer", screen.indexOf("async function moderateListing(")));

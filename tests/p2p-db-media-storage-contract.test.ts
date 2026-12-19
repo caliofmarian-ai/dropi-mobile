@@ -92,11 +92,12 @@ test("the stored first photo is identified in both moderation views", () => {
 test("a failed moderation photo can retry the same scoped source inside the preview", () => {
   const moderation = source("app/admin/p2p-moderation.tsx");
   const preview = moderation.slice(
+    moderation.indexOf("function ModerationPreviewImage("),
     moderation.indexOf("function ModerationPhotoPreview("),
-    moderation.indexOf("export default function P2pModerationScreen("),
   );
-  assert.match(preview, /source && failedUrl !== url \? \([\s\S]*?key=\{url\}[\s\S]*?source=\{source\}[\s\S]*?cachePolicy="none"[\s\S]*?onError=\{\(\) => setFailedUrl\(url\)\}/);
-  assert.match(preview, /Photo unavailable[\s\S]*?\{source && \([\s\S]*?onPress=\{\(\) => setFailedUrl\(null\)\}[\s\S]*?Retry photo/);
+  assert.match(preview, /p2pMediaSource\(url, token, apiBaseUrl\)/);
+  assert.match(preview, /source=\{source\}[\s\S]*?cachePolicy="none"[\s\S]*?onError=\{\(\) => setLoadState\("failed"\)\}/);
+  assert.match(preview, /Photo unavailable[\s\S]*?\{source && \([\s\S]*?onPress=\{\(\) => setLoadState\("loading"\)\}[\s\S]*?Retry photo/);
   assert.doesNotMatch(preview, /refetch\(|mutate\(|mutateAsync\(/);
 });
 
