@@ -1466,7 +1466,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             accessibilityState={{ busy: createParcel.isPending, disabled: parcelSubmitDisabled }}
             disabled={parcelSubmitDisabled}
             onPress={() => void submitParcel()}
-            style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 12, opacity: createParcel.isPending ? 0.5 : 1 }}
+            style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 12, opacity: parcelSubmitDisabled ? 0.5 : 1 }}
           >
             <Text style={{ color: "#fff", fontWeight: "700" }}>{createParcel.isPending ? "Sending request…" : "Initiate private parcel"}</Text>
           </TouchableOpacity>
