@@ -276,11 +276,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const { pickupAddress, deliveryAddress } = parcelDraft;
   const parcelLocationRequest = useRef<{ controller: AbortController; field: ParcelAddressField } | null>(null);
   const [capturingLocation, setCapturingLocation] = useState<ParcelAddressField | null>(null);
-  const [locationFeedback, setLocationFeedback] = useState<{
-    field: ParcelAddressField;
+  const [locationFeedback, setLocationFeedback] = useState<Partial<Record<ParcelAddressField, {
     message: string;
     addressEdited?: boolean;
-  } | null>(null);
+  }>>>({});
   const [devicePointReplacement, setDevicePointReplacement] = useState<{
     field: ParcelAddressField;
     address: string;
@@ -715,8 +714,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       setCapturingLocation(null);
     }
     setLocationFeedback((current) => {
-      if (field && current?.field !== field) return current;
-      return keepAddressEditNotice && current?.addressEdited ? current : null;
+      if (!field) return {};
+      const feedback = current[field];
+      if (!feedback || (keepAddressEditNotice && feedback.addressEdited)) return current;
+      return { ...current, [field]: undefined };
     });
     setDevicePointReplacement(null);
   }
@@ -730,7 +731,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     const controller = new AbortController();
     parcelLocationRequest.current = { controller, field };
     setCapturingLocation(field);
-    setLocationFeedback(null);
+    setLocationFeedback((current) => ({ ...current, [field]: undefined }));
     const isCurrent = () => !controller.signal.aborted && accountScreenActive.current && isCurrentSession(token)
       && parcelLocationRequest.current?.controller === controller;
     try {
@@ -744,7 +745,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       });
     } catch (error) {
       if (isCurrent()) {
-        setLocationFeedback({ field, message: error instanceof Error ? error.message : "Current location is unavailable." });
+        setLocationFeedback((current) => ({
+          ...current,
+          [field]: { message: error instanceof Error ? error.message : "Current location is unavailable." },
+        }));
       }
     } finally {
       if (parcelLocationRequest.current?.controller === controller) {
@@ -774,11 +778,13 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     setAddressReplacement(null);
     stopParcelLocation(field, !savedAddress);
     if (changedByTyping && canAttachParcelLocation && parcelDraft[pointKey]) {
-      setLocationFeedback({
-        field,
-        message: "The GPS point was removed because you edited this address. Attach it again if you are at the new address.",
-        addressEdited: true,
-      });
+      setLocationFeedback((current) => ({
+        ...current,
+        [field]: {
+          message: "The GPS point was removed because you edited this address. Attach it again if you are at the new address.",
+          addressEdited: true,
+        },
+      }));
     }
     setParcelAddresses((current) => {
       const draft: ParcelAddressDraft = current?.ownerId === user.id ? current : EMPTY_PARCEL_ADDRESSES;
@@ -909,7 +915,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       parcelSubmissionAttempts.delete(draftKey);
       setLastParcelSubmission({ requestId, requestUid, token });
       setParcelAddresses(null);
-      setLocationFeedback(null);
+      setLocationFeedback({});
       setPackageDescription("");
       setWeightGrams("");
       setUnconfirmedParcel((current) => current?.attemptId === attemptId ? null : current);
@@ -951,6 +957,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     const disabled = createParcel.isPending || (!capturing && (!!capturingLocation || !address.trim()));
     const confirmingReplacement = !!location && isFocused && devicePointReplacement?.field === field
       && devicePointReplacement.address === address && devicePointReplacement.point === location;
+    const feedback = locationFeedback[field];
     return (
       <View>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
@@ -1000,9 +1007,9 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             </View>
           </View>
         )}
-        {locationFeedback?.field === field && (
-          <Text accessibilityLiveRegion="polite" style={{ color: locationFeedback.addressEdited ? colors.muted : colors.error }}>
-            {locationFeedback.message}
+        {feedback && (
+          <Text accessibilityLiveRegion="polite" style={{ color: feedback.addressEdited ? colors.muted : colors.error }}>
+            {feedback.message}
           </Text>
         )}
       </View>
