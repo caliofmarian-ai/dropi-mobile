@@ -3,18 +3,19 @@ import { ActivityIndicator, Keyboard, Text, TextInput, TouchableOpacity, View } 
 import { useColors } from "@/hooks/use-colors";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
-import { filterSavedParcelAddresses, parcelPointChange } from "@/lib/private-parcel-addresses";
+import { filterSavedParcelAddresses, parcelPointChange, replacesParcelAddress } from "@/lib/private-parcel-addresses";
 import { trpc } from "@/lib/trpc";
 import type { PrivateParcelLocation } from "@/shared/private-parcel-policy";
 import { sameSavedAddressSnapshot, type SavedAddressSnapshot } from "@/shared/saved-account-address";
 
 const ACTION_STYLE = "min-h-11 justify-center px-2";
 
-export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLocation, draftLocation, onUse }: {
+export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLocation, draftAddress, draftLocation, onUse }: {
   userId: number;
   endpoint: "pickup" | "delivery";
   disabled: boolean;
   allowLocation: boolean;
+  draftAddress: string;
   draftLocation?: PrivateParcelLocation;
   onUse: (address: string, location?: PrivateParcelLocation) => void;
 }) {
@@ -23,6 +24,11 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
   const [open, setOpen] = useState(false);
   const [selection, setSelection] = useState<(SavedAddressSnapshot & { id: string }) | null>(null);
   const [query, setQuery] = useState("");
+  const [pendingUse, setPendingUse] = useState<{
+    includeLocation: boolean;
+    draftAddress: string;
+    draftLocation?: PrivateParcelLocation;
+  } | null>(null);
   const [needsReselection, setNeedsReselection] = useState(false);
   const refreshingAddresses = useRef(false);
   const scope = { expectedUserId: userId };
@@ -36,6 +42,7 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
   const refresh = useCallback(async () => {
     if (!canRead || refreshingAddresses.current) return;
     refreshingAddresses.current = true;
+    setPendingUse(null);
     try {
       await refetch({ cancelRefetch: false });
     } finally {
@@ -56,16 +63,24 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
     if (!selectionChanged) return;
     setSelection(null);
     setNeedsReselection(true);
+    setPendingUse(null);
   }, [selectionChanged]);
+  useEffect(() => {
+    setPendingUse(null);
+  }, [draftAddress, draftLocation, allowLocation]);
   const savedLocation = allowLocation ? selected?.location : undefined;
   const replacesPoint = parcelPointChange(draftLocation, savedLocation) === "replace";
   const addressOnlyHint = draftLocation ? `Removes the attached ${endpoint} GPS point.` : undefined;
   const useSavedPointHint = replacesPoint ? `Replaces the attached ${endpoint} GPS point.` : undefined;
   const addressOnlyLabel = savedLocation ? `Use address only for ${endpoint}` : `Use for ${endpoint}`;
   const useSavedPointLabel = `Use address and GPS point for ${endpoint}`;
+  const confirmation = selected && pendingUse && pendingUse.draftAddress === draftAddress
+    && pendingUse.draftLocation === draftLocation ? pendingUse : null;
+  const replacesAddress = selected ? replacesParcelAddress(draftAddress, selected.address) : false;
 
   function close() {
     setOpen(false);
+    setPendingUse(null);
     setQuery("");
     setSelection(null);
     setNeedsReselection(false);
@@ -74,14 +89,21 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
   function changeSearch(value: string) {
     setQuery(value);
     setSelection(null);
+    setPendingUse(null);
   }
 
-  function apply(includeLocation: boolean) {
+  function apply(includeLocation: boolean, confirmed = false) {
     if (!selected || disabled || !isCurrentSession(token)) return;
     if (refreshingAddresses.current) return;
     const current = utils.dropiAuth.savedAddresses.getData(scope)?.find(({ id }) => id === selected.id);
     if (!sameSavedAddressSnapshot(current, selected)) return;
     if (includeLocation && !savedLocation) return;
+    const pointChange = parcelPointChange(draftLocation, includeLocation ? savedLocation : undefined);
+    if (confirmed && confirmation?.includeLocation !== includeLocation) return;
+    if (!confirmed && (replacesAddress || pointChange)) {
+      setPendingUse({ includeLocation, draftAddress, draftLocation });
+      return;
+    }
     onUse(selected.address, includeLocation ? savedLocation ?? undefined : undefined);
     close();
   }
@@ -146,13 +168,33 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
                   className={ACTION_STYLE} disabled={disabled} onPress={() => {
                     setSelection(item);
                     setNeedsReselection(false);
+                    setPendingUse(null);
                     Keyboard.dismiss();
                   }}>
                   <Text className="text-foreground font-semibold">{item.label}</Text>
                   {selected?.id === item.id && <Text className="text-foreground">{item.address}</Text>}
                 </TouchableOpacity>
               ))}
-              {selected && (
+              {confirmation ? (
+                <View className="gap-1">
+                  <Text accessibilityLiveRegion="polite" className="font-semibold text-foreground">
+                    Replace {endpoint} details?
+                  </Text>
+                  {replacesAddress && <Text className="text-muted">This replaces the address entered in the draft.</Text>}
+                  {confirmation.includeLocation && useSavedPointHint && <Text className="text-muted">{useSavedPointHint}</Text>}
+                  {!confirmation.includeLocation && addressOnlyHint && <Text className="text-muted">{addressOnlyHint}</Text>}
+                  <View className="flex-row flex-wrap gap-x-2">
+                    <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE}
+                      onPress={() => setPendingUse(null)}>
+                      <Text className="font-semibold text-primary">Keep entered details</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={disabled}
+                      accessibilityState={{ disabled }} onPress={() => apply(confirmation.includeLocation, true)}>
+                      <Text className="font-semibold text-primary">Replace {endpoint} details</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : selected ? (
                 <View>
                   {savedLocation && (
                     <>
@@ -170,7 +212,7 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
                     {addressOnlyHint && <Text className="text-xs text-muted">{addressOnlyHint}</Text>}
                   </TouchableOpacity>
                 </View>
-              )}
+              ) : null}
             </>
           )}
         </View>

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Confirm replacement from saved parcel addresses (#362)
+
+In **Shop → P2P → Private parcel**, use an isolated C1 customer and an existing saved address. Apply one to an empty field, then try a different saved pickup or delivery address when the draft already has text and a GPS point. Check **Keep entered details**, **Replace pickup details** or **Replace delivery details**, address-only removal, use of a saved GPS point and a refresh while confirmation is open. Verify the other endpoint, weight and description stay intact. This check edits the local draft and requires no parcel submission. Physical Android acceptance is pending.
+
 ## 2026-12-19 — Hide private tracking data when a session recheck fails (#396 / #426)
 
 In the isolated tracking environment, open **Live Tracking** for an existing C1 participant with a last known position and recorded stops. Fail the WebSocket server session recheck and verify that both disappear and **Retry tracking** remains available. Delay authentication on retry to verify that details stay hidden. Restore the session check and confirm that the view uses the current tracking stream and a fresh stops read. Also check that a normal disconnect retains the marked last known position. Physical Android acceptance is pending.
