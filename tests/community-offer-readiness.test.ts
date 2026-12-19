@@ -96,12 +96,12 @@ test("a fixed price requires the amount, chosen currency and any pending confirm
 test("the displayed requirements, button and submit handler use the same draft", () => {
   const screen = readFileSync("app/p2p.tsx", "utf8");
   assert.match(screen, /offerRequirements = communityOfferRequirements\(offerDraft, expiryClock\)/);
-  assert.match(screen, /offerSubmitDisabled = !offerAttemptKey \|\| photoControlsDisabled \|\| isCheckingOfferSubmission \|\| offerRequirements.length > 0/);
+  assert.match(screen, /offerSubmitDisabled = !offerAttemptKey \|\| photoControlsDisabled \|\| offerRequirements.length > 0/);
   assert.match(screen, /offerRequirements.map\(\(requirement\)/);
   assert.match(screen, /disabled=\{offerSubmitDisabled\}/);
   assert.match(screen, /async function submitOffer\(\)[\s\S]*?communityOfferRequirements\(offerDraft, now\)[\s\S]*?await Promise\.all\(selectedImages/);
   assert.match(screen, /useByDate: itemCondition === "prepared" \? useByDate.trim\(\) : undefined/);
-  assert.match(screen, /accessibilityRole="checkbox"[\s\S]*?aria-checked=\{attestation\[key\]\}[\s\S]*?accessibilityState=\{\{ checked: attestation\[key\] \}\}/);
+  assert.match(screen, /accessibilityRole="checkbox"[\s\S]*?aria-checked=\{attestation\[key\]\}[\s\S]*?accessibilityState=\{\{ checked: attestation\[key\], disabled: offerDraftLocked \}\}/);
 });
 
 test("the posting guidance is beside the explicit acknowledgement and does not change it", () => {
@@ -113,5 +113,5 @@ test("the posting guidance is beside the explicit acknowledgement and does not c
   assert.match(declarations, /MARKETPLACE_LISTING_POLICY_VERSION[\s\S]*?aria-expanded=\{showPostingRules\}/);
   assert.match(declarations, /onPress=\{\(\) => setShowPostingRules\(\(visible\) => !visible\)\}/);
   assert.match(declarations, /Read Community Offer rules[\s\S]*?COMMUNITY_OFFER_POSTING_GUIDANCE\.map[\s\S]*?ATTESTATIONS\.map/);
-  assert.match(declarations, /onPress=\{\(\) => setAttestation\(\(current\) => \(\{ \.\.\.current, \[key\]: !current\[key\] \}\)\)\}/);
+  assert.match(declarations, /onPress=\{\(\) => editOfferDraft\(\(\) => setAttestation\(\(current\) => \(\{ \.\.\.current, \[key\]: !current\[key\] \}\)\)\)\}/);
 });

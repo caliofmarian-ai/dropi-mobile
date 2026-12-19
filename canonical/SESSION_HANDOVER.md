@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Keep the Community Offer draft stable during submission (#364)
+
+In **Shop → P2P → Community offer**, all draft controls are read-only while the app prepares item photos and awaits the submission. A busy label explains the wait. The same saved attempt and moderation rules still apply. On a compatible Android build, verify a delayed reply, failed reply and recovered prior attempt with an existing authorized seller and isolated test offer. Check that edits are unavailable while sending, that a new confirmed submission clears the form and that failure or recovery leaves the draft available for editing.
+
 ## 2026-12-19 — Deliver the grouped standalone APK through #765 (#103)
 
 [Standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50493329068/artifacts/17311883491) embeds `68a1f6bacd3c27bccd83df4d1f8a5f34cf932215`, app/runtime 1.0.3 and target API 36. APK SHA-256 `a67c4ed1a7614152289bb93f31daf0fa49b8aefbb3cc21d8f818ff61e32ac601`. Archive SHA-256 `9c289e1c3729eb9948ce15c97d6b2d15eb8d7e3631c43912b73013f051f0184f`. The Android 11 x86-64 emulator verified installation, the APK v2 signature, the displayed built-in revision, signed-out navigation, registration and recovery navigation, local demo restoration and unavailable Logistics. [Emulator archive](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50494683047/artifacts/17312975249). The [physical acceptance entry](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7868242224) covers **Active → B2B Logistics** and **Live Tracking → Delivery stops** with existing authorized test roles. EAS published this revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50493272581/job/155800463151); the standalone APK embeds the changes.
