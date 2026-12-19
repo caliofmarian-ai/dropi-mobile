@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Show missing food evidence during Community Offer moderation (#364)
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, compare an isolated prepared-food offer with complete seller data and a legacy food offer with absent or partial declarations. Check the recorded values or **Not recorded** beside each required field, including use-by or consumption date for prepared food. Check that an ordinary offer has no empty food panel. The existing approval and rejection gates still govern decisions. Physical Android acceptance is pending.
+
 ## 2026-12-19 — Keep GPS feedback separate for each private parcel endpoint (#362)
 
 In **Shop → P2P → Private parcel**, use an isolated draft with pickup and delivery points. Change both addresses and check that each endpoint explains why its point was removed. Use or remove a point at one endpoint and verify the other message stays visible. Check that editing surrounding spaces keeps its removal notice and reusing both addresses clears both notices. Physical Android acceptance is pending. The selectable map pin remains open because the existing Delivery Map renders simulated data and the current standalone APK has no native Google Maps key configuration.

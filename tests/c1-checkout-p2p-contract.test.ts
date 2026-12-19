@@ -81,6 +81,17 @@ test("seller history shows the saved condition from the refreshed owner rows", (
   assert.match(screen, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
 });
 
+test("moderators see the missing required food evidence even before a decision", () => {
+  const screen = source("app/admin/p2p-moderation.tsx");
+  assert.match(screen, /getMarketplaceCategoryPolicy\(listing\.category \?\? ""\)\?\.id === "food-groceries" \|\| listing\.foodSafety\s*\? communityOfferFoodFields\(listing\.foodSafety, listing\.itemCondition\)\s*: \[\]/);
+  assert.match(screen, /\{foodFields\.length > 0 && \([\s\S]*?foodFields\.map\(\(\{ label, value \}\) => \([\s\S]*?\{label\}: \{value \|\| "Not recorded"\}/);
+  assert.match(screen, /const approvalBlock = communityOfferApprovalBlock\(listing, reviewTime\);/);
+  assert.deepEqual(communityOfferFoodFields(null, "prepared").map(({ label }) => label), [
+    "Ingredients", "Allergens", "Storage and handling", "Use-by or consumption date",
+  ]);
+  assert.equal(communityOfferFoodFields(null, "new").some(({ label }) => label === "Use-by or consumption date"), false);
+});
+
 test("seller history displays the owner's recorded food declarations with no acknowledgement action", () => {
   const screen = source("app/p2p.tsx");
   const section = screen.slice(screen.indexOf("function OfferHistoryFoodDeclarations"), screen.indexOf("export default function P2pScreen"));

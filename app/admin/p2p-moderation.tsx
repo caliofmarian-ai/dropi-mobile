@@ -11,6 +11,7 @@ import { useColors } from "@/hooks/use-colors";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
 import { formatStoredCommunityOfferPrice } from "@/lib/community-offer-pricing";
+import { communityOfferFoodFields } from "@/lib/community-offer-visibility";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { communityOfferPhotoLabel, p2pMediaSource } from "@/lib/p2p-media-url";
 import { safeGoBack } from "@/lib/safe-back";
@@ -19,6 +20,7 @@ import {
   COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH,
   MARKETPLACE_LISTING_DECLARATIONS,
   communityOfferApprovalBlock,
+  getMarketplaceCategoryPolicy,
 } from "@/shared/marketplace-policy";
 
 const MODERATOR_ROLES = ["system_administrator", "security_officer", "audit_manager", "configuration_manager", "analytics_manager"];
@@ -328,6 +330,9 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
           const attestedAt = listing.attestedAt ? new Date(listing.attestedAt) : null;
           const hasAttestationTime = attestedAt !== null && Number.isFinite(attestedAt.getTime());
           const declarationsExpanded = expandedDeclarationsId === listing.id;
+          const foodFields = getMarketplaceCategoryPolicy(listing.category ?? "")?.id === "food-groceries" || listing.foodSafety
+            ? communityOfferFoodFields(listing.foodSafety, listing.itemCondition)
+            : [];
           const draft = rejectionDraft?.listingId === listing.id ? rejectionDraft : null;
           const reasonLength = draft?.note.trim().length ?? 0;
           const reasonTooLong = reasonLength > COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH;
@@ -399,7 +404,16 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
                 </View>
               )}
 
-              {listing.foodSafety ? <View style={{ backgroundColor: colors.background, borderRadius: 10, padding: 10, marginTop: 10 }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>Food / consumption declarations</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 5 }}>Ingredients: {listing.foodSafety.ingredients}</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>Allergens: {listing.foodSafety.allergens}</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>Storage: {listing.foodSafety.storageInstructions}</Text>{listing.foodSafety.useByDate ? <Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>Use-by / consumption: {listing.foodSafety.useByDate}</Text> : null}</View> : null}
+              {foodFields.length > 0 && (
+                <View style={{ backgroundColor: colors.background, borderRadius: 10, padding: 10, marginTop: 10 }}>
+                  <Text style={{ color: colors.foreground, fontWeight: "700" }}>Food / consumption declarations</Text>
+                  {foodFields.map(({ label, value }) => (
+                    <Text key={label} style={{ color: value ? colors.foreground : colors.error, fontSize: 12, marginTop: 4 }}>
+                      {label}: {value || "Not recorded"}
+                    </Text>
+                  ))}
+                </View>
+              )}
 
               {confirmingApproval && (
                 <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground, marginTop: 12 }}>
