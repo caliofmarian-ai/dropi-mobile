@@ -22,6 +22,8 @@ In **Admin → Marketplace Overview → Review P2P Community Offers**, the first
 
 In **Position Broadcasting** for Marketplace and B2B, returning to the screen or foreground checks the current delivery's recorded assignment before GPS can start. The check is scoped to the current session and delivery. A failed read offers **Retry vehicle assignment**. Physical Android acceptance is pending in #425.
 
+In **Live Tracking** for Marketplace and B2B, a failed server session recheck hides the previous position and delivery stops. **Retry tracking** restores the view after authentication and a fresh stops read. The map data and Android device acceptance remain open in #396 and #426.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.
