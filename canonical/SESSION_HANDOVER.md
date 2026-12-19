@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-19 — Clear the expiry on an unsent Community Offer (#362)
+
+In **Shop → P2P → Community offer**, **Clear expiry date** restores the empty date field while preserving the other draft fields. The existing future-date requirement remains in force. Physical Android acceptance is pending in #362. With the existing authorized personal account and an unsent draft, pick a date, clear it, check the submission requirement and other draft values, and pick a new date. Leave the offer unsent.
+
 ## 2026-12-19 — Refresh a loaded or empty Community Offer moderation queue (#364)
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, **Refresh queue** starts the existing fresh queue read without a swipe. The screen identifies the check in progress and retains the existing error retry. The new action is unavailable while a moderation decision is being verified. On an authorized Android device, check a loaded queue and an empty queue, the delayed read, a failed read and retry, and the decision verification state with isolated test data. Physical Android acceptance remains open in #364.
