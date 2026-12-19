@@ -60,6 +60,8 @@ In **Shop → P2P → My private parcels → View private addresses**, the autho
 
 The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50499126343/artifacts/17314836213) embeds `53a201b9c689104a0fd7a323e43132555b46718d` and includes #767 and #768. The Android 11 x86-64 emulator verified installation, the APK v2 signature, the displayed built-in revision, signed-out navigation, registration and recovery navigation, local demo restoration and unavailable Logistics. [Emulator archive](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50500420355/artifacts/17314676963). The APK archive is available through 26 December 2026 at 14:42 UTC. [Physical acceptance for the Community Offer draft and private parcel history](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7869061922) remains open.
 
+In **Admin → Marketplace Overview → Review P2P Community Offers**, the decision controls and rejection reason stay locked while DROPi verifies an approval or rejection, including after an interrupted response. **Checking moderation decision…** explains the wait. Physical Android acceptance is pending in #364.
+
 ## 1. Project isolation
 
 This repository represents the **real DROPi multimodal logistics application/ecosystem**.
