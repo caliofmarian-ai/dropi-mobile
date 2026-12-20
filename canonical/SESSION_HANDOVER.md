@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Deliver the grouped private parcel APK through #792 (#362)
+
+The [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50586850736/artifacts/17350218566) embeds `002b14baa0de79d3368d2d328741f31af4839dcf` with #791 and #792 at app/runtime 1.0.3, target API 36. APK SHA-256 `50ff9a2c2cf06a05b6679d7882463665634093e9d3a3f314e2714526fac4d827`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50588236074/artifacts/17350483177) verifies APK v2 signature, successful installation, the displayed built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. APK archive access expires 2026-12-27 05:53:43 UTC. [Authenticated physical parcel acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/362#issuecomment-7881526865) is pending. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50586800228/job/156091738113). Railway deployed the same revision as `237e0ff8-de94-4a03-a921-a66aeb42c8aa`.
+
+**Profil → App information → Built-in bundle** should show `002b14b`. In **Shop → P2P → My private parcels**, use existing authorized customer accounts and isolated requests to verify full and partial reference search, no match, clear, and owner separation. On a confirmed or recovered receipt, **View this request** fills the exact reference. After an uncertain result, **View private parcels** opens unfiltered history. Verify a stale alert after session change leaves the history untouched. The current signed Play AAB is pending. APK archive SHA-256 `0f8aed30a215e9ee4f456fc820b9f7b2d719f468c31067c8ff76bda3536d88f5`. Emulator archive SHA-256 `b8f4f2597684846a21e6631d26502926c5e5f0c624e8984780ae03b178a9a606`. Android Debug APK v2 certificate SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`.
+
 ## 2026-12-20 — Open a confirmed private parcel directly from its receipt (#362)
 
 In the private parcel flow, **View this request** fills the history filter with the confirmed reference and moves to **My private parcels**. It works for a new receipt, a recovered receipt and a confirmed already-cancelled request. An uncertain submission still offers **View private parcels** to open the unfiltered owner history. The action requires the same active account session.
