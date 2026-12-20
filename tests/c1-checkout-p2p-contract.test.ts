@@ -526,9 +526,12 @@ test("private parcel submission protects the draft during one outstanding reques
   assert.match(screen, /editable=\{!createParcel\.isPending\} value=\{pickupAddress\}/);
   assert.match(screen, /const parcelWeight = parsePrivateParcelWeightGrams\(weightGrams\)/);
   assert.match(submit, /if \(parcelWeight === undefined\)[\s\S]*?Invalid weight[\s\S]*?weightGrams: parcelWeight[\s\S]*?createParcel\.mutateAsync/);
-  assert.match(screen, /const hasInvalidParcelWeight = weightGrams\.length > 0 && parcelWeight === undefined/);
+  assert.match(screen, /const parcelWeightMissing = weightGrams\.trim\(\)\.length === 0/);
+  assert.match(screen, /const hasInvalidParcelWeight = !parcelWeightMissing && parcelWeight === undefined/);
   assert.match(screen, /accessibilityLabel="Weight in grams"[\s\S]*?<Text accessibilityLiveRegion="polite"[\s\S]*?\{hasInvalidParcelWeight \? "Invalid weight\. " : ""\}\{PARCEL_WEIGHT_GUIDANCE\}/);
-  assert.match(screen, /const parcelSubmitDisabled = createParcel\.isPending \|\| checkingParcelReceipt \|\| capturingLocation !== null \|\| hasInvalidParcelWeight \|\| parcelTextTooLong/);
+  assert.match(screen, /const parcelSubmitDisabled = createParcel\.isPending \|\| checkingParcelReceipt \|\| capturingLocation !== null\s*\|\| missingParcelFields\.length > 0 \|\| hasInvalidParcelWeight \|\| parcelTextTooLong/);
+  assert.match(screen, /const missingParcelFields = \[\s*!zone && "operating zone",\s*!pickupAddress\.trim\(\) && "pickup address",\s*!deliveryAddress\.trim\(\) && "delivery address",\s*!packageDescription\.trim\(\) && "package description",\s*parcelWeightMissing && "weight",\s*\]\.filter\(Boolean\)/);
+  assert.match(screen, /missingParcelFields\.length > 0 && \([\s\S]*?accessibilityLiveRegion="polite"[\s\S]*?Still required: \{missingParcelFields\.join\(", "\)\}/);
   assert.match(screen, /disabled=\{parcelSubmitDisabled\}\s*onPress=\{\(\) => void submitParcel\(\)\}/);
   assert.match(screen, /createParcel\.isPending \? "Sending request…" : "Initiate private parcel"/);
   assert.match(screen, /pickupAddress\.trim\(\)\.length > PRIVATE_PARCEL_ADDRESS_MAX_LENGTH/);
