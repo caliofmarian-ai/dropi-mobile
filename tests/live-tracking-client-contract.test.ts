@@ -54,8 +54,10 @@ describe("live-tracking client wiring", () => {
     const screen = source("app/pilot/live-tracking.tsx");
     const merchantOrders = source("app/merchant/orders.tsx");
     expect(screen).toMatch(/canReadStops = isFocused && !loading && user\?\.channel === "C1" && !!token && !isDemo && !isPhantom && !accessUnavailable/);
-    expect(screen).toMatch(/target === "order" && canReadStops[\s\S]*?<MarketplaceTrackingStops/);
-    expect(screen).toMatch(/target === "b2b" && canReadStops && \(user\.dropiRole === "merchant" \|\| user\.dropiRole === "delivery_partner"\)[\s\S]*?<B2bTrackingStops/);
+    expect(screen).toContain('const showMarketplaceStops = target === "order" && canReadStops;');
+    expect(screen).toContain('const showB2bStops = target === "b2b" && canReadStops && (user.dropiRole === "merchant" || user.dropiRole === "delivery_partner");');
+    expect(screen).toMatch(/\{showMarketplaceStops && \(\s*<MarketplaceTrackingStops/);
+    expect(screen).toMatch(/\{showB2bStops && \(\s*<B2bTrackingStops/);
     expect(screen).toMatch(/trpc\.operations\.myMarketplaceTrackingStops\.useQuery\(\s*\{ orderId, viewerId \}/);
     expect(screen).toMatch(/trpc\.operations\.myB2bTrackingStops\.useQuery\(\s*\{ deliveryId, viewerId \}/);
     expect(screen.match(/<DeliveryTrackingStops/g)).toHaveLength(2);
@@ -101,6 +103,13 @@ describe("live-tracking client wiring", () => {
     expect(screen).toMatch(/<MarketplaceTrackingStops[^>]*onGoToPosition=\{goToPosition\}/);
     expect(screen).toMatch(/<B2bTrackingStops[^>]*onGoToPosition=\{goToPosition\}/);
     expect(screen.match(/onLayout=\{recordPositionTop\}/g)).toHaveLength(2);
+  });
+
+  it("only offers a return to the stops when the authorized stops card is rendered", () => {
+    const screen = source("app/pilot/live-tracking.tsx");
+    const position = screen.slice(screen.indexOf("{position ? ("), screen.indexOf("Retry tracking</Text>"));
+    expect(position).toMatch(/onLayout=\{recordPositionTop\}[\s\S]*?onLayout=\{recordPositionTop\}[\s\S]*?\{\(showMarketplaceStops \|\| showB2bStops\) && \(/);
+    expect(position).toMatch(/onPress=\{\(\) => trackingScroll\.current\?\.scrollTo\(\{ y: 0, animated: true \}\)\}[\s\S]*?Back to delivery stops/);
   });
 
   it("distinguishes GPS startup, the first queued sample, and unexpected closure", () => {
