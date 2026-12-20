@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Deliver the grouped notifications APK through #786 (#103)
+
+The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50565262998/artifacts/17341341985) embeds `64920278a7088f8d403da26127346dead6fb5d49` and includes #785 and #786 at app/runtime 1.0.3, target API 36. APK SHA-256 `37ae4f37b0e0767e1b25afeb339a75a9c32f9369c741c931cb831ca007b512dd`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50566815388/artifacts/17341437019) verifies the APK v2 signature, successful installation, the displayed built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. APK archive access expires 2026-12-27 01:47:36 UTC. [Authenticated physical acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7878567995) is pending. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50565185722/job/156024480838). Railway deployed the same revision as `ec3c5fec-f5bc-4853-830c-ab27edc7f210` and the public read-only health endpoint returned `ok: true` at 01:52:33 UTC.
+
+**Profil → App information → Built-in bundle** should show `6492027`. Verify full title and body, collapse, unread count and reading an older message during read-status sync with the existing authorized role and isolated notifications. APK archive SHA-256 `c45585db4bdd52bc962980d82288b4744b4202f6f1b10317b94ac19b545a6ecd`. Emulator archive SHA-256 `b2351284cf3c65e1004f29a7c064bac16c4502d4b78b3c081608b36e90a806c6`. Android Debug APK v2 certificate SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`. A current signed Play AAB is still pending.
+
 ## 2026-12-20 — Keep the opened notification visible while its read status syncs (#103)
 
 In **Notifications**, opening an unread message keeps the expanded row visible during the account's read-status refresh. A manual or foreground refresh clears the expansion before checking the inbox. Failed inbox reads continue to show the unavailable state and its retry. The account-scoped refresh also reconciles the unread badge.
