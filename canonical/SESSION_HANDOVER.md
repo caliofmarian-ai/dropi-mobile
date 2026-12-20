@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-20 — Reopen the saved Community Offer description (#364)
+
+In **Shop → P2P → My community offers**, **View offer details** opens the recorded submission by exact offer number through the same fresh read used by the receipt. The details show the saved description. With an existing isolated seller account, compare an offer opened from search and from its receipt, return through **Show all offers**, and verify the read failure and account switch cases. No submission or moderation action is needed.
+
 ## 2026-12-20 — Keep private parcel reference search available during refresh (#362)
 
 In **Shop → P2P → My private parcels**, a reference search stays mounted above loading and retry feedback for the current session. Use an existing isolated personal account to check refresh, failed read, retry, clear and an exact receipt link. Switching to another account must hide the previous reference and load only the new account’s history. No parcel submission or cancellation is needed.

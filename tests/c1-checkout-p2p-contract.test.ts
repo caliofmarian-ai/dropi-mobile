@@ -105,6 +105,14 @@ test("Community Offer receipts open the exact owner record and retain a way back
   assert.match(screen, /offerHistoryReady && visibleOffers\.length === 0[\s\S]*?This offer is unavailable in your history/);
 });
 
+test("seller history opens the exact saved description from a refreshed owner card", () => {
+  const screen = source("app/p2p.tsx");
+  const history = screen.slice(screen.indexOf("visibleOffers.map("), screen.indexOf("My private parcels</Text>"));
+  assert.match(history, /\{viewedOfferId === offer\.id \? \([\s\S]*?Saved description[\s\S]*?\{offer\.description\?\.trim\(\) \|\| "Unavailable"\}\s*<\/Text>\s*<\/View>\s*\) : \(/);
+  assert.match(history, /onPress=\{offerHistoryAction\(offer\.id\)\.onPress\}[\s\S]*?View offer details/);
+  assert.match(screen, /const offerHistory = offerHistoryReady \? offersQuery\.data : \[\];/);
+});
+
 test("the seller can search their offer history without filtering receipt lookup", () => {
   const screen = source("app/p2p.tsx");
   const state = screen.slice(screen.indexOf("const viewedOfferId ="), screen.indexOf("const nextOfferExpiry ="));
