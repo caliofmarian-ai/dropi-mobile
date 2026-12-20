@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Deliver the grouped Live Tracking APK through #795 (#396, #425)
+
+The [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50592172499/artifacts/17352723232) embeds `ec8a570d0df6826a11b14fe70a96b350f6d0f5f4` with #794 and #795 at app/runtime 1.0.3, target API 36. APK SHA-256 `0668a9eb9b773a6d76b7c48a168f9e077322da19287552e92c3c204eb71804a9`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50593954108/artifacts/17352084526) verifies APK v2 signature, successful installation, the displayed built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. APK archive access expires 2026-12-27 06:59:21 UTC. [Authenticated physical Live Tracking acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/396#issuecomment-7882321392) is pending. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50592126158/job/156108140117). Railway deployed the same revision as `8f15f865-2c67-4050-afb8-5727c4b504f2`.
+
+**Profil → App information → Built-in bundle** should show `ec8a570`. Open **Live Tracking** from an isolated Marketplace order and an isolated B2B mission using existing authorized roles. Compare target labels, recorded mode, assigned vehicle and position diagnostics. Verify refresh, lost access and the header at increased text size. Authoritative map points and physical acceptance remain open. The current signed Play AAB is pending. APK archive SHA-256 `2e45d1a1cd2141d3123ddae80e5442f427e4c136cea8dc09427b7176b1703537`. Emulator archive SHA-256 `42d77f72d8765f112474d053f1583da0e8840c30e7ee116df42a10e8e057f437`. Android Debug APK v2 certificate SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`.
+
 ## 2026-12-20 — Identify the Marketplace order or B2B mission in Live Tracking (#396)
 
 The header shows the selected record's type and ID before telemetry arrives. Invalid or missing targets keep the existing selection guidance. Voice navigation can identify the **Live Tracking** heading. Check both record types, including matching numeric IDs, with existing authorized roles and isolated deliveries. On a physical Android device, check the header at increased text size and verify that the connection status stays readable.
