@@ -164,6 +164,7 @@ export default function LiveTrackingScreen() {
   const status = hasLivePosition ? "LIVE" : position ? "LAST KNOWN" : connected ? "WAITING" : connecting ? "CONNECTING" : accessUnverified || accessUnavailable ? "UNAVAILABLE" : "OFFLINE";
   const statusColor = hasLivePosition ? colors.success : colors.muted;
   const deliveryLabel = target === "order" ? "Marketplace order" : "B2B mission";
+  const positionDetails = hasLivePosition ? "live position details" : "last known position details";
   const waitingMessage = pilotInterrupted ? "Pilot connection interrupted. Waiting for new telemetry." : null;
 
   return (
@@ -217,7 +218,7 @@ export default function LiveTrackingScreen() {
 
             <View style={{ backgroundColor: colors.background, borderRadius: 16, padding: 16, width: "100%", maxWidth: 360, borderWidth: 1, borderColor: colors.border }}>
               <View>
-                <Text style={{ fontSize: 10, color: colors.muted }}>LAST UPDATE</Text>
+                <Text style={{ fontSize: 10, color: colors.muted }}>Position recorded at</Text>
                 <Text style={{ fontSize: 12, color: colors.foreground }}>{new Date(position.timestamp).toLocaleString()}</Text>
               </View>
               <Pressable
@@ -227,7 +228,7 @@ export default function LiveTrackingScreen() {
                 style={{ paddingVertical: 14 }}
               >
                 <Text style={{ color: colors.primary, fontWeight: "600" }}>
-                  {showDiagnostics ? "Hide tracking details" : "Show tracking details"}
+                  {showDiagnostics ? `Hide ${positionDetails}` : `Show ${positionDetails}`}
                 </Text>
               </Pressable>
               {showDiagnostics && (
