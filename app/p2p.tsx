@@ -293,7 +293,15 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const parcelTextTooLong = pickupAddressTooLong || deliveryAddressTooLong || parcelDescriptionTooLong;
   const [weightGrams, setWeightGrams] = useState("");
   const parcelWeight = parsePrivateParcelWeightGrams(weightGrams);
-  const hasInvalidParcelWeight = weightGrams.length > 0 && parcelWeight === undefined;
+  const parcelWeightMissing = weightGrams.trim().length === 0;
+  const hasInvalidParcelWeight = !parcelWeightMissing && parcelWeight === undefined;
+  const missingParcelFields = [
+    !zone && "operating zone",
+    !pickupAddress.trim() && "pickup address",
+    !deliveryAddress.trim() && "delivery address",
+    !packageDescription.trim() && "package description",
+    parcelWeightMissing && "weight",
+  ].filter(Boolean);
   const [addressReplacement, setAddressReplacement] = useState<{ requestId: number; field?: ParcelAddressField; withLocation: boolean; pointChange?: "replace" | "remove" } | null>(null);
   const [expandedParcelId, setExpandedParcelId] = useState<number | null>(null);
   const [lastParcelSubmission, setLastParcelSubmission] = useState<{
@@ -412,7 +420,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       if (!accountScreenActive.current || !isCurrentSession(token)) throw new Error("Parcel submission session changed");
     },
   });
-  const parcelSubmitDisabled = createParcel.isPending || checkingParcelReceipt || capturingLocation !== null || hasInvalidParcelWeight || parcelTextTooLong;
+  const parcelSubmitDisabled = createParcel.isPending || checkingParcelReceipt || capturingLocation !== null
+    || missingParcelFields.length > 0 || hasInvalidParcelWeight || parcelTextTooLong;
   const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation({ networkMode: "always", retry: false });
   const parcelSubmissionInFlight = useRef(false);
   const parcelSubmissionAttempts = useMemo(() => new Map<string, string>(), [token]);
@@ -1570,6 +1579,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             style={{ color: hasInvalidParcelWeight ? colors.error : colors.muted, fontSize: 12, marginTop: 4 }}>
             {hasInvalidParcelWeight ? "Invalid weight. " : ""}{PARCEL_WEIGHT_GUIDANCE}
           </Text>
+          {missingParcelFields.length > 0 && (
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, fontSize: 12, marginTop: 8 }}>
+              Still required: {missingParcelFields.join(", ")}.
+            </Text>
+          )}
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityState={{ busy: createParcel.isPending, disabled: parcelSubmitDisabled }}

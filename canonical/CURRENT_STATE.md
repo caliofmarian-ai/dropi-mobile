@@ -1,7 +1,7 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-12-19
+> Updated: 2026-12-20
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
@@ -85,6 +85,8 @@ In **Shop → P2P → Community offer**, sellers can clear the selected expiry o
 The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50548806788/artifacts/17335280560) embeds `d5802c467f8e511c2a10d183f2c4cb0a8ab954c6` and includes #779 and #780 at app/runtime 1.0.3, target API 36. APK SHA-256 `5dd41b3899e3982b248d4377f8a10b041dfb5ab23d7e072ac9572769032ce749`. Archive SHA-256 `5e3f68cb0fd40b39c53579b4ebddd0ce3e5e26f95e74f6166d1fc4cc518f758a`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50550556635/artifacts/17335445536) verifies APK v2 signature, installation, displayed built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. APK archive access expires at 2026-12-26 22:55:06 UTC. [Authenticated physical acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7876271905) remains open. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50548688114/job/155972590101). Railway deployed the same revision as `fb8415ce-a8d9-42db-a23a-8e01a3f18491`. The public read-only health check returned HTTP 200 at 23:00:12 UTC.
 
 In **History → Mission History** for delivery partners, completed B2B cards display the recorded completion date and time in device-local format. A missing or invalid timestamp shows **Completion time unavailable**. Physical Android acceptance is pending in #103.
+
+In **Shop → P2P → Private parcel**, **Still required** lists the missing operating zone, addresses, description or weight before the request can be sent. Whitespace-only fields count as missing. Existing field validity, GPS and submission checks still apply. Physical Android acceptance is pending in #362.
 
 ## 1. Project isolation
 

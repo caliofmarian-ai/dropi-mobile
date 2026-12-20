@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-20 — Show missing private parcel details before submission (#362)
+
+In **Shop → P2P → Private parcel**, **Still required** lists the missing operating zone, addresses, description or weight. The action stays disabled until the required details are present and the existing field validity and in-flight checks permit it. To verify on authorized Android, use an unsent local test draft, enter and clear each field, and check blank and invalid weight separately. Do not send a parcel. Physical acceptance remains pending.
+
 ## 2026-12-19 — Show the recorded completion time in B2B mission history (#103)
 
 In **History → Mission History**, the delivery partner can distinguish completed B2B missions from the same day by their recorded, device-local completion times. Missing or invalid completion timestamps show **Completion time unavailable**. Time comes from the existing completion field. Physical Android acceptance is pending in #103. Use an authorized role and isolated completed missions with distinct times on the same day, plus a record without a completion timestamp.
