@@ -105,6 +105,18 @@ test("Community Offer receipts open the exact owner record and retain a way back
   assert.match(screen, /offerHistoryReady && visibleOffers\.length === 0[\s\S]*?This offer is unavailable in your history/);
 });
 
+test("the seller can search their offer history without filtering receipt lookup", () => {
+  const screen = source("app/p2p.tsx");
+  const state = screen.slice(screen.indexOf("const viewedOfferId ="), screen.indexOf("const nextOfferExpiry ="));
+  const history = screen.slice(screen.indexOf('>My community offers</Text>'), screen.indexOf("visibleOffers.map("));
+  assert.match(state, /offerHistorySearch\.trim\(\)\.toLowerCase\(\)/);
+  assert.match(state, /viewedOfferId !== null\s*\? ownOffers\.filter\(\(\{ offer \}\) => offer\.id === viewedOfferId\)/);
+  assert.match(state, /String\(offer\.id\) === offerReference[\s\S]*?offer\.title\.toLowerCase\(\)\.includes\(offerSearch\)/);
+  assert.match(history, /viewedOfferId === null && offerHistoryReady && ownOffers\.length > 0[\s\S]*?Search my community offers by number or title/);
+  assert.match(history, /offerSearch && ownOffers\.length > 0\s*\? "No community offers match your search\."\s*: "No community offers yet\."/);
+  assert.match(screen, /function changeOfferHistorySearch\(value: string\) \{\s*setOfferToClose\(null\);\s*setOfferHistorySearch\(value\);/);
+});
+
 test("the seller history shows the policy version and acceptance time recorded on the offer", () => {
   const screen = source("app/p2p.tsx");
   const history = screen.slice(screen.indexOf("visibleOffers.map("), screen.indexOf("My private parcels</Text>"));
