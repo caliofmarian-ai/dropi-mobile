@@ -199,12 +199,18 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   const [decisionNeedsRefresh, setDecisionNeedsRefresh] = useState(false);
   const [preview, setPreview] = useState<PhotoPreview | null>(null);
   const [expandedDeclarationsId, setExpandedDeclarationsId] = useState<number | null>(null);
+  const [offerSearch, setOfferSearch] = useState("");
   const [clock, setClock] = useState(Date.now);
   const queueUnavailable = pending.isError || pending.isPaused || decisionNeedsRefresh;
   const queueChecking = pending.isPending || pending.isFetching || !pending.isFetchedAfterMount;
   const queueReady = pending.isSuccess && !queueUnavailable && !queueChecking;
   const offers = queueReady ? pending.data : [];
   const hasOffers = offers.length > 0;
+  const search = offerSearch.trim().toLowerCase();
+  const reference = /^#?(\d+)$/.exec(search)?.[1];
+  const visibleOffers = search ? offers.filter((listing) => reference !== undefined
+    ? String(listing.id) === reference
+    : listing.title.toLowerCase().includes(search)) : offers;
   const previewImages = offers.find((listing) => listing.id === preview?.listingId)?.imageUrls ?? [];
   const previewAvailable = preview !== null && preview.token === token && previewImages[preview.number - 1] === preview.url;
   const reviewTime = new Date(Math.max(clock, pending.dataUpdatedAt));
@@ -233,6 +239,12 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
     if (!preview || !previewAvailable || !mounted.current || !isCurrentSession(token)) return;
     const url = previewImages[number - 1];
     if (url) setPreview({ ...preview, url, number });
+  }
+
+  function changeOfferSearch(value: string) {
+    if (decisionInFlight.current) return;
+    setApprovalConfirmation(null);
+    setOfferSearch(value);
   }
 
   const refreshQueue = useCallback(() => {
@@ -312,6 +324,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
     <ScreenContainer edges={["top", "left", "right"]}>
       <ScrollView
         contentContainerStyle={{ padding: 20, paddingBottom: 60, flexGrow: 1 }}
+        keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={pending.isFetching} onRefresh={refreshQueue} />}
       >
         <TouchableOpacity onPress={() => safeGoBack(router)}><Text style={{ color: colors.primary, fontWeight: "600" }}>← Marketplace moderation</Text></TouchableOpacity>
@@ -360,7 +373,39 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
         )}
         {queueReady && !hasOffers ? <View style={{ marginTop: 28, alignItems: "center" }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>Queue empty</Text><Text style={{ color: colors.muted, marginTop: 4 }}>No P2P community offers are waiting for review.</Text></View> : null}
 
-        {offers.map((listing) => {
+        {queueReady && hasOffers && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
+            <TextInput
+              accessibilityLabel="Search pending offers by number or title"
+              placeholder="Offer number or title"
+              placeholderTextColor={colors.muted}
+              value={offerSearch}
+              onChangeText={changeOfferSearch}
+              editable={!isDeciding}
+              autoCapitalize="none"
+              returnKeyType="search"
+              style={{ flex: 1, minHeight: 44, color: colors.foreground, borderColor: colors.border, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10 }}
+            />
+            {!!offerSearch && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Clear offer search"
+                disabled={isDeciding}
+                onPress={() => changeOfferSearch("")}
+                style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8, opacity: isDeciding ? 0.45 : 1 }}
+              >
+                <Text style={{ color: colors.primary, fontWeight: "600" }}>Clear</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+        {queueReady && hasOffers && visibleOffers.length === 0 && (
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, marginTop: 14 }}>
+            No pending offers match your search.
+          </Text>
+        )}
+
+        {visibleOffers.map((listing) => {
           const images = Array.isArray(listing.imageUrls) ? listing.imageUrls : [];
           const recordedPrice = listing.offerType === "fixed_price"
             ? formatStoredCommunityOfferPrice(listing.fixedPrice, listing.currency)
@@ -383,6 +428,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
           return (
             <View key={listing.id} style={{ backgroundColor: colors.surface, borderWidth: 0.5, borderColor: colors.border, borderRadius: 14, padding: 14, marginTop: 14 }}>
               <Text style={{ color: colors.foreground, fontWeight: "800", fontSize: 17 }}>{listing.title}</Text>
+              <Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>Offer #{listing.id}</Text>
               <Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>{listing.offerType.replace("_", " ")} · {listing.category || "LEGACY / UNCLASSIFIED"} · {listing.itemCondition || "condition missing"}</Text>
               {listing.offerType === "fixed_price" && (
                 <Text style={{ color: colors.foreground, fontWeight: "600", marginTop: 4 }}>
