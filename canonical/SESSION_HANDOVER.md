@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Open a confirmed private parcel directly from its receipt (#362)
+
+In the private parcel flow, **View this request** fills the history filter with the confirmed reference and moves to **My private parcels**. It works for a new receipt, a recovered receipt and a confirmed already-cancelled request. An uncertain submission still offers **View private parcels** to open the unfiltered owner history. The action requires the same active account session.
+
+On the grouped APK, use an existing authorized customer with isolated requests. Confirm the receipt action fills the reference, the owner history can clear it, and an uncertain submission does not prefill a guessed reference. Physical Android acceptance is pending.
+
 ## 2026-12-20 — Find a private parcel by its receipt reference (#362)
 
 In **Shop → P2P → My private parcels**, the customer can paste a request reference or enter a fragment to find a previously confirmed private parcel. The search uses only the signed-in owner's freshly loaded requests. Changing or clearing search closes row details and dismisses pending row confirmations. A confirmed receipt clears the filter so the new or recovered request can be found.

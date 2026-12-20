@@ -439,6 +439,17 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     setExpandedParcelId(null);
     setParcelHistorySearch(value);
   }
+
+  function parcelHistoryAction(requestUid = "") {
+    return {
+      text: requestUid ? "View this request" : "View private parcels",
+      onPress: () => {
+        if (!accountScreenActive.current || !isCurrentSession(token) || parcelCancellationInFlight.current) return;
+        changeParcelHistorySearch(requestUid);
+        screenScroll.current?.scrollTo({ y: parcelHistoryTop.current, animated: true });
+      },
+    };
+  }
   const isFood = category === "Food & Groceries";
   const price = offerType === "fixed_price" ? parseCommunityOfferPrice(fixedPrice) : undefined;
   const currency = offerType === "fixed_price" ? priceCurrency : undefined;
@@ -885,12 +896,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       refreshPrivateParcels();
       Alert.alert("Private parcel submission found",
         `Request ${requestUid}. Status: ${PARCEL_STATUS_LABELS[status] ?? "Status unavailable"}.`,
-        [{ text: "OK" }, {
-          text: "View private parcels",
-          onPress: () => {
-            if (isCurrent()) screenScroll.current?.scrollTo({ y: parcelHistoryTop.current, animated: true });
-          },
-        }]);
+        [{ text: "OK" }, parcelHistoryAction(requestUid)]);
     } catch {
       if (isCurrent()) Alert.alert("Parcel receipt unavailable", "Try Check parcel submission again.");
     } finally {
@@ -926,12 +932,6 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     const draftKey = JSON.stringify(draft);
     const attemptId = parcelSubmissionAttempts.get(draftKey) ?? newMarketplaceSubmissionAttemptId();
     parcelSubmissionAttempts.set(draftKey, attemptId);
-    const historyAction = {
-      text: "View private parcels",
-      onPress: () => {
-        if (isCurrent()) screenScroll.current?.scrollTo({ y: parcelHistoryTop.current, animated: true });
-      },
-    };
     parcelSubmissionInFlight.current = true;
     parcelAttemptRevision.current += 1;
     try {
@@ -951,13 +951,13 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         Alert.alert(
           "Private parcel already cancelled",
           `Request ${requestUid} is cancelled in My private parcels.`,
-          [{ text: "OK" }, historyAction],
+          [{ text: "OK" }, parcelHistoryAction(requestUid)],
         );
       } else {
         Alert.alert(
           "Private parcel initiated",
           `Request ${requestUid} was saved. You can check its status in My private parcels.`,
-          [{ text: "OK" }, historyAction],
+          [{ text: "OK" }, parcelHistoryAction(requestUid)],
         );
       }
     } catch {
@@ -968,7 +968,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         canUseSavedAddresses
           ? "Your draft has been kept. Use Check parcel submission to look up this request. If you retry with the same details, DROPi reuses the request reference."
           : "Your draft has been kept. If you retry with the same details on this screen, DROPi reuses the request reference. Check My private parcels before sending different details.",
-        [{ text: "OK" }, historyAction],
+        [{ text: "OK" }, parcelHistoryAction()],
       );
     } finally {
       if (isCurrent()) void utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput, { exact: true });

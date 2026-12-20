@@ -615,14 +615,24 @@ test("private parcel confirmation links the acknowledged request to its owner's 
   const submit = screen.split("async function submitParcel(")[1].split("async function cancelPrivateParcel(")[0];
   assert.match(submit, /status === "cancelled"\s*\) \{\s*Alert\.alert\(\s*"Private parcel already cancelled",\s*`Request \$\{requestUid\} is cancelled/);
   assert.match(submit, /else \{\s*Alert\.alert\(\s*"Private parcel initiated",\s*`Request \$\{requestUid\} was saved/);
-  assert.match(submit.split("} catch {")[1], /Parcel submission could not be confirmed[\s\S]*?\[\{ text: "OK" \}, historyAction\]/);
-  assert.match(submit, /text: "View private parcels"[\s\S]*?if \(isCurrent\(\)\) screenScroll\.current\?\.scrollTo\(\{ y: parcelHistoryTop\.current, animated: true \}\)/);
+  assert.match(submit.split("} catch {")[1], /Parcel submission could not be confirmed[\s\S]*?\[\{ text: "OK" \}, parcelHistoryAction\(\)\]/);
   assert.match(screen, /parcelHistoryTop\.current = event\.nativeEvent\.layout\.y;[\s\S]*?>My private parcels<\/Text>/);
   assert.match(screen, /lastParcelSubmission && isCurrentSession\(lastParcelSubmission\.token\)/);
   assert.match(screen, /ownParcels = parcelHistoryReady \? parcelsQuery\.data\.filter\(\(parcel\) => parcel\.ownerId === user\?\.id\)/);
   assert.match(screen, /recentParcel\?\.requestId === parcel\.id && recentParcel\.requestUid === parcel\.requestUid/);
   assert.match(screen, /justSubmitted && [\s\S]*?Last confirmed submission/);
   assert.doesNotMatch(submit.split("} catch {")[1], /parcelSubmissionAttempts\.delete|setLastParcelSubmission|setParcelAddresses\(null\)/);
+});
+
+test("private parcel receipt opens its reference in the current owner's history", () => {
+  const screen = source("app/p2p.tsx");
+  const action = screen.slice(screen.indexOf("function parcelHistoryAction("), screen.indexOf("const isFood ="));
+  assert.match(action, /text: requestUid \? "View this request" : "View private parcels"/);
+  assert.match(action, /if \(!accountScreenActive\.current \|\| !isCurrentSession\(token\) \|\| parcelCancellationInFlight\.current\) return;\s*changeParcelHistorySearch\(requestUid\);\s*screenScroll\.current\?\.scrollTo/);
+  for (const title of ["Private parcel submission found", "Private parcel already cancelled", "Private parcel initiated"]) {
+    const alert = screen.slice(screen.indexOf(`"${title}"`)).split("parcelHistoryAction", 2);
+    assert.match(alert[1] ?? "", /^\(requestUid\)/);
+  }
 });
 
 test("reusing one saved parcel address leaves the other field intact", () => {
