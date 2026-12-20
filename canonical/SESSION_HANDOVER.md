@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-20 — Identify the Marketplace order or B2B mission in Live Tracking (#396)
+
+The header shows the selected record's type and ID before telemetry arrives. Invalid or missing targets keep the existing selection guidance. Voice navigation can identify the **Live Tracking** heading. Check both record types, including matching numeric IDs, with existing authorized roles and isolated deliveries. On a physical Android device, check the header at increased text size and verify that the connection status stays readable.
+
 ## 2026-12-20 — Show the assigned vehicle beside delivery stops (#425, #426)
 
 In **Live Tracking → Delivery stops**, the card shows the assigned vehicle separately from the recorded mode and from **Vehicle in position update**. On a successful authorized read, Marketplace returns the validated assignment's type. B2B records its mode and shows **Vehicle assignment unavailable** while a concrete vehicle is unrecorded. The response exposes no vehicle identifier. Map points remain governed by #426.

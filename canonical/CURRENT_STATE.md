@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+**Live Tracking** identifies the selected record as **Marketplace order #…** or **B2B mission #…**, so identical numeric IDs are distinguishable. The title is accessible as a heading. Physical Android acceptance is pending in [#396](https://github.com/caliofmarian-ai/dropi-mobile/issues/396).
+
 In **Live Tracking → Delivery stops**, a successful participant read shows the recorded mode and assigned vehicle separately. Marketplace uses the validated delivery assignment. A B2B mode without a recorded vehicle displays **Vehicle assignment unavailable**. The separate position diagnostics remain unchanged. Authenticated physical Android acceptance is pending in [#425](https://github.com/caliofmarian-ai/dropi-mobile/issues/425).
 
 In **Shop → P2P → My private parcels**, the customer can find their own requests using the reference shown on the confirmation. The history distinguishes an empty filter result from an empty account history, and a confirmed receipt clears the filter. Android device acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).

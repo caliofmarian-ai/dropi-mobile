@@ -42,6 +42,14 @@ describe("live-tracking server wiring", () => {
 });
 
 describe("live-tracking client wiring", () => {
+  it("identifies which kind of delivery the participant opened", () => {
+    const screen = source("app/pilot/live-tracking.tsx");
+    const validTargetView = screen.split("const status =")[1];
+    expect(screen).toMatch(/if \(!hasTrackingTarget\) \{[\s\S]*?Tracking target not selected[\s\S]*?const status =/);
+    expect(validTargetView).toMatch(/const deliveryLabel = target === "order" \? "Marketplace order" : "B2B mission";/);
+    expect(validTargetView).toMatch(/accessibilityRole="header"[^>]*>Live Tracking<\/Text>[\s\S]*?\{deliveryLabel\} #\{deliveryId\}/);
+    expect(validTargetView).not.toContain("Delivery #{deliveryId}");
+  });
   it("loads scoped Marketplace and B2B stops separately from the live telemetry socket", () => {
     const screen = source("app/pilot/live-tracking.tsx");
     const merchantOrders = source("app/merchant/orders.tsx");

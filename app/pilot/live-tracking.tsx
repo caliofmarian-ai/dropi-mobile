@@ -159,13 +159,14 @@ export default function LiveTrackingScreen() {
 
   const status = hasLivePosition ? "LIVE" : position ? "LAST KNOWN" : connected ? "WAITING" : connecting ? "CONNECTING" : accessUnverified || accessUnavailable ? "UNAVAILABLE" : "OFFLINE";
   const statusColor = hasLivePosition ? colors.success : colors.muted;
+  const deliveryLabel = target === "order" ? "Marketplace order" : "B2B mission";
   const waitingMessage = pilotInterrupted ? "Pilot connection interrupted. Waiting for new telemetry." : null;
 
   return (
     <ScreenContainer edges={["top", "left", "right"]}>
       {/* Header */}
       <View className="px-4 pt-2 pb-3 flex-row items-center justify-between">
-        <View className="flex-row items-center">
+        <View className="flex-1 flex-row items-center pr-2">
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Go back"
@@ -174,9 +175,9 @@ export default function LiveTrackingScreen() {
           >
             <Text className="text-2xl text-primary">←</Text>
           </Pressable>
-          <View>
-            <Text className="text-lg font-bold text-foreground">Live Tracking</Text>
-            <Text className="text-xs text-muted">Delivery #{deliveryId}</Text>
+          <View className="flex-1">
+            <Text accessibilityRole="header" className="text-lg font-bold text-foreground">Live Tracking</Text>
+            <Text className="text-xs text-muted">{deliveryLabel} #{deliveryId}</Text>
           </View>
         </View>
         {/* Connection indicator */}
