@@ -559,11 +559,14 @@ export const operationsRouter = router({
         eq(participantColumn[role], viewer.id),
       )).orderBy(desc(deliveries.updatedAt), desc(deliveries.id)).limit(1);
 
-      return stops ? {
+      if (!stops) return null;
+      const assignment = readMarketplaceTransportAssignment(stops, stops.delivery ?? undefined);
+      return {
         pickup: stops.pickup?.trim() || null,
         destination: stops.destination?.trim() || null,
-        recordedDeliveryMode: readMarketplaceTransportAssignment(stops, stops.delivery ?? undefined)?.deliveryMode ?? null,
-      } : null;
+        recordedDeliveryMode: assignment?.deliveryMode ?? null,
+        recordedVehicleType: assignment?.vehicleType ?? null,
+      };
     }),
 
   myB2bTrackingStops: rbacProcedure({
@@ -594,11 +597,14 @@ export const operationsRouter = router({
         participant,
       )).limit(1);
 
-      return stops ? {
+      if (!stops) return null;
+      const { recordedDeliveryMode, vehicleType } = readB2bMissionTransport(stops.recordedDeliveryMode);
+      return {
         pickup: stops.pickup?.trim() || null,
         destination: stops.destination?.trim() || null,
-        recordedDeliveryMode: stops.recordedDeliveryMode,
-      } : null;
+        recordedDeliveryMode,
+        recordedVehicleType: vehicleType,
+      };
     }),
 
   myPilotMissions: protectedProcedure

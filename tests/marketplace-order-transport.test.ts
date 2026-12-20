@@ -60,11 +60,11 @@ describe("Marketplace tracking context", () => {
   }
 
   it.each([
-    ["customer", { orderId: 7, pilotId: 21, droneId: "Synthetic asset", status: "in_flight" }, "drone"],
-    ["merchant", null, null],
-    ["delivery_partner", { orderId: 7, pilotId: 22, droneId: "Synthetic asset", status: "in_flight" }, null],
-    ["customer", { orderId: 7, pilotId: 21, droneId: "Synthetic asset", status: "stopped" }, null],
-  ] as const)("returns only stops and validated transport for %s with delivery %j", async (role, delivery, recordedDeliveryMode) => {
+    ["customer", { orderId: 7, pilotId: 21, droneId: "Synthetic asset", status: "in_flight" }, "drone", "drone"],
+    ["merchant", null, null, null],
+    ["delivery_partner", { orderId: 7, pilotId: 22, droneId: "Synthetic asset", status: "in_flight" }, null, null],
+    ["customer", { orderId: 7, pilotId: 21, droneId: "Synthetic asset", status: "stopped" }, null, null],
+  ] as const)("returns saved stops, recorded mode and a validated vehicle type for %s with delivery %j", async (role, delivery, recordedDeliveryMode, recordedVehicleType) => {
     const orderBy = vi.fn((_first: SQL, _second: SQL) => ({
       limit: async () => [{ id: 7, status: "in_execution", pilotId: 21, pickup: " Synthetic depot ", destination: "", delivery }],
     }));
@@ -73,7 +73,7 @@ describe("Marketplace tracking context", () => {
     getDb.mockResolvedValueOnce({ select: () => ({ from: () => ({ leftJoin }) }) });
 
     await expect(trackingReader(role).myMarketplaceTrackingStops({ orderId: 7, viewerId: 11 })).resolves.toEqual({
-      pickup: "Synthetic depot", destination: null, recordedDeliveryMode,
+      pickup: "Synthetic depot", destination: null, recordedDeliveryMode, recordedVehicleType,
     });
 
     const dialect = new MySqlDialect();

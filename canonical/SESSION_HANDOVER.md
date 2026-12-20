@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Show the assigned vehicle beside delivery stops (#425, #426)
+
+In **Live Tracking → Delivery stops**, the card shows the assigned vehicle separately from the recorded mode and from **Vehicle in position update**. On a successful authorized read, Marketplace returns the validated assignment's type. B2B records its mode and shows **Vehicle assignment unavailable** while a concrete vehicle is unrecorded. The response exposes no vehicle identifier. Map points remain governed by #426.
+
+On a compatible Android build, verify the recorded Marketplace assignment and the B2B unavailable state with existing authorized roles and isolated deliveries. Check refresh, retry, and access loss with and without a recent position sample. Physical Android acceptance is pending.
+
 ## 2026-12-20 — Deliver the grouped private parcel APK through #792 (#362)
 
 The [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50586850736/artifacts/17350218566) embeds `002b14baa0de79d3368d2d328741f31af4839dcf` with #791 and #792 at app/runtime 1.0.3, target API 36. APK SHA-256 `50ff9a2c2cf06a05b6679d7882463665634093e9d3a3f314e2714526fac4d827`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50588236074/artifacts/17350483177) verifies APK v2 signature, successful installation, the displayed built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. APK archive access expires 2026-12-27 05:53:43 UTC. [Authenticated physical parcel acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/362#issuecomment-7881526865) is pending. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50586800228/job/156091738113). Railway deployed the same revision as `237e0ff8-de94-4a03-a921-a66aeb42c8aa`.

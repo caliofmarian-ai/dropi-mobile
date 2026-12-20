@@ -64,8 +64,11 @@ describe("live-tracking client wiring", () => {
     const [successfulRead, emptyState] = readAndEmptyState.split(") : (");
     for (const otherState of [beforeRead, emptyState]) {
       expect(otherState).not.toContain("Pickup, destination and fallback points unavailable");
+      expect(otherState).not.toContain("Assigned vehicle");
     }
     expect(successfulRead).toMatch(/Recorded pickup[\s\S]*?Recorded destination[\s\S]*?Recorded transport[\s\S]*?Map points[\s\S]*?Pickup, destination and fallback points unavailable/);
+    expect(stops).toMatch(/const vehicleType = data\?\.recordedVehicleType;\s*const assignedVehicleLabel = vehicleType \? DELIVERY_MODE_INFO\[vehicleType\]\?\.label : null;/);
+    expect(successfulRead).toMatch(/Assigned vehicle[\s\S]*?\{assignedVehicleLabel \?\? "Vehicle assignment unavailable"\}/);
     expect(successfulRead).not.toMatch(/position\.|STATIONS|(?:latitude|longitude)/);
     expect(screen).toMatch(/useRefreshOnForeground\(true, refresh\)/);
     expect(screen).toMatch(/isError \|\| isPaused[\s\S]*?checking[\s\S]*?data\.pickup \?\? "Pickup not recorded"/);

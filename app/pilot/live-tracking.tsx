@@ -18,6 +18,7 @@ import { useColors } from "@/hooks/use-colors";
 import { useLiveTracking } from "@/hooks/use-live-tracking";
 import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
+import { DELIVERY_MODE_INFO, type DeliveryMode } from "@/lib/marketplace-data";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
 import { b2bDeliveryModeLabel } from "@/shared/b2b-delivery-mode";
@@ -44,7 +45,11 @@ const TRACKING_STOPS_READ_OPTIONS = {
 } as const;
 
 type TrackingStopsRead = {
-  data: { pickup: string | null; destination: string | null } | null | undefined;
+  data: {
+    pickup: string | null;
+    destination: string | null;
+    recordedVehicleType?: Exclude<DeliveryMode, "multimodal"> | null;
+  } | null | undefined;
   transportLabel: string;
   isPending: boolean;
   isFetchedAfterMount: boolean;
@@ -58,6 +63,8 @@ function DeliveryTrackingStops({ data, transportLabel, isPending, isFetchedAfter
   const refresh = useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]);
   useRefreshOnForeground(true, refresh);
   const checking = isFetching || isPending || !isFetchedAfterMount;
+  const vehicleType = data?.recordedVehicleType;
+  const assignedVehicleLabel = vehicleType ? DELIVERY_MODE_INFO[vehicleType]?.label : null;
 
   return (
     <View className="w-full max-w-[360px] mb-5 rounded-2xl border border-border bg-background p-4">
@@ -87,6 +94,10 @@ function DeliveryTrackingStops({ data, transportLabel, isPending, isFetchedAfter
           <View>
             <Text className="text-xs text-muted">Recorded transport</Text>
             <Text className="text-sm text-foreground">{transportLabel}</Text>
+          </View>
+          <View>
+            <Text className="text-xs text-muted">Assigned vehicle</Text>
+            <Text className="text-sm text-foreground">{assignedVehicleLabel ?? "Vehicle assignment unavailable"}</Text>
           </View>
           <View>
             <Text className="text-xs text-muted">Map points</Text>
