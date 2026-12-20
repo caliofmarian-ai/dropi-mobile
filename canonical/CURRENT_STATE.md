@@ -6,7 +6,7 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
-In **Notifications**, tap a row to read its full title and message, including notifications already read. Opening an unread row still marks it as read. Android device acceptance and the next grouped APK are tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
+In **Notifications**, tap a row to read its full title and message, including notifications already read. Opening an unread row marks it as read and keeps the message visible while read status refreshes. Pulling to refresh or returning to the foreground starts a fresh inbox read. Android device acceptance and the next grouped APK are tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 
 Customer registration and recovery on the same account were repaired in [#520](https://github.com/caliofmarian-ai/dropi-mobile/pull/520) and [#524](https://github.com/caliofmarian-ai/dropi-mobile/pull/524). The [standalone Android build](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47365963434) for `dc39954b` passed the [Android emulator navigation test](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/47369095173). That test covers installation, login-screen navigation, registration-screen navigation and return. Physical-device acceptance remains open.
 

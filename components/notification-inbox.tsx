@@ -90,6 +90,7 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
   const { refetch: refetchUnread } = unread;
 
   const refresh = useCallback(() => {
+    setExpandedNotificationId(null);
     void refetchFeed({ cancelRefetch: false });
     void refetchUnread({ cancelRefetch: false });
   }, [refetchFeed, refetchUnread]);
@@ -97,8 +98,8 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
 
   const refreshReadStatus = async () => {
     await Promise.all([
-      utils.notifications.getNotifications.invalidate(),
-      utils.notifications.getUnreadCount.invalidate(),
+      utils.notifications.getNotifications.invalidate({ viewerId, limit: 50 }),
+      utils.notifications.getUnreadCount.invalidate({ viewerId }),
     ]);
   };
   const markAsRead = trpc.notifications.markAsRead.useMutation({ onSuccess: refreshReadStatus });
@@ -106,7 +107,9 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
   const updating = markAsRead.isPending || markAllAsRead.isPending;
   const updateFailed = markAsRead.isError || markAllAsRead.isError;
   const unavailable = !feed.isFetchNextPageError && (feed.isError || feed.isPaused);
-  const loadingInbox = !feed.isPaused && (feed.isPending || feed.isRefetching);
+  // Keep the opened message on screen when marking it read refreshes the list.
+  const syncingOpenMessage = expandedNotificationId !== null && markAsRead.isPending;
+  const loadingInbox = !feed.isPaused && (feed.isPending || (feed.isRefetching && !syncingOpenMessage));
   const notifications = !unavailable && !loadingInbox
     ? feed.data?.pages.flatMap((page) => page.notifications) ?? []
     : [];

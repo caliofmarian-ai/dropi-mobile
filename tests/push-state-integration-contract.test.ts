@@ -87,6 +87,16 @@ describe("Notification inbox integration", () => {
     expect(inbox).toContain("const disabled = openingUnread && (updating || feed.isFetchingNextPage);");
     expect(inbox).toMatch(/setExpandedNotificationId\(expanded \? null : item\.id\);\s+if \(!openingUnread\) return;\s+markAllAsRead\.reset\(\);\s+markAsRead\.mutate\(\{ viewerId, notificationId: item\.id \}\);/);
   });
+
+  it("keeps an opened notification visible during its read-status sync and clears it on a fresh inbox read", () => {
+    const inbox = source("components/notification-inbox.tsx");
+    expect(inbox).toContain("const syncingOpenMessage = expandedNotificationId !== null && markAsRead.isPending;");
+    expect(inbox).toContain("(feed.isRefetching && !syncingOpenMessage)");
+    expect(inbox).toContain("const notifications = !unavailable && !loadingInbox");
+    expect(inbox).toMatch(/const refresh = useCallback\(\(\) => \{\s+setExpandedNotificationId\(null\);\s+void refetchFeed/);
+    expect(inbox).toContain("utils.notifications.getNotifications.invalidate({ viewerId, limit: 50 })");
+    expect(inbox).toContain("utils.notifications.getUnreadCount.invalidate({ viewerId })");
+  });
 });
 
 describe("Notification preference integration", () => {
