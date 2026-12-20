@@ -178,7 +178,7 @@ test("moderation confirms public approval against the currently loaded offer", (
   assert.match(screen, /if \(!canApplyRefresh\(\)\) return;\s*setApprovalConfirmation\(null\)/);
   assert.match(screen, /if \(!isFocused \|\| !queueReady \|\| !isCurrentSession\(token\) \|\| decisionInFlight\.current\) return;\s*const block = communityOfferApprovalBlock\(listing\)/);
   assert.match(screen, /if \(!confirmingApproval\) \{\s*setApprovalConfirmation\(\{ listingId: listing\.id, queueUpdatedAt: pending\.dataUpdatedAt, token \}\);\s*return;\s*\}\s*setApprovalConfirmation\(null\);\s*void moderateListing\(listing\.id, "approve"\)/);
-  assert.match(screen, /Approving makes this offer available to eligible Marketplace buyers in its operating zone/);
+  assert.match(screen, /Approving offer #\{listing\.id\} makes it available to eligible Marketplace buyers in \{operatingZone \|\| "its operating zone"\}/);
   assert.match(screen, /confirmingApproval \? "Cancel approval" : "Reject"/);
   assert.match(screen, /confirmingApproval \? "Confirm approval" : "Approve"/);
 });

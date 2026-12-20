@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Show the recorded zone in Community Offer moderation (#364)
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, each pending card displays the operating zone recorded on the listing. The approval confirmation repeats the offer number and zone when available. Missing or blank zone evidence displays **Unavailable** on the card. The existing approval policy remains authoritative.
+
+On the grouped APK, use an existing authorized moderator and isolated pending offers. Find an offer by reference, compare the card zone with the listing, open approval confirmation and check its reference and zone. Cancel before approving. Physical Android acceptance is pending.
+
 ## 2026-12-20 — Find a pending Community Offer by seller reference (#364)
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, moderators can search the authorized pending queue by exact offer number, with or without the `#`, or by a case-insensitive title fragment. Each card shows its offer number. Changing or clearing the search dismisses approval confirmation. Refresh, evidence review and decision verification continue to use their existing contracts.
