@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Jump to the private parcel form and history (#362)
+
+**Shop → P2P** offers **Go to parcel form** and **Go to parcel history** near the top of the customer screen. Each shortcut scrolls to the existing section, leaving form values and history filters in place.
+
+On the next grouped APK, open the P2P screen on an authorized device and check both destinations at default and larger Android font sizes. With an unsent local test draft and an existing owner history filter, use both shortcuts and verify their state is preserved. No parcel submission is needed.
+
 ## 2026-12-20 — Keep the private parcel input names visible (#362)
 
 **Shop → P2P → Private parcel** displays stable labels for both addresses, the description and weight. Each editable field has a matching accessibility name. The existing per-endpoint GPS controls, saved-address selectors, validation, draft and submission behavior remain available.
