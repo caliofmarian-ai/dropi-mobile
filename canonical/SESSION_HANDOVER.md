@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Show the saved Community Offer submission time (#364)
+
+**Shop → P2P → My community offers** shows **Submitted at** using the saved offer creation time. The owner can see it on records that are still awaiting moderation and when opening a saved offer from its receipt. The policy acceptance time, moderation decision and expiry keep their separate meanings.
+
+On the next grouped APK, open an existing isolated seller's offers. Check the submission time on a pending offer and a decided offer, including after a refresh and with a different device timezone. Use existing records for this read-only check.
+
 ## 2026-12-20 — Jump to the private parcel form and history (#362)
 
 **Shop → P2P** offers **Go to parcel form** and **Go to parcel history** near the top of the customer screen. Each shortcut scrolls to the existing section, leaving form values and history filters in place.

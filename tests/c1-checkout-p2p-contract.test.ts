@@ -114,6 +114,13 @@ test("the seller history shows the policy version and acceptance time recorded o
   assert.doesNotMatch(history, /MARKETPLACE_LISTING_POLICY_VERSION|offer\.attestationData|offer\.moderationNote/);
 });
 
+test("the seller history shows the saved submission time even when moderation is pending", () => {
+  const screen = source("app/p2p.tsx");
+  const history = screen.slice(screen.indexOf("visibleOffers.map("), screen.indexOf("My private parcels</Text>"));
+  assert.match(screen, /offerHistory\.filter\(\(offer\) => offer\.ownerId === user\?\.id\)[\s\S]*?submittedAt: offer\.createdAt \? new Date\(offer\.createdAt\) : null/);
+  assert.match(history, /Submitted at: \{submittedAt && Number\.isFinite\(submittedAt\.getTime\(\)\)\s*\? submittedAt\.toLocaleString\(undefined, \{ dateStyle: "medium", timeStyle: "short" \}\)\s*: "Unavailable"\}/);
+});
+
 test("the Community Offer draft cannot change while the submission awaits a result", () => {
   const screen = source("app/p2p.tsx");
   const form = screen.slice(screen.indexOf(">Community offer</Text>"), screen.indexOf(">My community offers</Text>"));

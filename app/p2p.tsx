@@ -475,6 +475,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     offer,
     canClose: offer.status === "pending_review" || offer.status === "approved",
     expiry: communityOfferHistoryExpiry(offer.expiresAt, expiryClock),
+    submittedAt: offer.createdAt ? new Date(offer.createdAt) : null,
     decisionAt: offer.moderatedAt && (offer.status === "approved" || offer.status === "rejected")
       ? new Date(offer.moderatedAt)
       : null,
@@ -1539,7 +1540,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             {viewedOfferId === null ? "No community offers yet." : "This offer is unavailable in your history."}
           </Text>
         ) : null}
-        {visibleOffers.map(({ offer, canClose, expiry, decisionAt, attestedAt }) => (
+        {visibleOffers.map(({ offer, canClose, expiry, submittedAt, decisionAt, attestedAt }) => (
           <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}>
             <Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text>
             <Text className="mt-1 text-sm font-semibold text-primary">
@@ -1550,6 +1551,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             </Text>
             <Text className="mt-1 text-sm text-foreground">
               Item condition: {communityOfferConditionLabel(offer.itemCondition)}
+            </Text>
+            <Text style={{ color: colors.muted, marginTop: 4 }}>
+              Submitted at: {submittedAt && Number.isFinite(submittedAt.getTime())
+                ? submittedAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+                : "Unavailable"}
             </Text>
             <Text style={{ color: colors.muted, marginTop: 4 }}>
               Accepted policy version: {offer.policyVersion?.trim() || "Unavailable"}
