@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Open notification preferences from Profile (#103)
+
+The **Notification preferences** row in **Profile** opens the same account preferences used by the inbox settings control. The Profile row omits the previous static enabled label. Demo and phantom profiles omit the shortcut.
+
+On the next grouped APK, use an existing personal test account to open preferences from Profile and the inbox. Compare the saved category values, return to Profile, and verify the Profile link is absent in demo and phantom sessions. This read-only check needs no push sends or preference changes.
+
 ## 2026-12-20 — Return from the tracking position to delivery stops (#396)
 
 **Back to delivery stops** appears after the position or connection message when the current viewer's stops card is rendered. The button scrolls to the top of the existing tracking screen. Both navigation directions use the same screen and preserve the tracking and data-read states.

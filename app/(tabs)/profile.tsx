@@ -232,10 +232,16 @@ export default function ProfileScreen() {
             <Text className="text-sm text-foreground">Privacy & Data Use</Text>
             <Text className="text-primary text-xs font-medium">→</Text>
           </TouchableOpacity>
-          <TouchableOpacity className="px-4 py-3.5 border-b border-border flex-row justify-between items-center">
-            <Text className="text-sm text-foreground">Notifications</Text>
-            <Text className="text-muted text-xs">Enabled</Text>
-          </TouchableOpacity>
+          {token && !isDemo && !isPhantom && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              className="min-h-11 px-4 py-3.5 border-b border-border flex-row justify-between items-center"
+              onPress={() => router.push("/notifications/preferences")}
+            >
+              <Text className="text-sm text-foreground">Notification preferences</Text>
+              <Text accessible={false} className="text-primary text-xs font-medium">→</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity className="px-4 py-3.5 border-b border-border flex-row justify-between items-center">
             <Text className="text-sm text-foreground">Language</Text>
             <Text className="text-muted text-xs">English</Text>
