@@ -51,6 +51,7 @@ type TrackingStopsRead = {
     recordedVehicleType?: Exclude<DeliveryMode, "multimodal"> | null;
   } | null | undefined;
   transportLabel: string;
+  dataUpdatedAt: number;
   isPending: boolean;
   isFetchedAfterMount: boolean;
   isFetching: boolean;
@@ -59,7 +60,7 @@ type TrackingStopsRead = {
   refetch: (options: { cancelRefetch: false }) => Promise<unknown>;
 };
 
-function DeliveryTrackingStops({ data, transportLabel, isPending, isFetchedAfterMount, isFetching, isError, isPaused, refetch }: TrackingStopsRead) {
+function DeliveryTrackingStops({ data, transportLabel, dataUpdatedAt, isPending, isFetchedAfterMount, isFetching, isError, isPaused, refetch }: TrackingStopsRead) {
   const refresh = useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]);
   useRefreshOnForeground(true, refresh);
   const checking = isFetching || isPending || !isFetchedAfterMount;
@@ -83,6 +84,9 @@ function DeliveryTrackingStops({ data, transportLabel, isPending, isFetchedAfter
         <Text accessibilityLiveRegion="polite" className="mt-2 text-sm text-muted">Checking delivery stops…</Text>
       ) : data ? (
         <View className="gap-3 mt-3">
+          {dataUpdatedAt > 0 && (
+            <Text className="text-xs text-muted">Stops checked {new Date(dataUpdatedAt).toLocaleString()}</Text>
+          )}
           <View>
             <Text className="text-xs text-muted">Recorded pickup</Text>
             <Text className="text-sm text-foreground">{data.pickup ?? "Pickup not recorded"}</Text>
