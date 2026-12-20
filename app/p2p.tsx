@@ -1127,6 +1127,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   }
 
   const inputStyle = { backgroundColor: colors.background, color: colors.foreground, borderRadius: 10, padding: 12, marginTop: 8 } as const;
+  const parcelLabelStyle = { color: colors.foreground, fontWeight: "600", marginTop: 12 } as const;
+  const parcelInputStyle = { ...inputStyle, marginTop: 4 };
 
   return (
     <ScreenContainer edges={["top", "left", "right"]}>
@@ -1612,7 +1614,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               Enter the address first. Attach your current location only if you are at that address.
             </Text>
           )}
-          <TextInput editable={!createParcel.isPending} value={pickupAddress} onChangeText={(value) => editParcelAddress("pickupAddress", value)} placeholder="Pickup address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
+          <Text style={parcelLabelStyle}>Pickup address</Text>
+          <TextInput accessibilityLabel="Pickup address" editable={!createParcel.isPending}
+            value={pickupAddress} onChangeText={(value) => editParcelAddress("pickupAddress", value)}
+            multiline style={{ ...parcelInputStyle, minHeight: 60 }} />
           {pickupAddressTooLong && (
             <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontSize: 12, marginTop: 4 }}>
               Pickup address must be {PRIVATE_PARCEL_ADDRESS_MAX_LENGTH} characters or fewer.
@@ -1624,7 +1629,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               disabled={createParcel.isPending} allowLocation={canAttachParcelLocation} draftAddress={pickupAddress} draftLocation={parcelDraft.pickupLocation}
               onUse={(address, location) => editParcelAddress("pickupAddress", address, { location })} />
           )}
-          <TextInput editable={!createParcel.isPending} value={deliveryAddress} onChangeText={(value) => editParcelAddress("deliveryAddress", value)} placeholder="Delivery address" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
+          <Text style={parcelLabelStyle}>Delivery address</Text>
+          <TextInput accessibilityLabel="Delivery address" editable={!createParcel.isPending}
+            value={deliveryAddress} onChangeText={(value) => editParcelAddress("deliveryAddress", value)}
+            multiline style={{ ...parcelInputStyle, minHeight: 60 }} />
           {deliveryAddressTooLong && (
             <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontSize: 12, marginTop: 4 }}>
               Delivery address must be {PRIVATE_PARCEL_ADDRESS_MAX_LENGTH} characters or fewer.
@@ -1636,15 +1644,19 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               disabled={createParcel.isPending} allowLocation={canAttachParcelLocation} draftAddress={deliveryAddress} draftLocation={parcelDraft.deliveryLocation}
               onUse={(address, location) => editParcelAddress("deliveryAddress", address, { location })} />
           )}
-          <TextInput editable={!createParcel.isPending} value={packageDescription} onChangeText={setPackageDescription} placeholder="Package description" placeholderTextColor={colors.muted} multiline style={{ ...inputStyle, minHeight: 60 }} />
+          <Text style={parcelLabelStyle}>Package description</Text>
+          <TextInput accessibilityLabel="Package description" editable={!createParcel.isPending}
+            value={packageDescription} onChangeText={setPackageDescription}
+            multiline style={{ ...parcelInputStyle, minHeight: 60 }} />
           {parcelDescriptionTooLong && (
             <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontSize: 12, marginTop: 4 }}>
               Package description must be {PRIVATE_PARCEL_DESCRIPTION_MAX_LENGTH} characters or fewer.
             </Text>
           )}
+          <Text style={parcelLabelStyle}>Weight in grams</Text>
           <TextInput accessibilityLabel="Weight in grams" editable={!createParcel.isPending}
-            value={weightGrams} onChangeText={setWeightGrams} placeholder="Weight in grams"
-            placeholderTextColor={colors.muted} keyboardType="number-pad" style={inputStyle} />
+            value={weightGrams} onChangeText={setWeightGrams}
+            keyboardType="number-pad" style={parcelInputStyle} />
           <Text accessibilityLiveRegion="polite"
             style={{ color: hasInvalidParcelWeight ? colors.error : colors.muted, fontSize: 12, marginTop: 4 }}>
             {hasInvalidParcelWeight ? "Invalid weight. " : ""}{PARCEL_WEIGHT_GUIDANCE}

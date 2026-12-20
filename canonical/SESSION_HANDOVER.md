@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Keep the private parcel input names visible (#362)
+
+**Shop → P2P → Private parcel** displays stable labels for both addresses, the description and weight. Each editable field has a matching accessibility name. The existing per-endpoint GPS controls, saved-address selectors, validation, draft and submission behavior remain available.
+
+On the next grouped APK, use an unsent local test draft and verify the four labels while empty and populated, saved address reuse on either endpoint, field names in TalkBack and the required-field and weight feedback. No parcel submission is needed.
+
 ## 2026-12-20 — Show seller policy acknowledgement evidence in Community Offer history (#364)
 
 **My community offers** shows the recorded policy version and acceptance time from each owner history row. The time is the saved instant formatted for the device. Historical rows with a missing version or an invalid or absent timestamp show **Unavailable** for the affected field. The submission receipt from #800 opens the same history card.

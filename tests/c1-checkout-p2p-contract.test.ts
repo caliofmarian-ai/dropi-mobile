@@ -562,6 +562,23 @@ test("private parcel history filters only confirmed owner rows by request refere
   assert.equal((screen.match(/changeParcelHistorySearch\(""\);\s*(?:setLastParcelSubmission|parcelSubmissionAttempts\.delete)/g) ?? []).length, 2);
 });
 
+test("private parcel fields keep their visible and accessible names after entry", () => {
+  const screen = source("app/p2p.tsx");
+  const form = screen.slice(screen.indexOf(">Private parcel</Text>"), screen.indexOf(">My private parcels</Text>"));
+  const fields = [
+    ["Pickup address", "pickupAddress"],
+    ["Delivery address", "deliveryAddress"],
+    ["Package description", "packageDescription"],
+    ["Weight in grams", "weightGrams"],
+  ];
+  for (const [label, value] of fields) {
+    const pair = new RegExp(
+      '>' + label + '</Text>\\s*<TextInput accessibilityLabel="' + label + '"[^>]*?value=\\{' + value + '\\}',
+    );
+    assert.match(form, pair);
+  }
+});
+
 test("private parcel submission protects the draft during one outstanding request and refreshes owner history", () => {
   const screen = source("app/p2p.tsx");
   const submit = screen.split("async function submitParcel(")[1].split("async function cancelPrivateParcel(")[0];
@@ -573,7 +590,7 @@ test("private parcel submission protects the draft during one outstanding reques
   assert.match(screen, /parcelSubmissionAttempts = useMemo\(\(\) => new Map<string, string>\(\), \[token\]\)/);
   assert.match(submit, /catch \{\s*if \(!isCurrent\(\)\) return;\s*if \(canUseSavedAddresses\) setUnconfirmedParcel\(\{ attemptId, token \}\);\s*Alert\.alert\(\s*"Parcel submission could not be confirmed"[\s\S]*?Check My private parcels before sending different details/);
   assert.match(submit, /finally \{\s*if \(isCurrent\(\)\) void utils\.p2p\.myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\);\s*parcelSubmissionInFlight.current = false/);
-  assert.match(screen, /editable=\{!createParcel\.isPending\} value=\{pickupAddress\}/);
+  assert.match(screen, /editable=\{!createParcel\.isPending\}\s+value=\{pickupAddress\}/);
   assert.match(screen, /const parcelWeight = parsePrivateParcelWeightGrams\(weightGrams\)/);
   assert.match(submit, /if \(parcelWeight === undefined\)[\s\S]*?Invalid weight[\s\S]*?weightGrams: parcelWeight[\s\S]*?createParcel\.mutateAsync/);
   assert.match(screen, /const parcelWeightMissing = weightGrams\.trim\(\)\.length === 0/);
