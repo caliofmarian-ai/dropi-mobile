@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-20 — Show when delivery stops were checked (#426)
+
+**Live Tracking → Delivery stops** displays the device-local time of the last successful authorized stops read while those stops are visible. A new successful refresh updates the time. Checking, failed, empty and unavailable states omit it. The time describes the read, and the position update keeps its own timestamp. Verify both established order and mission entry points with isolated authorized records.
+
 ## 2026-12-20 — Deliver the grouped Live Tracking APK through #795 (#396, #425)
 
 The [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50592172499/artifacts/17352723232) embeds `ec8a570d0df6826a11b14fe70a96b350f6d0f5f4` with #794 and #795 at app/runtime 1.0.3, target API 36. APK SHA-256 `0668a9eb9b773a6d76b7c48a168f9e077322da19287552e92c3c204eb71804a9`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50593954108/artifacts/17352084526) verifies APK v2 signature, successful installation, the displayed built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. APK archive access expires 2026-12-27 06:59:21 UTC. [Authenticated physical Live Tracking acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/396#issuecomment-7882321392) is pending. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50592126158/job/156108140117). Railway deployed the same revision as `8f15f865-2c67-4050-afb8-5727c4b504f2`.
