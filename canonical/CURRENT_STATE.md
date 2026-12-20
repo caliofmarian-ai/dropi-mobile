@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Shop → P2P → My private parcels**, the reference field and its text stay available during refresh and retry in the current session. Parcel cards and actions still wait for a fresh owner-scoped result. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
+
 In **Shop → P2P → My community offers**, refreshing the list keeps the search field and its text in place while the existing loading or retry state hides the offer cards. Opening an exact receipt still shows the corresponding record without the search field. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
 
 In **Shop → P2P → Private parcel**, each saved address choice shows its label and full address before selection. Android accessibility reads both together and indicates the selected row. The existing per-endpoint confirmation still applies the address only to the draft. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).

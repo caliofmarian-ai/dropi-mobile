@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-20 — Keep private parcel reference search available during refresh (#362)
+
+In **Shop → P2P → My private parcels**, a reference search stays mounted above loading and retry feedback for the current session. Use an existing isolated personal account to check refresh, failed read, retry, clear and an exact receipt link. Switching to another account must hide the previous reference and load only the new account’s history. No parcel submission or cancellation is needed.
+
 ## 2026-12-20 — Keep seller history search available during refresh (#364)
 
 In **Shop → P2P → My community offers**, refreshing or retrying keeps the seller’s search field and text while awaiting the fresh account-scoped result. Only the existing fresh-result path renders offer cards or closure actions. On authorized Android, focus the search, refresh, check text and keyboard focus, retry a failed read, clear the filter and open an existing isolated receipt.

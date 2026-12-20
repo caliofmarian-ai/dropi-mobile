@@ -401,6 +401,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const parcelHistoryChecking = !parcelHistoryReadOnOpen || parcelsQuery.isPending || parcelsQuery.isFetching;
   const parcelHistoryReady = isFocused && parcelsQuery.isSuccess && !parcelHistoryUnavailable && !parcelHistoryChecking;
   const ownParcels = parcelHistoryReady ? parcelsQuery.data.filter((parcel) => parcel.ownerId === user?.id) : [];
+  // Keep the search mounted while a fresh read temporarily hides the parcel cards.
+  const showParcelSearch = token !== null && isCurrentSession(token) && (
+    !!parcelHistorySearch || !!parcelsQuery.data?.some(({ ownerId }) => ownerId === user?.id)
+  );
   const parcelReference = parcelHistorySearch.trim().toUpperCase();
   const visibleParcels = parcelReference
     ? ownParcels.filter((parcel) => parcel.requestUid?.toUpperCase().includes(parcelReference))
@@ -1773,18 +1777,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             </TouchableOpacity>
           )}
         </View>
-        {parcelHistoryChecking && !parcelHistoryUnavailable && (
-          <ActivityIndicator accessibilityLabel="Checking private parcels" color={colors.primary} />
-        )}
-        {parcelHistoryUnavailable && (
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>
-            {token === null ? "Sign in to see private parcels." : "Private parcels could not be loaded."}
-          </Text>
-        )}
-        {parcelHistoryReady && ownParcels.length === 0 && (
-          <Text style={{ color: colors.muted }}>No private parcels yet.</Text>
-        )}
-        {parcelHistoryReady && ownParcels.length > 0 && (
+        {showParcelSearch && (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
             <TextInput
               accessibilityLabel="Search private parcels by reference"
@@ -1809,6 +1802,17 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               </TouchableOpacity>
             )}
           </View>
+        )}
+        {parcelHistoryChecking && !parcelHistoryUnavailable && (
+          <ActivityIndicator accessibilityLabel="Checking private parcels" color={colors.primary} />
+        )}
+        {parcelHistoryUnavailable && (
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>
+            {token === null ? "Sign in to see private parcels." : "Private parcels could not be loaded."}
+          </Text>
+        )}
+        {parcelHistoryReady && ownParcels.length === 0 && (
+          <Text style={{ color: colors.muted }}>No private parcels yet.</Text>
         )}
         {parcelHistoryReady && ownParcels.length > 0 && visibleParcels.length === 0 && (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>No private parcels match this reference.</Text>
