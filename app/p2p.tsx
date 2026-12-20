@@ -483,6 +483,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     attestedAt: offer.attestedAt ? new Date(offer.attestedAt) : null,
   }));
   const viewedOfferId = viewedOffer && isCurrentSession(viewedOffer.token) ? viewedOffer.listingId : null;
+  // Keep the search mounted while a fresh read temporarily hides the offer cards.
+  const showOfferSearch = viewedOfferId === null && (
+    !!offerHistorySearch || !!offersQuery.data?.some(({ ownerId }) => ownerId === user?.id)
+  );
   const offerSearch = offerHistorySearch.trim().toLowerCase();
   const offerReference = /^(?:offer\s+)?#?(\d+)$/.exec(offerSearch)?.[1];
   const visibleOffers = viewedOfferId !== null
@@ -1542,7 +1546,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             </TouchableOpacity>
           </View>
         )}
-        {viewedOfferId === null && offerHistoryReady && ownOffers.length > 0 && (
+        {showOfferSearch && (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
             <TextInput
               accessibilityLabel="Search my community offers by number or title"

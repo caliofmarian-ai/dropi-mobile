@@ -112,7 +112,9 @@ test("the seller can search their offer history without filtering receipt lookup
   assert.match(state, /offerHistorySearch\.trim\(\)\.toLowerCase\(\)/);
   assert.match(state, /viewedOfferId !== null\s*\? ownOffers\.filter\(\(\{ offer \}\) => offer\.id === viewedOfferId\)/);
   assert.match(state, /String\(offer\.id\) === offerReference[\s\S]*?offer\.title\.toLowerCase\(\)\.includes\(offerSearch\)/);
-  assert.match(history, /viewedOfferId === null && offerHistoryReady && ownOffers\.length > 0[\s\S]*?Search my community offers by number or title/);
+  assert.match(state, /const showOfferSearch = viewedOfferId === null && \(\s*!!offerHistorySearch \|\| !!offersQuery\.data\?\.some\(\(\{ ownerId \}\) => ownerId === user\?\.id\)/);
+  assert.match(history, /\{showOfferSearch && \([\s\S]*?Search my community offers by number or title/);
+  assert.match(screen, /const offerHistory = offerHistoryReady \? offersQuery\.data : \[\];/);
   assert.match(history, /viewedOfferId === null && offerSearch && ownOffers\.length > 0\s*\? "No community offers match your search\."\s*: viewedOfferId === null \? "No community offers yet\."/);
   assert.match(screen, /function changeOfferHistorySearch\(value: string\) \{\s*setOfferToClose\(null\);\s*setOfferHistorySearch\(value\);/);
 });
