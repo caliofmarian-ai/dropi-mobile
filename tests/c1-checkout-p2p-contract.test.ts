@@ -159,6 +159,13 @@ test("moderators can find an authorized pending offer by reference or title with
   assert.match(screen, /\{visibleOffers\.map\(\(listing\)[\s\S]*?Offer #\{listing\.id\}/);
 });
 
+test("moderators see the recorded operating zone and offer reference before approving", () => {
+  const screen = source("app/admin/p2p-moderation.tsx");
+  assert.match(screen, /const operatingZone = listing\.zone\?\.trim\(\);/);
+  assert.match(screen, /Operating zone: \{operatingZone \|\| "Unavailable"\}/);
+  assert.match(screen, /\{confirmingApproval && \([\s\S]*?Approving offer #\{listing\.id\}[\s\S]*?eligible Marketplace buyers in \{operatingZone \|\| "its operating zone"\}/);
+});
+
 test("moderation controls stay locked until an uncertain decision has been checked", () => {
   const screen = source("app/admin/p2p-moderation.tsx");
   const decision = screen.slice(screen.indexOf("async function moderateListing("), screen.indexOf("  return (\n    <ScreenContainer", screen.indexOf("async function moderateListing(")));

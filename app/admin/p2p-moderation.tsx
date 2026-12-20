@@ -407,6 +407,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
 
         {visibleOffers.map((listing) => {
           const images = Array.isArray(listing.imageUrls) ? listing.imageUrls : [];
+          const operatingZone = listing.zone?.trim();
           const recordedPrice = listing.offerType === "fixed_price"
             ? formatStoredCommunityOfferPrice(listing.fixedPrice, listing.currency)
             : undefined;
@@ -429,6 +430,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
             <View key={listing.id} style={{ backgroundColor: colors.surface, borderWidth: 0.5, borderColor: colors.border, borderRadius: 14, padding: 14, marginTop: 14 }}>
               <Text style={{ color: colors.foreground, fontWeight: "800", fontSize: 17 }}>{listing.title}</Text>
               <Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>Offer #{listing.id}</Text>
+              <Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>Operating zone: {operatingZone || "Unavailable"}</Text>
               <Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>{listing.offerType.replace("_", " ")} · {listing.category || "LEGACY / UNCLASSIFIED"} · {listing.itemCondition || "condition missing"}</Text>
               {listing.offerType === "fixed_price" && (
                 <Text style={{ color: colors.foreground, fontWeight: "600", marginTop: 4 }}>
@@ -506,7 +508,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
 
               {confirmingApproval && (
                 <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground, marginTop: 12 }}>
-                  Approving makes this offer available to eligible Marketplace buyers in its operating zone.
+                  Approving offer #{listing.id} makes it available to eligible Marketplace buyers in {operatingZone || "its operating zone"}.
                 </Text>
               )}
 
