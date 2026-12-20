@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Find a private parcel by its receipt reference (#362)
+
+In **Shop → P2P → My private parcels**, the customer can paste a request reference or enter a fragment to find a previously confirmed private parcel. The search uses only the signed-in owner's freshly loaded requests. Changing or clearing search closes row details and dismisses pending row confirmations. A confirmed receipt clears the filter so the new or recovered request can be found.
+
+On the next grouped APK, use the existing authorized customer and isolated history. Check exact and partial references, case-insensitive input, no match, clear and an empty or unavailable history. Open details, then change the filter and check that open details and confirmations are dismissed. Physical Android acceptance is pending.
+
 ## 2026-12-20 — Deliver the grouped moderation APK through #789 (#364)
 
 The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50576360039/artifacts/17345784340) embeds `fb92ae2cff6ae5b3db90518d9055be29d1bd0fce` and includes #788 and #789 at app/runtime 1.0.3, target API 36. APK SHA-256 `861b53b1851237e9bcf89951f3de15e5e42b6aeb25c83d16011e3b7ee55dab05`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50577817107/artifacts/17345674809) verifies APK v2 signature, successful installation, the displayed built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. APK archive access expires 2026-12-27 03:52:11 UTC. [Authenticated physical moderation acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/364#issuecomment-7880094437) is pending. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50576311353/job/156059378990). Railway deployed the same revision as `dcefb3fb-feed-47fa-95cc-0ce00b3489c6`.

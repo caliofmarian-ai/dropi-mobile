@@ -304,6 +304,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   ].filter(Boolean);
   const [addressReplacement, setAddressReplacement] = useState<{ requestId: number; field?: ParcelAddressField; withLocation: boolean; pointChange?: "replace" | "remove" } | null>(null);
   const [expandedParcelId, setExpandedParcelId] = useState<number | null>(null);
+  const [parcelHistorySearch, setParcelHistorySearch] = useState("");
   const [lastParcelSubmission, setLastParcelSubmission] = useState<{
     requestId: number;
     requestUid: string;
@@ -397,6 +398,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const parcelHistoryChecking = !parcelHistoryReadOnOpen || parcelsQuery.isPending || parcelsQuery.isFetching;
   const parcelHistoryReady = isFocused && parcelsQuery.isSuccess && !parcelHistoryUnavailable && !parcelHistoryChecking;
   const ownParcels = parcelHistoryReady ? parcelsQuery.data.filter((parcel) => parcel.ownerId === user?.id) : [];
+  const parcelReference = parcelHistorySearch.trim().toUpperCase();
+  const visibleParcels = parcelReference
+    ? ownParcels.filter((parcel) => parcel.requestUid?.toUpperCase().includes(parcelReference))
+    : ownParcels;
   const recentParcel = lastParcelSubmission && isCurrentSession(lastParcelSubmission.token) ? lastParcelSubmission : null;
 
   useEffect(() => {
@@ -427,6 +432,13 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const parcelSubmissionAttempts = useMemo(() => new Map<string, string>(), [token]);
   const parcelCancellationInFlight = useRef(false);
   const [cancellingParcelId, setCancellingParcelId] = useState<number | null>(null);
+  function changeParcelHistorySearch(value: string) {
+    if (parcelCancellationInFlight.current) return;
+    setParcelToCancel(null);
+    setAddressReplacement(null);
+    setExpandedParcelId(null);
+    setParcelHistorySearch(value);
+  }
   const isFood = category === "Food & Groceries";
   const price = offerType === "fixed_price" ? parseCommunityOfferPrice(fixedPrice) : undefined;
   const currency = offerType === "fixed_price" ? priceCurrency : undefined;
@@ -865,6 +877,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           : "Check again or review My private parcels before sending another request.");
       }
       const { requestId, requestUid, status } = receipt;
+      changeParcelHistorySearch("");
       setLastParcelSubmission({ requestId, requestUid, token });
       setUnconfirmedParcel(null);
       setStoredParcelCheckToken(null);
@@ -926,6 +939,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       if (!isCurrent()) return;
       if (parcelAttemptKey) void finishMarketplaceSubmissionAttempt(parcelAttemptKey, attemptId).catch(() => undefined);
       setStoredParcelCheckToken(null);
+      changeParcelHistorySearch("");
       parcelSubmissionAttempts.delete(draftKey);
       setLastParcelSubmission({ requestId, requestUid, token });
       setParcelAddresses(null);
@@ -1638,7 +1652,36 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         {parcelHistoryReady && ownParcels.length === 0 && (
           <Text style={{ color: colors.muted }}>No private parcels yet.</Text>
         )}
-        {ownParcels.map((parcel) => {
+        {parcelHistoryReady && ownParcels.length > 0 && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
+            <TextInput
+              accessibilityLabel="Search private parcels by reference"
+              placeholder="Request reference"
+              placeholderTextColor={colors.muted}
+              value={parcelHistorySearch}
+              onChangeText={changeParcelHistorySearch}
+              editable={cancellingParcelId === null}
+              autoCapitalize="characters"
+              returnKeyType="search"
+              style={[inputStyle, { flex: 1 }]}
+            />
+            {!!parcelHistorySearch && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Clear parcel reference search"
+                disabled={cancellingParcelId !== null}
+                onPress={() => changeParcelHistorySearch("")}
+                style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}
+              >
+                <Text style={{ color: colors.primary, fontWeight: "600" }}>Clear</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+        {parcelHistoryReady && ownParcels.length > 0 && visibleParcels.length === 0 && (
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>No private parcels match this reference.</Text>
+        )}
+        {visibleParcels.map((parcel) => {
           const justSubmitted = recentParcel?.requestId === parcel.id && recentParcel.requestUid === parcel.requestUid;
           const expanded = expandedParcelId === parcel.id;
           const pickupPoint = expanded ? getReusableParcelPoints(parcel, "pickupAddress")?.pickupLocation : undefined;
