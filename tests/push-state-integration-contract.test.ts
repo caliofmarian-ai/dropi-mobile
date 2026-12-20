@@ -76,6 +76,17 @@ describe("Notification inbox integration", () => {
     expect(inbox).toContain("Load older notifications");
     expect(inbox).toContain("No notifications yet");
   });
+
+  it("can disclose the complete message even after it was read", () => {
+    const inbox = source("components/notification-inbox.tsx");
+    expect(inbox).toContain("accessibilityState={{ expanded, disabled }}");
+    expect(inbox).toContain("numberOfLines={expanded ? undefined : 1}");
+    expect(inbox).toContain("numberOfLines={expanded ? undefined : 2}");
+    expect(inbox).toContain("extraData={expandedNotificationId}");
+    expect(inbox).toContain("const openingUnread = !expanded && !item.isRead;");
+    expect(inbox).toContain("const disabled = openingUnread && (updating || feed.isFetchingNextPage);");
+    expect(inbox).toMatch(/setExpandedNotificationId\(expanded \? null : item\.id\);\s+if \(!openingUnread\) return;\s+markAllAsRead\.reset\(\);\s+markAsRead\.mutate\(\{ viewerId, notificationId: item\.id \}\);/);
+  });
 });
 
 describe("Notification preference integration", () => {

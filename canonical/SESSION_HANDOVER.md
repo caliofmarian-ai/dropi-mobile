@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Show the full text of an inbox notification (#103)
+
+In **Notifications**, both the tab and standalone inbox expand a row to show the full title and message. Tap again to collapse. Opening an unread notification uses the existing mark-as-read mutation for that account. Reopening a read notification and collapsing a row require no mutation. The order link remains available when the existing role and saved order reference permit it.
+
+On the next grouped APK, use an existing authorized test account with isolated long read and unread notifications. Verify the complete text, collapse, the unread count after marking one read, and the existing order link. Physical Android acceptance is pending.
+
 ## 2026-12-20 — Deliver the grouped standalone APK through #783 (#103)
 
 The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50559978983/artifacts/17339241943) embeds `a3c39006925b8d5b6ac200132a8e34a7b4df00b0` and includes #782 and #783 at app/runtime 1.0.3, target API 36. APK SHA-256 `6979172e086a6d3d7526e650fced03ef8c4ffcc65b3002419478a4e4e8b7306a`. Archive SHA-256 `6554d467cb950e988c0d007b80b5ad2d5536db71cc5c43bbeca855afa0dfd0f8`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50561505350/artifacts/17339377937) verifies APK v2 signature, installation, displayed built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. APK archive access expires at 2026-12-27 00:49:57 UTC. [Authenticated physical acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7877819796) remains open. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50559905614/job/156007846993). Railway deployed the same revision as `6123f973-4df3-4002-b1c2-9b192d1e3b57`. The public read-only health check returned HTTP 200 at 00:51:25 UTC.

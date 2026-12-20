@@ -1,4 +1,4 @@
-import { type ComponentProps, useCallback } from "react";
+import { type ComponentProps, useCallback, useState } from "react";
 import { useIsFocused } from "@react-navigation/native";
 import type { inferRouterOutputs } from "@trpc/server";
 import { Text, View, FlatList, Pressable, RefreshControl } from "react-native";
@@ -80,6 +80,7 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
   const colors = useColors();
   const router = useRouter();
   const utils = trpc.useUtils();
+  const [expandedNotificationId, setExpandedNotificationId] = useState<number | null>(null);
   const feed = trpc.notifications.getNotifications.useInfiniteQuery({ viewerId, limit: 50 }, {
     ...readOptions,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
@@ -114,6 +115,9 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
   const renderNotification = ({ item }: { item: InboxNotification }) => {
     const categoryInfo = CATEGORY_ICONS[item.category] || CATEGORY_ICONS.general;
     const orderLink = getMarketplaceNotificationLink(item, role);
+    const expanded = item.id === expandedNotificationId;
+    const openingUnread = !expanded && !item.isRead;
+    const disabled = openingUnread && (updating || feed.isFetchingNextPage);
     return (
       <View style={{
         borderBottomWidth: 0.5,
@@ -122,9 +126,13 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
       }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityHint={item.isRead ? undefined : "Marks this notification as read"}
-          disabled={updating || feed.isFetchingNextPage || item.isRead}
+          accessibilityState={{ expanded, disabled }}
+          accessibilityHint={expanded ? "Collapses the message"
+            : item.isRead ? "Shows the full message" : "Shows the full message and marks it as read"}
+          disabled={disabled}
           onPress={() => {
+            setExpandedNotificationId(expanded ? null : item.id);
+            if (!openingUnread) return;
             markAllAsRead.reset();
             markAsRead.mutate({ viewerId, notificationId: item.id });
           }}
@@ -152,7 +160,7 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
               <Text
                 className="text-foreground font-semibold text-sm"
                 style={{ flex: 1 }}
-                numberOfLines={1}
+                numberOfLines={expanded ? undefined : 1}
               >
                 {item.title}
               </Text>
@@ -160,7 +168,7 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
                 {formatTimeAgo(item.createdAt)}
               </Text>
             </View>
-            <Text className="text-muted text-xs mt-1" numberOfLines={2}>
+            <Text className="text-muted text-xs mt-1" numberOfLines={expanded ? undefined : 2}>
               {item.body}
             </Text>
             {!item.isRead && (
@@ -174,6 +182,12 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
                 backgroundColor: colors.primary,
               }} />
             )}
+          </View>
+          <View
+            accessible={false}
+            style={{ marginLeft: 8, justifyContent: "center", transform: [{ rotate: expanded ? "90deg" : "0deg" }] }}
+          >
+            <IconSymbol name="chevron.right" size={16} color={colors.muted} />
           </View>
         </Pressable>
         {orderLink && (
@@ -240,6 +254,7 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
       )}
       <FlatList
         data={notifications}
+        extraData={expandedNotificationId}
         keyExtractor={(item) => item.id.toString()}
         renderItem={renderNotification}
         refreshControl={<RefreshControl refreshing={feed.isRefetching} onRefresh={refresh} tintColor={colors.primary} />}
