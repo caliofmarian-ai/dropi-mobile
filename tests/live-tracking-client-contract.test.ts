@@ -194,6 +194,9 @@ describe("live-tracking client wiring", () => {
     const text = source("app/pilot/live-tracking.tsx");
     expect(text).toContain("Active Delivery Position");
     expect(text).toContain("Last Known Delivery Position");
+    expect(text).toContain('hasLivePosition ? "live position details" : "last known position details"');
+    expect(text).toMatch(/Position recorded at[\s\S]*?new Date\(position.timestamp\).toLocaleString\(\)/);
+    expect(text).toMatch(/showDiagnostics \? `Hide \$\{positionDetails\}` : `Show \$\{positionDetails\}`/);
     expect(text).toContain('hasLivePosition ? "LIVE" : position ? "LAST KNOWN"');
     expect(text).toContain("Waiting for a new position update.");
     expect(text).toContain('position.vehicleType || "Unavailable"');

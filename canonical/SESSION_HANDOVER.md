@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-20 — Identify the recorded position and its diagnostics (#396)
+
+In **Live Tracking**, **Position recorded at** describes the timestamp attached to the shown telemetry sample. The diagnostics control changes from **Show live position details** to **Show last known position details** when fresh telemetry is no longer available. This is separate from **Stops checked** under **Delivery stops**. Verify the transition with existing authorized roles, an isolated delivery and compatible Android. Physical evidence remains open.
+
 ## 2026-12-20 — Show when delivery stops were checked (#426)
 
 **Live Tracking → Delivery stops** displays the device-local time of the last successful authorized stops read while those stops are visible. A new successful refresh updates the time. Checking, failed, empty and unavailable states omit it. The time describes the read, and the position update keeps its own timestamp. Verify both established order and mission entry points with isolated authorized records.
