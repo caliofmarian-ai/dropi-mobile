@@ -1573,11 +1573,9 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           <ActivityIndicator accessibilityLabel="Checking offer history" color={colors.primary} />
         ) : offerHistoryReady && visibleOffers.length === 0 ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>
-            {viewedOfferId !== null
-              ? "This offer is unavailable in your history."
-              : offerSearch && ownOffers.length > 0
-                ? "No community offers match your search."
-                : "No community offers yet."}
+            {viewedOfferId === null && offerSearch && ownOffers.length > 0
+              ? "No community offers match your search."
+              : viewedOfferId === null ? "No community offers yet." : "This offer is unavailable in your history."}
           </Text>
         ) : null}
         {visibleOffers.map(({ offer, canClose, expiry, submittedAt, decisionAt, attestedAt }) => (
