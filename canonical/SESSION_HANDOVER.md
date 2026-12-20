@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Reach the position from delivery stops (#396)
+
+In **Live Tracking → Delivery stops**, **Go to position** moves within the screen to the current or last known position, or to the connection message if a position is unavailable. Delivery stops and the destination section have screen-reader headings. The existing reads and telemetry behavior remain the source of the displayed information.
+
+On the next grouped APK, use an authorized test delivery with a tall stops card, try **Go to position** while waiting for telemetry and again when authorized telemetry is visible, and confirm the current tracking state is preserved. Also try a larger Android font size. The map data and physical acceptance remain open in #396 and #426.
+
 ## 2026-12-20 — Search the seller's Community Offer history (#364)
 
 **Shop → P2P → My community offers** supports exact offer numbers such as `Offer #42` and case-insensitive title text. Search stays within the current owner's loaded history. Changing it dismisses a pending close confirmation. The receipt continues to open its exact offer. **Show all offers** clears the search and returns to the full history.

@@ -91,6 +91,18 @@ describe("live-tracking client wiring", () => {
     expect(merchantOrders).toMatch(/isB2bDeliveryInProgress\(item\.status\)[\s\S]*?pathname: "\/pilot\/live-tracking",\s*params: \{ deliveryId: String\(item\.id\), target: "b2b" \}/);
   });
 
+  it("jumps from authorized delivery stops to either tracking position state", () => {
+    const screen = source("app/pilot/live-tracking.tsx");
+    const stops = screen.slice(screen.indexOf("function DeliveryTrackingStops("), screen.indexOf("function MarketplaceTrackingStops("));
+    expect(stops).toMatch(/accessibilityRole="button"[^>]*onPress=\{onGoToPosition\}[\s\S]*?Go to position/);
+    expect(screen).toMatch(/positionTop\.current = event\.nativeEvent\.layout\.y/);
+    expect(screen).toMatch(/trackingScroll\.current\?\.scrollTo\(\{ y: positionTop\.current, animated: true \}\)/);
+    expect(screen).toMatch(/<ScrollView\s+ref=\{trackingScroll\}/);
+    expect(screen).toMatch(/<MarketplaceTrackingStops[^>]*onGoToPosition=\{goToPosition\}/);
+    expect(screen).toMatch(/<B2bTrackingStops[^>]*onGoToPosition=\{goToPosition\}/);
+    expect(screen.match(/onLayout=\{recordPositionTop\}/g)).toHaveLength(2);
+  });
+
   it("distinguishes GPS startup, the first queued sample, and unexpected closure", () => {
     const hook = source("hooks/use-pilot-broadcasting.ts");
     const screen = source("app/pilot/broadcast.tsx");

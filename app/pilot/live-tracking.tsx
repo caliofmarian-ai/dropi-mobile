@@ -8,8 +8,8 @@
  * This screen never substitutes a transport type, position, route, or live
  * state when the tracking source does not provide it.
  */
-import { useCallback, useState } from "react";
-import { Text, View, Pressable, ScrollView } from "react-native";
+import { useCallback, useRef, useState } from "react";
+import { Text, View, Pressable, ScrollView, type LayoutChangeEvent } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { ScreenContainer } from "@/components/screen-container";
@@ -58,9 +58,10 @@ type TrackingStopsRead = {
   isError: boolean;
   isPaused: boolean;
   refetch: (options: { cancelRefetch: false }) => Promise<unknown>;
+  onGoToPosition: () => void;
 };
 
-function DeliveryTrackingStops({ data, transportLabel, dataUpdatedAt, isPending, isFetchedAfterMount, isFetching, isError, isPaused, refetch }: TrackingStopsRead) {
+function DeliveryTrackingStops({ data, transportLabel, dataUpdatedAt, isPending, isFetchedAfterMount, isFetching, isError, isPaused, refetch, onGoToPosition }: TrackingStopsRead) {
   const refresh = useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]);
   useRefreshOnForeground(true, refresh);
   const checking = isFetching || isPending || !isFetchedAfterMount;
@@ -70,7 +71,10 @@ function DeliveryTrackingStops({ data, transportLabel, dataUpdatedAt, isPending,
   return (
     <View className="w-full max-w-[360px] mb-5 rounded-2xl border border-border bg-background p-4">
       <View className="flex-row flex-wrap items-center justify-between gap-x-3">
-        <Text className="text-base font-semibold text-foreground">Delivery stops</Text>
+        <Text accessibilityRole="header" className="text-base font-semibold text-foreground">Delivery stops</Text>
+        <Pressable accessibilityRole="button" className="min-h-11 justify-center" onPress={onGoToPosition}>
+          <Text className="text-sm font-semibold text-primary">Go to position</Text>
+        </Pressable>
         {!isError && !isPaused && !checking && (
           <Pressable accessibilityRole="button" className="min-h-11 justify-center" onPress={refresh}>
             <Text className="text-sm font-semibold text-primary">Refresh delivery stops</Text>
@@ -115,15 +119,15 @@ function DeliveryTrackingStops({ data, transportLabel, dataUpdatedAt, isPending,
   );
 }
 
-function MarketplaceTrackingStops({ orderId, viewerId }: { orderId: number; viewerId: number }) {
+function MarketplaceTrackingStops({ orderId, viewerId, onGoToPosition }: { orderId: number; viewerId: number; onGoToPosition: () => void }) {
   const query = trpc.operations.myMarketplaceTrackingStops.useQuery({ orderId, viewerId }, TRACKING_STOPS_READ_OPTIONS);
   const transportLabel = query.data?.recordedDeliveryMode === "drone" ? "Mode: Drone" : "Delivery mode unavailable";
-  return <DeliveryTrackingStops {...query} transportLabel={transportLabel} />;
+  return <DeliveryTrackingStops {...query} transportLabel={transportLabel} onGoToPosition={onGoToPosition} />;
 }
 
-function B2bTrackingStops({ deliveryId, viewerId }: { deliveryId: number; viewerId: number }) {
+function B2bTrackingStops({ deliveryId, viewerId, onGoToPosition }: { deliveryId: number; viewerId: number; onGoToPosition: () => void }) {
   const query = trpc.operations.myB2bTrackingStops.useQuery({ deliveryId, viewerId }, TRACKING_STOPS_READ_OPTIONS);
-  return <DeliveryTrackingStops {...query} transportLabel={b2bDeliveryModeLabel(query.data?.recordedDeliveryMode)} />;
+  return <DeliveryTrackingStops {...query} transportLabel={b2bDeliveryModeLabel(query.data?.recordedDeliveryMode)} onGoToPosition={onGoToPosition} />;
 }
 
 export default function LiveTrackingScreen() {
@@ -140,6 +144,16 @@ export default function LiveTrackingScreen() {
   const trackingKey = `${target}:${deliveryId}`;
   const [diagnosticTarget, setDiagnosticTarget] = useState<string | null>(null);
   const showDiagnostics = diagnosticTarget === trackingKey;
+  const trackingScroll = useRef<ScrollView>(null);
+  const positionTop = useRef(0);
+
+  function recordPositionTop(event: LayoutChangeEvent) {
+    positionTop.current = event.nativeEvent.layout.y;
+  }
+
+  function goToPosition() {
+    trackingScroll.current?.scrollTo({ y: positionTop.current, animated: true });
+  }
 
   const { position, eta, geofenceAlert, connected, connecting, hasLivePosition, pilotInterrupted, error, accessUnavailable, accessUnverified, retry } = useLiveTracking({
     deliveryId,
@@ -195,19 +209,20 @@ export default function LiveTrackingScreen() {
       </View>
 
       <ScrollView
+        ref={trackingScroll}
         style={{ flex: 1, backgroundColor: colors.surface }}
         contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", padding: 20 }}
       >
         {target === "order" && canReadStops && (
-          <MarketplaceTrackingStops key={`${user.id}:${deliveryId}`} orderId={deliveryId} viewerId={user.id} />
+          <MarketplaceTrackingStops key={`${user.id}:${deliveryId}`} orderId={deliveryId} viewerId={user.id} onGoToPosition={goToPosition} />
         )}
         {target === "b2b" && canReadStops && (user.dropiRole === "merchant" || user.dropiRole === "delivery_partner") && (
-          <B2bTrackingStops key={`${user.id}:${deliveryId}`} deliveryId={deliveryId} viewerId={user.id} />
+          <B2bTrackingStops key={`${user.id}:${deliveryId}`} deliveryId={deliveryId} viewerId={user.id} onGoToPosition={goToPosition} />
         )}
         {position ? (
-          <View style={{ alignItems: "center", gap: 16 }}>
+          <View onLayout={recordPositionTop} style={{ alignItems: "center", gap: 16 }}>
             <Text style={{ fontSize: 56 }}>📍</Text>
-            <Text className="text-lg font-bold text-foreground">
+            <Text accessibilityRole="header" className="text-lg font-bold text-foreground">
               {hasLivePosition ? "Active Delivery Position" : "Last Known Delivery Position"}
             </Text>
             {!hasLivePosition && (
@@ -269,9 +284,9 @@ export default function LiveTrackingScreen() {
             </View>
           </View>
         ) : (
-          <View style={{ alignItems: "center", gap: 12 }}>
+          <View onLayout={recordPositionTop} style={{ alignItems: "center", gap: 12 }}>
             <Text style={{ fontSize: 56 }}>📡</Text>
-            <Text className="text-base font-semibold text-foreground">
+            <Text accessibilityRole="header" className="text-base font-semibold text-foreground">
               {connecting ? "Connecting to live tracking…" : connected ? "Waiting for pilot position…" : accessUnverified ? "Tracking access couldn’t be verified" : accessUnavailable ? "Tracking unavailable" : "Tracking connection offline"}
             </Text>
             <Text accessibilityLiveRegion="polite" className="text-sm text-muted text-center" style={{ maxWidth: 280 }}>
