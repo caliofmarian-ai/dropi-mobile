@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Deliver the grouped standalone APK through #783 (#103)
+
+The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50559978983/artifacts/17339241943) embeds `a3c39006925b8d5b6ac200132a8e34a7b4df00b0` and includes #782 and #783 at app/runtime 1.0.3, target API 36. APK SHA-256 `6979172e086a6d3d7526e650fced03ef8c4ffcc65b3002419478a4e4e8b7306a`. Archive SHA-256 `6554d467cb950e988c0d007b80b5ad2d5536db71cc5c43bbeca855afa0dfd0f8`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50561505350/artifacts/17339377937) verifies APK v2 signature, installation, displayed built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. APK archive access expires at 2026-12-27 00:49:57 UTC. [Authenticated physical acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7877819796) remains open. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50559905614/job/156007846993). Railway deployed the same revision as `6123f973-4df3-4002-b1c2-9b192d1e3b57`. The public read-only health check returned HTTP 200 at 00:51:25 UTC.
+
+**Profil → App information → Built-in bundle** should show `a3c3900`. Use existing authorized roles and isolated data for private parcel readiness and B2B mission timestamps. Android Debug APK v2 certificate SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`. Emulator archive SHA-256 `adf2fcf47afb52a94f7ee30eb02844c6185623b46fee27fee3bc49a377127de0`. The current signed Play AAB is still pending.
+
 ## 2026-12-20 — Show missing private parcel details before submission (#362)
 
 In **Shop → P2P → Private parcel**, **Still required** lists the missing operating zone, addresses, description or weight. The action stays disabled until the required details are present and the existing field validity and in-flight checks permit it. To verify on authorized Android, use an unsent local test draft, enter and clear each field, and check blank and invalid weight separately. Do not send a parcel. Physical acceptance remains pending.
