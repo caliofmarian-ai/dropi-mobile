@@ -45,7 +45,7 @@ describe("B2B tracking context", () => {
     getDb.mockResolvedValueOnce({ select });
 
     await expect(trackingReader(role).myB2bTrackingStops({ deliveryId: 7, viewerId: 11 })).resolves.toEqual({
-      pickup: "Synthetic pickup", destination: null, recordedDeliveryMode,
+      pickup: "Synthetic pickup", destination: null, recordedDeliveryMode, recordedVehicleType: null,
     });
 
     expect(select).toHaveBeenCalledWith({
