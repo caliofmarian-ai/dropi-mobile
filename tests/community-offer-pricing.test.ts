@@ -120,5 +120,5 @@ test("the submission confirmation uses only the price acknowledged by the server
   assert.match(submit, /const savedOffer = await createOffer\.mutateAsync/);
   assert.match(submit, /if \(!isCurrent\(\)\) return;\s*setCanCheckOfferSubmission\(!cleared\);[\s\S]*?myCommunityOffers\.invalidate\(offerHistoryInput\);[\s\S]*?Alert\.alert\("Submitted/);
   assert.match(submit, /savedOffer\.savedPrice\s*\? formatStoredCommunityOfferPrice\(savedOffer\.savedPrice\.amount, savedOffer\.savedPrice\.currency\)\s*: undefined/);
-  assert.match(submit, /Alert\.alert\("Submitted for moderation", savedPrice \?[^\n]*: confirmation\)/);
+  assert.match(submit, /Alert\.alert\("Submitted for moderation", [^\n]*savedPrice \?[^\n]*Saved price is \$\{savedPrice\}\.[^\n]*\$\{confirmation\}/);
 });
