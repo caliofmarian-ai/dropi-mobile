@@ -454,7 +454,7 @@ test("private parcel addresses are disclosed only in the owner's parcel history"
 
 test("private parcel history shows saved or unavailable GPS separately for each authorized endpoint", () => {
   const screen = source("app/p2p.tsx");
-  const history = screen.slice(screen.indexOf("ownParcels.map((parcel)"));
+  const history = screen.slice(screen.indexOf("visibleParcels.map((parcel)"));
   assert.match(history, /const pickupPoint = expanded \? getReusableParcelPoints\(parcel, "pickupAddress"\)\?\.pickupLocation : undefined/);
   assert.match(history, /const deliveryPoint = expanded \? getReusableParcelPoints\(parcel, "deliveryAddress"\)\?\.deliveryLocation : undefined/);
   const pickup = history.slice(history.indexOf(">Pickup address</Text>"), history.indexOf(">Delivery address</Text>"));
@@ -495,7 +495,7 @@ test("private parcel history waits for a new read on every opening and ignores a
 
 test("the private parcel owner can identify a saved request after reopening history", () => {
   const screen = source("app/p2p.tsx");
-  const history = screen.slice(screen.indexOf("ownParcels.map("));
+  const history = screen.slice(screen.indexOf("visibleParcels.map("));
   assert.match(screen, /ownParcels = parcelHistoryReady \? parcelsQuery\.data\.filter\(\(parcel\) => parcel\.ownerId === user\?\.id\)/);
   assert.match(history, /const createdAt = parcel\.createdAt \? new Date\(parcel\.createdAt\) : null/);
   assert.match(history, /Number\.isFinite\(createdAt\.getTime\(\)\)[\s\S]*?createdAt\.toLocaleString\(/);
@@ -527,6 +527,15 @@ test("reusing private parcel addresses only fills the current owner's draft", ()
   assert.doesNotMatch(reuse, /mutate|submitParcel|AsyncStorage/);
   assert.match(screen, /onPress=\{\(\) => reuseParcelAddresses\(parcel, field\)\}/);
   assert.match(screen, /pickupAddress: pickupAddress.trim\(\), deliveryAddress: deliveryAddress.trim\(\)/);
+});
+
+test("private parcel history filters only confirmed owner rows by request reference", () => {
+  const screen = source("app/p2p.tsx");
+  assert.match(screen, /const ownParcels = parcelHistoryReady \? parcelsQuery\.data\.filter\(\(parcel\) => parcel\.ownerId === user\?\.id\) : \[\]/);
+  assert.match(screen, /parcelHistorySearch\.trim\(\)\.toUpperCase\(\)[\s\S]*?ownParcels\.filter\(\(parcel\) => parcel\.requestUid\?\.toUpperCase\(\)\.includes\(parcelReference\)\)/);
+  assert.match(screen, /function changeParcelHistorySearch[\s\S]*?if \(parcelCancellationInFlight\.current\) return;\s*setParcelToCancel\(null\);\s*setAddressReplacement\(null\);\s*setExpandedParcelId\(null\);\s*setParcelHistorySearch\(value\);/);
+  assert.match(screen, /parcelHistoryReady && ownParcels\.length > 0 && visibleParcels\.length === 0[\s\S]*?No private parcels match this reference/);
+  assert.equal((screen.match(/changeParcelHistorySearch\(""\);\s*(?:setLastParcelSubmission|parcelSubmissionAttempts\.delete)/g) ?? []).length, 2);
 });
 
 test("private parcel submission protects the draft during one outstanding request and refreshes owner history", () => {
