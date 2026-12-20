@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Deliver the grouped moderation APK through #789 (#364)
+
+The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50576360039/artifacts/17345784340) embeds `fb92ae2cff6ae5b3db90518d9055be29d1bd0fce` and includes #788 and #789 at app/runtime 1.0.3, target API 36. APK SHA-256 `861b53b1851237e9bcf89951f3de15e5e42b6aeb25c83d16011e3b7ee55dab05`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50577817107/artifacts/17345674809) verifies APK v2 signature, successful installation, the displayed built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. APK archive access expires 2026-12-27 03:52:11 UTC. [Authenticated physical moderation acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/364#issuecomment-7880094437) is pending. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50576311353/job/156059378990). Railway deployed the same revision as `dcefb3fb-feed-47fa-95cc-0ce00b3489c6`.
+
+**Profil → App information → Built-in bundle** should show `fb92ae2`. Verify exact offer reference, title search, recorded operating zone and approval confirmation on an authorized physical Android device with isolated offers. Cancel before approving. APK archive SHA-256 `ffbb2bcfb20b822af4c459ffc32aec48ce2eeee1fab36eb607fff41fe2fc76bc`. Emulator archive SHA-256 `94290baaf9d087da310991486bd6d6dfbf16902ece83a4c10451426a463f94eb`. Android Debug APK v2 certificate SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`. A current signed Play AAB is still pending.
+
 ## 2026-12-20 — Show the recorded zone in Community Offer moderation (#364)
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, each pending card displays the operating zone recorded on the listing. The approval confirmation repeats the offer number and zone when available. Missing or blank zone evidence displays **Unavailable** on the card. The existing approval policy remains authoritative.
