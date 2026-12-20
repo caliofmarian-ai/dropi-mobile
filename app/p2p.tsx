@@ -1595,6 +1595,21 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
               {canClose && expiry?.expired ? "Expired" : OFFER_STATUS_LABELS[offer.status] ?? "Status unavailable"} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"}
             </Text>
+            {viewedOfferId === offer.id ? (
+              <View className="mt-2">
+                <Text accessibilityRole="header" className="text-sm font-semibold text-foreground">Saved description</Text>
+                <Text className="text-sm text-foreground">{offer.description?.trim() || "Unavailable"}</Text>
+              </View>
+            ) : (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`View details for offer #${offer.id}`}
+                onPress={offerHistoryAction(offer.id).onPress}
+                className="min-h-11 self-start justify-center"
+              >
+                <Text className="font-semibold text-primary">View offer details</Text>
+              </TouchableOpacity>
+            )}
             <Text className="mt-1 text-sm text-foreground">
               Item condition: {communityOfferConditionLabel(offer.itemCondition)}
             </Text>
