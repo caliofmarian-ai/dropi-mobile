@@ -248,6 +248,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const [isCheckingOfferSubmission, setIsCheckingOfferSubmission] = useState(false);
   const [canCheckOfferSubmission, setCanCheckOfferSubmission] = useState(false);
   const [recoveredOffer, setRecoveredOffer] = useState<{ listingId: number; token: string | null } | null>(null);
+  const [viewedOffer, setViewedOffer] = useState<{ listingId: number; token: string | null } | null>(null);
   const [category, setCategory] = useState("");
   const [priceCurrency, setPriceCurrency] = useState<CommunityOfferCurrency>();
   const [pendingPriceCurrency, setPendingPriceCurrency] = useState<CommunityOfferCurrency>();
@@ -337,6 +338,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const screenScroll = useRef<ScrollView>(null);
   const parcelFormTop = useRef(0);
   const parcelHistoryTop = useRef(0);
+  const offerHistoryTop = useRef(0);
 
   const offerHistoryInput = user ? { viewerId: user.id } : undefined;
   const offerAttemptKey = user && canUseSavedAddresses ? `@dropi_community_offer_submission_v1:${user.id}` : null;
@@ -477,6 +479,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       ? new Date(offer.moderatedAt)
       : null,
   }));
+  const viewedOfferId = viewedOffer && isCurrentSession(viewedOffer.token) ? viewedOffer.listingId : null;
+  const visibleOffers = viewedOfferId === null
+    ? ownOffers
+    : ownOffers.filter(({ offer }) => offer.id === viewedOfferId);
   const nextOfferExpiry = ownOffers.reduce(
     (earliest, { canClose, expiry }) =>
       canClose && expiry && !expiry.expired ? Math.min(earliest, expiry.date.getTime()) : earliest,
@@ -625,6 +631,18 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     setAttestation({ rulesAccepted: false, truthfulListing: false, authorizedToOffer: false, notProhibitedRestricted: false, moderationAcknowledged: false });
   }
 
+  function offerHistoryAction(listingId: number) {
+    return {
+      text: "View this offer",
+      onPress: () => {
+        if (!accountScreenActive.current || !isCurrentSession(token)) return;
+        setViewedOffer({ listingId, token });
+        refreshOfferHistory();
+        screenScroll.current?.scrollTo({ y: offerHistoryTop.current, animated: true });
+      },
+    };
+  }
+
   async function checkPreviousOfferSubmission() {
     if (!offerAttemptKey || !offerHistoryInput || offerSubmission.current || !accountScreenActive.current || !isCurrentSession(token)) return;
     const isCurrent = () => accountScreenActive.current && isCurrentSession(token);
@@ -647,7 +665,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       }
       setRecoveredOffer({ listingId: saved.listingId, token });
       void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
-      Alert.alert("Previous submission found", `Offer #${saved.listingId}: ${OFFER_STATUS_LABELS[saved.status]}. Look for Recovered submission in My community offers.`);
+      Alert.alert("Previous submission found", `Offer #${saved.listingId}: ${OFFER_STATUS_LABELS[saved.status]}.`, [
+        { text: "OK" },
+        offerHistoryAction(saved.listingId),
+      ]);
     } catch {
       if (isCurrent()) Alert.alert("Submission check unavailable", "Try Check previous submission again.");
     } finally {
@@ -725,10 +746,16 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
       if (savedOffer.recovered) {
         setRecoveredOffer({ listingId: savedOffer.listingId, token });
-        return Alert.alert("Previous submission found", `Offer #${savedOffer.listingId}: ${OFFER_STATUS_LABELS[savedOffer.status]}. Look for Recovered submission in My community offers. Your current draft is still here.`);
+        return Alert.alert("Previous submission found", `Offer #${savedOffer.listingId}: ${OFFER_STATUS_LABELS[savedOffer.status]}. Your current draft is still here.`, [
+          { text: "OK" },
+          offerHistoryAction(savedOffer.listingId),
+        ]);
       }
       setRecoveredOffer(null);
-      Alert.alert("Submitted for moderation", savedPrice ? `Saved price is ${savedPrice}. ${confirmation}` : confirmation);
+      Alert.alert("Submitted for moderation", `Offer #${savedOffer.listingId}. ${savedPrice ? `Saved price is ${savedPrice}. ` : ""}${confirmation}`, [
+        { text: "OK" },
+        offerHistoryAction(savedOffer.listingId),
+      ]);
     } catch (error) {
       if (!isCurrent()) return;
       setExpiryClock(new Date());
@@ -1435,7 +1462,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           </TouchableOpacity>
         </View>
 
-        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, marginTop: 18, marginBottom: 6 }}>
+        <View
+          onLayout={(event) => { offerHistoryTop.current = event.nativeEvent.layout.y; }}
+          style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, marginTop: 18, marginBottom: 6 }}
+        >
           <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700" }}>My community offers</Text>
           {offerAttemptKey && canCheckOfferSubmission && (
             <TouchableOpacity
@@ -1464,21 +1494,38 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             </TouchableOpacity>
           )}
         </View>
+        {viewedOfferId !== null && (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12 }}>
+            <Text style={{ color: colors.muted }}>Offer #{viewedOfferId}</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => {
+                setOfferToClose(null);
+                setViewedOffer(null);
+              }}
+              style={{ minHeight: 44, justifyContent: "center" }}
+            >
+              <Text style={{ color: colors.primary, fontWeight: "600" }}>Show all offers</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         {offerHistoryUnavailable ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, marginBottom: 8 }}>
             Offer history could not be loaded.
           </Text>
         ) : offersQuery.isPending || offersQuery.isFetching ? (
           <ActivityIndicator accessibilityLabel="Checking offer history" color={colors.primary} />
-        ) : ownOffers.length === 0 ? (
-          <Text style={{ color: colors.muted }}>No community offers yet.</Text>
+        ) : offerHistoryReady && visibleOffers.length === 0 ? (
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>
+            {viewedOfferId === null ? "No community offers yet." : "This offer is unavailable in your history."}
+          </Text>
         ) : null}
-        {ownOffers.map(({ offer, canClose, expiry, decisionAt }) => (
+        {visibleOffers.map(({ offer, canClose, expiry, decisionAt }) => (
           <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}>
             <Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text>
-            {offer.id === recoveredListingId && (
-              <Text className="mt-1 text-sm font-semibold text-primary">Recovered submission · Offer #{offer.id}</Text>
-            )}
+            <Text className="mt-1 text-sm font-semibold text-primary">
+              {offer.id === recoveredListingId ? "Recovered submission · " : ""}Offer #{offer.id}
+            </Text>
             <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
               {canClose && expiry?.expired ? "Expired" : OFFER_STATUS_LABELS[offer.status] ?? "Status unavailable"} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"}
             </Text>

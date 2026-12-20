@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Find a Community Offer from its submission receipt (#364)
+
+In **Shop → P2P**, a new submission, an idempotent retry that returns an earlier offer, and **Check previous submission** all offer **View this offer** using the returned offer number. The action refreshes the owner's history, opens the matching record and leaves the current draft intact when recovering a previous submission. The seller can return to the full list with **Show all offers**.
+
+On an exact compatible Android build with an authorized isolated seller, verify a new acknowledgement and both recovery paths, correct status and offer number, a missing history record after a successful read, retry after a failed read, restoration of the full history, and a late alert action after switching sessions. Confirm recovered flows preserve the draft and the history action has no submission side effect. Record the device and build under #364.
+
 ## 2026-12-20 — Deliver the grouped tracking timestamps APK through #798 (#396, #426)
 
 The [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50602573114/artifacts/17356493546) embeds `fbec7f8c9754931654d2f772244fe87b8e0a7a2e` with #797 and #798 at app/runtime 1.0.3, target API 36. APK SHA-256 `2ff281facac77c1e16b5713b2ca5dc6194a348dd1bdc9666554955a0101ca017`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50604389222/artifacts/17356759754) verifies APK v2 signature, successful installation, the displayed built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. APK archive access expires 2026-12-27 08:54:32 UTC. [Authenticated physical Live Tracking acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/396#issuecomment-7883823162) is pending. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50602515557/job/156140454969). Railway deployed the same revision as `5ddcde8e-5afb-494b-b7d7-e87251ceffcf`.
