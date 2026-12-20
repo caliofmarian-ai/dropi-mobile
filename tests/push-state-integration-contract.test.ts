@@ -100,6 +100,13 @@ describe("Notification inbox integration", () => {
 });
 
 describe("Notification preference integration", () => {
+  it("opens the account preferences from Profile for signed-in personal sessions", () => {
+    const profile = source("app/(tabs)/profile.tsx");
+    const settings = profile.slice(profile.indexOf("Privacy & Data Use"), profile.indexOf(">Language</Text>"));
+    expect(settings).toMatch(/\{token && !isDemo && !isPhantom && \(\s*<TouchableOpacity[\s\S]*?accessibilityRole="button"[\s\S]*?router\.push\("\/notifications\/preferences"\)[\s\S]*?Notification preferences/);
+    expect(settings).not.toContain(">Enabled</Text>");
+  });
+
   it("uses confirmed settings for the mounted account and reconciles failed saves", () => {
     const screen = source("app/notifications/preferences.tsx");
     expect(screen).toContain("<AccountNotificationPreferences key={viewerId}");
