@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Return from the tracking position to delivery stops (#396)
+
+**Back to delivery stops** appears after the position or connection message when the current viewer's stops card is rendered. The button scrolls to the top of the existing tracking screen. Both navigation directions use the same screen and preserve the tracking and data-read states.
+
+On the grouped Android APK, open an isolated test delivery at a larger font size and use **Go to position**, then **Back to delivery stops**. Repeat while waiting for telemetry and check that the return disappears if stops access is unavailable. Physical and map evidence remain tracked in #396 and #426.
+
 ## 2026-12-20 — Reach the position from delivery stops (#396)
 
 In **Live Tracking → Delivery stops**, **Go to position** moves within the screen to the current or last known position, or to the connection message if a position is unavailable. Delivery stops and the destination section have screen-reader headings. The existing reads and telemetry behavior remain the source of the displayed information.

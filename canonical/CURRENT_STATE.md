@@ -6,7 +6,7 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
-In **Live Tracking → Delivery stops**, **Go to position** scrolls to the position or connection message for the current Marketplace order or B2B mission. Both sections have accessible headings. Physical Android acceptance is tracked in [#396](https://github.com/caliofmarian-ai/dropi-mobile/issues/396).
+In **Live Tracking → Delivery stops**, **Go to position** scrolls to the position or connection message for the current Marketplace order or B2B mission. **Back to delivery stops** returns to the card for viewers who can read it. Both sections have accessible headings. Physical Android acceptance is tracked in [#396](https://github.com/caliofmarian-ai/dropi-mobile/issues/396).
 
 In **Shop → P2P → My community offers**, sellers can search their saved offers by exact offer number or text in the title. **Clear** restores the history. An offer opened from its receipt opens the exact record and **Show all offers** returns to the full history. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
 

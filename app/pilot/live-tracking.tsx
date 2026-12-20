@@ -162,6 +162,8 @@ export default function LiveTrackingScreen() {
   });
   // Hide cached stops until the session is verified again after an access-check failure.
   const canReadStops = isFocused && !loading && user?.channel === "C1" && !!token && !isDemo && !isPhantom && !accessUnavailable && !accessUnverified;
+  const showMarketplaceStops = target === "order" && canReadStops;
+  const showB2bStops = target === "b2b" && canReadStops && (user.dropiRole === "merchant" || user.dropiRole === "delivery_partner");
 
   if (!hasTrackingTarget) {
     return (
@@ -213,10 +215,10 @@ export default function LiveTrackingScreen() {
         style={{ flex: 1, backgroundColor: colors.surface }}
         contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", padding: 20 }}
       >
-        {target === "order" && canReadStops && (
+        {showMarketplaceStops && (
           <MarketplaceTrackingStops key={`${user.id}:${deliveryId}`} orderId={deliveryId} viewerId={user.id} onGoToPosition={goToPosition} />
         )}
-        {target === "b2b" && canReadStops && (user.dropiRole === "merchant" || user.dropiRole === "delivery_partner") && (
+        {showB2bStops && (
           <B2bTrackingStops key={`${user.id}:${deliveryId}`} deliveryId={deliveryId} viewerId={user.id} onGoToPosition={goToPosition} />
         )}
         {position ? (
@@ -293,6 +295,15 @@ export default function LiveTrackingScreen() {
               {connected ? waitingMessage ?? "Position will appear when the pilot starts transmitting." : !connecting && error}
             </Text>
           </View>
+        )}
+        {(showMarketplaceStops || showB2bStops) && (
+          <Pressable
+            accessibilityRole="button"
+            className="min-h-11 justify-center mt-3"
+            onPress={() => trackingScroll.current?.scrollTo({ y: 0, animated: true })}
+          >
+            <Text className="text-sm font-semibold text-primary">Back to delivery stops</Text>
+          </Pressable>
         )}
         {!connected && !connecting && !accessUnavailable && (
           <Pressable accessibilityRole="button" onPress={retry} style={{ padding: 14, marginTop: 10 }}>
