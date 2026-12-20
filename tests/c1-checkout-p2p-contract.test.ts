@@ -84,10 +84,25 @@ test("the food disclosure distinguishes unknown required details and optional da
 
 test("seller history shows the saved condition from the refreshed owner rows", () => {
   const screen = source("app/p2p.tsx");
-  const history = screen.slice(screen.indexOf("ownOffers.map("), screen.indexOf("My private parcels</Text>"));
+  const history = screen.slice(screen.indexOf("visibleOffers.map("), screen.indexOf("My private parcels</Text>"));
   assert.match(history, /Item condition: \{communityOfferConditionLabel\(offer\.itemCondition\)\}/);
   assert.match(screen, /offerHistory\.filter\(\(offer\) => offer\.ownerId === user\?\.id\)/);
   assert.match(screen, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
+});
+
+test("Community Offer receipts open the exact owner record and retain a way back to all offers", () => {
+  const screen = source("app/p2p.tsx");
+  const action = screen.slice(screen.indexOf("function offerHistoryAction("), screen.indexOf("async function checkPreviousOfferSubmission("));
+  assert.match(action, /text: "View this offer"/);
+  assert.match(action, /if \(!accountScreenActive\.current \|\| !isCurrentSession\(token\)\) return;\s*setViewedOffer\(\{ listingId, token \}\);\s*refreshOfferHistory\(\);/);
+  assert.match(action, /scrollTo\(\{ y: offerHistoryTop\.current/);
+  assert.doesNotMatch(action, /mutate|resetOfferForm/);
+  assert.match(screen, /offerHistoryAction\(saved\.listingId\)/);
+  assert.equal((screen.match(/offerHistoryAction\(savedOffer\.listingId\)/g) ?? []).length, 2);
+  assert.match(screen, /const viewedOfferId = viewedOffer && isCurrentSession\(viewedOffer\.token\)/);
+  assert.match(screen, /ownOffers\.filter\(\(\{ offer \}\) => offer\.id === viewedOfferId\)/);
+  assert.match(screen, /setOfferToClose\(null\);\s*setViewedOffer\(null\);[\s\S]*?Show all offers/);
+  assert.match(screen, /offerHistoryReady && visibleOffers\.length === 0[\s\S]*?This offer is unavailable in your history/);
 });
 
 test("the Community Offer draft cannot change while the submission awaits a result", () => {
@@ -194,7 +209,7 @@ test("seller history displays the owner's recorded food declarations with no ack
   const section = screen.slice(screen.indexOf("function OfferHistoryFoodDeclarations"), screen.indexOf("export default function P2pScreen"));
   assert.match(screen, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
   assert.match(screen, /offerHistory\.filter\(\(offer\) => offer\.ownerId === user\?\.id\)/);
-  assert.match(screen, /ownOffers\.map[\s\S]*?getMarketplaceCategoryPolicy\(offer\.category \?\? ""\)\?\.id === "food-groceries" && \([\s\S]*?<OfferHistoryFoodDeclarations declarations=\{offer\.foodSafety\} itemCondition=\{offer\.itemCondition\}/);
+  assert.match(screen, /visibleOffers\.map[\s\S]*?getMarketplaceCategoryPolicy\(offer\.category \?\? ""\)\?\.id === "food-groceries" && \([\s\S]*?<OfferHistoryFoodDeclarations declarations=\{offer\.foodSafety\} itemCondition=\{offer\.itemCondition\}/);
   assert.match(section, /accessibilityState=\{\{ expanded \}\}/);
   assert.match(section, /communityOfferFoodFields\(declarations, itemCondition\)\.map/);
   assert.match(section, /View saved food declarations/);

@@ -120,7 +120,7 @@ test("offer history uses an account-specific query and distinguishes errors from
   assert.match(form, /offerHistoryUnavailable = offersQuery\.isError \|\| offersQuery\.isPaused/);
   assert.match(form, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
   assert.match(form, /offerHistoryUnavailable \? \([\s\S]*?Offer history could not be loaded/);
-  assert.match(form, /offersQuery.isPending[\s\S]*?ownOffers.length === 0[\s\S]*?No community offers yet/);
+  assert.match(form, /offersQuery\.isPending[\s\S]*?offerHistoryReady && visibleOffers\.length === 0[\s\S]*?viewedOfferId === null \? "No community offers yet\." : "This offer is unavailable in your history\."/);
 });
 
 test("the owner can refresh moderation status and expiry without leaving the offer form", () => {
@@ -180,7 +180,7 @@ test("offer recovery identifies only the recorded listing in the current owner's
   const form = readFileSync("app/p2p.tsx", "utf8");
   assert.match(form, /recoveredOffer && isCurrentSession\(recoveredOffer.token\) \? recoveredOffer.listingId : null/);
   assert.match(form, /offerHistory\.filter\(\(offer\) => offer\.ownerId === user\?\.id\)/);
-  assert.match(form, /ownOffers\.map\([\s\S]*?offer\.id === recoveredListingId[\s\S]*?Recovered submission · Offer #\{offer\.id\}/);
+  assert.match(form, /visibleOffers\.map\([\s\S]*?offer\.id === recoveredListingId \? "Recovered submission · " : ""\}Offer #\{offer\.id\}/);
   const submit = form.slice(form.indexOf("async function submitOffer()"), form.indexOf("function stopParcelLocation("));
   assert.match(submit, /if \(savedOffer.recovered\) \{\s*setRecoveredOffer\(\{ listingId: savedOffer\.listingId, token \}\);[\s\S]*?setRecoveredOffer\(null\);/);
 });
