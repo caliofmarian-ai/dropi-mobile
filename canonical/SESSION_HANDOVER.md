@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Deliver the grouped tracking timestamps APK through #798 (#396, #426)
+
+The [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50602573114/artifacts/17356493546) embeds `fbec7f8c9754931654d2f772244fe87b8e0a7a2e` with #797 and #798 at app/runtime 1.0.3, target API 36. APK SHA-256 `2ff281facac77c1e16b5713b2ca5dc6194a348dd1bdc9666554955a0101ca017`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50604389222/artifacts/17356759754) verifies APK v2 signature, successful installation, the displayed built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. APK archive access expires 2026-12-27 08:54:32 UTC. [Authenticated physical Live Tracking acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/396#issuecomment-7883823162) is pending. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50602515557/job/156140454969). Railway deployed the same revision as `5ddcde8e-5afb-494b-b7d7-e87251ceffcf`.
+
+**Profil → App information → Built-in bundle** should show `fbec7f8`. Open **Live Tracking** with existing authorized roles and isolated deliveries. Verify **Stops checked** on a fresh and repeated successful read and its absence during refresh or failure. Verify **Position recorded at** and the live/last known diagnostics control before and after the telemetry becomes stale. Physical acceptance and governed map points remain open. The current signed Play AAB is pending. APK archive SHA-256 `be1cce5cb1308c377fb158fc7003a5cf12ec5412290b42791c23834233ffdbb9`. Emulator archive SHA-256 `7e862c4552fbf16ab33fff7d8197c5e6c4c38069b034700788b78d451b03990c`. Android Debug APK v2 certificate SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`.
+
 ## 2026-12-20 — Identify the recorded position and its diagnostics (#396)
 
 In **Live Tracking**, **Position recorded at** describes the timestamp attached to the shown telemetry sample. The diagnostics control changes from **Show live position details** to **Show last known position details** when fresh telemetry is no longer available. This is separate from **Stops checked** under **Delivery stops**. Verify the transition with existing authorized roles, an isolated delivery and compatible Android. Physical evidence remains open.
