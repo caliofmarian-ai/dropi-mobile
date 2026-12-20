@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Find a pending Community Offer by seller reference (#364)
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, moderators can search the authorized pending queue by exact offer number, with or without the `#`, or by a case-insensitive title fragment. Each card shows its offer number. Changing or clearing the search dismisses approval confirmation. Refresh, evidence review and decision verification continue to use their existing contracts.
+
+On the next grouped APK, use an existing authorized moderator and isolated pending offers. Verify exact number lookup, title lookup, no match, clear search and dismissal of a pending confirmation when the search changes. Verify that an empty queue or failed queue read still shows the corresponding state. Physical Android acceptance is pending.
+
 ## 2026-12-20 — Deliver the grouped notifications APK through #786 (#103)
 
 The current [grouped standalone Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50565262998/artifacts/17341341985) embeds `64920278a7088f8d403da26127346dead6fb5d49` and includes #785 and #786 at app/runtime 1.0.3, target API 36. APK SHA-256 `37ae4f37b0e0767e1b25afeb339a75a9c32f9369c741c931cb831ca007b512dd`. The [Android 11 x86-64 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50566815388/artifacts/17341437019) verifies the APK v2 signature, successful installation, the displayed built-in revision, signed-out entry, registration and recovery navigation, local demo restoration and unavailable Logistics. APK archive access expires 2026-12-27 01:47:36 UTC. [Authenticated physical acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7878567995) is pending. EAS published this application revision on [development](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50565185722/job/156024480838). Railway deployed the same revision as `ec3c5fec-f5bc-4853-830c-ab27edc7f210` and the public read-only health endpoint returned `ok: true` at 01:52:33 UTC.

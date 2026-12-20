@@ -139,7 +139,7 @@ test("moderation preview reports loading, completion and retry for the selected 
 
 test("moderators can refresh both a loaded and an empty queue without a swipe", () => {
   const screen = source("app/admin/p2p-moderation.tsx");
-  const queue = screen.slice(screen.indexOf("P2P Community Moderation</Text>"), screen.indexOf("{offers.map"));
+  const queue = screen.slice(screen.indexOf("P2P Community Moderation</Text>"), screen.indexOf("{visibleOffers.map"));
   const manual = queue.slice(queue.indexOf("{queueReady && ("), queue.indexOf("{isDeciding && ("));
   assert.match(manual, /accessibilityRole="button"\s*accessibilityState=\{\{ disabled: isDeciding \}\}\s*disabled=\{isDeciding\}/);
   assert.match(manual, /if \(!decisionInFlight\.current\) refreshQueue\(\);[\s\S]*?Refresh queue/);
@@ -147,6 +147,16 @@ test("moderators can refresh both a loaded and an empty queue without a swipe", 
   assert.match(queue, /queueChecking && !queueUnavailable[\s\S]*?accessibilityLiveRegion="polite"[\s\S]*?Checking moderation queue…/);
   assert.match(queue, /queueUnavailable && \([\s\S]*?onPress=\{refreshQueue\}/);
   assert.match(queue, /queueReady && !hasOffers[\s\S]*?Queue empty/);
+});
+
+test("moderators can find an authorized pending offer by reference or title without carrying over approval confirmation", () => {
+  const screen = source("app/admin/p2p-moderation.tsx");
+  assert.match(screen, /const offers = queueReady \? pending\.data : \[\]/);
+  assert.match(screen, /const visibleOffers = search \? offers\.filter[\s\S]*?String\(listing\.id\) === reference[\s\S]*?listing\.title\.toLowerCase\(\)\.includes\(search\)\) : offers/);
+  assert.match(screen, /function changeOfferSearch[\s\S]*?if \(decisionInFlight\.current\) return;\s*setApprovalConfirmation\(null\);\s*setOfferSearch\(value\);/);
+  assert.match(screen, /onChangeText=\{changeOfferSearch\}[\s\S]*?onPress=\{\(\) => changeOfferSearch\(""\)\}/);
+  assert.match(screen, /queueReady && hasOffers && visibleOffers\.length === 0[\s\S]*?No pending offers match your search\./);
+  assert.match(screen, /\{visibleOffers\.map\(\(listing\)[\s\S]*?Offer #\{listing\.id\}/);
 });
 
 test("moderation controls stay locked until an uncertain decision has been checked", () => {
