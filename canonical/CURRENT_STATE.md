@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Shop → P2P → My community offers**, the owner can see **Submitted at** on each saved offer, including offers still awaiting moderation. The time comes from the saved offer and uses the device locale and timezone. Missing or invalid timestamps display **Unavailable**. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
+
 In **Shop → P2P**, **Go to parcel form** and **Go to parcel history** scroll to the existing private parcel sections. Both shortcuts preserve the draft and history filter. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
 
 In **Shop → P2P → Private parcel**, pickup address, delivery address, package description and weight have persistent visible labels and screen-reader names. The labels remain visible with typed or reused addresses. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
