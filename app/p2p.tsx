@@ -249,6 +249,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const [canCheckOfferSubmission, setCanCheckOfferSubmission] = useState(false);
   const [recoveredOffer, setRecoveredOffer] = useState<{ listingId: number; token: string | null } | null>(null);
   const [viewedOffer, setViewedOffer] = useState<{ listingId: number; token: string | null } | null>(null);
+  const [offerHistorySearch, setOfferHistorySearch] = useState("");
   const [category, setCategory] = useState("");
   const [priceCurrency, setPriceCurrency] = useState<CommunityOfferCurrency>();
   const [pendingPriceCurrency, setPendingPriceCurrency] = useState<CommunityOfferCurrency>();
@@ -482,9 +483,15 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     attestedAt: offer.attestedAt ? new Date(offer.attestedAt) : null,
   }));
   const viewedOfferId = viewedOffer && isCurrentSession(viewedOffer.token) ? viewedOffer.listingId : null;
-  const visibleOffers = viewedOfferId === null
-    ? ownOffers
-    : ownOffers.filter(({ offer }) => offer.id === viewedOfferId);
+  const offerSearch = offerHistorySearch.trim().toLowerCase();
+  const offerReference = /^(?:offer\s+)?#?(\d+)$/.exec(offerSearch)?.[1];
+  const visibleOffers = viewedOfferId !== null
+    ? ownOffers.filter(({ offer }) => offer.id === viewedOfferId)
+    : offerSearch
+      ? ownOffers.filter(({ offer }) => offerReference !== undefined
+        ? String(offer.id) === offerReference
+        : offer.title.toLowerCase().includes(offerSearch))
+      : ownOffers;
   const nextOfferExpiry = ownOffers.reduce(
     (earliest, { canClose, expiry }) =>
       canClose && expiry && !expiry.expired ? Math.min(earliest, expiry.date.getTime()) : earliest,
@@ -643,6 +650,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         screenScroll.current?.scrollTo({ y: offerHistoryTop.current, animated: true });
       },
     };
+  }
+
+  function changeOfferHistorySearch(value: string) {
+    setOfferToClose(null);
+    setOfferHistorySearch(value);
   }
 
   async function checkPreviousOfferSubmission() {
@@ -1522,11 +1534,35 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               onPress={() => {
                 setOfferToClose(null);
                 setViewedOffer(null);
+                setOfferHistorySearch("");
               }}
               style={{ minHeight: 44, justifyContent: "center" }}
             >
               <Text style={{ color: colors.primary, fontWeight: "600" }}>Show all offers</Text>
             </TouchableOpacity>
+          </View>
+        )}
+        {viewedOfferId === null && offerHistoryReady && ownOffers.length > 0 && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
+            <TextInput
+              accessibilityLabel="Search my community offers by number or title"
+              placeholder="Offer number or title"
+              placeholderTextColor={colors.muted}
+              value={offerHistorySearch}
+              onChangeText={changeOfferHistorySearch}
+              returnKeyType="search"
+              style={[inputStyle, { flex: 1 }]}
+            />
+            {!!offerHistorySearch && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Clear community offer search"
+                onPress={() => changeOfferHistorySearch("")}
+                style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}
+              >
+                <Text style={{ color: colors.primary, fontWeight: "600" }}>Clear</Text>
+              </TouchableOpacity>
+            )}
           </View>
         )}
         {offerHistoryUnavailable ? (
@@ -1537,7 +1573,9 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           <ActivityIndicator accessibilityLabel="Checking offer history" color={colors.primary} />
         ) : offerHistoryReady && visibleOffers.length === 0 ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>
-            {viewedOfferId === null ? "No community offers yet." : "This offer is unavailable in your history."}
+            {viewedOfferId === null && offerSearch && ownOffers.length > 0
+              ? "No community offers match your search."
+              : viewedOfferId === null ? "No community offers yet." : "This offer is unavailable in your history."}
           </Text>
         ) : null}
         {visibleOffers.map(({ offer, canClose, expiry, submittedAt, decisionAt, attestedAt }) => (

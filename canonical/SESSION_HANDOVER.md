@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Search the seller's Community Offer history (#364)
+
+**Shop → P2P → My community offers** supports exact offer numbers such as `Offer #42` and case-insensitive title text. Search stays within the current owner's loaded history. Changing it dismisses a pending close confirmation. The receipt continues to open its exact offer. **Show all offers** clears the search and returns to the full history.
+
+On the grouped Android APK, use an existing seller's offers to check number and title searches, no results, refresh and clearing. Confirm the cards retain **Submitted at**. Opening and filtering history need no listing or moderation changes.
+
 ## 2026-12-20 — Show the saved Community Offer submission time (#364)
 
 **Shop → P2P → My community offers** shows **Submitted at** using the saved offer creation time. The owner can see it on records that are still awaiting moderation and when opening a saved offer from its receipt. The policy acceptance time, moderation decision and expiry keep their separate meanings.
