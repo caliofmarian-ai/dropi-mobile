@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Notification Preferences**, saving a switch keeps the list at the current scroll position while the app rereads the account settings. The switches stay disabled until that read settles. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
+
 In **Profile → Notification preferences**, a signed-in personal account can open the existing per-category settings and read the values stored for that account. The shortcut is hidden in demo and phantom sessions. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 
 In **Live Tracking → Delivery stops**, **Go to position** scrolls to the position or connection message for the current Marketplace order or B2B mission. **Back to delivery stops** returns to the card for viewers who can read it. Both sections have accessible headings. Physical Android acceptance is tracked in [#396](https://github.com/caliofmarian-ai/dropi-mobile/issues/396).

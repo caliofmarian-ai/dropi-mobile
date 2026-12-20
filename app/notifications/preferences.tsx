@@ -147,7 +147,10 @@ function AccountNotificationPreferences({ viewerId }: { viewerId: number }) {
     updatePrefs.mutate({ viewerId, [key]: value });
   };
 
-  if (!query.isSuccess || query.isPaused || query.isFetching) {
+  const saving = updatePrefs.isPending;
+  // Keep the confirmed values and scroll position during the save's read-back.
+  // The disabled switches prevent further edits until the read settles.
+  if (!query.isSuccess || query.isPaused || (query.isFetching && !saving)) {
     return (
       <MarketplaceOrderReadFeedback
         loading={!query.isPaused && query.isFetching}
@@ -198,7 +201,7 @@ function AccountNotificationPreferences({ viewerId }: { viewerId: number }) {
           </View>
           <Switch
             accessibilityLabel={`Push ${cat.label}`}
-            disabled={updatePrefs.isPending}
+            disabled={saving}
             value={prefs[cat.pushKey]}
             onValueChange={(val) => handleToggle(cat.pushKey, val)}
             trackColor={{ false: colors.border, true: colors.primary + "80" }}
@@ -239,7 +242,7 @@ function AccountNotificationPreferences({ viewerId }: { viewerId: number }) {
           </View>
           <Switch
             accessibilityLabel={`In-app ${cat.label}`}
-            disabled={updatePrefs.isPending}
+            disabled={saving}
             value={prefs[cat.inAppKey]}
             onValueChange={(val) => handleToggle(cat.inAppKey, val)}
             trackColor={{ false: colors.border, true: colors.primary + "80" }}
