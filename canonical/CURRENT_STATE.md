@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Shop → P2P → Private parcel**, each saved address choice shows its label and full address before selection. Android accessibility reads both together and indicates the selected row. The existing per-endpoint confirmation still applies the address only to the draft. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
+
 In **Notification Preferences**, saving a switch keeps the list at the current scroll position while the app rereads the account settings. The switches stay disabled until that read settles. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 
 In **Profile → Notification preferences**, a signed-in personal account can open the existing per-category settings and read the values stored for that account. The shortcut is hidden in demo and phantom sessions. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).

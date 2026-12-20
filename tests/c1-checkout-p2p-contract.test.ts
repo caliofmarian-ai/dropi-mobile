@@ -177,7 +177,7 @@ test("moderation preview reports loading, completion and retry for the selected 
   assert.match(image, /if \(!source \|\| loadState === "failed"\)[\s\S]*?Photo unavailable[\s\S]*?\{source && \([\s\S]*?onPress=\{\(\) => setLoadState\("loading"\)\}/);
   assert.match(image, /onLoad=\{\(\) => setLoadState\("loaded"\)\}/);
   assert.match(image, /onError=\{\(\) => setLoadState\("failed"\)\}/);
-  assert.match(screen, /<ModerationPreviewImage key=\{\x60\$\{number\}:\$\{url\}\x60\} url=\{url\} token=\{token\}/);
+  assert.match(screen, /<ModerationPreviewImage key=\{`\$\{number\}:\$\{url\}`\} url=\{url\} token=\{token\}/);
 });
 
 test("moderators can refresh both a loaded and an empty queue without a swipe", () => {
@@ -803,7 +803,10 @@ test("a chosen saved address changes one editable private parcel field after con
   assert.match(picker, /function changeSearch\(value: string\) \{\s*setQuery\(value\);\s*setSelection\(null\);/);
   assert.match(picker, /const scope = \{ expectedUserId: userId \};[\s\S]*?savedAddresses\.useQuery\(\s*scope/);
   assert.match(picker, /if \(!selected \|\| disabled \|\| !isCurrentSession\(token\)\) return;/);
-  assert.match(picker, /selected\?\.id === item.id[\s\S]*?item.address/);
+  const choices = picker.slice(picker.indexOf("{matches.map("), picker.indexOf("{confirmation ? ("));
+  assert.match(choices, /accessibilityLabel=\{`\$\{item\.label\}, \$\{item\.address\}`\}/);
+  assert.match(choices, /<Text className="text-foreground font-semibold">\{item\.label\}<\/Text>\s*<Text className="text-muted">\{item\.address\}<\/Text>/);
+  assert.match(choices, /accessibilityState=\{\{ selected: selected\?\.id === item\.id, disabled \}\}/);
   assert.match(picker, /onUse\(selected.address, includeLocation \? savedLocation \?\? undefined : undefined\)/);
   assert.match(picker, /const pointChange = parcelPointChange\(draftLocation, includeLocation \? savedLocation : undefined\)/);
   assert.match(picker, /if \(confirmed && confirmation\?\.includeLocation !== includeLocation\) return/);

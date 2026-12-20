@@ -164,15 +164,22 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
                 </View>
               )}
               {matches.map((item) => (
-                <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityState={{ selected: selected?.id === item.id }}
-                  className={ACTION_STYLE} disabled={disabled} onPress={() => {
+                <TouchableOpacity
+                  key={item.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.label}, ${item.address}`}
+                  accessibilityState={{ selected: selected?.id === item.id, disabled }}
+                  className={`${ACTION_STYLE} rounded-lg py-2 ${selected?.id === item.id ? "bg-primary/10" : ""}`}
+                  disabled={disabled}
+                  onPress={() => {
                     setSelection(item);
                     setNeedsReselection(false);
                     setPendingUse(null);
                     Keyboard.dismiss();
-                  }}>
+                  }}
+                >
                   <Text className="text-foreground font-semibold">{item.label}</Text>
-                  {selected?.id === item.id && <Text className="text-foreground">{item.address}</Text>}
+                  <Text className="text-muted">{item.address}</Text>
                 </TouchableOpacity>
               ))}
               {confirmation ? (
