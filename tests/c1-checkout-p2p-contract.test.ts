@@ -576,6 +576,9 @@ test("reusing private parcel addresses only fills the current owner's draft", ()
 
 test("private parcel history filters only confirmed owner rows by request reference", () => {
   const screen = source("app/p2p.tsx");
+  const history = screen.slice(screen.indexOf(">My private parcels</Text>"), screen.indexOf("visibleParcels.map("));
+  assert.match(screen, /const showParcelSearch = token !== null && isCurrentSession\(token\) && \(\s*!!parcelHistorySearch \|\| !!parcelsQuery\.data\?\.some\(\(\{ ownerId \}\) => ownerId === user\?\.id\)/);
+  assert.match(history, /\{showParcelSearch && \([\s\S]*?Search private parcels by reference[\s\S]*?\{parcelHistoryChecking/);
   assert.match(screen, /const ownParcels = parcelHistoryReady \? parcelsQuery\.data\.filter\(\(parcel\) => parcel\.ownerId === user\?\.id\) : \[\]/);
   assert.match(screen, /parcelHistorySearch\.trim\(\)\.toUpperCase\(\)[\s\S]*?ownParcels\.filter\(\(parcel\) => parcel\.requestUid\?\.toUpperCase\(\)\.includes\(parcelReference\)\)/);
   assert.match(screen, /function changeParcelHistorySearch[\s\S]*?if \(parcelCancellationInFlight\.current\) return;\s*setParcelToCancel\(null\);\s*setAddressReplacement\(null\);\s*setExpandedParcelId\(null\);\s*setParcelHistorySearch\(value\);/);
