@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-20 — Keep seller history search available during refresh (#364)
+
+In **Shop → P2P → My community offers**, refreshing or retrying keeps the seller’s search field and text while awaiting the fresh account-scoped result. Only the existing fresh-result path renders offer cards or closure actions. On authorized Android, focus the search, refresh, check text and keyboard focus, retry a failed read, clear the filter and open an existing isolated receipt.
+
 ## 2026-12-20 — Distinguish saved private-parcel addresses before selection (#362)
 
 In **Shop → P2P → Private parcel**, the saved pickup and delivery pickers show the full address beneath each label. TalkBack can distinguish choices with matching labels and announce selection. On an authorized Android device, use existing isolated saved addresses to verify the list, text search, refreshing and explicit application to one endpoint. The case uses an unsent local draft.
