@@ -119,6 +119,14 @@ describe("Notification preference integration", () => {
     expect(screen).toContain("Notification preferences unavailable");
     expect(screen).toContain("Could not confirm the change");
   });
+
+  it("keeps the mounted preference list locked during a save and read-back", () => {
+    const screen = source("app/notifications/preferences.tsx");
+    expect(screen).toContain("const saving = updatePrefs.isPending;");
+    expect(screen).toContain("!query.isSuccess || query.isPaused || (query.isFetching && !saving)");
+    expect(screen.match(/disabled=\{saving\}/g)).toHaveLength(2);
+    expect(screen).toContain("if (saveInProgress.current || query.isFetching || !query.isSuccess) return;");
+  });
 });
 
 describe("Marketplace notification order links", () => {

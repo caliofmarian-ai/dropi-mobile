@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-20 — Keep the preference list in place while saving (#103)
+
+In **Profile → Notification preferences**, scrolling to a category and changing a switch preserves the list position while the confirmed settings are reloaded. The switches stay disabled during the save and read-back. A failed read still exposes the existing Retry action. On an authorized Android device, use isolation to verify one change, the recorded value after reopening, a failed read and restoration of the original test preference.
+
 ## 2026-12-20 — Open notification preferences from Profile (#103)
 
 The **Notification preferences** row in **Profile** opens the same account preferences used by the inbox settings control. The Profile row omits the previous static enabled label. Demo and phantom profiles omit the shortcut.
