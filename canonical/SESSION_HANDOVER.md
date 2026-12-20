@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Keep the opened notification visible while its read status syncs (#103)
+
+In **Notifications**, opening an unread message keeps the expanded row visible during the account's read-status refresh. A manual or foreground refresh clears the expansion before checking the inbox. Failed inbox reads continue to show the unavailable state and its retry. The account-scoped refresh also reconciles the unread badge.
+
+On the grouped APK with the full-message change, use an existing authorized test account and isolated history. Load an older page, open a long unread message, and verify it stays open through the update. Check that the unread count changes, a manual or foreground refresh clears the expansion, and failed reads hide the list. Physical acceptance is pending.
+
 ## 2026-12-20 — Show the full text of an inbox notification (#103)
 
 In **Notifications**, both the tab and standalone inbox expand a row to show the full title and message. Tap again to collapse. Opening an unread notification uses the existing mark-as-read mutation for that account. Reopening a read notification and collapsing a row require no mutation. The order link remains available when the existing role and saved order reference permit it.
