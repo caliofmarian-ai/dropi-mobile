@@ -1137,6 +1137,22 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         <Text style={{ fontSize: 26, fontWeight: "800", color: colors.foreground, marginTop: 14 }}>P2P — Channel 1</Text>
         <Text style={{ color: colors.muted, marginTop: 5 }}>Private parcels and occasional non-commercial community offers are separate from merchant commerce.</Text>
         <Text style={{ color: colors.primary, marginTop: 8, fontWeight: "600" }}>Zone: {zone || "not configured"}</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16, marginTop: 4 }}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => screenScroll.current?.scrollTo({ y: parcelFormTop.current, animated: true })}
+            style={{ minHeight: 44, justifyContent: "center" }}
+          >
+            <Text style={{ color: colors.primary, fontWeight: "600" }}>Go to parcel form</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => screenScroll.current?.scrollTo({ y: parcelHistoryTop.current, animated: true })}
+            style={{ minHeight: 44, justifyContent: "center" }}
+          >
+            <Text style={{ color: colors.primary, fontWeight: "600" }}>Go to parcel history</Text>
+          </TouchableOpacity>
+        </View>
 
         <View style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 16, marginTop: 20, borderWidth: 0.5, borderColor: colors.border }}>
           <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground }}>Community offer</Text>

@@ -562,6 +562,16 @@ test("private parcel history filters only confirmed owner rows by request refere
   assert.equal((screen.match(/changeParcelHistorySearch\(""\);\s*(?:setLastParcelSubmission|parcelSubmissionAttempts\.delete)/g) ?? []).length, 2);
 });
 
+test("P2P parcel shortcuts only scroll to the existing form and history", () => {
+  const screen = source("app/p2p.tsx");
+  const shortcuts = screen.slice(screen.indexOf(">P2P — Channel 1</Text>"), screen.indexOf(">Community offer</Text>"));
+  assert.match(shortcuts, /accessibilityRole="button"\s*onPress=\{\(\) => screenScroll\.current\?\.scrollTo\(\{ y: parcelFormTop\.current, animated: true \}\)\}[\s\S]*?>Go to parcel form</);
+  assert.match(shortcuts, /accessibilityRole="button"\s*onPress=\{\(\) => screenScroll\.current\?\.scrollTo\(\{ y: parcelHistoryTop\.current, animated: true \}\)\}[\s\S]*?>Go to parcel history</);
+  assert.match(screen, /parcelFormTop\.current = event\.nativeEvent\.layout\.y[\s\S]*?>Private parcel</);
+  assert.match(screen, /parcelHistoryTop\.current = event\.nativeEvent\.layout\.y[\s\S]*?>My private parcels</);
+  assert.doesNotMatch(shortcuts, /mutate|submitParcel|changeParcelHistorySearch|setParcelAddresses/);
+});
+
 test("private parcel fields keep their visible and accessible names after entry", () => {
   const screen = source("app/p2p.tsx");
   const form = screen.slice(screen.indexOf(">Private parcel</Text>"), screen.indexOf(">My private parcels</Text>"));
