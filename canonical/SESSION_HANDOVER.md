@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-20 — Distinguish saved private-parcel addresses before selection (#362)
+
+In **Shop → P2P → Private parcel**, the saved pickup and delivery pickers show the full address beneath each label. TalkBack can distinguish choices with matching labels and announce selection. On an authorized Android device, use existing isolated saved addresses to verify the list, text search, refreshing and explicit application to one endpoint. The case uses an unsent local draft.
+
 ## 2026-12-20 — Keep the preference list in place while saving (#103)
 
 In **Profile → Notification preferences**, scrolling to a category and changing a switch preserves the list position while the confirmed settings are reloaded. The switches stay disabled during the save and read-back. A failed read still exposes the existing Retry action. On an authorized Android device, use isolation to verify one change, the recorded value after reopening, a failed read and restoration of the original test preference.
