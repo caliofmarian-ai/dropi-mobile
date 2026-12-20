@@ -105,6 +105,15 @@ test("Community Offer receipts open the exact owner record and retain a way back
   assert.match(screen, /offerHistoryReady && visibleOffers\.length === 0[\s\S]*?This offer is unavailable in your history/);
 });
 
+test("the seller history shows the policy version and acceptance time recorded on the offer", () => {
+  const screen = source("app/p2p.tsx");
+  const history = screen.slice(screen.indexOf("visibleOffers.map("), screen.indexOf("My private parcels</Text>"));
+  assert.match(screen, /offerHistory\.filter\(\(offer\) => offer\.ownerId === user\?\.id\)[\s\S]*?attestedAt: offer\.attestedAt \? new Date\(offer\.attestedAt\) : null/);
+  assert.match(history, /Accepted policy version: \{offer\.policyVersion\?\.trim\(\) \|\| "Unavailable"\}/);
+  assert.match(history, /Rules accepted at: \{attestedAt && Number\.isFinite\(attestedAt\.getTime\(\)\)[\s\S]*?attestedAt\.toLocaleString\(undefined, \{ dateStyle: "medium", timeStyle: "short" \}\)[\s\S]*?: "Unavailable"\}/);
+  assert.doesNotMatch(history, /MARKETPLACE_LISTING_POLICY_VERSION|offer\.attestationData|offer\.moderationNote/);
+});
+
 test("the Community Offer draft cannot change while the submission awaits a result", () => {
   const screen = source("app/p2p.tsx");
   const form = screen.slice(screen.indexOf(">Community offer</Text>"), screen.indexOf(">My community offers</Text>"));

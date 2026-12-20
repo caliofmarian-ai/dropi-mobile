@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-20 — Show seller policy acknowledgement evidence in Community Offer history (#364)
+
+**My community offers** shows the recorded policy version and acceptance time from each owner history row. The time is the saved instant formatted for the device. Historical rows with a missing version or an invalid or absent timestamp show **Unavailable** for the affected field. The submission receipt from #800 opens the same history card.
+
+On the grouped Android candidate, use the authorized seller with isolated records. Compare a current receipt and a recovered receipt with saved approval evidence, if present, and verify that the acceptance time is separate from the moderation decision time. Check an existing legacy test row with incomplete evidence if available. Verify access remains account-scoped and record the precise revision and device under #364.
+
 ## 2026-12-20 — Find a Community Offer from its submission receipt (#364)
 
 In **Shop → P2P**, a new submission, an idempotent retry that returns an earlier offer, and **Check previous submission** all offer **View this offer** using the returned offer number. The action refreshes the owner's history, opens the matching record and leaves the current draft intact when recovering a previous submission. The seller can return to the full list with **Show all offers**.

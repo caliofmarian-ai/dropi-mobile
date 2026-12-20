@@ -478,6 +478,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     decisionAt: offer.moderatedAt && (offer.status === "approved" || offer.status === "rejected")
       ? new Date(offer.moderatedAt)
       : null,
+    attestedAt: offer.attestedAt ? new Date(offer.attestedAt) : null,
   }));
   const viewedOfferId = viewedOffer && isCurrentSession(viewedOffer.token) ? viewedOffer.listingId : null;
   const visibleOffers = viewedOfferId === null
@@ -1520,7 +1521,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             {viewedOfferId === null ? "No community offers yet." : "This offer is unavailable in your history."}
           </Text>
         ) : null}
-        {visibleOffers.map(({ offer, canClose, expiry, decisionAt }) => (
+        {visibleOffers.map(({ offer, canClose, expiry, decisionAt, attestedAt }) => (
           <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8 }}>
             <Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text>
             <Text className="mt-1 text-sm font-semibold text-primary">
@@ -1531,6 +1532,14 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             </Text>
             <Text className="mt-1 text-sm text-foreground">
               Item condition: {communityOfferConditionLabel(offer.itemCondition)}
+            </Text>
+            <Text style={{ color: colors.muted, marginTop: 4 }}>
+              Accepted policy version: {offer.policyVersion?.trim() || "Unavailable"}
+            </Text>
+            <Text style={{ color: colors.muted, marginTop: 3 }}>
+              Rules accepted at: {attestedAt && Number.isFinite(attestedAt.getTime())
+                ? attestedAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+                : "Unavailable"}
             </Text>
             {decisionAt && Number.isFinite(decisionAt.getTime()) && (
               <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
