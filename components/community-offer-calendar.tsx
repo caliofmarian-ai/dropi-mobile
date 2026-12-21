@@ -55,6 +55,15 @@ export function CommunityOfferCalendar({ now, selectedExpiry, onSelect }: Props)
           <Text style={{ color: colors.primary, fontSize: 24 }}>›</Text>
         </TouchableOpacity>
       </View>
+      {canGoBack && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          onPress={() => setMonth(currentMonth)}
+          style={styles.currentMonth}
+        >
+          <Text style={{ color: colors.primary, fontWeight: "600" }}>Go to current month</Text>
+        </TouchableOpacity>
+      )}
       <View style={styles.week}>
         {weekdays.map((label, index) => (
           <Text key={index} style={[styles.column, styles.weekday, { color: colors.muted }]}>{label}</Text>
@@ -100,6 +109,7 @@ const styles = StyleSheet.create({
   calendar: { marginTop: 6, borderRadius: 10, padding: 6 },
   header: { flexDirection: "row", alignItems: "center" },
   arrow: { width: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  currentMonth: { minHeight: 44, alignSelf: "center", justifyContent: "center" },
   disabled: { opacity: 0.4 },
   month: { flex: 1, textAlign: "center", fontWeight: "700" },
   week: { flexDirection: "row" },
