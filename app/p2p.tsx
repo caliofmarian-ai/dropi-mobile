@@ -311,6 +311,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const [addressReplacement, setAddressReplacement] = useState<{ requestId: number; field?: ParcelAddressField; withLocation: boolean; pointChange?: "replace" | "remove" } | null>(null);
   const [expandedParcelId, setExpandedParcelId] = useState<number | null>(null);
   const [parcelHistorySearch, setParcelHistorySearch] = useState("");
+  const [selectedParcelReceipt, setSelectedParcelReceipt] = useState<{
+    requestId: number;
+    requestUid: string;
+    token: string | null;
+  } | null>(null);
   const [lastParcelSubmission, setLastParcelSubmission] = useState<{
     requestId: number;
     requestUid: string;
@@ -410,9 +415,14 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     !!parcelHistorySearch || !!parcelsQuery.data?.some(({ ownerId }) => ownerId === user?.id)
   );
   const parcelReference = parcelHistorySearch.trim().toUpperCase();
-  const visibleParcels = parcelReference
-    ? ownParcels.filter((parcel) => parcel.requestUid?.toUpperCase().includes(parcelReference))
-    : ownParcels;
+  const viewedParcelReceipt = selectedParcelReceipt && isCurrentSession(selectedParcelReceipt.token)
+    ? selectedParcelReceipt
+    : null;
+  const visibleParcels = viewedParcelReceipt
+    ? ownParcels.filter((parcel) => parcel.id === viewedParcelReceipt.requestId && parcel.requestUid === viewedParcelReceipt.requestUid)
+    : parcelReference
+      ? ownParcels.filter((parcel) => parcel.requestUid?.toUpperCase().includes(parcelReference))
+      : ownParcels;
   const recentParcel = lastParcelSubmission && isCurrentSession(lastParcelSubmission.token) ? lastParcelSubmission : null;
 
   useEffect(() => {
@@ -448,15 +458,20 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     setParcelToCancel(null);
     setAddressReplacement(null);
     setExpandedParcelId(null);
+    setSelectedParcelReceipt(null);
     setParcelHistorySearch(value);
   }
 
-  function parcelHistoryAction(requestUid = "") {
+  function parcelHistoryAction(receipt?: { requestId: number; requestUid: string }) {
     return {
-      text: requestUid ? "View this request" : "View private parcels",
+      text: receipt ? "View this request" : "View private parcels",
       onPress: () => {
         if (!accountScreenActive.current || !isCurrentSession(token) || parcelCancellationInFlight.current) return;
-        changeParcelHistorySearch(requestUid);
+        changeParcelHistorySearch(receipt?.requestUid ?? "");
+        if (receipt) {
+          setSelectedParcelReceipt({ ...receipt, token });
+          refreshPrivateParcels();
+        }
         screenScroll.current?.scrollTo({ y: parcelHistoryTop.current, animated: true });
       },
     };
@@ -949,7 +964,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       refreshPrivateParcels();
       Alert.alert("Private parcel submission found",
         `Request ${requestUid}. Status: ${PARCEL_STATUS_LABELS[status] ?? "Status unavailable"}.`,
-        [{ text: "OK" }, parcelHistoryAction(requestUid)]);
+        [{ text: "OK" }, parcelHistoryAction({ requestId, requestUid })]);
     } catch {
       if (isCurrent()) Alert.alert("Parcel receipt unavailable", "Try Check parcel submission again.");
     } finally {
@@ -1004,13 +1019,13 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         Alert.alert(
           "Private parcel already cancelled",
           `Request ${requestUid} is cancelled in My private parcels.`,
-          [{ text: "OK" }, parcelHistoryAction(requestUid)],
+          [{ text: "OK" }, parcelHistoryAction({ requestId, requestUid })],
         );
       } else {
         Alert.alert(
           "Private parcel initiated",
           `Request ${requestUid} was saved. You can check its status in My private parcels.`,
-          [{ text: "OK" }, parcelHistoryAction(requestUid)],
+          [{ text: "OK" }, parcelHistoryAction({ requestId, requestUid })],
         );
       }
     } catch {
@@ -1842,11 +1857,13 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             {token === null ? "Sign in to see private parcels." : "Private parcels could not be loaded."}
           </Text>
         )}
-        {parcelHistoryReady && ownParcels.length === 0 && (
+        {parcelHistoryReady && !viewedParcelReceipt && ownParcels.length === 0 && (
           <Text style={{ color: colors.muted }}>No private parcels yet.</Text>
         )}
-        {parcelHistoryReady && ownParcels.length > 0 && visibleParcels.length === 0 && (
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>No private parcels match this reference.</Text>
+        {parcelHistoryReady && visibleParcels.length === 0 && (viewedParcelReceipt || ownParcels.length > 0) && (
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>
+            {viewedParcelReceipt ? "This request is unavailable in your history." : "No private parcels match this reference."}
+          </Text>
         )}
         {visibleParcels.map((parcel) => {
           const justSubmitted = recentParcel?.requestId === parcel.id && recentParcel.requestUid === parcel.requestUid;

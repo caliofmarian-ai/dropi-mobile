@@ -535,7 +535,7 @@ test("private parcel history supports refresh and retry with the current account
   assert.match(screen, /if \(parcelHistoryReady\) return;\s*setParcelToCancel\(null\);\s*setAddressReplacement\(null\);/);
   assert.match(screen, /parcelsQuery\.isFetching \? "Refreshing…" : parcelHistoryUnavailable \? "Retry private parcels" : "Refresh private parcels"/);
   assert.match(screen, /parcelHistoryUnavailable && \([\s\S]*?Private parcels could not be loaded/);
-  assert.match(screen, /parcelHistoryReady && ownParcels\.length === 0/);
+  assert.match(screen, /parcelHistoryReady && !viewedParcelReceipt && ownParcels\.length === 0/);
   assert.equal((screen.match(/myPrivateParcels\.invalidate\(parcelHistoryInput(?:, \{ exact: true \})?\)/g) ?? []).length, 2);
 });
 
@@ -592,8 +592,8 @@ test("private parcel history filters only confirmed owner rows by request refere
   assert.match(history, /\{showParcelSearch && \([\s\S]*?Search private parcels by reference[\s\S]*?\{parcelHistoryChecking/);
   assert.match(screen, /const ownParcels = parcelHistoryReady \? parcelsQuery\.data\.filter\(\(parcel\) => parcel\.ownerId === user\?\.id\) : \[\]/);
   assert.match(screen, /parcelHistorySearch\.trim\(\)\.toUpperCase\(\)[\s\S]*?ownParcels\.filter\(\(parcel\) => parcel\.requestUid\?\.toUpperCase\(\)\.includes\(parcelReference\)\)/);
-  assert.match(screen, /function changeParcelHistorySearch[\s\S]*?if \(parcelCancellationInFlight\.current\) return;\s*setParcelToCancel\(null\);\s*setAddressReplacement\(null\);\s*setExpandedParcelId\(null\);\s*setParcelHistorySearch\(value\);/);
-  assert.match(screen, /parcelHistoryReady && ownParcels\.length > 0 && visibleParcels\.length === 0[\s\S]*?No private parcels match this reference/);
+  assert.match(screen, /function changeParcelHistorySearch[\s\S]*?if \(parcelCancellationInFlight\.current\) return;\s*setParcelToCancel\(null\);\s*setAddressReplacement\(null\);\s*setExpandedParcelId\(null\);\s*setSelectedParcelReceipt\(null\);\s*setParcelHistorySearch\(value\);/);
+  assert.match(history, /parcelHistoryReady && visibleParcels\.length === 0 && \(viewedParcelReceipt \|\| ownParcels\.length > 0\)[\s\S]*?No private parcels match this reference/);
   assert.equal((screen.match(/changeParcelHistorySearch\(""\);\s*(?:setLastParcelSubmission|parcelSubmissionAttempts\.delete)/g) ?? []).length, 2);
 });
 
@@ -710,14 +710,16 @@ test("private parcel confirmation links the acknowledged request to its owner's 
   assert.doesNotMatch(submit.split("} catch {")[1], /parcelSubmissionAttempts\.delete|setLastParcelSubmission|setParcelAddresses\(null\)/);
 });
 
-test("private parcel receipt opens its reference in the current owner's history", () => {
+test("private parcel receipt refreshes and opens the exact saved owner request", () => {
   const screen = source("app/p2p.tsx");
   const action = screen.slice(screen.indexOf("function parcelHistoryAction("), screen.indexOf("const isFood ="));
-  assert.match(action, /text: requestUid \? "View this request" : "View private parcels"/);
-  assert.match(action, /if \(!accountScreenActive\.current \|\| !isCurrentSession\(token\) \|\| parcelCancellationInFlight\.current\) return;\s*changeParcelHistorySearch\(requestUid\);\s*screenScroll\.current\?\.scrollTo/);
+  assert.match(action, /text: receipt \? "View this request" : "View private parcels"/);
+  assert.match(action, /if \(!accountScreenActive\.current \|\| !isCurrentSession\(token\) \|\| parcelCancellationInFlight\.current\) return;\s*changeParcelHistorySearch\(receipt\?\.requestUid \?\? ""\);\s*if \(receipt\) \{\s*setSelectedParcelReceipt\(\{ \.\.\.receipt, token \}\);\s*refreshPrivateParcels\(\);\s*\}\s*screenScroll\.current\?\.scrollTo/);
+  assert.match(screen, /selectedParcelReceipt && isCurrentSession\(selectedParcelReceipt\.token\)[\s\S]*?visibleParcels = viewedParcelReceipt\s*\? ownParcels\.filter\(\(parcel\) => parcel\.id === viewedParcelReceipt\.requestId && parcel\.requestUid === viewedParcelReceipt\.requestUid\)/);
+  assert.match(screen, /viewedParcelReceipt \? "This request is unavailable in your history\."/);
   for (const title of ["Private parcel submission found", "Private parcel already cancelled", "Private parcel initiated"]) {
     const alert = screen.slice(screen.indexOf(`"${title}"`)).split("parcelHistoryAction", 2);
-    assert.match(alert[1] ?? "", /^\(requestUid\)/);
+    assert.match(alert[1] ?? "", /^\(\{ requestId, requestUid \}\)/);
   }
 });
 

@@ -10,7 +10,7 @@ In **Shop → P2P → My community offers**, **View offer details** opens the sa
 
 The [owner APK verified on Android 11](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50689101382/artifacts/17393591927) embeds `2108fb2` and includes #812 and #813. The new search return action follows that APK. [Build, signature and emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/pull/813#issuecomment-7896429414).
 
-In **Shop → P2P → My private parcels**, the reference field and its text stay available during refresh and retry in the current session. Parcel cards and actions still wait for a fresh owner-scoped result. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
+In **Shop → P2P → My private parcels**, the reference field and its text stay available during refresh and retry in the current session. **View this request** from a receipt refreshes the owner's history and shows the record that matches both the saved ID and reference. A missing receipt record is reported after the refresh. Editing or clearing the reference returns to normal search. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
 
 In **Shop → P2P → My community offers**, refreshing the list keeps the search field and its text in place while the existing loading or retry state hides the offer cards. Opening an exact receipt still shows the corresponding record without the search field. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
 
