@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Shop → P2P → Community Offer**, the server returns a category correction when the selected category is no longer eligible. Both submission paths reject it before saving the offer, its photos or a receipt. The existing Android client displays the correction while retaining the draft. Acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
+
 The standalone Android APK workflow estimates artifact capacity before dependency installation. It includes all unexpired repository artifacts and space for the APK and emulator evidence within the existing 2 GiB limit. Account-level allowance and the exact Android artifact still require verification at dispatch and delivery. The current grouped build is pending available capacity. See [#275](https://github.com/caliofmarian-ai/dropi-mobile/issues/275).
 
 In either signed-in **Notifications** inbox, **Read all** stays available when a loaded message is unread and the separate count returns zero or is unavailable. The number displayed still comes from the successful count response. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).

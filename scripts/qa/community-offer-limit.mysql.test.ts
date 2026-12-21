@@ -63,6 +63,23 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   });
   const readReceipt = () => personal.myCommunityOfferSubmissionReceipt(attempt);
 
+  const invalidCategory = {
+    ...draft, title: "Unknown category draft", category: "Unlisted category", images: [...draft.images],
+  };
+  const invalidCategoryError = {
+    code: "BAD_REQUEST",
+    message: "Choose an eligible Marketplace category for this Community Offer.",
+  };
+  await expect(caller.createCommunityOffer(invalidCategory)).rejects.toMatchObject(invalidCategoryError);
+  await expect(personal.createCommunityOfferWithReceipt({ ...invalidCategory, ...attempt }))
+    .rejects.toMatchObject(invalidCategoryError);
+  await expect(readReceipt()).resolves.toBeNull();
+  expect(await caller.myCommunityOffers({ viewerId: ownerId })).toHaveLength(4);
+  expect(await db.select().from(p2pListingMedia).where(eq(p2pListingMedia.ownerId, ownerId))).toHaveLength(0);
+  expect(await db.select().from(auditLogs).where(and(
+    eq(auditLogs.userId, ownerId), eq(auditLogs.action, "p2p.community_offer.created"),
+  ))).toHaveLength(0);
+
   await db.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT community_submit_qa_audit_failure
     CHECK (userId <> ${sql.raw(String(ownerId))} OR action <> 'p2p.community_offer.created')
