@@ -649,10 +649,12 @@ test("private parcel submission protects the draft during one outstanding reques
   assert.match(screen, /const parcelWeightMissing = weightGrams\.trim\(\)\.length === 0/);
   assert.match(screen, /const hasInvalidParcelWeight = !parcelWeightMissing && parcelWeight === undefined/);
   assert.match(screen, /accessibilityLabel="Weight in grams"[\s\S]*?<Text accessibilityLiveRegion="polite"[\s\S]*?\{hasInvalidParcelWeight \? "Invalid weight\. " : ""\}\{PARCEL_WEIGHT_GUIDANCE\}/);
-  assert.match(screen, /const parcelSubmitDisabled = createParcel\.isPending \|\| checkingParcelReceipt \|\| capturingLocation !== null\s*\|\| missingParcelFields\.length > 0 \|\| hasInvalidParcelWeight \|\| parcelTextTooLong/);
+  assert.match(screen, /const parcelSubmitBusy = createParcel\.isPending \|\| checkingParcelReceipt \|\| capturingLocation !== null/);
+  assert.match(screen, /const parcelSubmitDisabled = parcelSubmitBusy \|\| missingParcelFields\.length > 0 \|\| hasInvalidParcelWeight \|\| parcelTextTooLong/);
   assert.match(screen, /const missingParcelFields = \[\s*!zone && "operating zone",\s*!pickupAddress\.trim\(\) && "pickup address",\s*!deliveryAddress\.trim\(\) && "delivery address",\s*!packageDescription\.trim\(\) && "package description",\s*parcelWeightMissing && "weight",\s*\]\.filter\(Boolean\)/);
   assert.match(screen, /missingParcelFields\.length > 0 && \([\s\S]*?accessibilityLiveRegion="polite"[\s\S]*?Still required: \{missingParcelFields\.join\(", "\)\}/);
-  assert.match(screen, /disabled=\{parcelSubmitDisabled\}\s*onPress=\{\(\) => void submitParcel\(\)\}/);
+  assert.match(screen, /accessibilityState=\{\{ busy: parcelSubmitBusy, disabled: parcelSubmitDisabled \}\}\s*disabled=\{parcelSubmitDisabled\}\s*onPress=\{\(\) => void submitParcel\(\)\}/);
+  assert.match(screen, /accessibilityLiveRegion="polite"[^>]*>\s*\{createParcel\.isPending \? "Sending request…"\s*: capturingLocation === "pickupAddress" \? "Waiting for pickup location…"\s*: capturingLocation === "deliveryAddress" \? "Waiting for delivery location…"\s*: "Initiate private parcel"\}/);
   assert.match(screen, /createParcel\.isPending \? "Sending request…" : "Initiate private parcel"/);
   assert.match(screen, /pickupAddress\.trim\(\)\.length > PRIVATE_PARCEL_ADDRESS_MAX_LENGTH/);
   assert.match(screen, /deliveryAddress\.trim\(\)\.length > PRIVATE_PARCEL_ADDRESS_MAX_LENGTH/);
