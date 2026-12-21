@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-21 — Return from a private parcel receipt to all requests (#362)
+
+Open an existing isolated request through its receipt. **Show all private parcels** returns to the current account's history, including while the exact lookup is in progress or after an unavailable result. The ordinary reference search keeps **Clear**. Use an existing authorized account for physical acceptance. This check needs no new submission or cancellation.
+
 ## 2026-12-21 — Identify the private parcel in its cancellation prompt (#362)
 
 In **My private parcels**, choose **Cancel request** on one of two existing isolated requests. Verify the prompt names the chosen reference and that TalkBack announces it on the row action and confirmation. Choose **Keep request** and verify both statuses are unchanged. Physical Android acceptance is pending.

@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Shop → P2P → My private parcels**, **Show all private parcels** exits a request opened from its receipt, including during refresh and when the requested record is unavailable. The regular reference search retains **Clear**. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
+
 In **Shop → P2P → My private parcels**, the cancellation prompt names the selected request reference. TalkBack announces that same reference on the cancel and confirm controls. The prompt still requires an explicit confirmation. Android device acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
 
 In **Live Tracking**, **Retry tracking** appears below the delivery title and remains visible when delivery stops or position details are scrolled. It is available for a retryable interruption and uses the existing session verification. Physical Android acceptance is tracked in [#396](https://github.com/caliofmarian-ai/dropi-mobile/issues/396).
