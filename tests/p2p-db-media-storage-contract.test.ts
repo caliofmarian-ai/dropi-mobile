@@ -86,7 +86,16 @@ test("the stored first photo is identified in both moderation views", () => {
   assert.equal(communityOfferPhotoLabel(2), "Item photo 2");
   assert.match(moderation, /images\.map\(\(url, index\) => \([\s\S]*?number=\{index \+ 1\}/);
   assert.match(moderation, /function ModerationPhotoThumbnail[\s\S]*?const label = communityOfferPhotoLabel\(number\)[\s\S]*?\{label\}/);
-  assert.match(moderation, /function ModerationPhotoPreview[\s\S]*?const label = communityOfferPhotoLabel\(number\)[\s\S]*?accessibilityRole="header"[^>]*>\{total > 1 \? [^\n]+ : label\}/);
+  const preview = moderation.slice(
+    moderation.indexOf("function ModerationPhotoPreview("),
+    moderation.indexOf("export default function P2pModerationScreen"),
+  );
+  assert.match(preview, /const label = communityOfferPhotoLabel\(number\)/);
+  assert.match(preview, /accessibilityRole="header"[^>]*>\s*Offer #\{listingId\}/);
+  assert.match(preview, /\{total > 1 \? `\$\{label\} · \$\{number\}\/\$\{total\}` : label\}/);
+  assert.match(moderation, /onOpen=\{\(\) => setPreview\(\{ listingId: listing\.id,/);
+  assert.match(moderation, /if \(url\) setPreview\(\{ \.\.\.preview, url, number \}\)/);
+  assert.match(moderation, /preview && previewAvailable && \(\s*<ModerationPhotoPreview[^>]*listingId=\{preview\.listingId\}/);
 });
 
 test("a failed moderation photo can retry the same scoped source inside the preview", () => {

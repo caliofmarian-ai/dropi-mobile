@@ -608,10 +608,10 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
       </ScrollView>
       {preview && previewAvailable && (
         <ModerationPhotoPreview
-          listingId={preview.listingId}
           url={preview.url}
           token={token}
           apiBaseUrl={apiBaseUrl}
+          listingId={preview.listingId}
           number={preview.number}
           total={previewImages.length}
           onPhotoChange={showPreviewPhoto}
