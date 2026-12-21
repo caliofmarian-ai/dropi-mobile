@@ -141,6 +141,14 @@ describe("Notification read-status retry", () => {
 });
 
 describe("Notification preference integration", () => {
+  it("opens preferences from either signed-in inbox header", () => {
+    const inbox = source("components/notification-inbox.tsx");
+    const accountInbox = inbox.slice(inbox.indexOf("function AccountNotificationInbox("));
+    expect(inbox.slice(0, inbox.indexOf("function AccountNotificationInbox("))).not.toContain('accessibilityLabel="Notification preferences"');
+    expect(accountInbox).toMatch(/accessibilityLabel="Notification preferences"\s*onPress=\{\(\) => router\.push\("\/notifications\/preferences"\)\}/);
+    expect(accountInbox).not.toContain("!showBack");
+  });
+
   it("opens the account preferences from Profile for signed-in personal sessions", () => {
     const profile = source("app/(tabs)/profile.tsx");
     const settings = profile.slice(profile.indexOf("Privacy & Data Use"), profile.indexOf(">Language</Text>"));
