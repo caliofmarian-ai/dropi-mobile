@@ -105,7 +105,6 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
   const markAsRead = trpc.notifications.markAsRead.useMutation({ onSuccess: refreshReadStatus });
   const markAllAsRead = trpc.notifications.markAllAsRead.useMutation({ onSuccess: refreshReadStatus });
   const updating = markAsRead.isPending || markAllAsRead.isPending;
-  const updateFailed = markAsRead.isError || markAllAsRead.isError;
   const unavailable = !feed.isFetchNextPageError && (feed.isError || feed.isPaused);
   // Keep the opened message on screen when marking it read refreshes the list.
   const syncingOpenMessage = expandedNotificationId !== null && markAsRead.isPending;
@@ -121,6 +120,9 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
     const expanded = item.id === expandedNotificationId;
     const openingUnread = !expanded && !item.isRead;
     const disabled = openingUnread && (updating || feed.isFetchingNextPage);
+    const canRetryRead = expanded && !item.isRead && markAsRead.isError
+      && markAsRead.variables?.viewerId === viewerId
+      && markAsRead.variables.notificationId === item.id;
     return (
       <View style={{
         borderBottomWidth: 0.5,
@@ -193,6 +195,21 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
             <IconSymbol name="chevron.right" size={16} color={colors.muted} />
           </View>
         </Pressable>
+        {canRetryRead && (
+          <View className="ml-16 mr-4 pb-2">
+            <Text accessibilityLiveRegion="polite" className="text-sm text-muted">
+              Read status could not be updated.
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              disabled={updating || feed.isFetching}
+              className="min-h-11 justify-center self-start"
+              onPress={() => markAsRead.mutate({ viewerId, notificationId: item.id })}
+            >
+              <Text className="text-sm font-semibold text-primary">Retry marking as read</Text>
+            </Pressable>
+          </View>
+        )}
         {orderLink && (
           <Link href={orderLink} asChild>
             <Pressable accessibilityRole="link" className="ml-16 mr-4 min-h-11 justify-center self-start px-2">
@@ -250,7 +267,7 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
         </View>
       )}
 
-      {updateFailed && (
+      {markAllAsRead.isError && (
         <Text accessibilityLiveRegion="polite" className="px-4 py-2 text-sm text-muted">
           Read status could not be updated. Try again.
         </Text>
