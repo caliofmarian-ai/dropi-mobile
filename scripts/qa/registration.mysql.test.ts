@@ -2818,6 +2818,13 @@ it("keeps account profiles consistent in the directory and when switching sessio
   } as TrpcContext);
   await store.update(users).set({ dropiRole: "merchant" }).where(eq(users.id, customer.id));
   try {
+    const roleDenied = {
+      data: { code: "FORBIDDEN", httpStatus: 403 },
+      message: "P2P is a non-commercial customer capability, not a merchant storefront.",
+    };
+    await expect(direct.p2p.createPrivateParcel.mutate(parcel)).rejects.toMatchObject(roleDenied);
+    await expect(direct.p2p.createPrivateParcelWithReference.mutate({ ...parcel, attemptId: randomUUID() }))
+      .rejects.toMatchObject(roleDenied);
     await expect(staleCaller.p2p.createPrivateParcel(parcel)).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(store.select().from(p2pParcelRequests).where(eq(p2pParcelRequests.ownerId, customer.id)))
       .resolves.toEqual([]);

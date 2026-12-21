@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-21 — Return the account eligibility denial for P2P (#364, #362)
+
+P2P keeps the existing active C1 customer requirement. The API now returns FORBIDDEN if the current account cannot use that role. The existing Community Offer form can display the server message and leave the draft intact. The isolated HTTP test uses its existing synthetic account to check both parcel submission inputs after a role change. Physical Android acceptance is pending.
+
 ## 2026-12-21 — Reject a Community Offer with an ineligible category (#364)
 
 Both submission endpoints return a category correction as BAD_REQUEST before persisting the offer, media or creation audit. Use the existing isolated MySQL coverage for a request with an unrecognized category and verify the receipt is absent. On Android the installed Community Offer form can display this server correction and retain the draft. Physical acceptance remains pending.
