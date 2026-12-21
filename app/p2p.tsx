@@ -248,7 +248,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const [isCheckingOfferSubmission, setIsCheckingOfferSubmission] = useState(false);
   const [canCheckOfferSubmission, setCanCheckOfferSubmission] = useState(false);
   const [recoveredOffer, setRecoveredOffer] = useState<{ listingId: number; token: string | null } | null>(null);
-  const [viewedOffer, setViewedOffer] = useState<{ listingId: number; token: string | null } | null>(null);
+  const [viewedOffer, setViewedOffer] = useState<{
+    listingId: number;
+    token: string | null;
+    returnToSearch: boolean;
+  } | null>(null);
   const [offerHistorySearch, setOfferHistorySearch] = useState("");
   const [category, setCategory] = useState("");
   const [priceCurrency, setPriceCurrency] = useState<CommunityOfferCurrency>();
@@ -648,12 +652,12 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     setAttestation({ rulesAccepted: false, truthfulListing: false, authorizedToOffer: false, notProhibitedRestricted: false, moderationAcknowledged: false });
   }
 
-  function offerHistoryAction(listingId: number) {
+  function offerHistoryAction(listingId: number, returnToSearch = false) {
     return {
       text: "View this offer",
       onPress: () => {
         if (!accountScreenActive.current || !isCurrentSession(token)) return;
-        setViewedOffer({ listingId, token });
+        setViewedOffer({ listingId, token, returnToSearch });
         refreshOfferHistory();
         screenScroll.current?.scrollTo({ y: offerHistoryTop.current, animated: true });
       },
@@ -1537,6 +1541,18 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         {viewedOfferId !== null && (
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12 }}>
             <Text style={{ color: colors.muted }}>Offer #{viewedOfferId}</Text>
+            {viewedOffer?.returnToSearch && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => {
+                  setOfferToClose(null);
+                  setViewedOffer(null);
+                }}
+                style={{ minHeight: 44, justifyContent: "center" }}
+              >
+                <Text style={{ color: colors.primary, fontWeight: "600" }}>Back to search results</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               accessibilityRole="button"
               onPress={() => {
@@ -1604,7 +1620,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel={`View details for offer #${offer.id}`}
-                onPress={offerHistoryAction(offer.id).onPress}
+                onPress={offerHistoryAction(offer.id, !!offerSearch).onPress}
                 className="min-h-11 self-start justify-center"
               >
                 <Text className="font-semibold text-primary">View offer details</Text>

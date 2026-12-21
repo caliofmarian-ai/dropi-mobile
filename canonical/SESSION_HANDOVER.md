@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-21 — Return from saved offer details to the seller's search (#364)
+
+In **Shop → P2P → My community offers**, search with an existing isolated seller account and open an offer with **View offer details**. **Back to search results** restores the same query and fresh matching cards. **Show all offers** clears the query. A receipt still opens the exact refreshed owner record with **Show all offers**. Check read failure and retry from details and repeat with another authorized account. Physical acceptance remains pending.
+
 ## 2026-12-20 — Reopen the saved Community Offer description (#364)
 
 In **Shop → P2P → My community offers**, **View offer details** opens the recorded submission by exact offer number through the same fresh read used by the receipt. The details show the saved description. With an existing isolated seller account, compare an offer opened from search and from its receipt, return through **Show all offers**, and verify the read failure and account switch cases. No submission or moderation action is needed.
