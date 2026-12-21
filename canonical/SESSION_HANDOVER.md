@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-21 — Reject a Community Offer with an ineligible category (#364)
+
+Both submission endpoints return a category correction as BAD_REQUEST before persisting the offer, media or creation audit. Use the existing isolated MySQL coverage for a request with an unrecognized category and verify the receipt is absent. On Android the installed Community Offer form can display this server correction and retain the draft. Physical acceptance remains pending.
+
 ## 2026-12-21 — Standalone APK artifact storage preflight (#275)
 
 The manual owner APK workflow reads all repository artifact pages before installing dependencies. Check the GitHub allowance before requesting the grouped build. An incomplete inventory or projected usage above 2 GiB defers the build. Retention and prior APK delivery links still follow the existing workflow.

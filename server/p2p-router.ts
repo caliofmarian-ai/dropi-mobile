@@ -11,8 +11,8 @@ import {
   MARKETPLACE_MAX_LISTING_IMAGES,
   assertMarketplaceListingAttestation,
   communityOfferApprovalBlock,
+  getMarketplaceCategoryPolicy,
   isFoodMarketplaceCategory,
-  normalizeMarketplaceCategory,
   normalizeMarketplaceZone,
 } from "../shared/marketplace-policy";
 import { auditLogs, users } from "../drizzle/schema";
@@ -202,7 +202,14 @@ async function createCommunityOffer(
     if (saved) return { ...saved, recovered: true };
   }
   const zone = normalizeMarketplaceZone(input.zone);
-  const category = normalizeMarketplaceCategory(input.category);
+  const categoryPolicy = getMarketplaceCategoryPolicy(input.category);
+  if (!categoryPolicy) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Choose an eligible Marketplace category for this Community Offer.",
+    });
+  }
+  const category = categoryPolicy.label;
   assertMarketplaceListingAttestation(input.attestation);
 
   if (actor.zone && normalizeMarketplaceZone(actor.zone).toLowerCase() !== zone.toLowerCase()) {

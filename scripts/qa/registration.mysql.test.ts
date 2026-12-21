@@ -360,7 +360,12 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
 
   const scope = (viewerId: number) => ({ deliveryId: mission.id, viewerId });
   const read = ({ api, id }: typeof owner) => api.operations.myB2bTrackingStops.query(scope(id));
-  const expected = { pickup: "Synthetic B2B pickup", destination: "Synthetic B2B destination", recordedDeliveryMode: "terrestrial" };
+  const expected = {
+    pickup: "Synthetic B2B pickup",
+    destination: "Synthetic B2B destination",
+    recordedDeliveryMode: "terrestrial",
+    recordedVehicleType: null,
+  };
 
   await expect(client().operations.myB2bTrackingStops.query(scope(owner.id)))
     .rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
@@ -430,7 +435,10 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const readMarketplace = ({ api, id }: typeof owner) =>
     api.operations.myMarketplaceTrackingStops.query({ orderId: marketplaceOrder.id, viewerId: id });
   const expectedMarketplace = {
-    pickup: "Synthetic Marketplace pickup", destination: "Synthetic Marketplace destination", recordedDeliveryMode: null,
+    pickup: "Synthetic Marketplace pickup",
+    destination: "Synthetic Marketplace destination",
+    recordedDeliveryMode: null,
+    recordedVehicleType: null,
   };
   await expect(readMarketplace(owner)).resolves.toEqual(expectedMarketplace);
   await expect(readMarketplace(courier)).resolves.toEqual(expectedMarketplace);
@@ -2649,13 +2657,23 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(direct.operations.myMarketplaceTrackingStops.query({ ...trackingScope, viewerId: login.user.id }))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
-  expect(await readStops()).toEqual({ pickup: "Synthetic pickup", destination: "Synthetic destination", recordedDeliveryMode: null });
+  expect(await readStops()).toEqual({
+    pickup: "Synthetic pickup",
+    destination: "Synthetic destination",
+    recordedDeliveryMode: null,
+    recordedVehicleType: null,
+  });
   await store.update(orders).set({ customerId: login.user.id, pilotId: customer.id }).where(eq(orders.id, tracked.id));
   expect(await readStops()).toBeNull();
   await store.update(orders).set({ customerId: customer.id, pilotId: null, status: "completed" }).where(eq(orders.id, tracked.id));
   expect(await readStops()).toBeNull();
   await store.update(orders).set({ status: "in_execution", deliveryAddress: "  " }).where(eq(orders.id, tracked.id));
-  expect(await readStops()).toEqual({ pickup: "Synthetic pickup", destination: null, recordedDeliveryMode: null });
+  expect(await readStops()).toEqual({
+    pickup: "Synthetic pickup",
+    destination: null,
+    recordedDeliveryMode: null,
+    recordedVehicleType: null,
+  });
   const subscription = { token: directLogin.token, target: "order", resourceId: tracked.id, mode: "subscriber" } as const;
   const tracking = await authorizeTrackingSession(subscription);
   expect(tracking.mode).toBe("subscriber");
