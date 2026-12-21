@@ -595,9 +595,9 @@ test("private parcel history filters only confirmed owner rows by request refere
   const screen = source("app/p2p.tsx");
   const history = screen.slice(screen.indexOf(">My private parcels</Text>"), screen.indexOf("visibleParcels.map("));
   assert.match(screen, /const showParcelSearch = token !== null && isCurrentSession\(token\) && \(\s*!!parcelHistorySearch \|\| !!parcelsQuery\.data\?\.some\(\(\{ ownerId \}\) => ownerId === user\?\.id\)/);
-  assert.match(history, /\{viewedParcelReceipt && \(\s*<TouchableOpacity\s+accessibilityRole="button"\s+accessibilityState=\{\{ disabled: cancellingParcelId !== null \}\}\s+disabled=\{cancellingParcelId !== null\}\s+onPress=\{\(\) => changeParcelHistorySearch\(""\)\}[\s\S]*?>Show all private parcels</);
-  assert.match(history, /\{showParcelSearch && \([\s\S]*?Search private parcels by reference[\s\S]*?\{parcelHistoryChecking/);
-  assert.match(history, /\{!!parcelHistorySearch && !viewedParcelReceipt && \([\s\S]*?Clear parcel reference search/);
+  assert.match(history, /\{viewedParcelReceipt \? \(\s*<View>[\s\S]*?<TouchableOpacity\s+accessibilityRole="button"\s+accessibilityState=\{\{ disabled: cancellingParcelId !== null \}\}\s+disabled=\{cancellingParcelId !== null\}\s+onPress=\{\(\) => changeParcelHistorySearch\(""\)\}[\s\S]*?>Show all private parcels</);
+  assert.match(history, /\) : showParcelSearch && \([\s\S]*?Search private parcels by reference[\s\S]*?\{parcelHistoryChecking/);
+  assert.match(history, /\{!!parcelHistorySearch && \([\s\S]*?Clear parcel reference search/);
   assert.match(screen, /const ownParcels = parcelHistoryReady \? parcelsQuery\.data\.filter\(\(parcel\) => parcel\.ownerId === user\?\.id\) : \[\]/);
   assert.match(screen, /parcelHistorySearch\.trim\(\)\.toUpperCase\(\)[\s\S]*?ownParcels\.filter\(\(parcel\) => parcel\.requestUid\?\.toUpperCase\(\)\.includes\(parcelReference\)\)/);
   assert.match(screen, /function changeParcelHistorySearch[\s\S]*?if \(parcelCancellationInFlight\.current\) return;\s*setParcelToCancel\(null\);\s*setAddressReplacement\(null\);\s*setExpandedParcelId\(null\);\s*setSelectedParcelReceipt\(null\);\s*setParcelHistorySearch\(value\);/);
@@ -724,6 +724,8 @@ test("private parcel receipt refreshes and opens the exact saved owner request",
   assert.match(action, /text: receipt \? "View this request" : "View private parcels"/);
   assert.match(action, /if \(!accountScreenActive\.current \|\| !isCurrentSession\(token\) \|\| parcelCancellationInFlight\.current\) return;\s*changeParcelHistorySearch\(receipt\?\.requestUid \?\? ""\);\s*if \(receipt\) \{\s*setSelectedParcelReceipt\(\{ \.\.\.receipt, token \}\);\s*refreshPrivateParcels\(\);\s*\}\s*screenScroll\.current\?\.scrollTo/);
   assert.match(screen, /selectedParcelReceipt && isCurrentSession\(selectedParcelReceipt\.token\)[\s\S]*?visibleParcels = viewedParcelReceipt\s*\? ownParcels\.filter\(\(parcel\) => parcel\.id === viewedParcelReceipt\.requestId && parcel\.requestUid === viewedParcelReceipt\.requestUid\)/);
+  const history = screen.slice(screen.indexOf(">My private parcels</Text>"));
+  assert.match(history, /\{viewedParcelReceipt \? \([\s\S]*?Viewing request \$\{viewedParcelReceipt\.requestUid\}[\s\S]*?Show all private parcels[\s\S]*?\) : showParcelSearch && \([\s\S]*?Search private parcels by reference[\s\S]*?\{parcelHistoryChecking/);
   assert.match(screen, /viewedParcelReceipt \? "This request is unavailable in your history\."/);
   for (const title of ["Private parcel submission found", "Private parcel already cancelled", "Private parcel initiated"]) {
     const alert = screen.slice(screen.indexOf(`"${title}"`)).split("parcelHistoryAction", 2);

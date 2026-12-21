@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Shop → P2P → My private parcels**, opening a parcel from its receipt displays the selected request reference above its loading or results state. **Show all private parcels** returns to the searchable history. Details still require a fresh authorized read. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
+
 In **Notifications**, each unread message displays **Unread** beside its timestamp using the account inbox's read status. The text stays visible while a read update is pending or fails, and disappears after the refreshed inbox confirms the message was read. The next grouped APK and physical Android acceptance are tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 
 The [current grouped Android APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50782473295/artifacts/17430852306) embeds `2b3fa30804b27fb6e2b1089678e3f5f229723531` and includes #824 and #825. The archive is available through 28 December 2026 at 10:59 UTC. The [Android 11 emulator run](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50785595961) verified installation, the embedded revision and signed-out navigation. Authenticated physical acceptance remains open in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364#issuecomment-7909933083).
