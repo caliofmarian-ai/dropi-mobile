@@ -1973,7 +1973,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               {parcel.status === "initiated" && (
                 confirmingCancellation ? (
                   <View>
-                    <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>Cancel this private parcel request?</Text>
+                    <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>Cancel private parcel {parcel.requestUid}?</Text>
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
                       <TouchableOpacity
                         accessibilityRole="button"
@@ -1984,6 +1984,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                       </TouchableOpacity>
                       <TouchableOpacity
                         accessibilityRole="button"
+                        accessibilityLabel={"Confirm cancellation for " + parcel.requestUid}
+                        accessibilityState={{ disabled: cancellingParcelId !== null }}
                         disabled={cancellingParcelId !== null}
                         onPress={() => void cancelPrivateParcel(parcel.id)}
                         style={{ minHeight: 44, justifyContent: "center" }}
@@ -1995,6 +1997,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                 ) : (
                   <TouchableOpacity
                     accessibilityRole="button"
+                    accessibilityLabel={(cancelling ? "Cancelling request " : "Cancel request ") + parcel.requestUid}
                     accessibilityState={{ disabled: cancellingParcelId !== null, busy: cancelling }}
                     disabled={cancellingParcelId !== null}
                     onPress={() => setParcelToCancel({ requestId: parcel.id, viewerId: parcel.ownerId })}

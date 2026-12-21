@@ -809,7 +809,9 @@ test("private parcel cancellation confirms the server result and refreshes owner
   assert.match(handler, /parcel\.id === requestId && parcel\.ownerId === parcelHistoryInput\.viewerId && parcel\.status === "cancelled"[\s\S]*?Alert\.alert\("Parcel request cancelled"/);
   assert.match(handler, /Alert\.alert\("Parcel cancellation could not be confirmed"[\s\S]*?if \(isCurrent\(\) && !rereadHistory\)[\s\S]*?myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\)/);
   assert.match(file, /parcelToCancel\?\.requestId !== requestId \|\| parcelToCancel\.viewerId !== parcelHistoryInput\.viewerId/);
-  assert.match(file, /confirmingCancellation \? \([\s\S]*?onPress=\{\(\) => setParcelToCancel\(null\)\}[\s\S]*?Keep request/);
+  assert.match(file, /confirmingCancellation \? \([\s\S]*?Cancel private parcel \{parcel\.requestUid\}\?[\s\S]*?onPress=\{\(\) => setParcelToCancel\(null\)\}[\s\S]*?Keep request/);
+  assert.match(file, /accessibilityLabel=\{"Confirm cancellation for " \+ parcel\.requestUid\}\s*accessibilityState=\{\{ disabled: cancellingParcelId !== null \}\}/);
+  assert.match(file, /accessibilityLabel=\{\(cancelling \? "Cancelling request " : "Cancel request "\) \+ parcel\.requestUid\}\s*accessibilityState=\{\{ disabled: cancellingParcelId !== null, busy: cancelling \}\}/);
   assert.match(file, /disabled=\{cancellingParcelId !== null\}\s*onPress=\{\(\) => void cancelPrivateParcel\(parcel.id\)\}[\s\S]*?Confirm cancellation/);
   assert.match(file, /onPress=\{\(\) => setParcelToCancel\(\{ requestId: parcel\.id, viewerId: parcel\.ownerId \}\)\}[\s\S]*?Cancel request/);
 });

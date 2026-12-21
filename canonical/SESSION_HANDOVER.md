@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-21 — Identify the private parcel in its cancellation prompt (#362)
+
+In **My private parcels**, choose **Cancel request** on one of two existing isolated requests. Verify the prompt names the chosen reference and that TalkBack announces it on the row action and confirmation. Choose **Keep request** and verify both statuses are unchanged. Physical Android acceptance is pending.
+
 ## 2026-12-21 — Keep tracking retry reachable while scrolling (#396)
 
 In **Live Tracking**, a retryable connection interruption places **Retry tracking** below the delivery title, above the scrollable stops and position content. Use an existing isolated authorized participant and verify recovery with expanded diagnostics at a larger Android font size. The control is hidden while connecting, connected or denied access. Physical acceptance remains pending.
