@@ -195,13 +195,14 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   } | null>(null);
   const [rejectionDraft, setRejectionDraft] = useState<{ listingId: number; note: string } | null>(null);
   const decisionInFlight = useRef(false);
-  const [isDeciding, setIsDeciding] = useState(false);
-  const [decisionNeedsRefresh, setDecisionNeedsRefresh] = useState(false);
+  const [decidingOfferId, setDecidingOfferId] = useState<number | null>(null);
+  const [offerIdNeedingRefresh, setOfferIdNeedingRefresh] = useState<number | null>(null);
+  const isDeciding = decidingOfferId !== null;
   const [preview, setPreview] = useState<PhotoPreview | null>(null);
   const [expandedDeclarationsId, setExpandedDeclarationsId] = useState<number | null>(null);
   const [offerSearch, setOfferSearch] = useState("");
   const [clock, setClock] = useState(Date.now);
-  const queueUnavailable = pending.isError || pending.isPaused || decisionNeedsRefresh;
+  const queueUnavailable = pending.isError || pending.isPaused || offerIdNeedingRefresh !== null;
   const queueChecking = pending.isPending || pending.isFetching || !pending.isFetchedAfterMount;
   const queueReady = pending.isSuccess && !queueUnavailable && !queueChecking;
   const offers = queueReady ? pending.data : [];
@@ -256,7 +257,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
     // Start a new read so an older request cannot resolve an uncertain decision.
     void refetchPending({ cancelRefetch: true }).then((result) => {
       if (!canApplyRefresh() || !result.isSuccess || result.isPaused || result.isFetching) return;
-      setDecisionNeedsRefresh(false);
+      setOfferIdNeedingRefresh(null);
       setRejectionDraft((current) =>
         current && result.data.some((listing) => listing.id === current.listingId) ? current : null,
       );
@@ -276,7 +277,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
       }
     }
     decisionInFlight.current = true;
-    setIsDeciding(true);
+    setDecidingOfferId(listingId);
     try {
       await moderate.mutateAsync({ viewerId, listingId, action, note: action === "reject" ? rejectNote : "Approved after governed review" });
       if (!canShowDecision()) return;
@@ -292,7 +293,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
       if (code === "CONFLICT") {
         setRejectionDraft((current) => current?.listingId === listingId ? null : current);
       }
-      setDecisionNeedsRefresh(true);
+      setOfferIdNeedingRefresh(listingId);
       refreshQueue();
       if (error instanceof TRPCClientError && (code === "BAD_REQUEST" || code === "FORBIDDEN" || code === "UNAUTHORIZED" || code === "CONFLICT" || code === "NOT_FOUND")) {
         Alert.alert("Moderation blocked", error.message);
@@ -317,7 +318,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
       Alert.alert("Decision could not be confirmed", "Review the refreshed queue before trying again.");
     } finally {
       decisionInFlight.current = false;
-      if (mounted.current) setIsDeciding(false);
+      if (mounted.current) setDecidingOfferId(null);
     }
   }
 
@@ -345,9 +346,9 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
             <Text style={{ color: isDeciding ? colors.muted : colors.primary, fontWeight: "600" }}>Refresh queue</Text>
           </TouchableOpacity>
         )}
-        {isDeciding && (
+        {decidingOfferId !== null && (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground, marginTop: 12 }}>
-            Checking moderation decision…
+            Checking moderation decision for offer #{decidingOfferId}…
           </Text>
         )}
         {queueChecking && !queueUnavailable ? (
@@ -359,7 +360,9 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
         {queueUnavailable && (
           <View style={{ marginTop: 28, alignItems: "center" }}>
             <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontWeight: "700" }}>
-              {decisionNeedsRefresh ? "Refresh the queue to check the moderation decision" : "Moderation queue unavailable"}
+              {offerIdNeedingRefresh !== null
+                ? `Refresh the queue to check the decision for offer #${offerIdNeedingRefresh}`
+                : "Moderation queue unavailable"}
             </Text>
             <TouchableOpacity
               accessibilityRole="button"
