@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Live Tracking**, **Retry tracking** appears below the delivery title and remains visible when delivery stops or position details are scrolled. It is available for a retryable interruption and uses the existing session verification. Physical Android acceptance is tracked in [#396](https://github.com/caliofmarian-ai/dropi-mobile/issues/396).
+
 In **Notifications**, an open unread message offers **Retry marking as read** if its read-status update fails. Retry sends the same notification and account IDs while the message remains open. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 
 In **Shop → P2P → My community offers**, **View offer details** opens the same refreshed owner record as a submission receipt and shows its saved description. A missing description shows **Unavailable**. Opening an offer from search results makes **Back to search results** available with the same search text. **Show all offers** clears the search and remains available from receipts. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).

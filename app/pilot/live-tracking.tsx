@@ -210,6 +210,15 @@ export default function LiveTrackingScreen() {
         </View>
       </View>
 
+      {!connected && !connecting && !accessUnavailable && (
+        <Pressable
+          accessibilityRole="button"
+          className="min-h-11 justify-center self-start px-4"
+          onPress={retry}
+        >
+          <Text className="font-semibold text-primary">Retry tracking</Text>
+        </Pressable>
+      )}
       <ScrollView
         ref={trackingScroll}
         style={{ flex: 1, backgroundColor: colors.surface }}
@@ -293,11 +302,6 @@ export default function LiveTrackingScreen() {
             onPress={() => trackingScroll.current?.scrollTo({ y: 0, animated: true })}
           >
             <Text className="text-sm font-semibold text-primary">Back to delivery stops</Text>
-          </Pressable>
-        )}
-        {!connected && !connecting && !accessUnavailable && (
-          <Pressable accessibilityRole="button" onPress={retry} style={{ padding: 14, marginTop: 10 }}>
-            <Text style={{ color: colors.primary, fontWeight: "700" }}>Retry tracking</Text>
           </Pressable>
         )}
       </ScrollView>

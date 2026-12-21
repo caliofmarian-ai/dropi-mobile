@@ -107,7 +107,7 @@ describe("live-tracking client wiring", () => {
 
   it("only offers a return to the stops when the authorized stops card is rendered", () => {
     const screen = source("app/pilot/live-tracking.tsx");
-    const position = screen.slice(screen.indexOf("{position ? ("), screen.indexOf("Retry tracking</Text>"));
+    const position = screen.slice(screen.indexOf("{position ? ("), screen.indexOf("</ScrollView>"));
     expect(position).toMatch(/onLayout=\{recordPositionTop\}[\s\S]*?onLayout=\{recordPositionTop\}[\s\S]*?\{\(showMarketplaceStops \|\| showB2bStops\) && \(/);
     expect(position).toMatch(/onPress=\{\(\) => trackingScroll\.current\?\.scrollTo\(\{ y: 0, animated: true \}\)\}[\s\S]*?Back to delivery stops/);
   });
@@ -294,7 +294,9 @@ describe("live-tracking client wiring", () => {
   it("retries offline tracking by replacing the socket and rereading the authenticated session", () => {
     const screen = source("app/pilot/live-tracking.tsx");
     const hook = source("hooks/use-live-tracking.ts");
-    expect(screen).toMatch(/!connected && !connecting[\s\S]*?onPress=\{retry\}/);
+    const [headerControls, scrollContent] = screen.split("<ScrollView\n");
+    expect(headerControls).toMatch(/!connected && !connecting && !accessUnavailable && \([\s\S]*?accessibilityRole="button"[\s\S]*?onPress=\{retry\}[\s\S]*?Retry tracking/);
+    expect(scrollContent).not.toContain("onPress={retry}");
     expect(hook).toMatch(/const retry = useCallback\(\(\) => \{\s*disconnect\(\);[\s\S]*?void connect\(\);/);
     expect(hook).toMatch(/clearTimeout\(reconnectTimer.current\)/);
     expect(hook).toMatch(/const token = sessionToken;\s*if \(!token\)[\s\S]*?return;[\s\S]*?new WebSocket/);

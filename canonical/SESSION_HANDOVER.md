@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-21 — Keep tracking retry reachable while scrolling (#396)
+
+In **Live Tracking**, a retryable connection interruption places **Retry tracking** below the delivery title, above the scrollable stops and position content. Use an existing isolated authorized participant and verify recovery with expanded diagnostics at a larger Android font size. The control is hidden while connecting, connected or denied access. Physical acceptance remains pending.
+
 ## 2026-12-21 — Read position diagnostics with larger Android text (#396)
 
 In **Live Tracking**, expand the live or last known position details from an existing isolated order or B2B mission. Check full labels and wrapping at a larger Android font size, and confirm TalkBack reads each label and value together. Compare a measured zero with an unavailable reading and verify diagnostics stay within the existing authenticated position card. Map points and physical acceptance remain open.
