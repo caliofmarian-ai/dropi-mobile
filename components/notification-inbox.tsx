@@ -106,9 +106,9 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
   const markAllAsRead = trpc.notifications.markAllAsRead.useMutation({ onSuccess: refreshReadStatus });
   const updating = markAsRead.isPending || markAllAsRead.isPending;
   const unavailable = !feed.isFetchNextPageError && (feed.isError || feed.isPaused);
-  // Keep the opened message on screen when marking it read refreshes the list.
-  const syncingOpenMessage = expandedNotificationId !== null && markAsRead.isPending;
-  const loadingInbox = !feed.isPaused && (feed.isPending || (feed.isRefetching && !syncingOpenMessage));
+  // Keep the current messages visible while a read-status write refreshes them.
+  const syncingReadStatus = markAllAsRead.isPending || (expandedNotificationId !== null && markAsRead.isPending);
+  const loadingInbox = !feed.isPaused && (feed.isPending || (feed.isRefetching && !syncingReadStatus));
   const notifications = !unavailable && !loadingInbox
     ? feed.data?.pages.flatMap((page) => page.notifications) ?? []
     : [];
@@ -233,9 +233,10 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
         )}
         <Text className="text-lg font-bold text-foreground flex-1">Notifications</Text>
         <View className="flex-row items-center gap-3">
-          {hasUnread && !unavailable && !loadingInbox && (
+          {(hasUnread || markAllAsRead.isPending) && !unavailable && !loadingInbox && (
             <Pressable
               accessibilityRole="button"
+              accessibilityState={{ busy: markAllAsRead.isPending, disabled: updating || feed.isFetchingNextPage }}
               disabled={updating || feed.isFetchingNextPage}
               onPress={() => {
                 markAsRead.reset();
@@ -243,7 +244,9 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
               }}
               style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }]}
             >
-              <Text className="text-sm text-primary font-medium">Read all</Text>
+              <Text className="text-sm text-primary font-medium">
+                {markAllAsRead.isPending ? "Marking as read…" : "Read all"}
+              </Text>
             </Pressable>
           )}
           {!showBack && (
