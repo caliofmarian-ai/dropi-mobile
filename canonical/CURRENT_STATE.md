@@ -8,7 +8,7 @@
 
 In **Shop → P2P → My community offers**, **View offer details** opens the same refreshed owner record as a submission receipt and shows its saved description. A missing description shows **Unavailable**. Opening an offer from search results makes **Back to search results** available with the same search text. **Show all offers** clears the search and remains available from receipts. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
 
-The [owner APK verified on Android 11](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50689101382/artifacts/17393591927) embeds `2108fb2` and includes #812 and #813. The new search return action follows that APK. [Build, signature and emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/pull/813#issuecomment-7896429414).
+The [owner APK verified on Android 11](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50708267773/artifacts/17399588422) embeds `4deece4` and includes #814 and #815. [Build, signature and emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/pull/815#issuecomment-7899108360).
 
 In **Shop → P2P → My private parcels**, the reference field and its text stay available during refresh and retry in the current session. **View this request** from a receipt refreshes the owner's history and shows the record that matches both the saved ID and reference. A missing receipt record is reported after the refresh. Editing or clearing the reference returns to normal search. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
 
@@ -16,7 +16,7 @@ In **Shop → P2P → My community offers**, refreshing the list keeps the searc
 
 In **Shop → P2P → Private parcel**, each saved address choice shows its label and full address before selection. Android accessibility reads both together and indicates the selected row. The existing per-endpoint confirmation still applies the address only to the draft. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
 
-In **Notification Preferences**, saving a switch keeps the list at the current scroll position while the app rereads the account settings. The switches stay disabled until that read settles. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
+In **Notification Preferences**, saving a switch keeps the list at the current scroll position while the app rereads the account settings. The edited row shows the pending check and confirms the change only when the stored value matches. The switches stay disabled until that read settles. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 
 In **Profile → Notification preferences**, a signed-in personal account can open the existing per-category settings and read the values stored for that account. The shortcut is hidden in demo and phantom sessions. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 

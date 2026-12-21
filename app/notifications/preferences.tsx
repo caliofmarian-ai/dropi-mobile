@@ -162,13 +162,20 @@ function AccountNotificationPreferences({ viewerId }: { viewerId: number }) {
   }
 
   const prefs = query.data;
+  const renderSaveFeedback = (key: PreferenceKey) => {
+    const requestedValue = updatePrefs.variables?.[key];
+    if (typeof requestedValue !== "boolean") return null;
+
+    return (
+      <Text accessibilityLiveRegion="polite" className="mt-1 text-xs text-muted">
+        {saving ? "Checking saved setting…"
+          : prefs[key] === requestedValue ? "Saved" : "Could not confirm the change. Review the saved setting and try again."}
+      </Text>
+    );
+  };
+
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-      {updatePrefs.isError && (
-        <Text accessibilityLiveRegion="polite" className="px-4 pt-4 text-sm text-muted">
-          Could not confirm the change. Review the saved setting and try again.
-        </Text>
-      )}
       {/* Push Notifications Section */}
       <View className="px-4 pt-6 pb-2">
         <Text className="text-xs font-semibold text-muted uppercase tracking-wider">
@@ -198,6 +205,7 @@ function AccountNotificationPreferences({ viewerId }: { viewerId: number }) {
           <View style={{ flex: 1 }}>
             <Text className="text-sm font-medium text-foreground">{cat.label}</Text>
             <Text className="text-xs text-muted">{cat.description}</Text>
+            {renderSaveFeedback(cat.pushKey)}
           </View>
           <Switch
             accessibilityLabel={`Push ${cat.label}`}
@@ -239,6 +247,7 @@ function AccountNotificationPreferences({ viewerId }: { viewerId: number }) {
           <View style={{ flex: 1 }}>
             <Text className="text-sm font-medium text-foreground">{cat.label}</Text>
             <Text className="text-xs text-muted">{cat.description}</Text>
+            {renderSaveFeedback(cat.inAppKey)}
           </View>
           <Switch
             accessibilityLabel={`In-app ${cat.label}`}

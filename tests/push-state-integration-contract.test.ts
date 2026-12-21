@@ -127,6 +127,19 @@ describe("Notification preference integration", () => {
     expect(screen.match(/disabled=\{saving\}/g)).toHaveLength(2);
     expect(screen).toContain("if (saveInProgress.current || query.isFetching || !query.isSuccess) return;");
   });
+
+  it("reports the read-back beside only the edited push or in-app preference", () => {
+    const screen = source("app/notifications/preferences.tsx");
+    const feedback = screen.slice(screen.indexOf("const renderSaveFeedback"), screen.indexOf("<ScrollView"));
+    expect(feedback).toContain("updatePrefs.variables?.[key]");
+    expect(feedback).toContain('if (typeof requestedValue !== "boolean") return null;');
+    expect(feedback).toContain('accessibilityLiveRegion="polite"');
+    expect(feedback).toMatch(/saving \? "Checking saved setting…"\s*: prefs\[key\] === requestedValue \? "Saved" : "Could not confirm the change\./);
+    expect(screen).toContain("onSettled: async () => {");
+    expect(screen).toContain("await refetch();");
+    expect(screen).toContain("{renderSaveFeedback(cat.pushKey)}");
+    expect(screen).toContain("{renderSaveFeedback(cat.inAppKey)}");
+  });
 });
 
 describe("Marketplace notification order links", () => {
