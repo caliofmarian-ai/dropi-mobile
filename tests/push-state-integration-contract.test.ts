@@ -92,9 +92,17 @@ describe("Notification inbox integration", () => {
     const inbox = source("components/notification-inbox.tsx");
     const row = inbox.slice(inbox.indexOf("const renderNotification"), inbox.indexOf("{canRetryRead && ("));
     expect(row).toMatch(/\{!item\.isRead && <Text[^>]*>Unread<\/Text>\}/);
-    expect(row).toContain("{formatTimeAgo(item.createdAt)}");
+    expect(row).toContain("{formatNotificationTime(item.createdAt, expanded)}");
     expect(row).toContain("{item.body}");
     expect(row).not.toContain('position: "absolute"');
+  });
+
+  it("shows the recorded local date and time only when a message is open", () => {
+    const inbox = source("components/notification-inbox.tsx");
+    const format = inbox.slice(inbox.indexOf("function formatNotificationTime"), inbox.indexOf("export function NotificationInbox"));
+    expect(format).toContain('if (!Number.isFinite(date.getTime())) return "Date unavailable";');
+    expect(format).toContain('if (expanded) return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });');
+    expect(format).toContain("const diffMs = Date.now() - date.getTime();");
   });
 
   it("keeps Read all available from loaded unread rows when the count is unavailable", () => {

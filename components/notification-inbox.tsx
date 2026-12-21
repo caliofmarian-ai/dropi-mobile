@@ -27,11 +27,12 @@ const CATEGORY_ICONS: Record<string, { icon: ComponentProps<typeof IconSymbol>["
   general: { icon: "bell.fill", color: "#0a7ea4" },
 };
 
-function formatTimeAgo(value: InboxNotification["createdAt"]): string {
-  const now = new Date();
+function formatNotificationTime(value: InboxNotification["createdAt"], expanded: boolean): string {
   const date = new Date(value);
-  const diffMs = now.getTime() - date.getTime();
-  if (!Number.isFinite(diffMs)) return "Date unavailable";
+  if (!Number.isFinite(date.getTime())) return "Date unavailable";
+  if (expanded) return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+  const diffMs = Date.now() - date.getTime();
   const diffMin = Math.floor(diffMs / 60000);
   if (diffMin < 1) return "Now";
   if (diffMin < 60) return `${diffMin}m`;
@@ -168,7 +169,7 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
             <View className="mt-1 flex-row flex-wrap items-baseline gap-x-2">
               {!item.isRead && <Text className="text-foreground text-xs font-semibold">Unread</Text>}
               <Text className="text-muted text-xs">
-                {formatTimeAgo(item.createdAt)}
+                {formatNotificationTime(item.createdAt, expanded)}
               </Text>
             </View>
             <Text className="text-muted text-xs mt-1" numberOfLines={expanded ? undefined : 2}>
