@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In either signed-in **Notifications** inbox, **Read all** stays available when a loaded message is unread and the separate count returns zero or is unavailable. The number displayed still comes from the successful count response. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
+
 In **Shop → P2P → Community Offer → Offer expiry**, **Go to current month** takes the calendar back from a future month. The selected expiry changes only when the seller selects an eligible date or uses the existing clear action. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
 
 The [current grouped Android test APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50846972665/artifacts/17459100971) embeds `c3dd34b658782b923c185bc356e663791153f3ac` with #830 and #831. The archive is available through 28 December 2026 at 16:45 UTC. Its [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50849772285) covers installation, signed-out navigation and local demo restoration. Authenticated phone acceptance remains in #103 and #362.

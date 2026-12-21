@@ -114,7 +114,7 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
     ? feed.data?.pages.flatMap((page) => page.notifications) ?? []
     : [];
   const unreadCount = unread.isSuccess && !unread.isPaused ? unread.data.count : null;
-  const hasUnread = unreadCount === null ? notifications.some(({ isRead }) => !isRead) : unreadCount > 0;
+  const hasUnread = (unreadCount ?? 0) > 0 || notifications.some(({ isRead }) => !isRead);
 
   const renderNotification = ({ item }: { item: InboxNotification }) => {
     const categoryInfo = CATEGORY_ICONS[item.category] || CATEGORY_ICONS.general;
