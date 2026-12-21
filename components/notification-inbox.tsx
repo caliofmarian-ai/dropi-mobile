@@ -236,16 +236,15 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
               </Text>
             </Pressable>
           )}
-          {!showBack && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Notification preferences"
-              onPress={() => router.push("/notifications/preferences")}
-              style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }]}
-            >
-              <IconSymbol name="gear" size={22} color={colors.muted} />
-            </Pressable>
-          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Notification preferences"
+            onPress={() => router.push("/notifications/preferences")}
+            className="min-h-11 min-w-11 items-center justify-center"
+            style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }]}
+          >
+            <IconSymbol name="gear" size={22} color={colors.muted} />
+          </Pressable>
         </View>
       </View>
 
