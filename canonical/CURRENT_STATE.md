@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Admin → Marketplace Overview → Review P2P Community Offers**, the pending queue search accepts the displayed reference, such as **Offer #42**, as well as a number or title. A typed query remains editable during refresh. Offer cards and moderation actions still require a fresh authorized queue read. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
+
 In **Notifications**, **Read all** keeps the inbox in place while the action refreshes read status. The button displays **Marking as read…** and stays disabled until the action settles. The refreshed inbox supplies the result. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 
 In **Notifications**, the inbox keeps **Read all** available when the unread-count request is unavailable and the loaded inbox contains an unread message. The unread total appears only when the count request succeeds. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
@@ -20,7 +22,7 @@ In **Notifications**, an open unread message offers **Retry marking as read** if
 
 In **Shop → P2P → My community offers**, **View offer details** opens the same refreshed owner record as a submission receipt and shows its saved description. A missing description shows **Unavailable**. Opening an offer from search results makes **Back to search results** available with the same search text. **Show all offers** clears the search and remains available from receipts. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
 
-The [owner APK verified on Android 11](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50743743443/artifacts/17413957679) embeds `f3bdc41d36c057fa729411eb5556aad09179592e` and includes the private parcel changes in #820 and #821. The archive is available through 28 December 2026 at 06:50 UTC. [Build, signature, emulator and pending physical acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/362#issuecomment-7904271442).
+The [owner APK verified on Android 11](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50761314413/artifacts/17421657461) embeds `510bae44edfe7af00ea28a505a13a4e928b4c7a2` and includes the notification changes in #822 and #823. The archive is available through 28 December 2026 at 08:48 UTC. [Build, signature, emulator and pending physical acceptance](https://github.com/caliofmarian-ai/dropi-mobile/issues/103#issuecomment-7906771967).
 
 In **Shop → P2P → My private parcels**, the reference field and its text stay available during refresh and retry in the current session. **View this request** from a receipt refreshes the owner's history and shows the record that matches both the saved ID and reference. A missing receipt record is reported after the refresh. Editing or clearing the reference returns to normal search. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
 

@@ -207,6 +207,9 @@ test("moderators can refresh both a loaded and an empty queue without a swipe", 
 
 test("moderators can find an authorized pending offer by reference or title without carrying over approval confirmation", () => {
   const screen = source("app/admin/p2p-moderation.tsx");
+  assert.ok(screen.includes("const reference = /^(?:offer\\s+)?#?(\\d+)$/.exec(search)?.[1];"));
+  assert.match(screen, /const showOfferSearch = hasOffers \|\| !!offerSearch;/);
+  assert.match(screen, /\{showOfferSearch && \([\s\S]*?value=\{offerSearch\}[\s\S]*?onChangeText=\{changeOfferSearch\}/);
   assert.match(screen, /const offers = queueReady \? pending\.data : \[\]/);
   assert.match(screen, /const visibleOffers = search \? offers\.filter[\s\S]*?String\(listing\.id\) === reference[\s\S]*?listing\.title\.toLowerCase\(\)\.includes\(search\)\) : offers/);
   assert.match(screen, /function changeOfferSearch[\s\S]*?if \(decisionInFlight\.current\) return;\s*setApprovalConfirmation\(null\);\s*setOfferSearch\(value\);/);

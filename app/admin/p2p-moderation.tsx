@@ -206,8 +206,9 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
   const queueReady = pending.isSuccess && !queueUnavailable && !queueChecking;
   const offers = queueReady ? pending.data : [];
   const hasOffers = offers.length > 0;
+  const showOfferSearch = hasOffers || !!offerSearch;
   const search = offerSearch.trim().toLowerCase();
-  const reference = /^#?(\d+)$/.exec(search)?.[1];
+  const reference = /^(?:offer\s+)?#?(\d+)$/.exec(search)?.[1];
   const visibleOffers = search ? offers.filter((listing) => reference !== undefined
     ? String(listing.id) === reference
     : listing.title.toLowerCase().includes(search)) : offers;
@@ -373,7 +374,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
         )}
         {queueReady && !hasOffers ? <View style={{ marginTop: 28, alignItems: "center" }}><Text style={{ color: colors.foreground, fontWeight: "700" }}>Queue empty</Text><Text style={{ color: colors.muted, marginTop: 4 }}>No P2P community offers are waiting for review.</Text></View> : null}
 
-        {queueReady && hasOffers && (
+        {showOfferSearch && (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
             <TextInput
               accessibilityLabel="Search pending offers by number or title"
