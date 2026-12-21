@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-21 — Search moderation by the displayed offer reference (#364)
+
+Use an existing isolated authorized moderator. Enter a displayed reference such as **Offer #42** in the pending queue and verify the exact offer appears. Refresh the queue or retry an unavailable read and check that the search remains editable while moderation cards wait for a fresh result. Use existing pending offers and leave their decisions intact. Physical Android acceptance is pending.
+
 ## 2026-12-21 — Keep the inbox in place during Read all (#103)
 
 Use an existing isolated authorized account with unread messages. Tap **Read all** and verify that the list remains visible, the button announces it is busy and cannot be invoked again, and the fresh inbox shows the saved read state. A failed inbox read still uses the existing retry. Physical Android acceptance is pending.
