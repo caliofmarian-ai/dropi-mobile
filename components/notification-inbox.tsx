@@ -162,32 +162,18 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
             <IconSymbol name={categoryInfo.icon} size={20} color={categoryInfo.color} />
           </View>
           <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <Text
-                className="text-foreground font-semibold text-sm"
-                style={{ flex: 1 }}
-                numberOfLines={expanded ? undefined : 1}
-              >
-                {item.title}
-              </Text>
-              <Text className="text-muted text-xs ml-2">
+            <Text className="text-foreground font-semibold text-sm" numberOfLines={expanded ? undefined : 1}>
+              {item.title}
+            </Text>
+            <View className="mt-1 flex-row flex-wrap items-baseline gap-x-2">
+              {!item.isRead && <Text className="text-foreground text-xs font-semibold">Unread</Text>}
+              <Text className="text-muted text-xs">
                 {formatTimeAgo(item.createdAt)}
               </Text>
             </View>
             <Text className="text-muted text-xs mt-1" numberOfLines={expanded ? undefined : 2}>
               {item.body}
             </Text>
-            {!item.isRead && (
-              <View style={{
-                position: "absolute",
-                right: 0,
-                top: 4,
-                width: 8,
-                height: 8,
-                borderRadius: 4,
-                backgroundColor: colors.primary,
-              }} />
-            )}
           </View>
           <View
             accessible={false}

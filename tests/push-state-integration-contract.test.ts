@@ -88,6 +88,15 @@ describe("Notification inbox integration", () => {
     expect(inbox).toMatch(/setExpandedNotificationId\(expanded \? null : item\.id\);\s+if \(!openingUnread\) return;\s+markAllAsRead\.reset\(\);\s+markAsRead\.mutate\(\{ viewerId, notificationId: item\.id \}\);/);
   });
 
+  it("shows unread status as text from the saved row while preserving message and time", () => {
+    const inbox = source("components/notification-inbox.tsx");
+    const row = inbox.slice(inbox.indexOf("const renderNotification"), inbox.indexOf("{canRetryRead && ("));
+    expect(row).toMatch(/\{!item\.isRead && <Text[^>]*>Unread<\/Text>\}/);
+    expect(row).toContain("{formatTimeAgo(item.createdAt)}");
+    expect(row).toContain("{item.body}");
+    expect(row).not.toContain('position: "absolute"');
+  });
+
   it("keeps Read all available from loaded unread rows when the count is unavailable", () => {
     const inbox = source("components/notification-inbox.tsx");
     expect(inbox).toContain("const unreadCount = unread.isSuccess && !unread.isPaused ? unread.data.count : null;");
