@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-21 — Retry a failed read-status update from the open message (#103)
+
+In **Notifications**, if a read-status write for an unread message fails, use **Retry marking as read** from the open message. With an existing isolated account, verify the message stays open on retry and the unread count follows the refreshed account state. A failure from **Read all** continues to use the inbox-level message. Physical acceptance remains pending.
+
 ## 2026-12-21 — Confirm notification preferences beside the edited switch (#103)
 
 In **Profile → Notification preferences**, change a push or in-app preference on the existing isolated personal account. The edited row reports the read-back while saving and confirms only the matching stored value. A mismatch shows that the change could not be confirmed. Verify a switch near the end of the list, reopen the screen, and restore the original test preference. Physical acceptance remains pending.

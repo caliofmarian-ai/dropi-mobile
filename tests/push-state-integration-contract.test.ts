@@ -99,6 +99,20 @@ describe("Notification inbox integration", () => {
   });
 });
 
+describe("Notification read-status retry", () => {
+  it("retries the failed read-status write from the same expanded owner message", () => {
+    const inbox = source("components/notification-inbox.tsx");
+    const retry = inbox.slice(inbox.indexOf("{canRetryRead && ("), inbox.indexOf("{orderLink && ("));
+    expect(inbox).toMatch(/const canRetryRead = expanded && !item\.isRead && markAsRead\.isError\s*&& markAsRead\.variables\?\.viewerId === viewerId\s*&& markAsRead\.variables\.notificationId === item\.id/);
+    expect(retry).toContain('accessibilityLiveRegion="polite"');
+    expect(retry).toContain("disabled={updating || feed.isFetching}");
+    expect(retry).toContain("onPress={() => markAsRead.mutate({ viewerId, notificationId: item.id })}");
+    expect(retry).toContain("Retry marking as read");
+    expect(retry).not.toContain("setExpandedNotificationId");
+    expect(inbox).toMatch(/\{markAllAsRead\.isError && \([\s\S]*?Read status could not be updated\. Try again\./);
+  });
+});
+
 describe("Notification preference integration", () => {
   it("opens the account preferences from Profile for signed-in personal sessions", () => {
     const profile = source("app/(tabs)/profile.tsx");
