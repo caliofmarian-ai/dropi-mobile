@@ -1,3 +1,4 @@
+import { TRPCError } from "@trpc/server";
 import { inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { p2pCommunityListings } from "../drizzle/p2p-schema";
@@ -37,10 +38,10 @@ export function assertP2pActor(actor: {
   channel?: string | null;
   isActive?: boolean | null;
 }) {
-  if (!actor.isActive) throw new Error("Inactive accounts cannot use P2P.");
-  if (actor.channel !== "C1") throw new Error("P2P is available only in Channel 1.");
+  if (!actor.isActive) throw new TRPCError({ code: "FORBIDDEN", message: "Inactive accounts cannot use P2P." });
+  if (actor.channel !== "C1") throw new TRPCError({ code: "FORBIDDEN", message: "P2P is available only in Channel 1." });
   if (actor.dropiRole !== "customer") {
-    throw new Error("P2P is a non-commercial customer capability, not a merchant storefront.");
+    throw new TRPCError({ code: "FORBIDDEN", message: "P2P is a non-commercial customer capability, not a merchant storefront." });
   }
 }
 

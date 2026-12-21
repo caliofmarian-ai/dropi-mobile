@@ -21,9 +21,9 @@ const customer = { dropiRole: "customer", channel: "C1", isActive: true };
 
 test("P2P is an active C1 customer capability", () => {
   assert.doesNotThrow(() => assertP2pActor(customer));
-  assert.throws(() => assertP2pActor({ ...customer, dropiRole: "merchant" }), /not a merchant storefront/i);
-  assert.throws(() => assertP2pActor({ ...customer, channel: "C2" }), /Channel 1/i);
-  assert.throws(() => assertP2pActor({ ...customer, isActive: false }), /Inactive/i);
+  assert.throws(() => assertP2pActor({ ...customer, dropiRole: "merchant" }), { code: "FORBIDDEN", message: /not a merchant storefront/i });
+  assert.throws(() => assertP2pActor({ ...customer, channel: "C2" }), { code: "FORBIDDEN", message: /Channel 1/i });
+  assert.throws(() => assertP2pActor({ ...customer, isActive: false }), { code: "FORBIDDEN", message: /Inactive/i });
 });
 
 test("community offer active limit is exactly three", () => {
