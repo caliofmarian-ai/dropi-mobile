@@ -107,7 +107,8 @@ function ModerationPreviewImage({ url, token, apiBaseUrl, number }: ModerationPh
   );
 }
 
-function ModerationPhotoPreview({ url, token, apiBaseUrl, number, total, onPhotoChange, onClose }: ModerationPhoto & {
+function ModerationPhotoPreview({ listingId, url, token, apiBaseUrl, number, total, onPhotoChange, onClose }: ModerationPhoto & {
+  listingId: number;
   total: number;
   onPhotoChange: (number: number) => void;
   onClose: () => void;
@@ -120,7 +121,14 @@ function ModerationPhotoPreview({ url, token, apiBaseUrl, number, total, onPhoto
       <ScreenContainer edges={["top", "bottom", "left", "right"]}>
         <View accessibilityViewIsModal style={{ flex: 1, padding: 16 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700" }}>{total > 1 ? `${label} · ${number}/${total}` : label}</Text>
+            <View style={{ flex: 1 }}>
+              <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "700" }}>
+                Offer #{listingId}
+              </Text>
+              <Text style={{ color: colors.muted }}>
+                {total > 1 ? `${label} · ${number}/${total}` : label}
+              </Text>
+            </View>
             <TouchableOpacity accessibilityRole="button" onPress={onClose} style={{ padding: 12 }}>
               <Text style={{ color: colors.primary }}>Close</Text>
             </TouchableOpacity>
@@ -603,6 +611,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
           url={preview.url}
           token={token}
           apiBaseUrl={apiBaseUrl}
+          listingId={preview.listingId}
           number={preview.number}
           total={previewImages.length}
           onPhotoChange={showPreviewPhoto}
