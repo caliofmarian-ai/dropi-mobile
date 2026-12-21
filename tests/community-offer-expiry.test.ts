@@ -60,6 +60,15 @@ test("the form uses the calendar and rechecks the selected instant after prepari
   assert.match(form, /await Promise\.all\(selectedImages[\s\S]*?!isFutureCommunityOfferExpiry\(expiresAt, new Date\(\)\)[\s\S]*?await createOffer\.mutateAsync\(/);
 });
 
+test("the expiry calendar returns to the current month without selecting an expiry", () => {
+  const calendar = readFileSync("components/community-offer-calendar.tsx", "utf8");
+  assert.match(calendar, /const canGoBack = visibleMonth > currentMonth;/);
+  const shortcut = calendar.match(/\{canGoBack && \(\s*<TouchableOpacity[^>]*onPress=\{\(\) => setMonth\(currentMonth\)\}[\s\S]*?<\/TouchableOpacity>/)?.[0];
+  assert.ok(shortcut);
+  assert.match(shortcut, /Go to current month/);
+  assert.doesNotMatch(shortcut, /onSelect\(/);
+});
+
 test("the expiry label uses the offset at the saved instant in the viewer's time zone", () => {
   const saved = "2026-03-29T22:59:59.000Z";
   const expiry = new Date(saved);
