@@ -105,10 +105,10 @@ describe("Notification inbox integration", () => {
     expect(format).toContain("const diffMs = Date.now() - date.getTime();");
   });
 
-  it("keeps Read all available from loaded unread rows when the count is unavailable", () => {
+  it("offers Read all from either a positive total or an unread row in the visible inbox", () => {
     const inbox = source("components/notification-inbox.tsx");
     expect(inbox).toContain("const unreadCount = unread.isSuccess && !unread.isPaused ? unread.data.count : null;");
-    expect(inbox).toContain("const hasUnread = unreadCount === null ? notifications.some(({ isRead }) => !isRead) : unreadCount > 0;");
+    expect(inbox).toContain("const hasUnread = (unreadCount ?? 0) > 0 || notifications.some(({ isRead }) => !isRead);");
     expect(inbox).toContain("{(hasUnread || markAllAsRead.isPending) && !unavailable && !loadingInbox && (");
     expect(inbox).toContain("{unreadCount !== null && unreadCount > 0 && (");
   });

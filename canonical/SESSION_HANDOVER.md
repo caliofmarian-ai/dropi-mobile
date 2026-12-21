@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-21 — Keep Read all available while inbox queries disagree (#103)
+
+In the isolated notification test environment, let the unread count return zero before the inbox returns an unread row for the same authorized test account. Verify **Read all** is available with no total displayed. Check a positive count with only read rows on the loaded page and a zero count after all rows are read. Repeat through the Notifications tab and the standalone inbox. Physical Android acceptance is pending.
+
 ## 2026-12-21 — Identify the offer while a moderation decision is checked (#364)
 
 In the isolated moderation test environment, verify that the pending decision and the failed-read recovery message identify the exact offer. A failed, paused or in-progress refresh keeps the recovery context. The next successful queue read clears it. Use existing authorized test accounts and isolated offers. Physical Android acceptance is pending.
