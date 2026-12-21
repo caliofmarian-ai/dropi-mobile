@@ -88,6 +88,14 @@ describe("Notification inbox integration", () => {
     expect(inbox).toMatch(/setExpandedNotificationId\(expanded \? null : item\.id\);\s+if \(!openingUnread\) return;\s+markAllAsRead\.reset\(\);\s+markAsRead\.mutate\(\{ viewerId, notificationId: item\.id \}\);/);
   });
 
+  it("keeps Read all available from loaded unread rows when the count is unavailable", () => {
+    const inbox = source("components/notification-inbox.tsx");
+    expect(inbox).toContain("const unreadCount = unread.isSuccess && !unread.isPaused ? unread.data.count : null;");
+    expect(inbox).toContain("const hasUnread = unreadCount === null ? notifications.some(({ isRead }) => !isRead) : unreadCount > 0;");
+    expect(inbox).toContain("{hasUnread && !unavailable && !loadingInbox && (");
+    expect(inbox).toContain("{unreadCount !== null && unreadCount > 0 && (");
+  });
+
   it("keeps an opened notification visible during its read-status sync and clears it on a fresh inbox read", () => {
     const inbox = source("components/notification-inbox.tsx");
     expect(inbox).toContain("const syncingOpenMessage = expandedNotificationId !== null && markAsRead.isPending;");
