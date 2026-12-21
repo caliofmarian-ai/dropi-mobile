@@ -94,14 +94,15 @@ test("Community Offer receipts open the exact owner record and retain a way back
   const screen = source("app/p2p.tsx");
   const action = screen.slice(screen.indexOf("function offerHistoryAction("), screen.indexOf("async function checkPreviousOfferSubmission("));
   assert.match(action, /text: "View this offer"/);
-  assert.match(action, /if \(!accountScreenActive\.current \|\| !isCurrentSession\(token\)\) return;\s*setViewedOffer\(\{ listingId, token \}\);\s*refreshOfferHistory\(\);/);
+  assert.match(action, /function offerHistoryAction\(listingId: number, returnToSearch = false\)/);
+  assert.match(action, /if \(!accountScreenActive\.current \|\| !isCurrentSession\(token\)\) return;\s*setViewedOffer\(\{ listingId, token, returnToSearch \}\);\s*refreshOfferHistory\(\);/);
   assert.match(action, /scrollTo\(\{ y: offerHistoryTop\.current/);
   assert.doesNotMatch(action, /mutate|resetOfferForm/);
   assert.match(screen, /offerHistoryAction\(saved\.listingId\)/);
   assert.equal((screen.match(/offerHistoryAction\(savedOffer\.listingId\)/g) ?? []).length, 2);
   assert.match(screen, /const viewedOfferId = viewedOffer && isCurrentSession\(viewedOffer\.token\)/);
   assert.match(screen, /ownOffers\.filter\(\(\{ offer \}\) => offer\.id === viewedOfferId\)/);
-  assert.match(screen, /setOfferToClose\(null\);\s*setViewedOffer\(null\);[\s\S]*?Show all offers/);
+  assert.match(screen, /setOfferToClose\(null\);\s*setViewedOffer\(null\);\s*setOfferHistorySearch\(""\);\s*\}\}[\s\S]*?Show all offers/);
   assert.match(screen, /offerHistoryReady && visibleOffers\.length === 0[\s\S]*?This offer is unavailable in your history/);
 });
 
@@ -109,7 +110,9 @@ test("seller history opens the exact saved description from a refreshed owner ca
   const screen = source("app/p2p.tsx");
   const history = screen.slice(screen.indexOf("visibleOffers.map("), screen.indexOf("My private parcels</Text>"));
   assert.match(history, /\{viewedOfferId === offer\.id \? \([\s\S]*?Saved description[\s\S]*?\{offer\.description\?\.trim\(\) \|\| "Unavailable"\}\s*<\/Text>\s*<\/View>\s*\) : \(/);
-  assert.match(history, /onPress=\{offerHistoryAction\(offer\.id\)\.onPress\}[\s\S]*?View offer details/);
+  assert.match(history, /onPress=\{offerHistoryAction\(offer\.id, !!offerSearch\)\.onPress\}[\s\S]*?View offer details/);
+  const detailHeader = screen.slice(screen.indexOf("{viewedOfferId !== null && ("), screen.indexOf("{showOfferSearch && ("));
+  assert.match(detailHeader, /viewedOfferId !== null && \([\s\S]*?viewedOffer\?\.returnToSearch && \([\s\S]*?setOfferToClose\(null\);\s*setViewedOffer\(null\);\s*\}\}[\s\S]*?Back to search results/);
   assert.match(screen, /const offerHistory = offerHistoryReady \? offersQuery\.data : \[\];/);
 });
 
