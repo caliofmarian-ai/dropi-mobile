@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-21 — Keep the inbox in place during Read all (#103)
+
+Use an existing isolated authorized account with unread messages. Tap **Read all** and verify that the list remains visible, the button announces it is busy and cannot be invoked again, and the fresh inbox shows the saved read state. A failed inbox read still uses the existing retry. Physical Android acceptance is pending.
+
 ## 2026-12-21 — Keep Read all available when the unread count is unavailable (#103)
 
 Use an existing isolated account with a loaded unread notification and reproduce an unavailable count in the test environment. Check that **Read all** stays available, the total is hidden, and the control continues to respect the existing loading and mutation locks. Repeat with only read rows. Physical Android acceptance is pending.

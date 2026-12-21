@@ -92,14 +92,16 @@ describe("Notification inbox integration", () => {
     const inbox = source("components/notification-inbox.tsx");
     expect(inbox).toContain("const unreadCount = unread.isSuccess && !unread.isPaused ? unread.data.count : null;");
     expect(inbox).toContain("const hasUnread = unreadCount === null ? notifications.some(({ isRead }) => !isRead) : unreadCount > 0;");
-    expect(inbox).toContain("{hasUnread && !unavailable && !loadingInbox && (");
+    expect(inbox).toContain("{(hasUnread || markAllAsRead.isPending) && !unavailable && !loadingInbox && (");
     expect(inbox).toContain("{unreadCount !== null && unreadCount > 0 && (");
   });
 
-  it("keeps an opened notification visible during its read-status sync and clears it on a fresh inbox read", () => {
+  it("keeps the inbox visible during Read all and an open message's read-status refresh", () => {
     const inbox = source("components/notification-inbox.tsx");
-    expect(inbox).toContain("const syncingOpenMessage = expandedNotificationId !== null && markAsRead.isPending;");
-    expect(inbox).toContain("(feed.isRefetching && !syncingOpenMessage)");
+    expect(inbox).toContain("const syncingReadStatus = markAllAsRead.isPending || (expandedNotificationId !== null && markAsRead.isPending);");
+    expect(inbox).toContain("(feed.isRefetching && !syncingReadStatus)");
+    expect(inbox).toContain('markAllAsRead.isPending ? "Marking as read…" : "Read all"');
+    expect(inbox).toContain("accessibilityState={{ busy: markAllAsRead.isPending, disabled: updating || feed.isFetchingNextPage }}");
     expect(inbox).toContain("const notifications = !unavailable && !loadingInbox");
     expect(inbox).toMatch(/const refresh = useCallback\(\(\) => \{\s+setExpandedNotificationId\(null\);\s+void refetchFeed/);
     expect(inbox).toContain("utils.notifications.getNotifications.invalidate({ viewerId, limit: 50 })");
