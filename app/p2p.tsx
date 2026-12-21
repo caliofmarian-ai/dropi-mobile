@@ -446,8 +446,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       if (!accountScreenActive.current || !isCurrentSession(token)) throw new Error("Parcel submission session changed");
     },
   });
-  const parcelSubmitDisabled = createParcel.isPending || checkingParcelReceipt || capturingLocation !== null
-    || missingParcelFields.length > 0 || hasInvalidParcelWeight || parcelTextTooLong;
+  const parcelSubmitBusy = createParcel.isPending || checkingParcelReceipt || capturingLocation !== null;
+  const parcelSubmitDisabled = parcelSubmitBusy || missingParcelFields.length > 0 || hasInvalidParcelWeight || parcelTextTooLong;
   const cancelParcel = trpc.p2p.cancelPrivateParcel.useMutation({ networkMode: "always", retry: false });
   const parcelSubmissionInFlight = useRef(false);
   const parcelSubmissionAttempts = useMemo(() => new Map<string, string>(), [token]);
@@ -1782,12 +1782,17 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           )}
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityState={{ busy: createParcel.isPending, disabled: parcelSubmitDisabled }}
+            accessibilityState={{ busy: parcelSubmitBusy, disabled: parcelSubmitDisabled }}
             disabled={parcelSubmitDisabled}
             onPress={() => void submitParcel()}
             style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 12, opacity: parcelSubmitDisabled ? 0.5 : 1 }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700" }}>{createParcel.isPending ? "Sending request…" : "Initiate private parcel"}</Text>
+            <Text accessibilityLiveRegion="polite" style={{ color: "#fff", fontWeight: "700" }}>
+              {createParcel.isPending ? "Sending request…"
+                : capturingLocation === "pickupAddress" ? "Waiting for pickup location…"
+                : capturingLocation === "deliveryAddress" ? "Waiting for delivery location…"
+                : "Initiate private parcel"}
+            </Text>
           </TouchableOpacity>
           {canCheckParcelReceipt && (
             <TouchableOpacity
