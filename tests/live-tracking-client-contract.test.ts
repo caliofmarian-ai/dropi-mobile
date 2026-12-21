@@ -229,6 +229,18 @@ describe("live-tracking client wiring", () => {
     expect(text).not.toContain('position.vehicleType || "Drone"');
   });
 
+  it("keeps recorded diagnostics legible and pairs each accessible reading with its value", () => {
+    const screen = source("app/pilot/live-tracking.tsx");
+    const details = screen.slice(screen.indexOf("{showDiagnostics && ("), screen.indexOf("Back to delivery stops</Text>"));
+    expect(details).toContain('{ label: "Latitude", value: position.lat.toFixed(6) }');
+    expect(details).toContain('{ label: "Longitude", value: position.lng.toFixed(6) }');
+    expect(details).toContain('position.speedMeasured === true ? formatSpeed(position.speed) : "Unavailable"');
+    expect(details).toContain('position.headingMeasured === true ? `${position.heading}° ${headingToCompass(position.heading)}` : "Unavailable"');
+    expect(details).toContain('position.altitude != null ? `${position.altitude.toFixed(0)} m` : "Unavailable"');
+    expect(details).toContain('accessible accessibilityLabel={`${label}: ${value}`}');
+    expect(details).toContain("flex-row flex-wrap justify-between");
+  });
+
   it("expires a live sample after 30 seconds and bounds server-clock skew", () => {
     const now = Date.parse("2026-11-30T05:00:00Z");
     const sampleAt = (offset: number) => new Date(now + offset).toISOString();
