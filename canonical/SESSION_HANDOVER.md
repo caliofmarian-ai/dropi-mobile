@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-21 — Keep Read all available when the unread count is unavailable (#103)
+
+Use an existing isolated account with a loaded unread notification and reproduce an unavailable count in the test environment. Check that **Read all** stays available, the total is hidden, and the control continues to respect the existing loading and mutation locks. Repeat with only read rows. Physical Android acceptance is pending.
+
 ## 2026-12-21 — Return from a private parcel receipt to all requests (#362)
 
 Open an existing isolated request through its receipt. **Show all private parcels** returns to the current account's history, including while the exact lookup is in progress or after an unavailable result. The ordinary reference search keeps **Clear**. Use an existing authorized account for physical acceptance. This check needs no new submission or cancellation.

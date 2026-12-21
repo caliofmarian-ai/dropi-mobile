@@ -112,7 +112,8 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
   const notifications = !unavailable && !loadingInbox
     ? feed.data?.pages.flatMap((page) => page.notifications) ?? []
     : [];
-  const unreadCount = unread.isSuccess && !unread.isPaused ? unread.data.count : 0;
+  const unreadCount = unread.isSuccess && !unread.isPaused ? unread.data.count : null;
+  const hasUnread = unreadCount === null ? notifications.some(({ isRead }) => !isRead) : unreadCount > 0;
 
   const renderNotification = ({ item }: { item: InboxNotification }) => {
     const categoryInfo = CATEGORY_ICONS[item.category] || CATEGORY_ICONS.general;
@@ -232,7 +233,7 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
         )}
         <Text className="text-lg font-bold text-foreground flex-1">Notifications</Text>
         <View className="flex-row items-center gap-3">
-          {unreadCount > 0 && !unavailable && !loadingInbox && (
+          {hasUnread && !unavailable && !loadingInbox && (
             <Pressable
               accessibilityRole="button"
               disabled={updating || feed.isFetchingNextPage}
@@ -259,7 +260,7 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
       </View>
 
       {/* Unread badge */}
-      {unreadCount > 0 && (
+      {unreadCount !== null && unreadCount > 0 && (
         <View className="px-4 py-2 bg-surface">
           <Text className="text-xs text-muted">
             {unreadCount} {unreadCount === 1 ? "unread notification" : "unread notifications"}
