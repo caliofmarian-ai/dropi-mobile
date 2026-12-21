@@ -222,7 +222,7 @@ export default function LiveTrackingScreen() {
           <B2bTrackingStops key={`${user.id}:${deliveryId}`} deliveryId={deliveryId} viewerId={user.id} onGoToPosition={goToPosition} />
         )}
         {position ? (
-          <View onLayout={recordPositionTop} style={{ alignItems: "center", gap: 16 }}>
+          <View onLayout={recordPositionTop} className="w-full max-w-[360px]" style={{ alignItems: "center", gap: 16 }}>
             <Text style={{ fontSize: 56 }}>📍</Text>
             <Text accessibilityRole="header" className="text-lg font-bold text-foreground">
               {hasLivePosition ? "Active Delivery Position" : "Last Known Delivery Position"}
@@ -254,32 +254,22 @@ export default function LiveTrackingScreen() {
                     <Text style={{ fontSize: 10, color: colors.muted }}>Vehicle in position update</Text>
                     <Text style={{ fontSize: 12, fontWeight: "600", color: colors.foreground }}>{position.vehicleType || "Unavailable"}</Text>
                   </View>
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 12 }}>
-                    <View>
-                      <Text style={{ fontSize: 10, color: colors.muted }}>LAT</Text>
-                      <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>{position.lat.toFixed(6)}</Text>
-                    </View>
-                    <View style={{ alignItems: "flex-end" }}>
-                      <Text style={{ fontSize: 10, color: colors.muted }}>LNG</Text>
-                      <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>{position.lng.toFixed(6)}</Text>
-                    </View>
-                  </View>
-
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 12 }}>
-                    <View>
-                      <Text style={{ fontSize: 10, color: colors.muted }}>SPEED</Text>
-                      <Text style={{ fontSize: 14, fontWeight: "600", color: colors.primary }}>{position.speedMeasured === true ? formatSpeed(position.speed) : "Unavailable"}</Text>
-                    </View>
-                    <View style={{ alignItems: "center" }}>
-                      <Text style={{ fontSize: 10, color: colors.muted }}>HEADING</Text>
-                      <Text style={{ fontSize: 14, fontWeight: "600", color: colors.foreground }}>
-                        {position.headingMeasured === true ? `${position.heading}° ${headingToCompass(position.heading)}` : "Unavailable"}
-                      </Text>
-                    </View>
-                    <View style={{ alignItems: "flex-end" }}>
-                      <Text style={{ fontSize: 10, color: colors.muted }}>ALT</Text>
-                      <Text style={{ fontSize: 14, fontWeight: "600", color: colors.foreground }}>{position.altitude != null ? `${position.altitude.toFixed(0)}m` : "—"}</Text>
-                    </View>
+                  <View className="gap-2">
+                    {[
+                      { label: "Latitude", value: position.lat.toFixed(6) },
+                      { label: "Longitude", value: position.lng.toFixed(6) },
+                      { label: "Speed", value: position.speedMeasured === true ? formatSpeed(position.speed) : "Unavailable" },
+                      {
+                        label: "Heading",
+                        value: position.headingMeasured === true ? `${position.heading}° ${headingToCompass(position.heading)}` : "Unavailable",
+                      },
+                      { label: "Altitude", value: position.altitude != null ? `${position.altitude.toFixed(0)} m` : "Unavailable" },
+                    ].map(({ label, value }) => (
+                      <View key={label} accessible accessibilityLabel={`${label}: ${value}`} className="flex-row flex-wrap justify-between gap-x-3 gap-y-1">
+                        <Text className="text-sm text-muted">{label}</Text>
+                        <Text className="text-sm font-semibold text-foreground">{value}</Text>
+                      </View>
+                    ))}
                   </View>
                 </View>
               )}

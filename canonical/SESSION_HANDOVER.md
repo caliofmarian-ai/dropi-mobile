@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-21 — Read position diagnostics with larger Android text (#396)
+
+In **Live Tracking**, expand the live or last known position details from an existing isolated order or B2B mission. Check full labels and wrapping at a larger Android font size, and confirm TalkBack reads each label and value together. Compare a measured zero with an unavailable reading and verify diagnostics stay within the existing authenticated position card. Map points and physical acceptance remain open.
+
 ## 2026-12-21 — Retry a failed read-status update from the open message (#103)
 
 In **Notifications**, if a read-status write for an unread message fails, use **Retry marking as read** from the open message. With an existing isolated account, verify the message stays open on retry and the unread count follows the refreshed account state. A failure from **Read all** continues to use the inbox-level message. Physical acceptance remains pending.
