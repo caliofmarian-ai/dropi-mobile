@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-21 — Open the exact private parcel from its receipt (#362)
+
+In **Shop → P2P → My private parcels**, **View this request** from a confirmed or recovered receipt performs a fresh owner read and opens the exact ID and reference. A missing record has its own message, and editing or clearing the reference restores normal search. Verify receipt recovery, a failed read and retry, and account separation with isolated data on authorized Android. Physical acceptance remains pending.
+
 ## 2026-12-21 — Return from saved offer details to the seller's search (#364)
 
 In **Shop → P2P → My community offers**, search with an existing isolated seller account and open an offer with **View offer details**. **Back to search results** restores the same query and fresh matching cards. **Show all offers** clears the query. A receipt still opens the exact refreshed owner record with **Show all offers**. Check read failure and retry from details and repeat with another authorized account. Physical acceptance remains pending.
