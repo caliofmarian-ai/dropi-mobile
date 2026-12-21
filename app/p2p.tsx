@@ -1823,6 +1823,17 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             </TouchableOpacity>
           )}
         </View>
+        {viewedParcelReceipt && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ disabled: cancellingParcelId !== null }}
+            disabled={cancellingParcelId !== null}
+            onPress={() => changeParcelHistorySearch("")}
+            style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
+          >
+            <Text style={{ color: colors.primary, fontWeight: "600" }}>Show all private parcels</Text>
+          </TouchableOpacity>
+        )}
         {showParcelSearch && (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
             <TextInput
@@ -1836,7 +1847,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               returnKeyType="search"
               style={[inputStyle, { flex: 1 }]}
             />
-            {!!parcelHistorySearch && (
+            {!!parcelHistorySearch && !viewedParcelReceipt && (
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Clear parcel reference search"
