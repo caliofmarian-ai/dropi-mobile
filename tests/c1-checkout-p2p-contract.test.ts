@@ -196,7 +196,7 @@ test("moderation preview reports loading, completion and retry for the selected 
 test("moderators can refresh both a loaded and an empty queue without a swipe", () => {
   const screen = source("app/admin/p2p-moderation.tsx");
   const queue = screen.slice(screen.indexOf("P2P Community Moderation</Text>"), screen.indexOf("{visibleOffers.map"));
-  const manual = queue.slice(queue.indexOf("{queueReady && ("), queue.indexOf("{isDeciding && ("));
+  const manual = queue.slice(queue.indexOf("{queueReady && ("), queue.indexOf("{decidingOfferId !== null && ("));
   assert.match(manual, /accessibilityRole="button"\s*accessibilityState=\{\{ disabled: isDeciding \}\}\s*disabled=\{isDeciding\}/);
   assert.match(manual, /if \(!decisionInFlight\.current\) refreshQueue\(\);[\s\S]*?Refresh queue/);
   assert.doesNotMatch(manual, /hasOffers/);
@@ -228,9 +228,12 @@ test("moderators see the recorded operating zone and offer reference before appr
 test("moderation controls stay locked until an uncertain decision has been checked", () => {
   const screen = source("app/admin/p2p-moderation.tsx");
   const decision = screen.slice(screen.indexOf("async function moderateListing("), screen.indexOf("  return (\n    <ScreenContainer", screen.indexOf("async function moderateListing(")));
-  assert.match(decision, /decisionInFlight.current = true;\s*setIsDeciding\(true\);\s*try \{\s*await moderate.mutateAsync/);
-  assert.match(decision, /myCommunityOfferApproval\.query[\s\S]*myCommunityOfferRejection\.query[\s\S]*finally \{\s*decisionInFlight.current = false;\s*if \(mounted.current\) setIsDeciding\(false\);/);
-  assert.match(screen, /isDeciding && \([\s\S]*?Checking moderation decision…/);
+  assert.match(decision, /decisionInFlight.current = true;\s*setDecidingOfferId\(listingId\);\s*try \{\s*await moderate.mutateAsync/);
+  assert.match(decision, /myCommunityOfferApproval\.query[\s\S]*myCommunityOfferRejection\.query[\s\S]*finally \{\s*decisionInFlight.current = false;\s*if \(mounted.current\) setDecidingOfferId\(null\);/);
+  assert.match(screen, /decidingOfferId !== null && \([\s\S]*?Checking moderation decision for offer #\{decidingOfferId\}…/);
+  assert.match(screen, /offerIdNeedingRefresh !== null[\s\S]*?Refresh the queue to check the decision for offer #\$\{offerIdNeedingRefresh\}/);
+  assert.match(screen, /if \(!canApplyRefresh\(\) \|\| !result\.isSuccess \|\| result\.isPaused \|\| result\.isFetching\) return;\s*setOfferIdNeedingRefresh\(null\)/);
+  assert.match(decision, /setOfferIdNeedingRefresh\(listingId\);\s*refreshQueue\(\);/);
   assert.match(screen, /approveDisabled = isDeciding \|\| approvalBlock !== null/);
   assert.match(screen, /rejectDisabled = isDeciding \|\| reasonLength === 0 \|\| reasonTooLong/);
   assert.match(screen, /editable=\{!isDeciding\}\s*onChangeText=\{\(note\) => \{\s*if \(decisionInFlight.current\) return;/);

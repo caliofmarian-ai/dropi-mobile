@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Admin → Marketplace Overview → Review P2P Community Offers**, the decision check displays the selected offer reference. If the result needs a retry, the queue message identifies that same offer until the next successful authorized queue read. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
+
 In **Admin → Marketplace Overview → Review P2P Community Offers**, the pending queue search accepts the displayed reference, such as **Offer #42**, as well as a number or title. A typed query remains editable during refresh. Offer cards and moderation actions still require a fresh authorized queue read. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
 
 In **Notifications**, **Read all** keeps the inbox in place while the action refreshes read status. The button displays **Marking as read…** and stays disabled until the action settles. The refreshed inbox supplies the result. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).

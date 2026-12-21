@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-21 — Identify the offer while a moderation decision is checked (#364)
+
+In the isolated moderation test environment, verify that the pending decision and the failed-read recovery message identify the exact offer. A failed, paused or in-progress refresh keeps the recovery context. The next successful queue read clears it. Use existing authorized test accounts and isolated offers. Physical Android acceptance is pending.
+
 ## 2026-12-21 — Search moderation by the displayed offer reference (#364)
 
 Use an existing isolated authorized moderator. Enter a displayed reference such as **Offer #42** in the pending queue and verify the exact offer appears. Refresh the queue or retry an unavailable read and check that the search remains editable while moderation cards wait for a fresh result. Use existing pending offers and leave their decisions intact. Physical Android acceptance is pending.
