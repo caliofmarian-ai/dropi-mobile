@@ -218,6 +218,16 @@ test("moderators can find an authorized pending offer by reference or title with
   assert.match(screen, /\{visibleOffers\.map\(\(listing\)[\s\S]*?Offer #\{listing\.id\}/);
 });
 
+test("moderation photo evidence keeps its offer reference while moving between photos", () => {
+  const screen = source("app/admin/p2p-moderation.tsx");
+  const modal = screen.slice(screen.indexOf("function ModerationPhotoPreview"), screen.indexOf("export default function P2pModerationScreen"));
+  assert.match(modal, /accessibilityRole="header"[^>]*>\s*Offer #\{listingId\}/);
+  assert.match(modal, /total > 1 \? `\$\{label\} · \$\{number\}\/\$\{total\}` : label/);
+  assert.match(screen, /onOpen=\{\(\) => setPreview\(\{ listingId: listing\.id,/);
+  assert.match(screen, /if \(url\) setPreview\(\{ \.\.\.preview, url, number \}\)/);
+  assert.match(screen, /preview && previewAvailable && \(\s*<ModerationPhotoPreview\s+listingId=\{preview\.listingId\}/);
+});
+
 test("moderators see the recorded operating zone and offer reference before approving", () => {
   const screen = source("app/admin/p2p-moderation.tsx");
   assert.match(screen, /const operatingZone = listing\.zone\?\.trim\(\);/);
