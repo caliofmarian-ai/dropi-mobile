@@ -169,7 +169,7 @@ function AccountNotificationPreferences({ viewerId }: { viewerId: number }) {
     return (
       <Text accessibilityLiveRegion="polite" className="mt-1 text-xs text-muted">
         {saving ? "Checking saved setting…"
-          : prefs[key] === requestedValue ? "Saved" : "Change not confirmed. Review the saved setting and try again."}
+          : prefs[key] === requestedValue ? "Saved" : "Could not confirm the change. Review the saved setting and try again."}
       </Text>
     );
   };

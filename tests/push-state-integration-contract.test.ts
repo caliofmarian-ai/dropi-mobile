@@ -134,7 +134,7 @@ describe("Notification preference integration", () => {
     expect(feedback).toContain("updatePrefs.variables?.[key]");
     expect(feedback).toContain('if (typeof requestedValue !== "boolean") return null;');
     expect(feedback).toContain('accessibilityLiveRegion="polite"');
-    expect(feedback).toMatch(/saving \? "Checking saved setting…"\s*: prefs\[key\] === requestedValue \? "Saved" : "Change not confirmed\./);
+    expect(feedback).toMatch(/saving \? "Checking saved setting…"\s*: prefs\[key\] === requestedValue \? "Saved" : "Could not confirm the change\./);
     expect(screen).toContain("onSettled: async () => {");
     expect(screen).toContain("await refetch();");
     expect(screen).toContain("{renderSaveFeedback(cat.pushKey)}");
