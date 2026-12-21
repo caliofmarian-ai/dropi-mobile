@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-21 — Standalone APK artifact storage preflight (#275)
+
+The manual owner APK workflow reads all repository artifact pages before installing dependencies. Check the GitHub allowance before requesting the grouped build. An incomplete inventory or projected usage above 2 GiB defers the build. Retention and prior APK delivery links still follow the existing workflow.
+
 ## 2026-12-21 — Keep Read all available while inbox queries disagree (#103)
 
 In the isolated notification test environment, let the unread count return zero before the inbox returns an unread row for the same authorized test account. Verify **Read all** is available with no total displayed. Check a positive count with only read rows on the loaded page and a zero count after all rows are read. Repeat through the Notifications tab and the standalone inbox. Physical Android acceptance is pending.

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -50,4 +51,55 @@ test("Expo SDK 54 / React Native 0.81 runtime keeps React renderer-compatible", 
     deps.react,
     "react-dom must stay aligned with the React runtime version",
   );
+});
+
+test("owner APK workflow checks the paginated artifact inventory before dependency installation", () => {
+  assert.match(workflow, /permissions:\s+actions: read\s+contents: read/);
+  const guard = workflow.indexOf("node scripts/qa/check-android-artifact-capacity.mjs");
+  const install = workflow.indexOf("pnpm install --frozen-lockfile");
+  assert.ok(guard >= 0 && install > guard);
+  assert.match(workflow, /gh api --paginate --slurp "repos\/\$GITHUB_REPOSITORY\/actions\/artifacts\?per_page=100"/);
+});
+
+function checkCapacity(pages: unknown) {
+  return spawnSync(process.execPath, ["scripts/qa/check-android-artifact-capacity.mjs"], {
+    cwd: process.cwd(),
+    input: JSON.stringify(pages),
+    encoding: "utf8",
+  });
+}
+
+test("APK capacity counts all live pages and the larger observed artifacts", () => {
+  const pages = [
+    { total_count: 3, artifacts: [
+      { id: 1, name: "dropi-standalone-owner-apk", size_in_bytes: 70_000_000, expired: false },
+      { id: 2, name: "old-owner-build", size_in_bytes: 2_500_000_000, expired: true },
+    ] },
+    { total_count: 3, artifacts: [
+      { id: 3, name: "android-owner-apk-emulator-evidence", size_in_bytes: 5_000_000, expired: false },
+    ] },
+  ];
+  const result = checkCapacity(pages);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Repository artifacts: 75000000 bytes/);
+  assert.match(result.stdout, /APK and emulator reserve: 75000000 bytes/);
+});
+
+test("APK capacity reserves space when comparable artifacts have expired", () => {
+  const current = { id: 1, name: "another-artifact", size_in_bytes: 2_093_027_124, expired: false };
+  const page = { total_count: 1, artifacts: [current] };
+  assert.equal(checkCapacity([page]).status, 0);
+  const over = checkCapacity([{ ...page, artifacts: [{ ...current, size_in_bytes: current.size_in_bytes + 1 }] }]);
+  assert.equal(over.status, 1);
+  assert.match(over.stderr, /exceeds the repository's 2 GiB ceiling/);
+});
+
+test("APK capacity rejects a partial inventory or duplicate paginated artifact", () => {
+  const artifact = { id: 1, name: "artifact", size_in_bytes: 500, expired: false };
+  const page = { total_count: 2, artifacts: [artifact] };
+  for (const pages of [[], [page], [page, page], [{ total_count: 1, artifacts: [{ ...artifact, size_in_bytes: null }] }]]) {
+    const result = checkCapacity(pages);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /artifact inventory/);
+  }
 });

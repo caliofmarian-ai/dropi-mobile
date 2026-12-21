@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+The standalone Android APK workflow estimates artifact capacity before dependency installation. It includes all unexpired repository artifacts and space for the APK and emulator evidence within the existing 2 GiB limit. Account-level allowance and the exact Android artifact still require verification at dispatch and delivery. The current grouped build is pending available capacity. See [#275](https://github.com/caliofmarian-ai/dropi-mobile/issues/275).
+
 In either signed-in **Notifications** inbox, **Read all** stays available when a loaded message is unread and the separate count returns zero or is unavailable. The number displayed still comes from the successful count response. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 
 In **Shop → P2P → Community Offer → Offer expiry**, **Go to current month** takes the calendar back from a future month. The selected expiry changes only when the seller selects an eligible date or uses the existing clear action. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
