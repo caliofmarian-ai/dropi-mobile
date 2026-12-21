@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Notifications**, opening a message shows its recorded date and time in the device locale. Collapsed rows keep the short timestamp. Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
+
 In **Admin → Marketplace Overview → Review P2P Community Offers**, the full-screen evidence photo displays its offer reference above the photo number, including when moving between photos. The preview still requires the current authorized queue. The next grouped APK and physical Android acceptance are tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
 
 The [current grouped Android test APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50801600838/artifacts/17438571966) embeds `08e48f731685016a1123e108881cff36d4a6042e` with #826 and #827. The archive is available through 28 December 2026 at 12:48 UTC. Its [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50804216032) covers installation, signed-out navigation and local demo restoration. Authenticated phone acceptance remains in #103 and #362.
