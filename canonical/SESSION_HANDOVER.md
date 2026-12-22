@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-22 — Identify the offer in seller closure feedback (#364)
+
+In **Shop → P2P → My community offers**, the closure prompt and its accessibility labels identify the saved offer number. Feedback for an offer that changed, a closure recovered from history, or a closure that could not be confirmed includes the same number. The seller can keep the offer without submitting a closure.
+
 ## 2026-12-22 — Refresh seller offer history before showing actions (#364)
 
 In **Shop → P2P → My community offers**, a fresh read for the current account and session must finish before the history shows offer cards or closure actions. The offer search stays available during the read. A failed read offers Retry, and a response from a previous opening or session cannot unlock the view. Private parcels reuse the same read-on-open check.

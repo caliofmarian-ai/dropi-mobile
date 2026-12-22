@@ -205,10 +205,14 @@ test("closing an offer shows the recorded result or asks the owner to check the 
   assert.match(handler, /await refetchOfferHistory\(\{ cancelRefetch: true \}\)[\s\S]*?if \(!isCurrent\(\)\) return;/);
   assert.match(handler, /history\?\.isSuccess && !history\.isPaused && history\.data\?\.some[\s\S]*?offer\.id === listingId && offer\.ownerId === offerHistoryInput\.viewerId && offer\.status === "closed"/);
   assert.match(handler, /publicCommunityOffers\.invalidate\(\);\s*return Alert\.alert\("Offer closed"/);
+  assert.equal(handler.match(/offer #\$\{listingId\}/g)?.length, 3);
   assert.equal(handler.match(/closeOffer\.mutateAsync\(/g)?.length, 1);
   assert.match(handler, /finally \{\s*if \(isCurrent\(\) && !rereadHistory\) void utils\.p2p\.myCommunityOffers\.invalidate\(offerHistoryInput\);\s*offerCloseInFlight\.current = false;/);
   assert.match(form, /disabled=\{closeOffer\.isPending\}\s*onPress=\{\(\) => void closeCommunityOffer\(offer\.id\)\}/);
   assert.match(form, /offerToClose\?\.listingId === offer\.id && offerToClose\.viewerId === offer\.ownerId/);
+  assert.match(form, /Close community offer #\{offer\.id\}\?/);
+  assert.match(form, /accessibilityLabel=\{\`Keep community offer #\$\{offer\.id\}\`\}\s*onPress=\{\(\) => setOfferToClose\(null\)\}/);
+  assert.match(form, /accessibilityLabel=\{\`Confirm closure for community offer #\$\{offer\.id\}\`\}/);
   assert.match(form, /onPress=\{\(\) => setOfferToClose\(null\)\}[\s\S]*?Keep offer/);
   assert.match(form, /onPress=\{\(\) => void closeCommunityOffer\(offer\.id\)\}[\s\S]*?Confirm closure/);
   assert.match(form, /onPress=\{\(\) => setOfferToClose\(\{ listingId: offer\.id, viewerId: offer\.ownerId \}\)\}/);
