@@ -138,10 +138,10 @@ test("APK capacity counts all live pages and the larger observed artifacts", () 
 });
 
 test("owner APK upload rechecks fresh inventory and reserves the actual file plus emulator evidence", () => {
-  const capacityCheck = 'node scripts/qa/check-android-artifact-capacity.mjs owner-apk "$apk_bytes"';
+  const capacityCheck = 'node scripts/qa/check-android-artifact-capacity.mjs owner-apk "$archive_payload_bytes"';
   assert.ok(workflow.indexOf(capacityCheck) > workflow.indexOf("Verify the embedded app revision before upload"));
   assert.ok(workflow.indexOf(capacityCheck) < workflow.indexOf("Upload standalone owner APK artifact"));
-  assert.match(workflow, /apk_bytes=\$\(stat --format=%s -- "\$APK_PATH"\)/);
+  assert.match(workflow, /archive_payload_bytes=\$\(gzip -6 -c -- "\$APK_PATH" \| wc -c\)/);
   assert.equal(workflow.match(/gh api --paginate --slurp /g)?.length, 2);
 
   const artifacts = [

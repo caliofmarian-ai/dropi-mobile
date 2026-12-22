@@ -156,9 +156,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           APK_PATH: ${{ steps.locate_apk.outputs.apk_path }}
         run: |
-          apk_bytes=$(stat --format=%s -- "$APK_PATH")
+          # GitHub stores an outer ZIP, which compresses this APK further.
+          # The capacity helper adds wrapper overhead to the streamed estimate.
+          archive_payload_bytes=$(gzip -6 -c -- "$APK_PATH" | wc -c)
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
-            | node scripts/qa/check-android-artifact-capacity.mjs owner-apk "$apk_bytes"
+            | node scripts/qa/check-android-artifact-capacity.mjs owner-apk "$archive_payload_bytes"
 
       - name: Upload standalone owner APK artifact
         uses: actions/upload-artifact@v7
