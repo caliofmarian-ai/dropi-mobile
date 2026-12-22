@@ -186,6 +186,12 @@ async function findCommunityOfferSubmission(
   return { listingId, status, ...(amount !== null ? { savedPrice: { amount, currency } } : {}) };
 }
 
+function assertCommunityOfferExpiryWhileSaving(expiresAt: Date, now = new Date()) {
+  if (expiresAt <= now) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "The offer expiry passed while saving. Choose a future date and try again." });
+  }
+}
+
 async function createCommunityOffer(
   ctx: TrpcContext,
   input: z.infer<typeof communityOfferSubmissionInput>,
@@ -254,12 +260,15 @@ async function createCommunityOffer(
       if (saved) return { ...saved, recovered: true };
     }
 
+    const checkedAt = new Date();
+    assertCommunityOfferExpiryWhileSaving(normalized.expiresAt, checkedAt);
+
     const [countRow] = await tx.select({ count: sql<number>`count(*)` })
       .from(p2pCommunityListings)
       .where(and(
         eq(p2pCommunityListings.ownerId, actor.id),
         inArray(p2pCommunityListings.status, ["pending_review", "approved"]),
-        gt(p2pCommunityListings.expiresAt, new Date()),
+        gt(p2pCommunityListings.expiresAt, checkedAt),
       ));
     try {
       assertP2pActiveListingLimit(Number(countRow?.count ?? 0));
@@ -328,9 +337,7 @@ async function createCommunityOffer(
       throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The offer submission could not be recorded. Try again.", cause });
     }
 
-    if (normalized.expiresAt <= new Date()) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "The offer expiry passed while saving. Choose a future date and try again." });
-    }
+    assertCommunityOfferExpiryWhileSaving(normalized.expiresAt);
 
     return {
       listingId: createdListingId,
