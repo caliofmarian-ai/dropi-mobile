@@ -34,7 +34,7 @@ const input = {
   },
 } as const;
 
-function prepareTransaction(mediaSavedAt: Date) {
+function prepareTransaction(mediaSavedAt: Date, ownerLockedAt?: Date) {
   const mediaValues = vi.fn(async (_photos: InsertP2pListingMedia[]) => { vi.setSystemTime(mediaSavedAt); });
   const listingValues = vi.fn(() => ({ $returningId: async () => [{ id: 17 }] }));
   const auditValues = vi.fn(async (_event: typeof auditLogs.$inferInsert) => {});
@@ -49,7 +49,10 @@ function prepareTransaction(mediaSavedAt: Date) {
   const select = () => ({
     from: (table: unknown) => ({
       where: () => table === users
-        ? { for: async () => [{ isActive: true, dropiRole: "customer", channel: "C1", zone: "Test Zone" }] }
+        ? { for: async () => {
+          if (ownerLockedAt) vi.setSystemTime(ownerLockedAt);
+          return [{ isActive: true, dropiRole: "customer", channel: "C1", zone: "Test Zone" }];
+        } }
         : Promise.resolve([{ count: 0 }]),
     }),
   });
@@ -75,6 +78,21 @@ describe("Community Offer expiry during persistence", () => {
       .rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(db.getDb).not.toHaveBeenCalled();
     expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
+  it("rejects an offer that expires while waiting for the owner lock before writing anything", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(expiresAt.getTime() - 2_000);
+    const tx = prepareTransaction(expiresAt, expiresAt);
+
+    await expect(api.createCommunityOffer({ ...input, images: [...input.images] })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("Choose a future date"),
+    });
+    expect(tx.listingValues).not.toHaveBeenCalled();
+    expect(tx.mediaValues).not.toHaveBeenCalled();
+    expect(tx.auditValues).not.toHaveBeenCalled();
+    expect(tx.committed).not.toHaveBeenCalled();
   });
 
   it("aborts the transaction when saving photos reaches the expiry", async () => {

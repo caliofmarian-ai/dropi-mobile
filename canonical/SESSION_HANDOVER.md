@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-22 — Reject expired Community Offers before starting writes (#362)
+
+Community Offer submission rechecks the expiry after obtaining the owner lock and after checking for a saved receipt. If the date passed while waiting, the existing future-date error is returned before listing, photo or audit writes. Expiry during persistence still rolls back the transaction. Existing Android builds receive the same correction without a new APK. Verify the signed-in flow on an authorized physical device with an isolated draft.
+
 ## 2026-12-22 — Verify the login password visibility control on the owner APK (#103)
 
 After confirming the empty login form’s local validation, the existing owner APK smoke test verifies the password field is masked, uses **Show** to reveal the empty field and uses **Hide** to restore masking. It observes Android’s native password accessibility state. It enters no credentials and uses the selected existing APK. Physical account acceptance remains separate.
