@@ -41,6 +41,26 @@ const projectedBytes = liveBytes + reservedBytes;
 console.log(`Repository artifacts: ${liveBytes} bytes. APK and emulator reserve: ${reservedBytes} bytes.`);
 console.log(`Estimated after build: ${projectedBytes} / ${storageCeiling} bytes.`);
 if (projectedBytes > storageCeiling) {
+  const shortage = projectedBytes - storageCeiling;
+  const now = Date.now();
+  const scheduledExpirations = liveArtifacts
+    .filter((artifact) => typeof artifact.expires_at === "string")
+    .map((artifact) => ({ time: Date.parse(artifact.expires_at), bytes: artifact.size_in_bytes }))
+    .filter(({ time }) => time > now)
+    .sort((a, b) => a.time - b.time);
+  let scheduledBytes = 0;
+  const firstPossibleRetry = scheduledExpirations.find(({ bytes }) => {
+    scheduledBytes += bytes;
+    return scheduledBytes >= shortage;
+  });
+
   console.error("APK build deferred: estimated artifact storage exceeds the repository's 2 GiB ceiling.");
+  console.error(`Additional capacity needed at the current build reserve: ${shortage} bytes.`);
+  if (firstPossibleRetry) {
+    console.error(`Known artifact expirations could make room after ${new Date(firstPossibleRetry.time).toISOString()}.`);
+  } else {
+    console.error("Known future artifact expirations do not establish when enough space will be available.");
+  }
+  console.error("Recheck live inventory and account allowance before requesting the build.");
   process.exitCode = 1;
 }
