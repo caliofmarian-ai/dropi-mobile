@@ -771,10 +771,10 @@ export const p2pRouter = router({
           .where(eq(p2pCommunityListings.id, input.listingId)).for("update");
         if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
         if (listing.status !== "pending_review") {
-          if (
-            input.action === "reject" && listing.status === "rejected" && listing.moderatedAt &&
-            listing.moderatedBy === reviewerId && note && listing.moderationNote === note
-          ) {
+          const sameRecordedDecision = listing.status === status && Boolean(listing.moderatedAt)
+            && listing.moderatedBy === reviewerId && listing.moderationNote === note;
+          const canConfirmDecision = status === "approved" ? listing.expiresAt > new Date() : note !== null;
+          if (sameRecordedDecision && canConfirmDecision) {
             return { success: true, status };
           }
           throw new TRPCError({ code: "CONFLICT", message: "This offer is no longer pending review." });
