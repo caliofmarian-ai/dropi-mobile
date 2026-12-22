@@ -129,10 +129,11 @@ jobs:
         if: steps.apk.outputs.available == 'true'
         run: |
           image='system-images;android-30;google_apis;x86_64'
-          graphics=(-gpu software)
+          emulator_options=(-gpu software)
           if [[ "$ANDROID_RUNTIME" == android-16-* ]]; then
             image='system-images;android-36;google_apis;x86_64'
-            graphics=(-gpu swiftshader -feature -Vulkan)
+            # The default AVD memory caused LOW_MEMORY exits on the 16 KB image.
+            emulator_options=(-gpu swiftshader -feature -Vulkan -memory 4096)
           fi
           if [[ "$ANDROID_RUNTIME" == 'android-16-16k' ]]; then
             image='system-images;android-36;google_apis_ps16k;x86_64'
@@ -147,7 +148,7 @@ jobs:
           printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
             --name dropi-smoke --package "$image" --device pixel_4 --path "$ANDROID_AVD_HOME/dropi-smoke.avd"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx dropi-smoke
-          "$ANDROID_HOME/emulator/emulator" -avd dropi-smoke -port 5554 -accel on -no-window -no-snapshot -no-boot-anim -no-audio "${graphics[@]}" > "$RUNNER_TEMP/dropi-emulator.log" 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd dropi-smoke -port 5554 -accel on -no-window -no-snapshot -no-boot-anim -no-audio "${emulator_options[@]}" > "$RUNNER_TEMP/dropi-emulator.log" 2>&1 &
           emulator_pid=$!
           cleanup() {
             if [[ $? != 0 ]]; then
@@ -164,6 +165,7 @@ jobs:
             test "$sdk" = '36'
             page_size=$(adb shell getconf PAGE_SIZE | tr -d '\r')
             printf 'Observed page size: %s bytes\n' "$page_size"
+            adb shell cat /proc/meminfo | grep '^MemTotal:' | tr -d '\r' | tee evidence/device-memory.txt
           fi
           if [[ "$ANDROID_RUNTIME" == 'android-16-4k' ]]; then
             test "$page_size" = '4096'
@@ -200,6 +202,7 @@ jobs:
               printf -- '- APK source: `%s`\n' "$(jq -er .source evidence/build.json)"
               printf -- '- APK SHA-256: `%s`\n' "$(cat evidence/apk.sha256)"
               printf -- '- Emulator ABI: `%s`; API: `%s`; page size: `%s bytes`\n' "$primary_abi" "$sdk" "$page_size"
+              printf -- '- Emulator guest memory: `%s`\n' "$(cat evidence/device-memory.txt)"
               if [[ "$ANDROID_RUNTIME" == 'android-16-16k' ]]; then
                 echo '- 16 KB Android compatibility mode disabled'
               fi
