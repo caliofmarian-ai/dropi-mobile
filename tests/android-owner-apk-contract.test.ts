@@ -92,6 +92,33 @@ test("APK capacity reserves space when comparable artifacts have expired", () =>
   const over = checkCapacity([{ ...page, artifacts: [{ ...current, size_in_bytes: current.size_in_bytes + 1 }] }]);
   assert.equal(over.status, 1);
   assert.match(over.stderr, /exceeds the repository's 2 GiB ceiling/);
+  assert.match(over.stderr, /Additional capacity needed at the current build reserve: 1 bytes/);
+  assert.match(over.stderr, /Known future artifact expirations do not establish when/);
+});
+
+test("APK capacity projects the first retry from cumulative future expirations", () => {
+  const artifact = { name: "artifact", expired: false };
+  const artifacts = [
+    { ...artifact, id: 1, size_in_bytes: 2_093_027_124 },
+    { ...artifact, id: 2, size_in_bytes: 70, expires_at: "2099-12-24T12:53:00Z" },
+    { ...artifact, id: 3, size_in_bytes: 30, expires_at: "2099-12-24T12:52:00Z" },
+    { ...artifact, id: 4, size_in_bytes: 10, expires_at: "2000-01-01T00:00:00Z" },
+    { ...artifact, id: 5, size_in_bytes: 10 },
+    { ...artifact, id: 6, size_in_bytes: 20, expires_at: "2099-12-24T12:54:00Z" },
+    { ...artifact, id: 7, size_in_bytes: 500, expired: true, expires_at: "2099-12-24T12:51:00Z" },
+  ];
+  const result = checkCapacity([{ total_count: artifacts.length, artifacts }]);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /Additional capacity needed at the current build reserve: 140 bytes/);
+  assert.match(result.stderr, /Known future artifact expirations do not establish when/);
+
+  artifacts[5].size_in_bytes += 50;
+  artifacts[0].size_in_bytes -= 70;
+  const retry = checkCapacity([{ total_count: artifacts.length, artifacts }]);
+  assert.equal(retry.status, 1, retry.stderr);
+  assert.match(retry.stderr, /Additional capacity needed at the current build reserve: 120 bytes/);
+  assert.match(retry.stderr, /could make room after 2099-12-24T12:54:00\.000Z/);
+  assert.match(retry.stderr, /Recheck live inventory and account allowance/);
 });
 
 test("APK capacity rejects a partial inventory or duplicate paginated artifact", () => {

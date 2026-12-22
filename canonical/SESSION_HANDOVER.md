@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-22 — Explain retry timing for the owner APK (#275)
+
+The existing capacity check reports the bytes still needed and the first known expiration that could make room. It keeps the current size reserve, leaves artifacts available through their existing retention windows, and still blocks compilation until current capacity passes. Recheck actual repository inventory and account allowance before dispatch.
+
 ## 2026-12-22 — Show confirmed private parcel access denial (#362)
 
 The private parcel form shows the server reason for a confirmed access denial and keeps the draft. An interrupted or uncertain submission still uses the receipt recovery flow. An access denial leaves any earlier unconfirmed attempt available to check. Queue the change for the next grouped APK and verify the denied and uncertain cases on an authorized device with an isolated account.
