@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-22 — Test the existing owner APK on a 16 KB Android emulator (#275)
+
+The standalone APK smoke workflow provides an Android 16 x86_64 profile in addition to the existing Android 11 profile. The 16 KB run requires an observed page size of 16384 bytes and turns off Android's 16 KB compatibility mode before installation. It runs the existing startup, account-entry and demo session checks. The workflow summary records the downloaded APK revision, checksum and emulator environment. This profile consumes an existing APK through the verified artifact path and writes no additional artifact. Physical ARM64 acceptance and the signed Play App Bundle remain separate.
+
 > **STATUS: CANONIC — NU SE ȘTERGE NICIODATĂ**
 > Acest document se **actualizează la sfârșitul fiecărei sesiuni de lucru**, indiferent de agentul AI folosit (GitHub Copilot Agent, Manus, sau altul).
 > Scopul este continuitatea completă între sesiuni și între platforme, fără pierdere de context.
