@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-22 — Validate expiry against the stored Community Offer timestamp (#362)
+
+Community Offer submission returns a date correction for an expiry beyond the MySQL TIMESTAMP column's supported range, before preparing photos or opening the write transaction. The valid boundary is still accepted and saved receipt recovery keeps its existing path. The current Android APK displays the server's validation error. Physical acceptance remains pending.
+
 ## 2026-12-22 — Recheck artifact capacity immediately before the owner APK upload (#275)
 
 The standalone owner APK workflow reads artifact inventory before dependency setup and again before upload. The second check reserves the larger of a streamed estimate of the compressed APK archive including ZIP overhead and a comparable retained APK, plus the observed emulator evidence reserve. It keeps the existing minimum reserve and 2 GiB ceiling. A larger APK or an inventory change can stop upload without publishing an artifact. Signing and emulator verification are unchanged.

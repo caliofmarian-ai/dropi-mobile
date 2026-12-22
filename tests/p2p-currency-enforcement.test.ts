@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { p2pCommunityListings } from "../drizzle/p2p-schema";
 import { users } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
@@ -13,7 +13,7 @@ const input = {
   title: "QA item",
   offerType: "fixed_price" as const,
   fixedPrice: 125.5,
-  expiresAt: new Date("2100-01-01T00:00:00Z"),
+  expiresAt: new Date("2027-01-01T00:00:00Z"),
   zone: "QA zone",
   category: "Other",
   itemCondition: "used" as const,
@@ -55,7 +55,12 @@ function mockListingStore() {
 }
 
 describe("Community Offer currency at submission", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-22T00:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
 
   it("blocks a legacy fixed-price request without currency before opening a write transaction", async () => {
     const { transaction } = mockListingStore();

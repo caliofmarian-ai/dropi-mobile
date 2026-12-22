@@ -80,6 +80,20 @@ describe("Community Offer expiry during persistence", () => {
     expect(db.createAuditLog).not.toHaveBeenCalled();
   });
 
+  it("returns a date correction before persisting an expiry outside the database range", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-22T00:00:00Z"));
+    const transaction = vi.fn();
+    db.getDb.mockResolvedValue({ transaction });
+    await expect(api.createCommunityOffer({
+      ...input, expiresAt: new Date("2038-01-19T03:14:08Z"), images: [...input.images],
+    })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Choose an expiry no later than 19 January 2038, 03:14:07 UTC.",
+    });
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it("rejects an offer that expires while waiting for the owner lock before writing anything", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(expiresAt.getTime() - 2_000);
