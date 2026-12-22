@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-22 — Verify required fields in signed-out Android forms (#103)
+
+The owner APK emulator test presses **Login** with both credentials empty and **Send Verification Code** with no identifier. It checks each local required-field message and continues the existing navigation and demo checks. There is no account creation, password recovery email or authenticated physical result in this test.
+
 ## 2026-12-22 — Verify demo sign-out across a cold Android start (#103)
 
 The owner APK emulator test now signs out of the restored Customer visual demo through the normal Profile confirmation. The test verifies login before and after a cold restart, then enters the Delivery Partner demo without clearing application storage. Authenticated physical session acceptance remains open.
