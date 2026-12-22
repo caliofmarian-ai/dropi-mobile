@@ -1,10 +1,12 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-12-21
+> Updated: 2026-12-22
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
+
+In **Shop → P2P → Private parcel**, a confirmed access denial now shows **Parcel submission denied** with the server reason. The draft stays in place, and the receipt check can still recover any earlier unconfirmed attempt. The change needs the next grouped standalone Android APK. Physical acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
 
 In **Shop → P2P → Community Offer**, losing the active C1 customer role now returns the account eligibility message. The installed Android form retains the draft and can distinguish the rejection from an interrupted submission. The same server eligibility decision applies to private parcel requests. Acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364) and [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
 

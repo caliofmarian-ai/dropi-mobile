@@ -1028,8 +1028,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           [{ text: "OK" }, parcelHistoryAction({ requestId, requestUid })],
         );
       }
-    } catch {
+    } catch (error) {
       if (!isCurrent()) return;
+      if (error instanceof TRPCClientError && error.data?.code === "FORBIDDEN") {
+        return Alert.alert("Parcel submission denied", `${error.message}\n\nYour draft has been kept.`);
+      }
       if (canUseSavedAddresses) setUnconfirmedParcel({ attemptId, token });
       Alert.alert(
         "Parcel submission could not be confirmed",
