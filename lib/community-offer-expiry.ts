@@ -1,3 +1,6 @@
+// The persisted MySQL TIMESTAMP has a fixed upper bound.
+export const MAX_COMMUNITY_OFFER_EXPIRY_MS = Date.parse("2038-01-19T03:14:07Z");
+
 export function communityOfferExpiryOn(day: Date): Date {
   const expiry = new Date(day);
   expiry.setHours(23, 59, 59, 0);
@@ -6,6 +9,19 @@ export function communityOfferExpiryOn(day: Date): Date {
 
 export function isFutureCommunityOfferExpiry(expiry: Date | null, now: Date): expiry is Date {
   return expiry !== null && expiry.getTime() > now.getTime();
+}
+
+export function isSelectableCommunityOfferExpiry(expiry: Date | null, now: Date): expiry is Date {
+  return isFutureCommunityOfferExpiry(expiry, now) && expiry.getTime() <= MAX_COMMUNITY_OFFER_EXPIRY_MS;
+}
+
+export function latestCommunityOfferExpiryDay(): Date {
+  const cutoffDay = new Date(MAX_COMMUNITY_OFFER_EXPIRY_MS);
+  cutoffDay.setHours(12, 0, 0, 0);
+  if (communityOfferExpiryOn(cutoffDay).getTime() > MAX_COMMUNITY_OFFER_EXPIRY_MS) {
+    cutoffDay.setDate(cutoffDay.getDate() - 1);
+  }
+  return cutoffDay;
 }
 
 export function formatCommunityOfferExpiry(expiry: Date): string {

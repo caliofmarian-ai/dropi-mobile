@@ -46,6 +46,13 @@ test("the seller sees outstanding title, zone, category, photo, expiry and decla
   ]);
 });
 
+test("a future draft expiry outside the storage range asks for an earlier calendar date", () => {
+  assert.deepEqual(communityOfferRequirements({
+    ...complete,
+    expiresAt: new Date("2038-01-19T03:14:08Z"),
+  }, now), ["Choose an earlier expiry date from the calendar."]);
+});
+
 test("food declarations use the existing lengths and prepared food requires use-by information", () => {
   const food = {
     ...complete,

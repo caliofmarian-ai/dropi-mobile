@@ -8,6 +8,9 @@ import {
   communityOfferHistoryExpiry,
   formatCommunityOfferExpiry,
   isFutureCommunityOfferExpiry,
+  isSelectableCommunityOfferExpiry,
+  latestCommunityOfferExpiryDay,
+  MAX_COMMUNITY_OFFER_EXPIRY_MS,
 } from "../lib/community-offer-expiry";
 
 test("a Monday-first calendar aligns leap day and keeps adjacent months out", () => {
@@ -46,12 +49,37 @@ test("local expiry maps to a stable instant across Manila and a Dublin DST bound
   }
 });
 
+test("only local end-of-day expiries that fit the stored range can be selected", () => {
+  const previousTimezone = process.env.TZ;
+  try {
+    const now = new Date("2038-01-16T00:00:00Z");
+    const cutoff = new Date(MAX_COMMUNITY_OFFER_EXPIRY_MS);
+    assert.equal(isSelectableCommunityOfferExpiry(cutoff, now), true);
+    assert.equal(isSelectableCommunityOfferExpiry(new Date(cutoff.getTime() + 1_000), now), false);
+
+    for (const [timezone, lastDay] of [["Europe/Dublin", 18], ["Asia/Manila", 18], ["America/Los_Angeles", 17]] as const) {
+      process.env.TZ = timezone;
+      const day = latestCommunityOfferExpiryDay();
+      assert.equal(day.getDate(), lastDay);
+      assert.equal(isSelectableCommunityOfferExpiry(communityOfferExpiryOn(day), now), true);
+      day.setDate(day.getDate() + 1);
+      assert.equal(isSelectableCommunityOfferExpiry(communityOfferExpiryOn(day), now), false);
+    }
+  } finally {
+    if (previousTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTimezone;
+  }
+});
+
 test("the form uses the calendar and rechecks the selected instant after preparing photos", () => {
   const form = readFileSync("app/p2p.tsx", "utf8");
   const calendar = readFileSync("components/community-offer-calendar.tsx", "utf8");
   assert.match(form, /<CommunityOfferCalendar\b/);
   assert.doesNotMatch(form, /<TextInput[^>]*value=\{expiryDate\}/);
-  assert.match(calendar, /const disabled = !isFutureCommunityOfferExpiry\(expiry, now\)/);
+  assert.match(calendar, /const disabled = !isSelectableCommunityOfferExpiry\(expiry, now\)/);
+  assert.match(calendar, /if \(isSelectableCommunityOfferExpiry\(expiry, new Date\(\)\)\) onSelect\(expiry\)/);
+  assert.match(calendar, /const canGoForward = visibleMonth < lastMonth/);
+  assert.match(calendar, /accessibilityLabel="Next month"[\s\S]*?accessibilityState=\{\{ disabled: !canGoForward \}\}[\s\S]*?disabled=\{!canGoForward\}/);
   assert.match(calendar, /disabled=\{disabled\}/);
   assert.match(calendar, /aria-pressed=\{selected\}/);
   assert.match(form, /aria-expanded=\{showExpiryCalendar\}/);

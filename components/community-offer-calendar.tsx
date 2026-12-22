@@ -4,7 +4,8 @@ import { useColors } from "@/hooks/use-colors";
 import {
   communityOfferCalendarWeeks,
   communityOfferExpiryOn,
-  isFutureCommunityOfferExpiry,
+  isSelectableCommunityOfferExpiry,
+  latestCommunityOfferExpiryDay,
 } from "@/lib/community-offer-expiry";
 
 const weekdays = Array.from({ length: 7 }, (_, index) =>
@@ -24,11 +25,13 @@ function firstOfMonth(date: Date, offset = 0) {
 export function CommunityOfferCalendar({ now, selectedExpiry, onSelect }: Props) {
   const colors = useColors();
   const [month, setMonth] = useState(() => firstOfMonth(
-    isFutureCommunityOfferExpiry(selectedExpiry, now) ? selectedExpiry : now,
+    isSelectableCommunityOfferExpiry(selectedExpiry, now) ? selectedExpiry : now,
   ));
   const currentMonth = firstOfMonth(now);
+  const lastMonth = firstOfMonth(latestCommunityOfferExpiryDay());
   const visibleMonth = month < currentMonth ? currentMonth : month;
   const canGoBack = visibleMonth > currentMonth;
+  const canGoForward = visibleMonth < lastMonth;
 
   return (
     <View style={[styles.calendar, { backgroundColor: colors.background }]}>
@@ -49,8 +52,10 @@ export function CommunityOfferCalendar({ now, selectedExpiry, onSelect }: Props)
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Next month"
+          accessibilityState={{ disabled: !canGoForward }}
+          disabled={!canGoForward}
           onPress={() => setMonth(firstOfMonth(visibleMonth, 1))}
-          style={styles.arrow}
+          style={[styles.arrow, !canGoForward && styles.disabled]}
         >
           <Text style={{ color: colors.primary, fontSize: 24 }}>›</Text>
         </TouchableOpacity>
@@ -75,7 +80,7 @@ export function CommunityOfferCalendar({ now, selectedExpiry, onSelect }: Props)
             if (!day) return <View key={column} style={styles.column} />;
 
             const expiry = communityOfferExpiryOn(day);
-            const disabled = !isFutureCommunityOfferExpiry(expiry, now);
+            const disabled = !isSelectableCommunityOfferExpiry(expiry, now);
             const selected = !disabled && selectedExpiry?.toDateString() === day.toDateString();
             return (
               <TouchableOpacity
@@ -86,7 +91,7 @@ export function CommunityOfferCalendar({ now, selectedExpiry, onSelect }: Props)
                 accessibilityState={{ disabled, selected }}
                 disabled={disabled}
                 onPress={() => {
-                  if (isFutureCommunityOfferExpiry(expiry, new Date())) onSelect(expiry);
+                  if (isSelectableCommunityOfferExpiry(expiry, new Date())) onSelect(expiry);
                 }}
                 style={[
                   styles.column,

@@ -5,7 +5,7 @@ import {
   type MarketplaceItemCondition,
   type MarketplaceListingAttestation,
 } from "../shared/marketplace-policy";
-import { isFutureCommunityOfferExpiry } from "./community-offer-expiry";
+import { isFutureCommunityOfferExpiry, isSelectableCommunityOfferExpiry } from "./community-offer-expiry";
 import type { CommunityOfferCurrency } from "./community-offer-pricing";
 
 type CommunityOfferDraft = {
@@ -63,7 +63,11 @@ export function communityOfferRequirements(draft: CommunityOfferDraft, now: Date
       }
     }
   }
-  if (!isFutureCommunityOfferExpiry(draft.expiresAt, now)) requirements.push("Choose a future expiry date.");
+  if (!isFutureCommunityOfferExpiry(draft.expiresAt, now)) {
+    requirements.push("Choose a future expiry date.");
+  } else if (!isSelectableCommunityOfferExpiry(draft.expiresAt, now)) {
+    requirements.push("Choose an earlier expiry date from the calendar.");
+  }
   if (MARKETPLACE_LISTING_DECLARATIONS.some(({ key }) => !draft.attestation[key])) {
     requirements.push("Confirm all Marketplace posting declarations.");
   }
