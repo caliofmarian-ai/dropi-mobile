@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-22 — Identify the private parcel in cancellation results (#362)
+
+In **Shop → P2P → My private parcels**, cancellation messages identify the request reference. A changed status, unavailable request and denied session have distinct messages. An uncertain reply reads the same account’s history once and confirms cancellation only when the request ID, reference, owner and cancelled state agree. The refresh never resubmits the cancellation. Verify with two existing isolated QA requests on a compatible Android build, including an interrupted response and a session change.
+
 ## 2026-12-22 — Restrict owner APK builds to the requested main revision (#275)
 
 The standalone Android APK workflow starts the build job only for a manual request on `main`. It verifies that checkout matches the exact GitHub event commit before dependency installation. This aligns the producer with the Android 11 and 16 KB verification jobs, which use successful owner APK builds from `main`.

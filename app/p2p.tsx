@@ -366,7 +366,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     );
     return () => { active = false; };
   }, [isCurrentSession, parcelAttemptKey, token]);
-  const [parcelToCancel, setParcelToCancel] = useState<{ requestId: number; viewerId: number } | null>(null);
+  const [parcelToCancel, setParcelToCancel] = useState<{ requestId: number; requestUid: string; viewerId: number } | null>(null);
   const screenScroll = useRef<ScrollView>(null);
   const parcelFormTop = useRef(0);
   const parcelHistoryTop = useRef(0);
@@ -1139,6 +1139,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     const isCurrent = () => accountScreenActive.current && isCurrentSession(token);
     if (!isCurrent() || !parcelHistoryReady || !parcelHistoryInput || parcelCancellationInFlight.current
       || parcelToCancel?.requestId !== requestId || parcelToCancel.viewerId !== parcelHistoryInput.viewerId) return;
+    const { requestUid } = parcelToCancel;
     parcelCancellationInFlight.current = true;
     setCancellingParcelId(requestId);
     setParcelToCancel(null);
@@ -1148,7 +1149,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       if (!isCurrent()) return;
       utils.p2p.myPrivateParcels.setData(parcelHistoryInput, (parcels) =>
         parcels?.map((parcel) =>
-          parcel.id === requestId && parcel.ownerId === parcelHistoryInput.viewerId
+          parcel.id === requestId && parcel.requestUid === requestUid && parcel.ownerId === parcelHistoryInput.viewerId
             ? { ...parcel, status: "cancelled" }
             : parcel,
         ),
@@ -1157,19 +1158,26 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       if (!isCurrent()) return;
       const code = error instanceof TRPCClientError ? error.data?.code : undefined;
       if (code === "CONFLICT") {
-        return Alert.alert("Parcel status changed", "Check the refreshed status in My private parcels.");
+        return Alert.alert("Parcel status changed", `Check the refreshed status of ${requestUid} in My private parcels.`);
+      }
+      if (code === "NOT_FOUND") {
+        return Alert.alert("Parcel request unavailable", `Request ${requestUid} is unavailable in your history.`);
+      }
+      if (code === "FORBIDDEN" || code === "UNAUTHORIZED") {
+        return Alert.alert("Parcel cancellation denied", `The current session cannot cancel request ${requestUid}.`);
       }
       if (!code || code === "INTERNAL_SERVER_ERROR" || code === "TIMEOUT" || code === "SERVICE_UNAVAILABLE") {
         rereadHistory = true;
         const history = await refetchPrivateParcels({ cancelRefetch: true }).catch(() => undefined);
         if (!isCurrent()) return;
         if (history?.isSuccess && !history.isPaused && history.data?.some((parcel) =>
-          parcel.id === requestId && parcel.ownerId === parcelHistoryInput.viewerId && parcel.status === "cancelled",
+          parcel.id === requestId && parcel.requestUid === requestUid
+            && parcel.ownerId === parcelHistoryInput.viewerId && parcel.status === "cancelled",
         )) {
-          return Alert.alert("Parcel request cancelled", "My private parcels confirms the saved cancellation.");
+          return Alert.alert("Parcel request cancelled", `My private parcels confirms that ${requestUid} is cancelled.`);
         }
       }
-      Alert.alert("Parcel cancellation could not be confirmed", "Check the request status in My private parcels before trying again.");
+      Alert.alert("Parcel cancellation could not be confirmed", `Check the status of ${requestUid} in My private parcels before trying again.`);
     } finally {
       if (isCurrent() && !rereadHistory) {
         void utils.p2p.myPrivateParcels.invalidate(parcelHistoryInput, { exact: true });
@@ -2040,7 +2048,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                     accessibilityLabel={(cancelling ? "Cancelling request " : "Cancel request ") + parcel.requestUid}
                     accessibilityState={{ disabled: cancellingParcelId !== null, busy: cancelling }}
                     disabled={cancellingParcelId !== null}
-                    onPress={() => setParcelToCancel({ requestId: parcel.id, viewerId: parcel.ownerId })}
+                    onPress={() => setParcelToCancel({ requestId: parcel.id, requestUid: parcel.requestUid, viewerId: parcel.ownerId })}
                     style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}
                   >
                     <Text style={{ color: cancellingParcelId !== null ? colors.muted : colors.error, fontWeight: "600", fontSize: 12 }}>
