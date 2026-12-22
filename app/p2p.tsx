@@ -588,7 +588,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       if (!isCurrent()) return;
       const code = error instanceof TRPCClientError ? error.data?.code : undefined;
       if (code === "CONFLICT") {
-        return Alert.alert("Offer status changed", "Check the refreshed status in My community offers.");
+        return Alert.alert("Offer status changed", `Check the refreshed status of offer #${listingId} in My community offers.`);
       }
       if (!code || code === "INTERNAL_SERVER_ERROR" || code === "TIMEOUT" || code === "SERVICE_UNAVAILABLE") {
         rereadHistory = true;
@@ -598,10 +598,10 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           offer.id === listingId && offer.ownerId === offerHistoryInput.viewerId && offer.status === "closed",
         )) {
           void utils.p2p.publicCommunityOffers.invalidate();
-          return Alert.alert("Offer closed", "My community offers confirms the saved closure.");
+          return Alert.alert("Offer closed", `My community offers confirms the closure of offer #${listingId}.`);
         }
       }
-      Alert.alert("Offer closure could not be confirmed", "Check the offer status in My community offers before trying again.");
+      Alert.alert("Offer closure could not be confirmed", `Check the status of offer #${listingId} in My community offers before trying again.`);
     } finally {
       if (isCurrent() && !rereadHistory) void utils.p2p.myCommunityOffers.invalidate(offerHistoryInput);
       offerCloseInFlight.current = false;
@@ -1698,10 +1698,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             {canClose && (
               offerToClose?.listingId === offer.id && offerToClose.viewerId === offer.ownerId ? (
                 <View style={{ marginTop: 8 }}>
-                  <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>Close this community offer?</Text>
+                  <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>Close community offer #{offer.id}?</Text>
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
                     <TouchableOpacity
                       accessibilityRole="button"
+                      accessibilityLabel={`Keep community offer #${offer.id}`}
                       onPress={() => setOfferToClose(null)}
                       style={{ minHeight: 44, justifyContent: "center" }}
                     >
@@ -1709,6 +1710,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                     </TouchableOpacity>
                     <TouchableOpacity
                       accessibilityRole="button"
+                      accessibilityLabel={`Confirm closure for community offer #${offer.id}`}
                       disabled={closeOffer.isPending}
                       onPress={() => void closeCommunityOffer(offer.id)}
                       style={{ minHeight: 44, justifyContent: "center" }}
@@ -1720,6 +1722,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               ) : (
                 <TouchableOpacity
                   accessibilityRole="button"
+                  accessibilityLabel={`Close community offer #${offer.id}`}
                   accessibilityState={{ disabled: closeOffer.isPending, busy: closeOffer.isPending && closeOffer.variables?.listingId === offer.id }}
                   disabled={closeOffer.isPending}
                   onPress={() => setOfferToClose({ listingId: offer.id, viewerId: offer.ownerId })}
