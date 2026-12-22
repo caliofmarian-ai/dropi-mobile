@@ -4,6 +4,7 @@ import { z } from "zod";
 import { p2pCommunityListings } from "../drizzle/p2p-schema";
 import { MARKETPLACE_CATEGORY_POLICIES } from "../shared/marketplace-policy";
 import type { TrpcContext } from "./_core/context";
+import { MAX_COMMUNITY_OFFER_EXPIRY_MS } from "../lib/community-offer-expiry";
 import { COMMUNITY_OFFER_CURRENCIES } from "../lib/community-offer-pricing";
 import { parseFixedPrice, readFiatCurrency } from "../shared/fiat-currency";
 import { isPrivateParcelWeightGrams, normalizePrivateParcelLocation, PRIVATE_PARCEL_MAX_WEIGHT_GRAMS } from "../shared/private-parcel-policy";
@@ -45,9 +46,6 @@ export function assertP2pActor(actor: {
   }
 }
 
-// The expiresAt column is a MySQL TIMESTAMP without fractional precision.
-const MAX_COMMUNITY_OFFER_EXPIRY = new Date("2038-01-19T03:14:07Z");
-
 export function normalizeP2pCommunityOffer(input: {
   offerType: P2pOfferType;
   fixedPrice?: number | null;
@@ -59,7 +57,7 @@ export function normalizeP2pCommunityOffer(input: {
   if (!(input.expiresAt instanceof Date) || Number.isNaN(input.expiresAt.getTime()) || input.expiresAt <= now) {
     throw new Error("Community offers must have a future expiry time.");
   }
-  if (input.expiresAt > MAX_COMMUNITY_OFFER_EXPIRY) {
+  if (input.expiresAt.getTime() > MAX_COMMUNITY_OFFER_EXPIRY_MS) {
     throw new Error("Choose an expiry no later than 19 January 2038, 03:14:07 UTC.");
   }
 

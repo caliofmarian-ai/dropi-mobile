@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-22 — Limit the Community Offer expiry calendar to dates the server accepts (#362)
+
+In **Shop → P2P → Community offer**, the expiry calendar disables future days whose local end-of-day time would exceed the stored expiry limit. Month navigation stops at the last month containing a selectable date. The draft asks for an earlier day if its selected expiry is outside the range. Server validation still handles older clients. Include this client change in the next grouped APK. Physical Android acceptance is pending.
+
 ## 2026-12-22 — Validate expiry against the stored Community Offer timestamp (#362)
 
 Community Offer submission returns a date correction for an expiry beyond the MySQL TIMESTAMP column's supported range, before preparing photos or opening the write transaction. The valid boundary is still accepted and saved receipt recovery keeps its existing path. The current Android APK displays the server's validation error. Physical acceptance remains pending.
