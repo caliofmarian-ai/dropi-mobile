@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-22 — Verify demo sign-out across a cold Android start (#103)
+
+The owner APK emulator test now signs out of the restored Customer visual demo through the normal Profile confirmation. The test verifies login before and after a cold restart, then enters the Delivery Partner demo without clearing application storage. Authenticated physical session acceptance remains open.
+
 ## 2026-12-22 — Verify the unavailable Logistics status panel on Android (#468)
 
 The existing Android emulator smoke test now checks the full Logistics explanation and a read-only status panel separately from navigation tabs. It still rejects operational action labels on the screen. The installed visual-demo APK verifies the UI boundary. A physical phone with an authorized account is still required for authenticated acceptance, and the fleet registry remains gated by #258/#259.

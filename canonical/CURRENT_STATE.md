@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+The Android emulator regression restores the local Customer demo, signs out through **Profile → Sign Out**, then verifies that a cold restart still opens login before switching to the Delivery Partner demo. It exercises the installed owner APK without production credentials. Physical acceptance with an authorized account remains open in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
+
 The Android emulator regression for **Delivery Partner → Logistics** checks the full unavailable explanation and verifies that the status panel has no interactive controls. The check uses the installed standalone APK in visual demo mode. Authenticated physical acceptance remains open in [#468](https://github.com/caliofmarian-ai/dropi-mobile/issues/468).
 
 In **Shop → P2P → Private parcel**, a retry with the same submission reference can recover the saved request when only the capitalization or spacing of the same operating zone differs. It keeps the original zone, request and audit record. A different operating zone or changed parcel details still block the retry. Physical acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).

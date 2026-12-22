@@ -25,6 +25,7 @@ def bounds_of(node):
 
 
 def wait_for_label(label, evidence, screen, *, scroll=False):
+    labels = (label,) if isinstance(label, str) else label
     deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
         try:
@@ -37,7 +38,7 @@ def wait_for_label(label, evidence, screen, *, scroll=False):
             for node in root.iter("node"):
                 if node.get("package") != PACKAGE:
                     continue
-                if label not in (node.get("text"), node.get("content-desc")):
+                if not any(value in labels for value in (node.get("text"), node.get("content-desc"))):
                     continue
                 (evidence / f"{screen}.png").write_bytes(adb("exec-out", "screencap", "-p"))
                 (evidence / f"{screen}.xml").write_bytes(xml)
@@ -58,8 +59,8 @@ def wait_for_label(label, evidence, screen, *, scroll=False):
     raise RuntimeError(f"Android did not display {label!r} in {PACKAGE}")
 
 
-def tap_label(label, evidence, screen):
-    node = wait_for_label(label, evidence, screen)
+def tap_label(label, evidence, screen, *, scroll=False):
+    node = wait_for_label(label, evidence, screen, scroll=scroll)
     left, top, right, bottom = bounds_of(node)
     adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
@@ -93,12 +94,21 @@ def check_profile_bundle(evidence, apk):
     expected = json.loads((evidence / "build.json").read_text())["source"]
     if not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{40}", revision) or revision != expected:
         raise ValueError("The installed APK revision does not match the recorded build commit.")
-    tap_label("Profil", evidence, "09a-profile-tab")
-    wait_for_label("Profile", evidence, "09b-profile")
     wait_for_label("App information", evidence, "09c-app-information", scroll=True)
     wait_for_label("Built-in bundle", evidence, "09d-app-bundle-source", scroll=True)
     wait_for_label(revision, evidence, "09e-app-bundle-revision", scroll=True)
     print(f"Android verified Profile → App information: Built-in bundle, {revision}.")
+
+
+def check_demo_sign_out(evidence, launch_args):
+    tap_label("Sign Out", evidence, "09f-demo-sign-out", scroll=True)
+    wait_for_label("Are you sure you want to sign out?", evidence, "09g-demo-sign-out-dialog")
+    tap_label(("Sign Out", "SIGN OUT"), evidence, "09h-demo-sign-out-confirmation")
+    wait_for_label("Register →", evidence, "09i-demo-signed-out-login")
+    adb("shell", "am", "force-stop", PACKAGE)
+    (evidence / "signed-out-relaunch.txt").write_bytes(adb(*launch_args))
+    wait_for_label("Register →", evidence, "09j-demo-signed-out-cold-login")
+    print("Android verified visual-demo sign-out returns to login and stays signed out after cold restart.")
 
 
 def check_unavailable_logistics_panel(root):
@@ -132,14 +142,7 @@ def check_unavailable_logistics_panel(root):
         raise RuntimeError("The unavailable Logistics status panel has an interactive control.")
 
 
-def check_logistics(evidence, launch_args):
-    # Clear the local Customer demo before opening the Delivery Partner demo.
-    # This script runs on the fresh CI emulator; refuse to reset a physical device.
-    if adb("shell", "getprop", "ro.kernel.qemu").strip() != b"1":
-        raise RuntimeError("The Logistics demo check requires a fresh Android emulator.")
-    if adb("shell", "pm", "clear", PACKAGE).strip() != b"Success":
-        raise RuntimeError("Could not clear the local demo state on the emulator.")
-    (evidence / "logistics-launch.txt").write_bytes(adb(*launch_args))
+def check_logistics(evidence):
     tap_label("Enter Visual Demo Mode", evidence, "10-logistics-demo-entry")
     tap_label("Marketplace", evidence, "11-logistics-demo-channel")
     tap_label("Delivery Partner", evidence, "12-logistics-demo-role")
@@ -162,6 +165,8 @@ def check_logistics(evidence, launch_args):
 
 def main():
     evidence = Path(sys.argv[1])
+    if adb("shell", "getprop", "ro.kernel.qemu").strip() != b"1":
+        raise RuntimeError("The owner APK smoke test requires the Android emulator.")
     try:
         launch_args = ("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
         launch = adb(*launch_args)
@@ -183,8 +188,11 @@ def main():
         adb("shell", "am", "force-stop", PACKAGE)
         (evidence / "demo-relaunch.txt").write_bytes(adb(*launch_args))
         wait_for_label("My Deliveries", evidence, "09-restored-demo-dashboard")
+        tap_label("Profil", evidence, "09a-profile-tab")
+        wait_for_label("Profile", evidence, "09b-profile")
         check_profile_bundle(evidence, Path(sys.argv[2]))
-        check_logistics(evidence, launch_args)
+        check_demo_sign_out(evidence, launch_args)
+        check_logistics(evidence)
     except Exception:
         capture_failure(evidence)
         raise
