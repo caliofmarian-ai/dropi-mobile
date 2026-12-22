@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-22 — Verify new owner APKs on the 16 KB emulator automatically (#275)
+
+The existing owner APK verification runs Android 11 and Android 16 with 16 KB pages when a standalone owner APK build succeeds on main. Both profiles validate and install the same producer artifact. Android 16 records its APK hash, embedded revision, page size and result in the job summary. The Android 11 job remains the only evidence archive. A new APK build is still a separate, quota-checked action.
+
 ## 2026-12-22 — Identify the offer in seller closure feedback (#364)
 
 In **Shop → P2P → My community offers**, the closure prompt and its accessibility labels identify the saved offer number. Feedback for an offer that changed, a closure recovered from history, or a closure that could not be confirmed includes the same number. The seller can keep the offer without submitting a closure.
