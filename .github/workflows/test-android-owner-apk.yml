@@ -23,6 +23,7 @@ on:
         type: choice
         options:
           - android-11
+          - android-16-4k
           - android-16-16k
 
 permissions:
@@ -39,7 +40,8 @@ jobs:
       fail-fast: false
       matrix:
         runtime: ${{ fromJSON(
-          github.event_name == 'pull_request' && '["android-11","android-16-16k"]' ||
+          github.event_name == 'pull_request' && '["android-11","android-16-4k","android-16-16k"]' ||
+          inputs.android_runtime == 'android-16-4k' && '["android-16-4k"]' ||
           inputs.android_runtime == 'android-16-16k' && '["android-16-16k"]' ||
           '["android-11"]') }}
     runs-on: ubuntu-latest
@@ -64,8 +66,8 @@ jobs:
               -f branch=main -f event=workflow_dispatch -f status=success -F per_page=1 \
               --jq '.workflow_runs[0].id // empty')
             if [[ -z "$APK_RUN_ID" ]]; then
-              if [[ "$ANDROID_RUNTIME" == 'android-16-16k' ]]; then
-                echo '::error::A successful standalone owner APK run on main is required for the 16 KB test.'
+              if [[ "$ANDROID_RUNTIME" != 'android-11' ]]; then
+                echo '::error::A successful standalone owner APK run on main is required for the Android 16 test.'
                 exit 1
               fi
               echo '::notice::No successful owner APK build is available for this emulator check.'
@@ -85,8 +87,8 @@ jobs:
             --jq '[.artifacts[] | select(.name == "dropi-standalone-owner-apk" and .expired == false)]' \
             > "$RUNNER_TEMP/apk-artifacts.json"
           if [[ "$GITHUB_EVENT_NAME" == 'pull_request' ]] && jq -e 'length == 0' "$RUNNER_TEMP/apk-artifacts.json" >/dev/null; then
-            if [[ "$ANDROID_RUNTIME" == 'android-16-16k' ]]; then
-              echo "::error::Owner APK run $APK_RUN_ID has no downloadable APK for the 16 KB test."
+            if [[ "$ANDROID_RUNTIME" != 'android-11' ]]; then
+              echo "::error::Owner APK run $APK_RUN_ID has no downloadable APK for the Android 16 test."
               exit 1
             fi
             echo "::notice::Owner APK run $APK_RUN_ID has no downloadable APK. Emulator check skipped."
@@ -128,9 +130,12 @@ jobs:
         run: |
           image='system-images;android-30;google_apis;x86_64'
           graphics=(-gpu software)
+          if [[ "$ANDROID_RUNTIME" == android-16-* ]]; then
+            image='system-images;android-36;google_apis;x86_64'
+            graphics=(-gpu swiftshader -feature -Vulkan)
+          fi
           if [[ "$ANDROID_RUNTIME" == 'android-16-16k' ]]; then
             image='system-images;android-36;google_apis_ps16k;x86_64'
-            graphics=(-gpu swiftshader -feature -Vulkan)
           fi
           export ANDROID_USER_HOME="$RUNNER_TEMP/dropi-android"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
@@ -154,11 +159,16 @@ jobs:
           trap cleanup EXIT
           timeout 8m adb wait-for-device
           timeout 6m bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
-          if [[ "$ANDROID_RUNTIME" == 'android-16-16k' ]]; then
+          if [[ "$ANDROID_RUNTIME" == android-16-* ]]; then
             sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
             test "$sdk" = '36'
             page_size=$(adb shell getconf PAGE_SIZE | tr -d '\r')
             printf 'Observed page size: %s bytes\n' "$page_size"
+          fi
+          if [[ "$ANDROID_RUNTIME" == 'android-16-4k' ]]; then
+            test "$page_size" = '4096'
+          fi
+          if [[ "$ANDROID_RUNTIME" == 'android-16-16k' ]]; then
             test "$page_size" = '16384'
             adb root
             timeout 30s adb wait-for-device
@@ -183,14 +193,16 @@ jobs:
           adb install --abi "$primary_abi" "$RUNNER_TEMP/dropi-owner.apk"
           python3 scripts/qa/android-owner-smoke.py evidence "$RUNNER_TEMP/dropi-owner.apk"
 
-          if [[ "$ANDROID_RUNTIME" == 'android-16-16k' ]]; then
+          if [[ "$ANDROID_RUNTIME" == android-16-* ]]; then
             {
-              echo '### Existing APK tested on Android 16 with 16 KB pages'
+              echo '### Existing APK tested on Android 16'
               printf -- '- Build run: `%s`\n' "$(jq -er .apk_run evidence/build.json)"
               printf -- '- APK source: `%s`\n' "$(jq -er .source evidence/build.json)"
               printf -- '- APK SHA-256: `%s`\n' "$(cat evidence/apk.sha256)"
               printf -- '- Emulator ABI: `%s`; API: `%s`; page size: `%s bytes`\n' "$primary_abi" "$sdk" "$page_size"
-              echo '- 16 KB Android compatibility mode disabled'
+              if [[ "$ANDROID_RUNTIME" == 'android-16-16k' ]]; then
+                echo '- 16 KB Android compatibility mode disabled'
+              fi
               echo '- Existing startup and local visual demo checks passed'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
