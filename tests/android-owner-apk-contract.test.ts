@@ -31,9 +31,10 @@ test("owner Android artifact mechanically proves that the JS bundle is embedded"
 test("the owner APK producer only builds the requested main revision", () => {
   assert.match(workflow, /^on:\s*\n  workflow_dispatch:/m);
   assert.match(workflow, /^  build:\s*\n    name: Build standalone Android APK\s*\n    if: github\.ref == 'refs\/heads\/main'/m);
+  const refCheck = workflow.indexOf('test "$GITHUB_REF" = refs/heads/main');
   const sourceCheck = workflow.indexOf('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"');
   const install = workflow.indexOf("pnpm install --frozen-lockfile");
-  assert.ok(sourceCheck >= 0 && install > sourceCheck);
+  assert.ok(refCheck >= 0 && sourceCheck > refCheck && install > sourceCheck);
 });
 
 test("the verified owner APK runs both emulator profiles after the producer succeeds", () => {

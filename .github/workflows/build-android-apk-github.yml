@@ -25,7 +25,9 @@ jobs:
 
       - name: Verify the requested source revision
         shell: bash
-        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       - name: Validate EXPO_PUBLIC_API_BASE_URL
         run: |
