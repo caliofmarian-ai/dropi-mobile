@@ -109,6 +109,14 @@ def capture_failure(evidence):
                 print(line, file=sys.stderr)
     except (OSError, subprocess.SubprocessError) as error:
         print(f"Could not capture Android process events: {error}", file=sys.stderr)
+    try:
+        exit_info = adb("shell", "dumpsys", "activity", "exit-info", PACKAGE)
+        (evidence / "failure-exit-info.txt").write_bytes(exit_info)
+        for line in exit_info.decode(errors="replace").splitlines():
+            if "ApplicationExitInfo" in line or "reason=" in line or "description=" in line:
+                print(line, file=sys.stderr)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"Could not capture Android application exit info: {error}", file=sys.stderr)
 
 
 def check_profile_bundle(evidence, apk):
