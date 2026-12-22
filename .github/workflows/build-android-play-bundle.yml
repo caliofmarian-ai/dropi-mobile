@@ -20,6 +20,7 @@ on:
         type: string
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -76,6 +77,13 @@ jobs:
           openssl x509 -checkend 0 -noout -in "$RUNNER_TEMP/recipient.pem"
           printf 'transfer check' | openssl cms -encrypt -binary -aes-256-gcm -outform DER -out /dev/null "$RUNNER_TEMP/recipient.pem"
           node scripts/qa/check-eas-android-release.mjs
+      - name: Check GitHub artifact capacity before the Expo build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" |
+            node scripts/qa/check-android-artifact-capacity.mjs play-bundle
       - uses: pnpm/action-setup@v6
         with:
           version: 9.12.0
@@ -127,6 +135,14 @@ jobs:
           bash scripts/qa/verify-android-play-bundle.sh "$RUNNER_TEMP/DROPi-release.aab" "$RUNNER_TEMP/bundletool.jar" > "$RUNNER_TEMP/delivery/verification.txt"
           printf 'git_commit=%s\neas_build=%s\neas_source=%s\n' "$GITHUB_SHA" "$(cat "$RUNNER_TEMP/dropi-eas-build-id")" "$(cat "$RUNNER_TEMP/dropi-eas-source")" >> "$RUNNER_TEMP/delivery/verification.txt"
           openssl cms -encrypt -binary -aes-256-gcm -in "$RUNNER_TEMP/DROPi-release.aab" -outform DER -out "$RUNNER_TEMP/delivery/DROPi-release.aab.cms" "$RUNNER_TEMP/recipient.pem"
+      - name: Recheck GitHub artifact capacity for the encrypted delivery
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          delivery_bytes=$(du -sb "$RUNNER_TEMP/delivery/" | cut -f1)
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" |
+            node scripts/qa/check-android-artifact-capacity.mjs play-bundle "$delivery_bytes"
       - uses: actions/upload-artifact@v7
         with:
           name: dropi-encrypted-play-bundle

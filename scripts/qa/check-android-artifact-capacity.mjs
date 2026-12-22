@@ -1,15 +1,29 @@
 import { readFileSync } from "node:fs";
 
 const storageCeiling = 2 * 1024 ** 3;
-const minimumBuildReserve = 54_456_524;
-const artifactNames = [
+const ownerApkArtifactNames = [
   "dropi-standalone-owner-apk",
   "android-owner-apk-emulator-evidence",
 ];
+const [profile = "owner-apk", payloadBytes] = process.argv.slice(2);
+const playBundle = profile === "play-bundle";
+if (!playBundle && profile !== "owner-apk") {
+  throw new Error("Unknown Android artifact profile.");
+}
 
 function isNonnegativeInteger(value) {
   return Number.isSafeInteger(value) && value >= 0;
 }
+
+// Allow for the ZIP wrapper when checking the encrypted payload just before upload.
+const archiveOverhead = 1024 ** 2;
+const measuredReserve = payloadBytes === undefined ? 0 : Number(payloadBytes) + archiveOverhead;
+if (payloadBytes !== undefined && (!playBundle || !/^[1-9]\d*$/.test(payloadBytes) || !isNonnegativeInteger(measuredReserve))) {
+  throw new Error("Could not verify the Play bundle delivery size.");
+}
+const minimumBuildReserve = playBundle ? 56 * 1024 ** 2 : 54_456_524;
+const artifactNames = playBundle ? ["dropi-encrypted-play-bundle"] : ownerApkArtifactNames;
+const reserveLabel = playBundle ? "Play bundle archive" : "APK and emulator";
 
 const pages = JSON.parse(readFileSync(0, "utf8"));
 if (!Array.isArray(pages) || pages.length === 0 || pages.some(
@@ -36,9 +50,9 @@ const buildReserve = artifactNames.reduce((sum, name) => {
   return sum + largest;
 }, 0);
 
-const reservedBytes = Math.max(buildReserve, minimumBuildReserve);
+const reservedBytes = Math.max(buildReserve, minimumBuildReserve, measuredReserve);
 const projectedBytes = liveBytes + reservedBytes;
-console.log(`Repository artifacts: ${liveBytes} bytes. APK and emulator reserve: ${reservedBytes} bytes.`);
+console.log(`Repository artifacts: ${liveBytes} bytes. ${reserveLabel} reserve: ${reservedBytes} bytes.`);
 console.log(`Estimated after build: ${projectedBytes} / ${storageCeiling} bytes.`);
 if (projectedBytes > storageCeiling) {
   const shortage = projectedBytes - storageCeiling;
@@ -54,13 +68,16 @@ if (projectedBytes > storageCeiling) {
     return scheduledBytes >= shortage;
   });
 
-  console.error("APK build deferred: estimated artifact storage exceeds the repository's 2 GiB ceiling.");
+  const artifact = playBundle ? "Play bundle" : "APK";
+  const action = payloadBytes === undefined ? "build" : "upload";
+  console.error(`${artifact} ${action} deferred: estimated artifact storage exceeds the repository's 2 GiB ceiling.`);
   console.error(`Additional capacity needed at the current build reserve: ${shortage} bytes.`);
   if (firstPossibleRetry) {
     console.error(`Known artifact expirations could make room after ${new Date(firstPossibleRetry.time).toISOString()}.`);
   } else {
     console.error("Known future artifact expirations do not establish when enough space will be available.");
   }
-  console.error("Recheck live inventory and account allowance before requesting the build.");
+  const retryAction = action === "build" ? "requesting the build" : "uploading the archive";
+  console.error(`Recheck live inventory and account allowance before ${retryAction}.`);
   process.exitCode = 1;
 }
