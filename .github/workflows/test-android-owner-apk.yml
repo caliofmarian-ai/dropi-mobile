@@ -127,8 +127,10 @@ jobs:
         if: steps.apk.outputs.available == 'true'
         run: |
           image='system-images;android-30;google_apis;x86_64'
+          graphics=(-gpu software)
           if [[ "$ANDROID_RUNTIME" == 'android-16-16k' ]]; then
             image='system-images;android-36;google_apis_ps16k;x86_64'
+            graphics=(-gpu swiftshader -feature -Vulkan)
           fi
           export ANDROID_USER_HOME="$RUNNER_TEMP/dropi-android"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
@@ -140,7 +142,7 @@ jobs:
           printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
             --name dropi-smoke --package "$image" --device pixel_4 --path "$ANDROID_AVD_HOME/dropi-smoke.avd"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx dropi-smoke
-          "$ANDROID_HOME/emulator/emulator" -avd dropi-smoke -port 5554 -accel on -no-window -no-snapshot -no-boot-anim -no-audio -gpu software > "$RUNNER_TEMP/dropi-emulator.log" 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd dropi-smoke -port 5554 -accel on -no-window -no-snapshot -no-boot-anim -no-audio "${graphics[@]}" > "$RUNNER_TEMP/dropi-emulator.log" 2>&1 &
           emulator_pid=$!
           cleanup() {
             if [[ $? != 0 ]]; then
