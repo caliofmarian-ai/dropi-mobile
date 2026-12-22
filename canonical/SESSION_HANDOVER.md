@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-22 — Verify artifact capacity before building or delivering the signed AAB (#275)
+
+The signed Android App Bundle workflow checks the existing 2 GiB GitHub artifact ceiling before requesting an Expo build and again before uploading the encrypted bundle. The initial reserve uses the larger of 56 MiB and the biggest retained bundle archive. Upload also checks the actual encrypted delivery size plus ZIP overhead. Expo quota, signer, transfer-recipient and verification gates still apply.
+
 ## 2026-12-22 — Verify new owner APKs on the 16 KB emulator automatically (#275)
 
 The existing owner APK verification runs Android 11 and Android 16 with 16 KB pages when a standalone owner APK build succeeds on main. Both profiles validate and install the same producer artifact. Android 16 records its APK hash, embedded revision, page size and result in the job summary. The Android 11 job remains the only evidence archive. A new APK build is still a separate, quota-checked action.
