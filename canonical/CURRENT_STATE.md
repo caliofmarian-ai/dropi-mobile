@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+The Android emulator regression for **Delivery Partner → Logistics** checks the full unavailable explanation and verifies that the status panel has no interactive controls. The check uses the installed standalone APK in visual demo mode. Authenticated physical acceptance remains open in [#468](https://github.com/caliofmarian-ai/dropi-mobile/issues/468).
+
 In **Shop → P2P → Private parcel**, a retry with the same submission reference can recover the saved request when only the capitalization or spacing of the same operating zone differs. It keeps the original zone, request and audit record. A different operating zone or changed parcel details still block the retry. Physical acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, retrying the same recorded approval with the same moderator and note confirms the original decision while the offer is approved and unexpired. The retry leaves the original timestamp and audit entry intact. The existing Android client can display the successful response. Physical acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
