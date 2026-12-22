@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-22 — Distinguish confirmed Community Offer closure denials (#364)
+
+In **Shop → P2P → My community offers**, a missing offer and a denied session now show separate messages with the selected offer reference. Only an uncertain reply checks history to recover a saved closure. The cache update and recovery both match the signed-in owner. Include the client change in the next grouped APK and verify these outcomes with existing isolated QA offers on a compatible Android device.
+
 ## 2026-12-22 — Reject expired Community Offers before starting writes (#362)
 
 Community Offer submission rechecks the expiry after obtaining the owner lock and after checking for a saved receipt. If the date passed while waiting, the existing future-date error is returned before listing, photo or audit writes. Expiry during persistence still rolls back the transaction. Existing Android builds receive the same correction without a new APK. Verify the signed-in flow on an authorized physical device with an isolated draft.

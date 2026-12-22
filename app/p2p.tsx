@@ -581,7 +581,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       await closeOffer.mutateAsync({ listingId, viewerId: offerHistoryInput.viewerId });
       if (!isCurrent()) return;
       utils.p2p.myCommunityOffers.setData(offerHistoryInput, (offers) =>
-        offers?.map((offer) => offer.id === listingId ? { ...offer, status: "closed" } : offer),
+        offers?.map((offer) =>
+          offer.id === listingId && offer.ownerId === offerHistoryInput.viewerId
+            ? { ...offer, status: "closed" }
+            : offer,
+        ),
       );
       void utils.p2p.publicCommunityOffers.invalidate();
     } catch (error) {
@@ -589,6 +593,12 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       const code = error instanceof TRPCClientError ? error.data?.code : undefined;
       if (code === "CONFLICT") {
         return Alert.alert("Offer status changed", `Check the refreshed status of offer #${listingId} in My community offers.`);
+      }
+      if (code === "NOT_FOUND") {
+        return Alert.alert("Offer unavailable", `Offer #${listingId} is unavailable in your history.`);
+      }
+      if (code === "FORBIDDEN" || code === "UNAUTHORIZED") {
+        return Alert.alert("Offer closure denied", `The current session cannot close offer #${listingId}.`);
       }
       if (!code || code === "INTERNAL_SERVER_ERROR" || code === "TIMEOUT" || code === "SERVICE_UNAVAILABLE") {
         rereadHistory = true;
