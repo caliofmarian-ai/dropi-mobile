@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-22 — Recheck artifact capacity immediately before the owner APK upload (#275)
+
+The standalone owner APK workflow reads artifact inventory before dependency setup and again before upload. The second check reserves the larger of the measured APK including ZIP overhead and a comparable retained APK, plus the observed emulator evidence reserve. It keeps the existing minimum reserve and 2 GiB ceiling. A larger APK or an inventory change can stop upload without publishing an artifact. Signing and emulator verification are unchanged.
+
 ## 2026-12-22 — Distinguish confirmed Community Offer closure denials (#364)
 
 In **Shop → P2P → My community offers**, a missing offer and a denied session now show separate messages with the selected offer reference. Only an uncertain reply checks history to recover a saved closure. The cache update and recovery both match the signed-in owner. Include the client change in the next grouped APK and verify these outcomes with existing isolated QA offers on a compatible Android device.
