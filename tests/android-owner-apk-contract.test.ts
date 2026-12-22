@@ -113,8 +113,8 @@ test("owner APK workflow checks the paginated artifact inventory before dependen
   assert.match(workflow, /gh api --paginate --slurp "repos\/\$GITHUB_REPOSITORY\/actions\/artifacts\?per_page=100"/);
 });
 
-function checkCapacity(pages: unknown) {
-  return spawnSync(process.execPath, ["scripts/qa/check-android-artifact-capacity.mjs"], {
+function checkCapacity(pages: unknown, ...extra: string[]) {
+  return spawnSync(process.execPath, ["scripts/qa/check-android-artifact-capacity.mjs", ...extra], {
     cwd: process.cwd(),
     input: JSON.stringify(pages),
     encoding: "utf8",
@@ -135,6 +135,29 @@ test("APK capacity counts all live pages and the larger observed artifacts", () 
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Repository artifacts: 75000000 bytes/);
   assert.match(result.stdout, /APK and emulator reserve: 75000000 bytes/);
+});
+
+test("owner APK upload rechecks fresh inventory and reserves the actual file plus emulator evidence", () => {
+  const capacityCheck = 'node scripts/qa/check-android-artifact-capacity.mjs owner-apk "$apk_bytes"';
+  assert.ok(workflow.indexOf(capacityCheck) > workflow.indexOf("Verify the embedded app revision before upload"));
+  assert.ok(workflow.indexOf(capacityCheck) < workflow.indexOf("Upload standalone owner APK artifact"));
+  assert.match(workflow, /apk_bytes=\$\(stat --format=%s -- "\$APK_PATH"\)/);
+  assert.equal(workflow.match(/gh api --paginate --slurp /g)?.length, 2);
+
+  const artifacts = [
+    { id: 1, name: "dropi-standalone-owner-apk", size_in_bytes: 50_000_000, expired: false },
+    { id: 2, name: "android-owner-apk-emulator-evidence", size_in_bytes: 2_000_000, expired: false },
+    { id: 3, name: "other", size_in_bytes: 2_035_000_000, expired: false },
+  ];
+  const inventory = [{ total_count: artifacts.length, artifacts }];
+  assert.equal(checkCapacity(inventory).status, 0);
+  const larger = checkCapacity(inventory, "owner-apk", "60000000");
+  assert.equal(larger.status, 1, larger.stderr);
+  assert.match(larger.stdout, /APK and emulator reserve: 63048576 bytes/);
+  assert.match(larger.stderr, /APK upload deferred/);
+  assert.match(larger.stderr, /Additional capacity needed at the current build reserve: 2564928 bytes/);
+  assert.equal(checkCapacity(inventory, "owner-apk", "50000000").status, 0);
+  assert.match(checkCapacity(inventory, "owner-apk", "0").stderr, /Could not verify the APK delivery size/);
 });
 
 test("APK capacity reserves space when comparable artifacts have expired", () => {
