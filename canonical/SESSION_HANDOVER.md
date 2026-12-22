@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-22 — Refresh seller offer history before showing actions (#364)
+
+In **Shop → P2P → My community offers**, a fresh read for the current account and session must finish before the history shows offer cards or closure actions. The offer search stays available during the read. A failed read offers Retry, and a response from a previous opening or session cannot unlock the view. Private parcels reuse the same read-on-open check.
+
 ## 2026-12-22 — Isolate shared MySQL checks for Community Offers (#364)
 
 The Privacy rights reporting workflow runs its account erasure, Community Offer limit and moderation MySQL test files one at a time. The files share the same disposable database and the two Community Offer files temporarily add checks to the audit table to verify rollback. File serialization prevents those schema changes from overlapping another test file's writes. Concurrent requests within the existing tests still run concurrently.
