@@ -87,7 +87,7 @@ test("seller history shows the saved condition from the refreshed owner rows", (
   const history = screen.slice(screen.indexOf("visibleOffers.map("), screen.indexOf("My private parcels</Text>"));
   assert.match(history, /Item condition: \{communityOfferConditionLabel\(offer\.itemCondition\)\}/);
   assert.match(screen, /offerHistory\.filter\(\(offer\) => offer\.ownerId === user\?\.id\)/);
-  assert.match(screen, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
+  assert.match(screen, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offerHistoryChecking/);
 });
 
 test("Community Offer receipts open the exact owner record and retain a way back to all offers", () => {
@@ -254,7 +254,7 @@ test("moderators see the missing required food evidence even before a decision",
 test("seller history displays the owner's recorded food declarations with no acknowledgement action", () => {
   const screen = source("app/p2p.tsx");
   const section = screen.slice(screen.indexOf("function OfferHistoryFoodDeclarations"), screen.indexOf("export default function P2pScreen"));
-  assert.match(screen, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
+  assert.match(screen, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offerHistoryChecking/);
   assert.match(screen, /offerHistory\.filter\(\(offer\) => offer\.ownerId === user\?\.id\)/);
   assert.match(screen, /visibleOffers\.map[\s\S]*?getMarketplaceCategoryPolicy\(offer\.category \?\? ""\)\?\.id === "food-groceries" && \([\s\S]*?<OfferHistoryFoodDeclarations declarations=\{offer\.foodSafety\} itemCondition=\{offer\.itemCondition\}/);
   assert.match(section, /accessibilityState=\{\{ expanded \}\}/);
@@ -545,11 +545,17 @@ test("private parcel history supports refresh and retry with the current account
   assert.equal((screen.match(/myPrivateParcels\.invalidate\(parcelHistoryInput(?:, \{ exact: true \})?\)/g) ?? []).length, 2);
 });
 
-test("private parcel history waits for a new read on every opening and ignores an earlier session", () => {
+test("owner histories wait for a new read on every opening and ignore an earlier session", () => {
   const screen = source("app/p2p.tsx");
-  assert.match(screen, /setParcelHistoryReadToken\(null\);\s*if \(!isFocused \|\| parcelViewerId === undefined \|\| !token \|\| !isCurrentSession\(token\)\) return/);
-  assert.match(screen, /refetchPrivateParcels\(\{ cancelRefetch: true \}\)\.then\(\(\) => \{\s*if \(currentOpening && isCurrentSession\(token\)\) setParcelHistoryReadToken\(token\);\s*\}\);\s*return \(\) => \{ currentOpening = false; \};\s*\}, \[isFocused, isCurrentSession, parcelViewerId, refetchPrivateParcels, token\]\)/);
-  assert.match(screen, /parcelHistoryReadOnOpen = parcelHistoryReadToken !== null\s*&& parcelHistoryReadToken === token && isCurrentSession\(token\)/);
+  const hook = screen.slice(screen.indexOf("function useHistoryReadOnOpen"), screen.indexOf("export default function P2pScreen"));
+  assert.match(hook, /setReadToken\(null\);\s*if \(!isFocused \|\| viewerId === undefined \|\| !token \|\| !isCurrentSession\(token\)\) return/);
+  assert.match(hook, /refetch\(\{ cancelRefetch: true \}\)\.then\(\(\) => \{\s*if \(currentOpening && isCurrentSession\(token\)\) setReadToken\(token\);\s*\}\);\s*return \(\) => \{ currentOpening = false; \};\s*\}, \[isFocused, isCurrentSession, viewerId, refetch, token\]\)/);
+  assert.match(hook, /return readToken !== null && readToken === token && isCurrentSession\(token\)/);
+  assert.match(screen, /offerHistoryReadOnOpen = useHistoryReadOnOpen\(\s*isFocused, offerHistoryInput\?\.viewerId, token, isCurrentSession, refetchOfferHistory,/);
+  assert.match(screen, /offerHistoryUnavailable = token === null \|\| offersQuery\.isPaused \|\| \(offerHistoryReadOnOpen && offersQuery\.isError\)/);
+  assert.match(screen, /offerHistoryChecking = !offerHistoryReadOnOpen \|\| offersQuery\.isPending \|\| offersQuery\.isFetching/);
+  assert.match(screen, /offerHistoryChecking \? \(\s*<ActivityIndicator accessibilityLabel="Checking offer history"/);
+  assert.match(screen, /parcelHistoryReadOnOpen = useHistoryReadOnOpen\(\s*isFocused, parcelHistoryInput\?\.viewerId, token, isCurrentSession, refetchPrivateParcels,/);
   assert.match(screen, /parcelHistoryChecking = !parcelHistoryReadOnOpen \|\| parcelsQuery\.isPending \|\| parcelsQuery\.isFetching/);
   assert.match(screen, /if \(!isFocused\) setExpandedParcelId\(null\)/);
   assert.match(screen, /parcelHistoryChecking && !parcelHistoryUnavailable && \(\s*<ActivityIndicator accessibilityLabel="Checking private parcels"/);

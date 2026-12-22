@@ -217,6 +217,28 @@ function OfferHistoryFoodDeclarations({
   );
 }
 
+function useHistoryReadOnOpen(
+  isFocused: boolean,
+  viewerId: number | undefined,
+  token: string | null,
+  isCurrentSession: (token: string | null) => boolean,
+  refetch: (options: { cancelRefetch: boolean }) => Promise<unknown>,
+) {
+  const [readToken, setReadToken] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    setReadToken(null);
+    if (!isFocused || viewerId === undefined || !token || !isCurrentSession(token)) return;
+
+    let currentOpening = true;
+    void refetch({ cancelRefetch: true }).then(() => {
+      if (currentOpening && isCurrentSession(token)) setReadToken(token);
+    });
+    return () => { currentOpening = false; };
+  }, [isFocused, isCurrentSession, viewerId, refetch, token]);
+
+  return readToken !== null && readToken === token && isCurrentSession(token);
+}
+
 export default function P2pScreen() {
   const { user } = useDropiAuth();
   const customer = user?.dropiRole === "customer" ? user : null;
@@ -367,18 +389,21 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     return () => { cancelled = true; };
   }, [isCurrentSession, offerAttemptKey, token]);
   const offersQuery = trpc.p2p.myCommunityOffers.useQuery(offerHistoryInput, {
-    enabled: isFocused && offerHistoryInput !== undefined,
+    enabled: isFocused && token !== null && offerHistoryInput !== undefined,
     staleTime: 0,
     networkMode: "always",
     retry: false,
   });
   const { refetch: refetchOfferHistory } = offersQuery;
+  const offerHistoryReadOnOpen = useHistoryReadOnOpen(
+    isFocused, offerHistoryInput?.viewerId, token, isCurrentSession, refetchOfferHistory,
+  );
   const refreshOfferHistory = useCallback(() => {
     setOfferToClose(null);
     setExpiryClock(new Date());
     void refetchOfferHistory({ cancelRefetch: false });
   }, [refetchOfferHistory]);
-  useRefreshOnForeground(offerHistoryInput !== undefined, refreshOfferHistory);
+  useRefreshOnForeground(token !== null && offerHistoryInput !== undefined, refreshOfferHistory);
   const parcelHistoryInput = user ? { viewerId: user.id, includeLocations: canAttachParcelLocation } : undefined;
   const parcelsQuery = trpc.p2p.myPrivateParcels.useQuery(parcelHistoryInput, {
     enabled: isFocused && token !== null && parcelHistoryInput !== undefined,
@@ -387,25 +412,13 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     retry: false,
   });
   const { refetch: refetchPrivateParcels } = parcelsQuery;
-  const [parcelHistoryReadToken, setParcelHistoryReadToken] = useState<string | null>(null);
-  const parcelViewerId = parcelHistoryInput?.viewerId;
-  useLayoutEffect(() => {
-    setParcelHistoryReadToken(null);
-    if (!isFocused || parcelViewerId === undefined || !token || !isCurrentSession(token)) return;
-
-    let currentOpening = true;
-    void refetchPrivateParcels({ cancelRefetch: true }).then(() => {
-      if (currentOpening && isCurrentSession(token)) setParcelHistoryReadToken(token);
-    });
-    return () => { currentOpening = false; };
-  }, [isFocused, isCurrentSession, parcelViewerId, refetchPrivateParcels, token]);
-
+  const parcelHistoryReadOnOpen = useHistoryReadOnOpen(
+    isFocused, parcelHistoryInput?.viewerId, token, isCurrentSession, refetchPrivateParcels,
+  );
   const refreshPrivateParcels = useCallback(() => {
     void refetchPrivateParcels({ cancelRefetch: false });
   }, [refetchPrivateParcels]);
   useRefreshOnForeground(token !== null && parcelHistoryInput !== undefined, refreshPrivateParcels);
-  const parcelHistoryReadOnOpen = parcelHistoryReadToken !== null
-    && parcelHistoryReadToken === token && isCurrentSession(token);
   const parcelHistoryUnavailable = token === null || parcelsQuery.isPaused || (parcelHistoryReadOnOpen && parcelsQuery.isError);
   const parcelHistoryChecking = !parcelHistoryReadOnOpen || parcelsQuery.isPending || parcelsQuery.isFetching;
   const parcelHistoryReady = isFocused && parcelsQuery.isSuccess && !parcelHistoryUnavailable && !parcelHistoryChecking;
@@ -488,8 +501,9 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   };
   const offerRequirements = communityOfferRequirements(offerDraft, expiryClock);
   const offerSubmitDisabled = !offerAttemptKey || photoControlsDisabled || offerRequirements.length > 0;
-  const offerHistoryUnavailable = offersQuery.isError || offersQuery.isPaused;
-  const offerHistoryReady = isFocused && offersQuery.isSuccess && !offerHistoryUnavailable && !offersQuery.isFetching;
+  const offerHistoryUnavailable = token === null || offersQuery.isPaused || (offerHistoryReadOnOpen && offersQuery.isError);
+  const offerHistoryChecking = !offerHistoryReadOnOpen || offersQuery.isPending || offersQuery.isFetching;
+  const offerHistoryReady = isFocused && offersQuery.isSuccess && !offerHistoryUnavailable && !offerHistoryChecking;
   const offerHistory = offerHistoryReady ? offersQuery.data : [];
   useEffect(() => {
     if (!offerHistoryReady) setOfferToClose(null);
@@ -1542,7 +1556,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               </Text>
             </TouchableOpacity>
           )}
-          {(!offersQuery.isPending || offerHistoryUnavailable) && (
+          {token !== null && (offerHistoryReadOnOpen || offerHistoryUnavailable) && (
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityState={{ busy: offersQuery.isFetching, disabled: offersQuery.isFetching }}
@@ -1611,7 +1625,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, marginBottom: 8 }}>
             Offer history could not be loaded.
           </Text>
-        ) : offersQuery.isPending || offersQuery.isFetching ? (
+        ) : offerHistoryChecking ? (
           <ActivityIndicator accessibilityLabel="Checking offer history" color={colors.primary} />
         ) : offerHistoryReady && visibleOffers.length === 0 ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>
