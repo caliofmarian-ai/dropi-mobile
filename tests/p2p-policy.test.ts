@@ -89,6 +89,17 @@ test("food category activates consumption safeguards", () => {
   assert.equal(isFoodMarketplaceCategory("Electronics"), false);
 });
 
+test("Community Offer expiry stays within the stored timestamp range", () => {
+  const expiry = new Date("2038-01-19T03:14:07Z");
+  const now = new Date("2026-12-22T00:00:00Z");
+  const offer = { offerType: "donation", expiresAt: expiry, now } as const;
+
+  assert.equal(normalizeP2pCommunityOffer(offer).expiresAt.getTime(), expiry.getTime());
+  assert.throws(() => normalizeP2pCommunityOffer({
+    ...offer, expiresAt: new Date("2038-01-19T03:14:08Z"),
+  }), /Choose an expiry no later than 19 January 2038/);
+});
+
 test("community offer approval requires submission evidence, food declarations and a future expiry", () => {
   const now = new Date("2026-11-30T08:00:00Z");
   const listing = {
