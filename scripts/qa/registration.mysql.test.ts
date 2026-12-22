@@ -2878,6 +2878,19 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const [saved, concurrentReceipt] = await Promise.all([submitParcel(), submitParcel()]);
   expect(saved).toEqual({ requestId: recordedParcel.id, requestUid: recordedParcel.requestUid, status: "initiated" });
   expect(concurrentReceipt).toEqual(saved);
+  await expect(direct.p2p.createPrivateParcelWithReference.mutate({ ...parcelAttempt, zone: "isolated  PARCEL location QA" }))
+    .resolves.toEqual(saved);
+  const differentZoneAttempt = { ...parcelAttempt, zone: "Outside the parcel QA zone" };
+  try {
+    await store.update(users).set({ zone: null }).where(eq(users.id, customer.id));
+    await expect(direct.p2p.createPrivateParcelWithReference.mutate(differentZoneAttempt))
+      .rejects.toMatchObject({ data: { code: "CONFLICT" } });
+    await store.update(users).set({ zone: parcel.zone }).where(eq(users.id, customer.id));
+    await expect(direct.p2p.createPrivateParcelWithReference.mutate(differentZoneAttempt))
+      .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  } finally {
+    await store.update(users).set({ zone: customerSnapshot?.zone ?? null }).where(eq(users.id, customer.id));
+  }
   await expect(direct.p2p.createPrivateParcelWithReference.mutate({ ...parcelAttempt, weightGrams: 101 }))
     .rejects.toMatchObject({ data: { code: "CONFLICT" } });
   await expect(client().p2p.createPrivateParcelWithReference.mutate(parcelAttempt))
