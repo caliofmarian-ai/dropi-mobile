@@ -28,6 +28,15 @@ test("owner Android artifact mechanically proves that the JS bundle is embedded"
   assert.match(workflow, /must not be delivered to the Project Owner/);
 });
 
+test("the verified owner APK runs both emulator profiles after the producer succeeds", () => {
+  const smoke = readFileSync(resolve(process.cwd(), ".github/workflows/test-android-owner-apk.yml"), "utf8");
+  assert.match(smoke, /workflow_run:\s+workflows: \['GitHub Build — Android APK \(standalone owner test\)'\]\s+types: \[completed\]\s+branches: \[main\]/);
+  assert.match(smoke, /github\.event\.workflow_run\.conclusion == 'success'/);
+  assert.match(smoke, /github\.event_name == 'workflow_run' && '\["android-11","android-16-16k"\]'/);
+  assert.match(smoke, /APK_RUN_ID: \$\{\{ inputs\.apk_run_id \|\| github\.event\.workflow_run\.id \}\}/);
+  assert.match(smoke, /if: always\(\) && matrix\.runtime == 'android-11' && github\.event_name != 'pull_request'\s+uses: actions\/upload-artifact@/);
+});
+
 test("owner APK workflow rejects missing or ambiguous release output", () => {
   const step = workflow.match(/id: locate_apk\n\s+shell: bash\n\s+run: \|\n([\s\S]+?)\n      - name:/)?.[1];
   assert.ok(step);

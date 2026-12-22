@@ -41,6 +41,7 @@ jobs:
       matrix:
         runtime: ${{ fromJSON(
           github.event_name == 'pull_request' && '["android-11","android-16-4k","android-16-16k"]' ||
+          github.event_name == 'workflow_run' && '["android-11","android-16-16k"]' ||
           inputs.android_runtime == 'android-16-4k' && '["android-16-4k"]' ||
           inputs.android_runtime == 'android-16-16k' && '["android-16-16k"]' ||
           '["android-11"]') }}
