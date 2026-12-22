@@ -53,7 +53,11 @@ jobs:
           VITE_APP_ID: dropi-privacy-qa
         run: |
           node --import tsx scripts/migrate.ts
-          pnpm exec vitest run scripts/qa/privacy-erasure.mysql.test.ts scripts/qa/community-offer-limit.mysql.test.ts scripts/qa/community-offer-moderation.mysql.test.ts
+          # The Community Offer suites temporarily alter the shared audit table.
+          pnpm exec vitest run --no-file-parallelism \
+            scripts/qa/privacy-erasure.mysql.test.ts \
+            scripts/qa/community-offer-limit.mysql.test.ts \
+            scripts/qa/community-offer-moderation.mysql.test.ts
       - name: Operational regressions
         run: >-
           pnpm exec vitest run

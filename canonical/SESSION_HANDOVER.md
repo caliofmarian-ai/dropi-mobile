@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-22 — Isolate shared MySQL checks for Community Offers (#364)
+
+The Privacy rights reporting workflow runs its account erasure, Community Offer limit and moderation MySQL test files one at a time. The files share the same disposable database and the two Community Offer files temporarily add checks to the audit table to verify rollback. File serialization prevents those schema changes from overlapping another test file's writes. Concurrent requests within the existing tests still run concurrently.
+
 ## 2026-12-22 — Test the existing owner APK on a 16 KB Android emulator (#275)
 
 The standalone APK smoke workflow provides an Android 16 x86_64 profile in addition to the existing Android 11 profile. The 16 KB run requires an observed page size of 16384 bytes and turns off Android's 16 KB compatibility mode before installation. It runs the existing startup, account-entry and demo session checks. The workflow summary records the downloaded APK revision, checksum and emulator environment. This profile consumes an existing APK through the verified artifact path and writes no additional artifact. Physical ARM64 acceptance and the signed Play App Bundle remain separate.
