@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+The Android emulator regression checks the required-field messages for empty **Login** and **Forgot password?** submissions on the installed owner APK. These cases stop before authentication or sending a recovery code. Physical acceptance remains in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
+
 The Android emulator regression restores the local Customer demo, signs out through **Profile → Sign Out**, then verifies that a cold restart still opens login before switching to the Delivery Partner demo. It exercises the installed owner APK without production credentials. Physical acceptance with an authorized account remains open in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 
 The Android emulator regression for **Delivery Partner → Logistics** checks the full unavailable explanation and verifies that the status panel has no interactive controls. The check uses the installed standalone APK in visual demo mode. Authenticated physical acceptance remains open in [#468](https://github.com/caliofmarian-ai/dropi-mobile/issues/468).
