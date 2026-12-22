@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-22 — Recover a private parcel across equivalent zone formatting (#362)
+
+The private parcel retry uses the same canonical zone comparison as the operating-zone check. A saved request recovers under the same submission reference when the zone differs only in capitalization or whitespace. The saved row and audit remain intact, and a different operating zone or changed parcel contents still fail. The existing Android receipt remains compatible. Physical acceptance is pending.
+
 ## 2026-12-22 — Confirm an already recorded Community Offer approval (#364)
 
 Retrying an identical approval from the recorded moderator returns success for the original approved and unexpired offer. The retry adds no audit entry and changes no listing or photo. A different moderator or note, expiry or any intervening status change still produces the existing conflict. First-time approval continues to enforce all evidence checks. The existing Android client displays the same confirmation, with physical acceptance still open.

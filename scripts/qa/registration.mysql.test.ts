@@ -2878,6 +2878,10 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const [saved, concurrentReceipt] = await Promise.all([submitParcel(), submitParcel()]);
   expect(saved).toEqual({ requestId: recordedParcel.id, requestUid: recordedParcel.requestUid, status: "initiated" });
   expect(concurrentReceipt).toEqual(saved);
+  await expect(direct.p2p.createPrivateParcelWithReference.mutate({ ...parcelAttempt, zone: "isolated  PARCEL location QA" }))
+    .resolves.toEqual(saved);
+  await expect(direct.p2p.createPrivateParcelWithReference.mutate({ ...parcelAttempt, zone: "Outside the parcel QA zone" }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(direct.p2p.createPrivateParcelWithReference.mutate({ ...parcelAttempt, weightGrams: 101 }))
     .rejects.toMatchObject({ data: { code: "CONFLICT" } });
   await expect(client().p2p.createPrivateParcelWithReference.mutate(parcelAttempt))

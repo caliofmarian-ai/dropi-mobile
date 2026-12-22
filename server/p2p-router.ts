@@ -14,6 +14,7 @@ import {
   getMarketplaceCategoryPolicy,
   isFoodMarketplaceCategory,
   normalizeMarketplaceZone,
+  sameMarketplaceZone,
 } from "../shared/marketplace-policy";
 import { auditLogs, users } from "../drizzle/schema";
 import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
@@ -382,7 +383,7 @@ async function createPrivateParcel(ctx: TrpcContext, input: z.infer<typeof priva
       zone: users.zone,
     }).from(users).where(eq(users.id, actor.id)).for("update");
     if (!owner?.isActive || owner.dropiRole !== "customer" || owner.channel !== "C1"
-      || (owner.zone && normalizeMarketplaceZone(owner.zone).toLowerCase() !== zone.toLowerCase())) {
+      || (owner.zone && !sameMarketplaceZone(owner.zone, zone))) {
       throw new TRPCError({
         code: "FORBIDDEN",
         message: "Private parcels require an active Marketplace customer account in its operating zone.",
@@ -397,7 +398,8 @@ async function createPrivateParcel(ctx: TrpcContext, input: z.infer<typeof priva
           stored?.latitude === requested?.latitude && stored?.longitude === requested?.longitude;
         if (saved.pickupAddress !== input.pickupAddress || saved.deliveryAddress !== input.deliveryAddress
           || !samePoint(saved.pickupLocation, input.pickupLocation) || !samePoint(saved.deliveryLocation, input.deliveryLocation)
-          || saved.packageDescription !== input.packageDescription || saved.weightGrams !== input.weightGrams || saved.zone !== zone) {
+          || saved.packageDescription !== input.packageDescription || saved.weightGrams !== input.weightGrams
+          || !sameMarketplaceZone(saved.zone, zone)) {
           throw new TRPCError({ code: "CONFLICT", message: "This request reference belongs to a different parcel draft." });
         }
         return { requestId: saved.id, requestUid, status: saved.status };
