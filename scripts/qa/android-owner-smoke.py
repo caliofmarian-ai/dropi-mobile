@@ -79,7 +79,21 @@ def capture_failure(evidence):
     try:
         adb("shell", "rm", "-f", UI_PATH)
         adb("shell", "uiautomator", "dump", UI_PATH)
-        (evidence / "failure-screen.xml").write_bytes(adb("exec-out", "cat", UI_PATH))
+        xml = adb("exec-out", "cat", UI_PATH)
+        (evidence / "failure-screen.xml").write_bytes(xml)
+        root = ET.fromstring(xml)
+        packages = sorted({node.get("package", "") for node in root.iter("node")} - {""})
+        print(f"Packages visible at failure: {packages}", file=sys.stderr)
+        for node in root.iter("node"):
+            if node.get("package") != PACKAGE or node.get("class") == "android.widget.EditText":
+                continue
+            label = node.get("text") or node.get("content-desc")
+            if label:
+                # This smoke path only renders public screens and local demo fixtures.
+                print(f"Visible DROPi label: {label[:140]!r} at {node.get('bounds', '?')}", file=sys.stderr)
+        print("Android launch result:", (evidence / "launch.txt").read_text().strip(), file=sys.stderr)
+    except ET.ParseError as error:
+        print(f"Could not parse failure UI: {error}", file=sys.stderr)
     except (OSError, subprocess.SubprocessError) as error:
         print(f"Could not capture failure UI: {error}", file=sys.stderr)
 
@@ -206,3 +220,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
