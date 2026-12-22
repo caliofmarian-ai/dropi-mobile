@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
 const workflow = readFileSync(
@@ -25,6 +26,39 @@ test("owner Android artifact is a standalone release APK", () => {
 test("owner Android artifact mechanically proves that the JS bundle is embedded", () => {
   assert.match(workflow, /assets\/index\.android\.bundle/);
   assert.match(workflow, /must not be delivered to the Project Owner/);
+});
+
+test("owner APK workflow rejects missing or ambiguous release output", () => {
+  const step = workflow.match(/id: locate_apk\n\s+shell: bash\n\s+run: \|\n([\s\S]+?)\n      - name:/)?.[1];
+  assert.ok(step);
+  const folder = mkdtempSync(resolve(tmpdir(), "dropi-apk-output-"));
+  const output = resolve(folder, "output");
+  const release = "android/app/build/outputs/apk/release";
+  const locate = () => spawnSync("bash", ["-e", "-u", "-c", step], {
+    cwd: folder, env: { ...process.env, GITHUB_OUTPUT: output }, encoding: "utf8",
+  });
+  try {
+    mkdirSync(resolve(folder, release, "nested"), { recursive: true });
+    const missing = locate();
+    assert.equal(missing.status, 1, missing.stderr);
+    assert.match(missing.stdout, /expected one standalone release APK, found 0/);
+    writeFileSync(resolve(folder, release, "app-release.apk"), "fixture");
+    const single = locate();
+    assert.equal(single.status, 0, single.stderr);
+    assert.equal(readFileSync(output, "utf8"), `apk_path=${release}/app-release.apk\n`);
+    writeFileSync(resolve(folder, release, "nested", "second.apk"), "fixture");
+    const ambiguous = locate();
+    assert.equal(ambiguous.status, 1, ambiguous.stderr);
+    assert.match(ambiguous.stdout, /expected one standalone release APK, found 2/);
+    assert.equal(readFileSync(output, "utf8"), `apk_path=${release}/app-release.apk\n`);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("owner APK workflow reports the checksum of the uploaded APK path", () => {
+  assert.match(workflow, /Upload standalone owner APK artifact[\s\S]*?path: \$\{\{ steps\.locate_apk\.outputs\.apk_path \}\}\s+if-no-files-found: error[\s\S]*?Record owner APK checksum/);
+  assert.match(workflow, /Record owner APK checksum[\s\S]*?APK_PATH: \$\{\{ steps\.locate_apk\.outputs\.apk_path \}\}[\s\S]*?sha256sum -- "\$APK_PATH"[\s\S]*?APK SHA-256[\s\S]*?GITHUB_STEP_SUMMARY/);
 });
 
 test("owner Android artifact cannot target a local development API", () => {

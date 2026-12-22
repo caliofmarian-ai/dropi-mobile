@@ -97,12 +97,15 @@ jobs:
 
       - name: Locate standalone APK
         id: locate_apk
+        shell: bash
         run: |
-          APK_PATH=$(find android/app/build/outputs/apk/release -name "*.apk" | head -1)
-          if [ -z "$APK_PATH" ]; then
-            echo "ERROR: standalone release APK was not found after build"
+          shopt -s nullglob globstar
+          apk_paths=(android/app/build/outputs/apk/release/**/*.apk)
+          if (( ${#apk_paths[@]} != 1 )) || [[ ! -f "${apk_paths[0]}" ]]; then
+            echo "ERROR: expected one standalone release APK, found ${#apk_paths[@]}"
             exit 1
           fi
+          APK_PATH="${apk_paths[0]}"
           echo "Standalone APK: $APK_PATH"
           echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
 
@@ -145,4 +148,18 @@ jobs:
         with:
           name: dropi-standalone-owner-apk
           path: ${{ steps.locate_apk.outputs.apk_path }}
+          if-no-files-found: error
           retention-days: 7
+
+      - name: Record owner APK checksum
+        shell: bash
+        env:
+          APK_PATH: ${{ steps.locate_apk.outputs.apk_path }}
+        run: |
+          apk_sha256=$(sha256sum -- "$APK_PATH" | cut -d ' ' -f1)
+          [[ "$apk_sha256" =~ ^[a-f0-9]{64}$ ]]
+          {
+            printf '### DROPi standalone owner APK\n\n'
+            printf -- '- Embedded revision: `%s`\n' "$GITHUB_SHA"
+            printf -- '- APK SHA-256: `%s`\n' "$apk_sha256"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-22 — Record provenance for one owner APK output (#275)
+
+The existing standalone APK workflow rejects zero or multiple release APK files. After uploading the selected APK, the workflow reports the embedded Git revision and the APK SHA-256 in the job summary. Compare the hash with the downloaded APK and the existing emulator evidence before handoff. The next grouped build still requires available storage at dispatch.
+
 ## 2026-12-22 — Recover a private parcel across equivalent zone formatting (#362)
 
 The private parcel retry uses the same canonical zone comparison as the operating-zone check. A saved request recovers under the same submission reference when the zone differs only in capitalization or whitespace. The saved row and audit remain intact, and a different operating zone or changed parcel contents still fail. The existing Android receipt remains compatible. Physical acceptance is pending.
