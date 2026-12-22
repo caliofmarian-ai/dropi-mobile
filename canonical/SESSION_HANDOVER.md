@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-22 — Restrict owner APK builds to the requested main revision (#275)
+
+The standalone Android APK workflow starts the build job only for a manual request on `main`. It verifies that checkout matches the exact GitHub event commit before dependency installation. This aligns the producer with the Android 11 and 16 KB verification jobs, which use successful owner APK builds from `main`.
+
 ## 2026-12-22 — Verify artifact capacity before building or delivering the signed AAB (#275)
 
 The signed Android App Bundle workflow checks the existing 2 GiB GitHub artifact ceiling before requesting an Expo build and again before uploading the encrypted bundle. The initial reserve uses the larger of 56 MiB and the biggest retained bundle archive. Upload also checks the actual encrypted delivery size plus ZIP overhead. Expo quota, signer, transfer-recipient and verification gates still apply.
