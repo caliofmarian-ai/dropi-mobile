@@ -130,16 +130,6 @@ test("the seller can search their offer history without filtering receipt lookup
   assert.match(screen, /function changeOfferHistorySearch\(value: string\) \{\s*setOfferToClose\(null\);\s*setOfferHistorySearch\(value\);/);
 });
 
-test("seller closure separates definitive responses from an interrupted request", () => {
-  const close = source("app/p2p.tsx").split("async function closeCommunityOffer(")[1].split("function editOfferDraft(")[0];
-  assert.equal(close.split("closeOffer.mutateAsync(").length - 1, 1);
-  assert.match(close, /code === "NOT_FOUND"[\s\S]*?Alert\.alert\("Offer unavailable", \x60Offer #\$\{listingId\}/);
-  assert.match(close, /code === "FORBIDDEN" \|\| code === "UNAUTHORIZED"[\s\S]*?Alert\.alert\("Offer closure denied"[^;\n]*#\$\{listingId\}/);
-  assert.match(close, /offer\.id === listingId && offer\.ownerId === offerHistoryInput\.viewerId\s*\? \{ \.\.\.offer, status: "closed" \}/);
-  assert.match(close, /code === "TIMEOUT"[\s\S]*?await refetchOfferHistory\(\{ cancelRefetch: true \}\)[^\n]*\n\s*if \(!isCurrent\(\)\) return;/);
-  assert.match(close, /offer\.id === listingId && offer\.ownerId === offerHistoryInput\.viewerId && offer\.status === "closed"[\s\S]*?Alert\.alert\("Offer closed"/);
-});
-
 test("the seller history shows the policy version and acceptance time recorded on the offer", () => {
   const screen = source("app/p2p.tsx");
   const history = screen.slice(screen.indexOf("visibleOffers.map("), screen.indexOf("My private parcels</Text>"));

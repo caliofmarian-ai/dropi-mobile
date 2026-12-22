@@ -200,12 +200,14 @@ test("closing an offer shows the recorded result or asks the owner to check the 
   assert.match(form, /closeCommunityOffer\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
   assert.match(handler, /const isCurrent = \(\) => accountScreenActive\.current && isCurrentSession\(token\)/);
   assert.match(handler, /if \(!offerHistoryInput \|\| !isCurrent\(\) \|\| !offerHistoryReady \|\| offerCloseInFlight\.current\s*\|\| offerToClose\?\.listingId !== listingId \|\| offerToClose\.viewerId !== offerHistoryInput\.viewerId\s*\|\| !ownOffers\.some/);
-  assert.match(handler, /offerCloseInFlight\.current = true;[\s\S]*?await closeOffer\.mutateAsync\(\{ listingId, viewerId: offerHistoryInput\.viewerId \}\);\s*if \(!isCurrent\(\)\) return;[\s\S]*?setData\(offerHistoryInput,[\s\S]*?offer\.id === listingId \? \{ \.\.\.offer, status: "closed" \}/);
+  assert.match(handler, /offerCloseInFlight\.current = true;[\s\S]*?await closeOffer\.mutateAsync\(\{ listingId, viewerId: offerHistoryInput\.viewerId \}\);\s*if \(!isCurrent\(\)\) return;[\s\S]*?setData\(offerHistoryInput,[\s\S]*?offer\.id === listingId && offer\.ownerId === offerHistoryInput\.viewerId\s*\? \{ \.\.\.offer, status: "closed" \}/);
   assert.match(handler, /catch \(error\) \{\s*if \(!isCurrent\(\)\) return;[\s\S]*?code === "CONFLICT"[\s\S]*?Alert\.alert\("Offer status changed"[\s\S]*?Alert\.alert\("Offer closure could not be confirmed"/);
   assert.match(handler, /await refetchOfferHistory\(\{ cancelRefetch: true \}\)[\s\S]*?if \(!isCurrent\(\)\) return;/);
   assert.match(handler, /history\?\.isSuccess && !history\.isPaused && history\.data\?\.some[\s\S]*?offer\.id === listingId && offer\.ownerId === offerHistoryInput\.viewerId && offer\.status === "closed"/);
   assert.match(handler, /publicCommunityOffers\.invalidate\(\);\s*return Alert\.alert\("Offer closed"/);
-  assert.equal(handler.match(/offer #\$\{listingId\}/g)?.length, 3);
+  assert.match(handler, /code === "NOT_FOUND"[\s\S]*?Alert\.alert\("Offer unavailable"[^;\n]*#\$\{listingId\}/);
+  assert.match(handler, /code === "FORBIDDEN" \|\| code === "UNAUTHORIZED"[\s\S]*?Alert\.alert\("Offer closure denied"[^;\n]*#\$\{listingId\}/);
+  assert.equal(handler.match(/offer #\$\{listingId\}/gi)?.length, 5);
   assert.equal(handler.match(/closeOffer\.mutateAsync\(/g)?.length, 1);
   assert.match(handler, /finally \{\s*if \(isCurrent\(\) && !rereadHistory\) void utils\.p2p\.myCommunityOffers\.invalidate\(offerHistoryInput\);\s*offerCloseInFlight\.current = false;/);
   assert.match(form, /disabled=\{closeOffer\.isPending\}\s*onPress=\{\(\) => void closeCommunityOffer\(offer\.id\)\}/);
