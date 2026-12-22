@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-22 — Show confirmed private parcel access denial (#362)
+
+The private parcel form shows the server reason for a confirmed access denial and keeps the draft. An interrupted or uncertain submission still uses the receipt recovery flow. An access denial leaves any earlier unconfirmed attempt available to check. Queue the change for the next grouped APK and verify the denied and uncertain cases on an authorized device with an isolated account.
+
 ## 2026-12-21 — Return the account eligibility denial for P2P (#364, #362)
 
 P2P keeps the existing active C1 customer requirement. The API now returns FORBIDDEN if the current account cannot use that role. The existing Community Offer form can display the server message and leave the draft intact. The isolated HTTP test uses its existing synthetic account to check both parcel submission inputs after a role change. Physical Android acceptance is pending.

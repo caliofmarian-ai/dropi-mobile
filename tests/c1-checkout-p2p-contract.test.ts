@@ -641,7 +641,7 @@ test("private parcel submission protects the draft during one outstanding reques
   assert.match(submit, /const draftKey = JSON\.stringify\(draft\);\s*const attemptId = parcelSubmissionAttempts\.get\(draftKey\) \?\? newMarketplaceSubmissionAttemptId\(\);/);
   assert.match(submit, /parcelSubmissionAttempts\.set\(draftKey, attemptId\);[\s\S]*?parcelSubmissionInFlight.current = true;\s*parcelAttemptRevision.current \+= 1;\s*try \{\s*const \{ requestId, requestUid, status \} = await createParcel\.mutateAsync\(\{ \.\.\.draft, attemptId \}\)/);
   assert.match(screen, /parcelSubmissionAttempts = useMemo\(\(\) => new Map<string, string>\(\), \[token\]\)/);
-  assert.match(submit, /catch \{\s*if \(!isCurrent\(\)\) return;\s*if \(canUseSavedAddresses\) setUnconfirmedParcel\(\{ attemptId, token \}\);\s*Alert\.alert\(\s*"Parcel submission could not be confirmed"[\s\S]*?Check My private parcels before sending different details/);
+  assert.match(submit, /catch \(error\) \{\s*if \(!isCurrent\(\)\) return;\s*if \(error instanceof TRPCClientError && error\.data\?\.code === "FORBIDDEN"\) \{\s*return Alert\.alert\("Parcel submission denied", `\$\{error\.message\}\\n\\nYour draft has been kept\.`\);\s*\}\s*if \(canUseSavedAddresses\) setUnconfirmedParcel\(\{ attemptId, token \}\);\s*Alert\.alert\(\s*"Parcel submission could not be confirmed"[\s\S]*?Check My private parcels before sending different details/);
   assert.match(submit, /finally \{\s*if \(isCurrent\(\)\) void utils\.p2p\.myPrivateParcels\.invalidate\(parcelHistoryInput, \{ exact: true \}\);\s*parcelSubmissionInFlight.current = false/);
   assert.match(screen, /editable=\{!createParcel\.isPending\}\s+value=\{pickupAddress\}/);
   assert.match(screen, /const parcelWeight = parsePrivateParcelWeightGrams\(weightGrams\)/);
@@ -710,13 +710,14 @@ test("private parcel confirmation links the acknowledged request to its owner's 
   const submit = screen.split("async function submitParcel(")[1].split("async function cancelPrivateParcel(")[0];
   assert.match(submit, /status === "cancelled"\s*\) \{\s*Alert\.alert\(\s*"Private parcel already cancelled",\s*`Request \$\{requestUid\} is cancelled/);
   assert.match(submit, /else \{\s*Alert\.alert\(\s*"Private parcel initiated",\s*`Request \$\{requestUid\} was saved/);
-  assert.match(submit.split("} catch {")[1], /Parcel submission could not be confirmed[\s\S]*?\[\{ text: "OK" \}, parcelHistoryAction\(\)\]/);
+  const failure = submit.split("} catch (error) {")[1].split("} finally {")[0];
+  assert.match(failure, /Parcel submission could not be confirmed[\s\S]*?\[\{ text: "OK" \}, parcelHistoryAction\(\)\]/);
   assert.match(screen, /parcelHistoryTop\.current = event\.nativeEvent\.layout\.y;[\s\S]*?>My private parcels<\/Text>/);
   assert.match(screen, /lastParcelSubmission && isCurrentSession\(lastParcelSubmission\.token\)/);
   assert.match(screen, /ownParcels = parcelHistoryReady \? parcelsQuery\.data\.filter\(\(parcel\) => parcel\.ownerId === user\?\.id\)/);
   assert.match(screen, /recentParcel\?\.requestId === parcel\.id && recentParcel\.requestUid === parcel\.requestUid/);
   assert.match(screen, /justSubmitted && [\s\S]*?Last confirmed submission/);
-  assert.doesNotMatch(submit.split("} catch {")[1], /parcelSubmissionAttempts\.delete|setLastParcelSubmission|setParcelAddresses\(null\)/);
+  assert.doesNotMatch(failure, /parcelSubmissionAttempts\.delete|setLastParcelSubmission|setParcelAddresses\(null\)|setUnconfirmedParcel\(null\)/);
 });
 
 test("private parcel receipt refreshes and opens the exact saved owner request", () => {
