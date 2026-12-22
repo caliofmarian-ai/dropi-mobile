@@ -17,6 +17,15 @@ on:
         required: true
         type: string
 
+      android_runtime:
+        description: Android runtime for the existing APK
+        default: android-11
+        type: choice
+        options:
+          - android-11
+          - android-16-4k
+          - android-16-16k
+
 permissions:
   actions: read
   contents: read
@@ -27,10 +36,19 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: ${{ fromJSON(
+          github.event_name == 'pull_request' && '["android-11","android-16-4k","android-16-16k"]' ||
+          inputs.android_runtime == 'android-16-4k' && '["android-16-4k"]' ||
+          inputs.android_runtime == 'android-16-16k' && '["android-16-16k"]' ||
+          '["android-11"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
       ANDROID_SERIAL: emulator-5554
+      ANDROID_RUNTIME: ${{ matrix.runtime }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,6 +66,10 @@ jobs:
               -f branch=main -f event=workflow_dispatch -f status=success -F per_page=1 \
               --jq '.workflow_runs[0].id // empty')
             if [[ -z "$APK_RUN_ID" ]]; then
+              if [[ "$ANDROID_RUNTIME" != 'android-11' ]]; then
+                echo '::error::A successful standalone owner APK run on main is required for the Android 16 test.'
+                exit 1
+              fi
               echo '::notice::No successful owner APK build is available for this emulator check.'
               exit 0
             fi
@@ -65,6 +87,10 @@ jobs:
             --jq '[.artifacts[] | select(.name == "dropi-standalone-owner-apk" and .expired == false)]' \
             > "$RUNNER_TEMP/apk-artifacts.json"
           if [[ "$GITHUB_EVENT_NAME" == 'pull_request' ]] && jq -e 'length == 0' "$RUNNER_TEMP/apk-artifacts.json" >/dev/null; then
+            if [[ "$ANDROID_RUNTIME" != 'android-11' ]]; then
+              echo "::error::Owner APK run $APK_RUN_ID has no downloadable APK for the Android 16 test."
+              exit 1
+            fi
             echo "::notice::Owner APK run $APK_RUN_ID has no downloadable APK. Emulator check skipped."
             exit 0
           fi
@@ -99,10 +125,19 @@ jobs:
           cat evidence/apk-package.txt
           echo 'available=true' >> "$GITHUB_OUTPUT"
 
-      - name: Boot Android 11 and exercise the installed application
+      - name: Boot the selected Android image and exercise the installed application
         if: steps.apk.outputs.available == 'true'
         run: |
           image='system-images;android-30;google_apis;x86_64'
+          emulator_options=(-gpu software)
+          if [[ "$ANDROID_RUNTIME" == android-16-* ]]; then
+            image='system-images;android-36;google_apis;x86_64'
+            # The default AVD memory caused LOW_MEMORY exits on the 16 KB image.
+            emulator_options=(-gpu swiftshader -feature -Vulkan -memory 4096)
+          fi
+          if [[ "$ANDROID_RUNTIME" == 'android-16-16k' ]]; then
+            image='system-images;android-36;google_apis_ps16k;x86_64'
+          fi
           export ANDROID_USER_HOME="$RUNNER_TEMP/dropi-android"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"
@@ -113,7 +148,7 @@ jobs:
           printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
             --name dropi-smoke --package "$image" --device pixel_4 --path "$ANDROID_AVD_HOME/dropi-smoke.avd"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx dropi-smoke
-          "$ANDROID_HOME/emulator/emulator" -avd dropi-smoke -port 5554 -accel on -no-window -no-snapshot -no-boot-anim -no-audio -gpu software > "$RUNNER_TEMP/dropi-emulator.log" 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd dropi-smoke -port 5554 -accel on -no-window -no-snapshot -no-boot-anim -no-audio "${emulator_options[@]}" > "$RUNNER_TEMP/dropi-emulator.log" 2>&1 &
           emulator_pid=$!
           cleanup() {
             if [[ $? != 0 ]]; then
@@ -125,6 +160,27 @@ jobs:
           trap cleanup EXIT
           timeout 8m adb wait-for-device
           timeout 6m bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          if [[ "$ANDROID_RUNTIME" == android-16-* ]]; then
+            sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+            test "$sdk" = '36'
+            page_size=$(adb shell getconf PAGE_SIZE | tr -d '\r')
+            printf 'Observed page size: %s bytes\n' "$page_size"
+            adb shell cat /proc/meminfo | grep '^MemTotal:' | tr -d '\r' | tee evidence/device-memory.txt
+          fi
+          if [[ "$ANDROID_RUNTIME" == 'android-16-4k' ]]; then
+            test "$page_size" = '4096'
+          fi
+          if [[ "$ANDROID_RUNTIME" == 'android-16-16k' ]]; then
+            test "$page_size" = '16384'
+            adb root
+            timeout 30s adb wait-for-device
+            adb shell setprop bionic.linker.16kb.app_compat.enabled false
+            adb shell setprop pm.16kb.app_compat.disabled true
+            test "$(adb shell getprop bionic.linker.16kb.app_compat.enabled | tr -d '\r')" = 'false'
+            test "$(adb shell getprop pm.16kb.app_compat.disabled | tr -d '\r')" = 'true'
+            adb unroot
+            timeout 30s adb wait-for-device
+          fi
           device_abis=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
           printf '%s\n' "$device_abis" > evidence/device-abis.txt
           primary_abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
@@ -139,8 +195,23 @@ jobs:
           adb install --abi "$primary_abi" "$RUNNER_TEMP/dropi-owner.apk"
           python3 scripts/qa/android-owner-smoke.py evidence "$RUNNER_TEMP/dropi-owner.apk"
 
+          if [[ "$ANDROID_RUNTIME" == android-16-* ]]; then
+            {
+              echo '### Existing APK tested on Android 16'
+              printf -- '- Build run: `%s`\n' "$(jq -er .apk_run evidence/build.json)"
+              printf -- '- APK source: `%s`\n' "$(jq -er .source evidence/build.json)"
+              printf -- '- APK SHA-256: `%s`\n' "$(cat evidence/apk.sha256)"
+              printf -- '- Emulator ABI: `%s`; API: `%s`; page size: `%s bytes`\n' "$primary_abi" "$sdk" "$page_size"
+              printf -- '- Emulator guest memory: `%s`\n' "$(cat evidence/device-memory.txt)"
+              if [[ "$ANDROID_RUNTIME" == 'android-16-16k' ]]; then
+                echo '- 16 KB Android compatibility mode disabled'
+              fi
+              echo '- Existing startup and local visual demo checks passed'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Upload emulator evidence
-        if: always() && github.event_name != 'pull_request'
+        if: always() && matrix.runtime == 'android-11' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: android-owner-apk-emulator-evidence

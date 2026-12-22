@@ -73,15 +73,50 @@ def capture_failure(evidence):
     }
     for name, command in probes.items():
         try:
-            (evidence / name).write_bytes(adb(*command))
+            result = adb(*command)
+            (evidence / name).write_bytes(result)
+            if name == "failure-crash.txt":
+                lines = result.decode(errors="replace").splitlines()
+                for index, line in enumerate(lines):
+                    if f"Process: {PACKAGE}," in line or f">>> {PACKAGE} <<<" in line:
+                        print("\n".join(lines[max(0, index - 1):index + 15]), file=sys.stderr)
         except (OSError, subprocess.SubprocessError) as error:
             print(f"Could not capture {name}: {error}", file=sys.stderr)
     try:
         adb("shell", "rm", "-f", UI_PATH)
         adb("shell", "uiautomator", "dump", UI_PATH)
-        (evidence / "failure-screen.xml").write_bytes(adb("exec-out", "cat", UI_PATH))
+        xml = adb("exec-out", "cat", UI_PATH)
+        (evidence / "failure-screen.xml").write_bytes(xml)
+        root = ET.fromstring(xml)
+        packages = sorted({node.get("package", "") for node in root.iter("node")} - {""})
+        print(f"Packages visible at failure: {packages}", file=sys.stderr)
+        for node in root.iter("node"):
+            if node.get("package") != PACKAGE or node.get("class") == "android.widget.EditText":
+                continue
+            label = node.get("text") or node.get("content-desc")
+            if label:
+                # This smoke path only renders public screens and local demo fixtures.
+                print(f"Visible DROPi label: {label[:140]!r} at {node.get('bounds', '?')}", file=sys.stderr)
+        print("Android launch result:", (evidence / "launch.txt").read_text().strip(), file=sys.stderr)
+    except ET.ParseError as error:
+        print(f"Could not parse failure UI: {error}", file=sys.stderr)
     except (OSError, subprocess.SubprocessError) as error:
         print(f"Could not capture failure UI: {error}", file=sys.stderr)
+    try:
+        lifecycle = adb("logcat", "-d", "-b", "events", "-s", "am_crash", "am_proc_died", "am_kill")
+        for line in lifecycle.decode(errors="replace").splitlines():
+            if PACKAGE in line:
+                print(line, file=sys.stderr)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"Could not capture Android process events: {error}", file=sys.stderr)
+    try:
+        exit_info = adb("shell", "dumpsys", "activity", "exit-info", PACKAGE)
+        (evidence / "failure-exit-info.txt").write_bytes(exit_info)
+        for line in exit_info.decode(errors="replace").splitlines():
+            if "ApplicationExitInfo" in line or "reason=" in line or "description=" in line:
+                print(line, file=sys.stderr)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"Could not capture Android application exit info: {error}", file=sys.stderr)
 
 
 def check_profile_bundle(evidence, apk):
