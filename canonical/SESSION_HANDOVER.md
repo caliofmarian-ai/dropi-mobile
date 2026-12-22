@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-22 — Verify the unavailable Logistics status panel on Android (#468)
+
+The existing Android emulator smoke test now checks the full Logistics explanation and a read-only status panel separately from navigation tabs. It still rejects operational action labels on the screen. The installed visual-demo APK verifies the UI boundary. A physical phone with an authorized account is still required for authenticated acceptance, and the fleet registry remains gated by #258/#259.
+
 ## 2026-12-22 — Record provenance for one owner APK output (#275)
 
 The existing standalone APK workflow rejects zero or multiple release APK files. After uploading the selected APK, the workflow reports the embedded Git revision and the APK SHA-256 in the job summary. Compare the hash with the downloaded APK and the existing emulator evidence before handoff. The next grouped build still requires available storage at dispatch.

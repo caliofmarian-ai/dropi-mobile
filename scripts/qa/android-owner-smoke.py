@@ -101,6 +101,37 @@ def check_profile_bundle(evidence, apk):
     print(f"Android verified Profile → App information: Built-in bundle, {revision}.")
 
 
+def check_unavailable_logistics_panel(root):
+    heading_text = "Logistics Network"
+    status_text = "Live network unavailable"
+    nodes = [node for node in root.iter("node") if node.get("package") == PACKAGE]
+    heading = next((node for node in nodes if heading_text in (node.get("text"), node.get("content-desc"))), None)
+    status = next((node for node in nodes if status_text in (node.get("text"), node.get("content-desc"))), None)
+    if heading is None or status is None:
+        raise RuntimeError("The Logistics Network heading or unavailable state is missing.")
+
+    # Inspect the status panel separately from tappable navigation tabs.
+    parents = {child: parent for parent in root.iter() for child in parent}
+    panel = heading
+    while status not in panel.iter("node"):
+        panel = parents[panel]
+    panel_nodes = [node for node in panel.iter("node") if node.get("package") == PACKAGE]
+    labels = {
+        node.get(attribute, "").strip()
+        for node in panel_nodes for attribute in ("text", "content-desc")
+    } - {""}
+    if labels != {
+        heading_text,
+        status_text,
+        "DronePorts, vehicle depots and transfer hubs will appear when live station and fleet data are available.",
+        "Dispatch, transfers and maintenance scheduling are currently unavailable.",
+    }:
+        raise RuntimeError("The Logistics status panel does not match the governed unavailable state.")
+    if any(node.get(attribute) == "true" for node in panel_nodes
+           for attribute in ("clickable", "long-clickable", "checkable")):
+        raise RuntimeError("The unavailable Logistics status panel has an interactive control.")
+
+
 def check_logistics(evidence, launch_args):
     # Clear the local Customer demo before opening the Delivery Partner demo.
     # This script runs on the fresh CI emulator; refuse to reset a physical device.
@@ -116,18 +147,17 @@ def check_logistics(evidence, launch_args):
     screen = "14-logistics-network"
     wait_for_label("Live network unavailable", evidence, screen)
     root = ET.parse(evidence / f"{screen}.xml").getroot()
+    check_unavailable_logistics_panel(root)
     labels = {
         node.get(attribute, "").strip()
         for node in root.iter("node") if node.get("package") == PACKAGE
         for attribute in ("text", "content-desc")
     }
-    if "Logistics Network" not in labels:
-        raise RuntimeError("The Logistics Network heading is missing.")
     prohibited = ("Request Drone", "Request Vehicle", "Initiate Transfer", "Schedule Maint.")
     if any(label.startswith(prohibited) for label in labels):
         raise RuntimeError("The unavailable Logistics Network still displays an operational action.")
     print("Android verified Marketplace visual demo → Delivery Partner → Logistics: "
-          "Live network unavailable and no operational action labels.")
+          "unavailable explanation, read-only status panel and no operational action labels.")
 
 
 def main():
