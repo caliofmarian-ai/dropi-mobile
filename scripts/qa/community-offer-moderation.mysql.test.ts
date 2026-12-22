@@ -48,7 +48,9 @@ it("requires the offer photos and records each moderation decision together with
     byteLength: Buffer.from(dataBase64, "base64").length, dataBase64,
   });
 
-  const approve = { viewerId: reviewer.id, listingId: candidate.id, action: "approve" } as const;
+  const approve = {
+    viewerId: reviewer.id, listingId: candidate.id, action: "approve", note: "Approved after governed review",
+  } as const;
   const receiptScope = { viewerId: reviewer.id, listingId: candidate.id };
   const confirmation = () => caller.myCommunityOfferApproval(receiptScope);
   await expect(confirmation()).resolves.toBeNull();
@@ -178,17 +180,26 @@ it("requires the offer photos and records each moderation decision together with
 
   await db.update(p2pCommunityListings).set({ expiresAt: listing.expiresAt })
     .where(eq(p2pCommunityListings.id, candidate.id));
-  await expect(caller.moderateCommunityOffer(approve)).resolves.toEqual({ success: true, status: "approved" });
+  const expectedApproval = { success: true, status: "approved" };
+  await expect(Promise.all([
+    caller.moderateCommunityOffer(approve),
+    caller.moderateCommunityOffer(approve),
+  ])).resolves.toEqual([expectedApproval, expectedApproval]);
   const [storedApproval] = await db.select({ approvedAt: p2pCommunityListings.moderatedAt })
     .from(p2pCommunityListings).where(eq(p2pCommunityListings.id, candidate.id));
   expect(storedApproval.approvedAt).toBeInstanceOf(Date);
+  await expect(caller.moderateCommunityOffer(approve)).resolves.toEqual(expectedApproval);
+  await expect(caller.moderateCommunityOffer({ ...approve, note: "A different review note" }))
+    .rejects.toMatchObject({ code: "CONFLICT" });
   await expect(confirmation()).resolves.toEqual(storedApproval);
-  await expect(confirmation()).resolves.toEqual(storedApproval);
+  expect(await readDecisionAudits()).toHaveLength(1);
   await db.update(p2pCommunityListings).set({ expiresAt: new Date(Date.now() - 60_000) }).where(eq(p2pCommunityListings.id, candidate.id));
   await expect(confirmation()).resolves.toBeNull();
+  await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({ code: "CONFLICT" });
   await db.update(p2pCommunityListings).set({ expiresAt: listing.expiresAt }).where(eq(p2pCommunityListings.id, candidate.id));
   await db.update(p2pCommunityListings).set({ moderatedBy: seller.id }).where(eq(p2pCommunityListings.id, candidate.id));
   await expect(confirmation()).resolves.toBeNull();
+  await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({ code: "CONFLICT" });
   await db.update(p2pCommunityListings).set({ moderatedBy: reviewer.id }).where(eq(p2pCommunityListings.id, candidate.id));
   const result = await caller.publicCommunityOffers({ zone, listingId: candidate.id });
   expect(result.total).toBe(1);

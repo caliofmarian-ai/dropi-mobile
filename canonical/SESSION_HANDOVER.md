@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-22 — Confirm an already recorded Community Offer approval (#364)
+
+Retrying an identical approval from the recorded moderator returns success for the original approved and unexpired offer. The retry adds no audit entry and changes no listing or photo. A different moderator or note, expiry or any intervening status change still produces the existing conflict. First-time approval continues to enforce all evidence checks. The existing Android client displays the same confirmation, with physical acceptance still open.
+
 ## 2026-12-22 — Explain retry timing for the owner APK (#275)
 
 The existing capacity check reports the bytes still needed and the first known expiration that could make room. It keeps the current size reserve, leaves artifacts available through their existing retention windows, and still blocks compilation until current capacity passes. Recheck actual repository inventory and account allowance before dispatch.
