@@ -73,7 +73,13 @@ def capture_failure(evidence):
     }
     for name, command in probes.items():
         try:
-            (evidence / name).write_bytes(adb(*command))
+            result = adb(*command)
+            (evidence / name).write_bytes(result)
+            if name == "failure-crash.txt":
+                lines = result.decode(errors="replace").splitlines()
+                for index, line in enumerate(lines):
+                    if f"Process: {PACKAGE}," in line or f">>> {PACKAGE} <<<" in line:
+                        print("\n".join(lines[max(0, index - 1):index + 15]), file=sys.stderr)
         except (OSError, subprocess.SubprocessError) as error:
             print(f"Could not capture {name}: {error}", file=sys.stderr)
     try:
@@ -96,6 +102,13 @@ def capture_failure(evidence):
         print(f"Could not parse failure UI: {error}", file=sys.stderr)
     except (OSError, subprocess.SubprocessError) as error:
         print(f"Could not capture failure UI: {error}", file=sys.stderr)
+    try:
+        lifecycle = adb("logcat", "-d", "-b", "events", "-s", "am_crash", "am_proc_died", "am_kill")
+        for line in lifecycle.decode(errors="replace").splitlines():
+            if PACKAGE in line:
+                print(line, file=sys.stderr)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"Could not capture Android process events: {error}", file=sys.stderr)
 
 
 def check_profile_bundle(evidence, apk):
@@ -220,4 +233,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
