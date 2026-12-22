@@ -2,7 +2,7 @@
 
 ## 2026-12-22 — Recheck artifact capacity immediately before the owner APK upload (#275)
 
-The standalone owner APK workflow reads artifact inventory before dependency setup and again before upload. The second check reserves the larger of the measured APK including ZIP overhead and a comparable retained APK, plus the observed emulator evidence reserve. It keeps the existing minimum reserve and 2 GiB ceiling. A larger APK or an inventory change can stop upload without publishing an artifact. Signing and emulator verification are unchanged.
+The standalone owner APK workflow reads artifact inventory before dependency setup and again before upload. The second check reserves the larger of a streamed estimate of the compressed APK archive including ZIP overhead and a comparable retained APK, plus the observed emulator evidence reserve. It keeps the existing minimum reserve and 2 GiB ceiling. A larger APK or an inventory change can stop upload without publishing an artifact. Signing and emulator verification are unchanged.
 
 ## 2026-12-22 — Distinguish confirmed Community Offer closure denials (#364)
 
