@@ -126,17 +126,17 @@ test("offer history uses an account-specific query and distinguishes errors from
   assert.match(form, /offerHistoryInput = user \? \{ viewerId: user.id \} : undefined/);
   assert.match(form, /myCommunityOffers\.useQuery\(offerHistoryInput/);
   assert.match(form, /offerHistory\.filter\(\(offer\) => offer.ownerId === user\?\.id\)/);
-  assert.match(form, /offerHistoryUnavailable = offersQuery\.isError \|\| offersQuery\.isPaused/);
-  assert.match(form, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offersQuery\.isFetching/);
+  assert.match(form, /offerHistoryUnavailable = token === null \|\| offersQuery\.isPaused \|\| \(offerHistoryReadOnOpen && offersQuery\.isError\)/);
+  assert.match(form, /offerHistoryReady = isFocused && offersQuery\.isSuccess && !offerHistoryUnavailable && !offerHistoryChecking/);
   assert.match(form, /offerHistoryUnavailable \? \([\s\S]*?Offer history could not be loaded/);
-  assert.match(form, /offersQuery\.isPending[\s\S]*?offerHistoryReady && visibleOffers\.length === 0[\s\S]*?viewedOfferId === null \? "No community offers yet\." : "This offer is unavailable in your history\."/);
+  assert.match(form, /offerHistoryChecking \? \([\s\S]*?offerHistoryReady && visibleOffers\.length === 0[\s\S]*?viewedOfferId === null \? "No community offers yet\." : "This offer is unavailable in your history\."/);
 });
 
 test("the owner can refresh moderation status and expiry without leaving the offer form", () => {
   const form = readFileSync("app/p2p.tsx", "utf8");
   assert.match(form, /const refreshOfferHistory = useCallback\(\(\) => \{\s*setOfferToClose\(null\);\s*setExpiryClock\(new Date\(\)\);\s*void refetchOfferHistory\(\{ cancelRefetch: false \}\);/);
-  assert.match(form, /useRefreshOnForeground\(offerHistoryInput !== undefined, refreshOfferHistory\)/);
-  assert.match(form, /enabled: isFocused && offerHistoryInput !== undefined/);
+  assert.match(form, /useRefreshOnForeground\(token !== null && offerHistoryInput !== undefined, refreshOfferHistory\)/);
+  assert.match(form, /enabled: isFocused && token !== null && offerHistoryInput !== undefined/);
   assert.match(form, /disabled=\{offersQuery\.isFetching\}\s*onPress=\{refreshOfferHistory\}/);
   assert.match(form, /offerHistoryUnavailable \? "Retry offer history" : "Refresh offer history"/);
 });

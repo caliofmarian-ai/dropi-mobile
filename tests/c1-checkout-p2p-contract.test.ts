@@ -547,7 +547,7 @@ test("private parcel history supports refresh and retry with the current account
 
 test("owner histories wait for a new read on every opening and ignore an earlier session", () => {
   const screen = source("app/p2p.tsx");
-  const hook = screen.slice(screen.indexOf("function useHistoryReadOnOpen"), screen.indexOf("export default function P2pScreen"));
+  const hook = screen.slice(screen.indexOf("function useHistoryReadOnOpen"), screen.indexOf("type OfferType"));
   assert.match(hook, /setReadToken\(null\);\s*if \(!isFocused \|\| viewerId === undefined \|\| !token \|\| !isCurrentSession\(token\)\) return/);
   assert.match(hook, /refetch\(\{ cancelRefetch: true \}\)\.then\(\(\) => \{\s*if \(currentOpening && isCurrentSession\(token\)\) setReadToken\(token\);\s*\}\);\s*return \(\) => \{ currentOpening = false; \};\s*\}, \[isFocused, isCurrentSession, viewerId, refetch, token\]\)/);
   assert.match(hook, /return readToken !== null && readToken === token && isCurrentSession\(token\)/);

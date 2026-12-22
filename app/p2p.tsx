@@ -49,6 +49,28 @@ import {
   type PrivateParcelLocation,
 } from "@/shared/private-parcel-policy";
 
+function useHistoryReadOnOpen(
+  isFocused: boolean,
+  viewerId: number | undefined,
+  token: string | null,
+  isCurrentSession: (token: string | null) => boolean,
+  refetch: (options: { cancelRefetch: boolean }) => Promise<unknown>,
+) {
+  const [readToken, setReadToken] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    setReadToken(null);
+    if (!isFocused || viewerId === undefined || !token || !isCurrentSession(token)) return;
+
+    let currentOpening = true;
+    void refetch({ cancelRefetch: true }).then(() => {
+      if (currentOpening && isCurrentSession(token)) setReadToken(token);
+    });
+    return () => { currentOpening = false; };
+  }, [isFocused, isCurrentSession, viewerId, refetch, token]);
+
+  return readToken !== null && readToken === token && isCurrentSession(token);
+}
+
 type OfferType = "donation" | "free_transfer" | "fixed_price";
 const OFFER_STATUS_LABELS = {
   pending_review: "Pending review",
@@ -215,28 +237,6 @@ function OfferHistoryFoodDeclarations({
       )}
     </View>
   );
-}
-
-function useHistoryReadOnOpen(
-  isFocused: boolean,
-  viewerId: number | undefined,
-  token: string | null,
-  isCurrentSession: (token: string | null) => boolean,
-  refetch: (options: { cancelRefetch: boolean }) => Promise<unknown>,
-) {
-  const [readToken, setReadToken] = useState<string | null>(null);
-  useLayoutEffect(() => {
-    setReadToken(null);
-    if (!isFocused || viewerId === undefined || !token || !isCurrentSession(token)) return;
-
-    let currentOpening = true;
-    void refetch({ cancelRefetch: true }).then(() => {
-      if (currentOpening && isCurrentSession(token)) setReadToken(token);
-    });
-    return () => { currentOpening = false; };
-  }, [isFocused, isCurrentSession, viewerId, refetch, token]);
-
-  return readToken !== null && readToken === token && isCurrentSession(token);
 }
 
 export default function P2pScreen() {
