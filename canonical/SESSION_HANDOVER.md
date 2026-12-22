@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-22 — Verify the login password visibility control on the owner APK (#103)
+
+After confirming the empty login form’s local validation, the existing owner APK smoke test verifies the password field is masked, uses **Show** to reveal the empty field and uses **Hide** to restore masking. It observes Android’s native password accessibility state. It enters no credentials and uses the selected existing APK. Physical account acceptance remains separate.
+
 ## 2026-12-22 — Identify the private parcel in cancellation results (#362)
 
 In **Shop → P2P → My private parcels**, cancellation messages identify the request reference. A changed status, unavailable request and denied session have distinct messages. An uncertain reply reads the same account’s history once and confirms cancellation only when the request ID, reference, owner and cancelled state agree. The refresh never resubmits the cancellation. Verify with two existing isolated QA requests on a compatible Android build, including an interrupted response and a session change.

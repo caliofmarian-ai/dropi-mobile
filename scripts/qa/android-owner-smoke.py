@@ -65,6 +65,26 @@ def tap_label(label, evidence, screen, *, scroll=False):
     adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
 
+def check_login_password_mask(evidence):
+    def assert_mask(screen, *, masked):
+        root = ET.parse(evidence / f"{screen}.xml").getroot()
+        fields = [
+            node for node in root.iter("node")
+            if node.get("package") == PACKAGE and node.get("class") == "android.widget.EditText"
+        ]
+        password_fields = sum(node.get("password") == "true" for node in fields)
+        if len(fields) != 2 or password_fields != int(masked):
+            raise RuntimeError(f"Android login password masking was incorrect at {screen}.")
+
+    tap_label("Show", evidence, "00b-login-masked")
+    assert_mask("00b-login-masked", masked=True)
+    tap_label("Hide", evidence, "00c-login-visible")
+    assert_mask("00c-login-visible", masked=False)
+    wait_for_label("Show", evidence, "00d-login-masked-again")
+    assert_mask("00d-login-masked-again", masked=True)
+    print("Android verified login password masking on startup and after Show and Hide.")
+
+
 def capture_failure(evidence):
     probes = {
         "failure-screen.png": ("exec-out", "screencap", "-p"),
@@ -208,6 +228,7 @@ def main():
         (evidence / "launch.txt").write_bytes(launch)
         tap_label("Login", evidence, "00-empty-login-submit")
         wait_for_label("Please enter email or username and password", evidence, "00a-empty-login-validation")
+        check_login_password_mask(evidence)
         tap_label("Register →", evidence, "01-login")
         wait_for_label("Join the DROPi logistics platform", evidence, "02-registration")
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
