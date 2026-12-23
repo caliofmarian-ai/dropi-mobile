@@ -49,7 +49,7 @@ export default function OrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useColors();
-  const { user } = useDropiAuth();
+  const { user, loading, token, isDemo, isPhantom } = useDropiAuth();
   const orderId = Number(id);
   const viewerId = user?.id;
   const canReadOrder = viewerId != null && Number.isSafeInteger(orderId) && orderId > 0;
@@ -114,6 +114,10 @@ export default function OrderDetailScreen() {
   const stops = formatMarketplaceOrderStops(order);
   const checkingTransport = orderQuery.isFetching;
   const assignment = checkingTransport ? null : order.transportAssignment;
+  const canOpenTracking = !loading && !!token && user?.channel === "C1"
+    && user.dropiRole === "customer" && order.customerId === viewerId && !isDemo && !isPhantom
+    && orderQuery.isSuccess && orderQuery.isFetchedAfterMount && !checkingTransport
+    && order.status === "in_execution";
   const modeInfo = assignment ? DELIVERY_MODE_INFO[assignment.deliveryMode] : null;
   const routeColor = modeInfo?.color ?? colors.border;
   const canCancel = ["initiated", "validated", "preparing", "ready"].includes(order.status);
@@ -181,16 +185,18 @@ export default function OrderDetailScreen() {
               <Text className="text-primary font-semibold text-sm">
                 {getActiveDeliveryMessage(assignment?.vehicleType)}
               </Text>
-              <TouchableOpacity
-                accessibilityRole="button"
-                className="min-h-11 justify-center self-start"
-                onPress={() => router.push({
-                  pathname: "/pilot/live-tracking",
-                  params: { deliveryId: String(order.id), target: "order" },
-                })}
-              >
-                <Text className="text-primary text-sm font-semibold">Open live tracking →</Text>
-              </TouchableOpacity>
+              {canOpenTracking && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  className="min-h-11 justify-center self-start"
+                  onPress={() => router.push({
+                    pathname: "/pilot/live-tracking",
+                    params: { deliveryId: String(order.id), target: "order" },
+                  })}
+                >
+                  <Text className="text-primary text-sm font-semibold">Open live tracking →</Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
 

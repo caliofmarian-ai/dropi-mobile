@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Wait for the current customer order before opening Live Tracking (#396)
+
+In customer **Order details**, **Open live tracking** is available after the signed-in customer’s own C1 order read confirms an in-progress delivery. A cached or currently refreshing read waits. The action sends the recorded order ID to the existing Live Tracking screen. Include this change in the next grouped APK. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Recheck B2B mission details before displaying the vehicle (#425)
 
 Opening delivery-partner **Mission Details** or returning the screen to the foreground checks the current mission before displaying its route details, recorded transport or vehicle-dependent controls. An unavailable read keeps the retry visible. Include this change in the next grouped APK. Physical Android acceptance is pending.
