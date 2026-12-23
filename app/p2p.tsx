@@ -17,7 +17,8 @@ import {
   getMarketplaceSubmissionAttempt,
   newMarketplaceSubmissionAttemptId,
   readMarketplaceSubmissionAttempt,
-  saveMarketplaceSubmissionAttempt,
+  replaceMarketplaceSubmissionAttempt,
+  restoreMarketplaceSubmissionAttempt,
 } from "@/lib/marketplace-submission-attempt";
 import { PARCEL_LOCATION_FIELDS, planParcelAddressReuse, selectRecordedParcelPoints, type ParcelAddressDraft, type ParcelAddressField, type ParcelAddresses } from "@/lib/private-parcel-addresses";
 import {
@@ -455,8 +456,24 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     retry: false,
     onMutate: async ({ attemptId }) => {
       if (!parcelAttemptKey) return;
-      await saveMarketplaceSubmissionAttempt(parcelAttemptKey, attemptId).catch(() => undefined);
-      if (!accountScreenActive.current || !isCurrentSession(token)) throw new Error("Parcel submission session changed");
+      const previousAttempt = await replaceMarketplaceSubmissionAttempt(parcelAttemptKey, attemptId).catch(() => undefined);
+      if (!accountScreenActive.current || !isCurrentSession(token)) {
+        if (previousAttempt !== undefined) {
+          await restoreMarketplaceSubmissionAttempt(parcelAttemptKey, attemptId, previousAttempt).catch(() => undefined);
+        }
+        throw new Error("Parcel submission session changed");
+      }
+      return previousAttempt;
+    },
+    onError: async (error, { attemptId }, previousAttempt) => {
+      if (!parcelAttemptKey || previousAttempt === undefined ||
+        !(error instanceof TRPCClientError) || error.data?.code !== "FORBIDDEN") return;
+
+      await restoreMarketplaceSubmissionAttempt(parcelAttemptKey, attemptId, previousAttempt).catch(() => undefined);
+      const stored = await readMarketplaceSubmissionAttempt(parcelAttemptKey).catch(() => undefined);
+      if (accountScreenActive.current && isCurrentSession(token) && stored !== undefined) {
+        setStoredParcelCheckToken(stored ? token : null);
+      }
     },
   });
   const parcelSubmitBusy = createParcel.isPending || checkingParcelReceipt || capturingLocation !== null;

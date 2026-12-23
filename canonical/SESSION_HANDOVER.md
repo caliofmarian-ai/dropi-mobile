@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Preserve the earlier parcel receipt after a denied submission (#362)
+
+In **Shop → P2P → Private parcel**, a confirmed access denial restores the earlier saved attempt when the new submission replaced it. **Check parcel submission** can still look up that earlier receipt. A denied attempt with no earlier saved reference is cleared, while a connection failure keeps the new reference for lookup. Only attempt IDs are stored locally. Include this change in the next grouped APK. Physical acceptance is pending.
+
 ## 2026-12-23 — Check saved Community Offer photos before approval (#364)
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, approval now checks that the saved photo bytes can be opened by the existing preview renderer. An unreadable photo leaves the offer pending and displays a correction in the existing Android moderator screen. The check runs before saving the decision or its audit. Physical Android acceptance is pending.
