@@ -288,6 +288,12 @@ describe("live-tracking client wiring", () => {
     expect(screen).toMatch(/\{canOpenTracking && \([\s\S]*?accessibilityRole="button"[\s\S]*?pathname: "\/pilot\/live-tracking",\s*params: \{ deliveryId: String\(order\.id\), target: "order" \}[\s\S]*?Open live tracking/);
   });
 
+  it("opens customer Marketplace tracking only for the current authorized order read", () => {
+    const screen = source("app/order/[id].tsx");
+    expect(screen).toMatch(/const canOpenTracking = !loading && !!token && user\?\.channel === "C1"\s*&& user\.dropiRole === "customer" && order\.customerId === viewerId && !isDemo && !isPhantom\s*&& orderQuery\.isSuccess && orderQuery\.isFetchedAfterMount && !checkingTransport\s*&& order\.status === "in_execution"/);
+    expect(screen).toMatch(/\{canOpenTracking && \([\s\S]*?accessibilityRole="button"[\s\S]*?pathname: "\/pilot\/live-tracking",\s*params: \{ deliveryId: String\(order\.id\), target: "order" \}[\s\S]*?Open live tracking/);
+  });
+
   it("opens tracking only for an explicit order or B2B delivery and keeps raw coordinates in details", () => {
     const screen = source("app/pilot/live-tracking.tsx");
     expect(screen).not.toContain("parseInt(");
