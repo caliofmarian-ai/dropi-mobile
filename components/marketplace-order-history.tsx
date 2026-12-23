@@ -10,34 +10,42 @@ type HistoryEvent = {
   createdAt: string;
 };
 
-export function MarketplaceOrderHistory({ events, loading, onRetry }: {
+export function MarketplaceOrderHistory({ events, loading, checkedAt = 0, onRetry }: {
   events: readonly HistoryEvent[] | undefined;
   loading: boolean;
+  checkedAt?: number;
   onRetry: () => void;
 }) {
   return (
     <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
       <Text className="text-base font-semibold text-foreground mb-2">Verified History</Text>
-      {!events ? (
+      {loading || !events ? (
         <MarketplaceOrderReadFeedback
           loading={loading}
           loadingMessage="Loading order history…"
           unavailableMessage="Order history unavailable"
           onRetry={onRetry}
         />
-      ) : events.length === 0 ? (
-        <Text className="text-xs text-muted">No audit events recorded yet.</Text>
       ) : (
-        events.slice(0, 12).map((event) => (
-          <View key={event.id} className="py-2 border-b border-border">
-            <Text className="text-sm text-foreground">
-              {getMarketplaceOrderHistoryLabel(event.action, event.details)}
-            </Text>
-            <Text className="text-xs text-muted">
-              {event.actorRole} • {new Date(event.createdAt).toLocaleString()}
-            </Text>
-          </View>
-        ))
+        <>
+          {checkedAt > 0 && (
+            <Text className="text-xs text-muted mb-2">History checked {new Date(checkedAt).toLocaleString()}</Text>
+          )}
+          {events.length === 0 ? (
+            <Text className="text-xs text-muted">No audit events recorded yet.</Text>
+          ) : (
+            events.slice(0, 12).map((event) => (
+              <View key={event.id} className="py-2 border-b border-border">
+                <Text className="text-sm text-foreground">
+                  {getMarketplaceOrderHistoryLabel(event.action, event.details)}
+                </Text>
+                <Text className="text-xs text-muted">
+                  {event.actorRole} • {new Date(event.createdAt).toLocaleString()}
+                </Text>
+              </View>
+            ))
+          )}
+        </>
       )}
     </View>
   );

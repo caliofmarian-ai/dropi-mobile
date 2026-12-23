@@ -169,6 +169,7 @@ export default function MerchantOrderDetailScreen() {
           <MarketplaceOrderHistory
             events={timelineQuery.isSuccess && !timelineQuery.isPaused ? timelineQuery.data.events : undefined}
             loading={!timelineQuery.isPaused && (timelineQuery.isPending || timelineQuery.isFetching)}
+            checkedAt={timelineQuery.dataUpdatedAt}
             onRetry={() => { void refetchTimeline({ cancelRefetch: false }); }}
           />
         )}

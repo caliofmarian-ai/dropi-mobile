@@ -70,6 +70,15 @@ describe("canonical Marketplace order integration", () => {
     expect(text).toContain("<MarketplaceOrderHistory");
   });
 
+  it("distinguishes fresh history from an in-flight read for both order detail screens", () => {
+    const history = source("components/marketplace-order-history.tsx");
+    expect(history).toMatch(/\{loading \|\| !events \? \([\s\S]*?<MarketplaceOrderReadFeedback[\s\S]*?loading=\{loading\}[\s\S]*?onRetry=\{onRetry\}/);
+    expect(history).toMatch(/\) : \(\s*<>\s*\{checkedAt > 0 && \([\s\S]*?History checked \{new Date\(checkedAt\)\.toLocaleString\(\)\}[\s\S]*?No audit events recorded yet\./);
+    for (const path of ["app/order/[id].tsx", "app/merchant-order/[id].tsx"]) {
+      expect(source(path)).toMatch(/<MarketplaceOrderHistory[\s\S]*?loading=\{!timelineQuery\.isPaused && \(timelineQuery\.isPending \|\| timelineQuery\.isFetching\)\}\s*checkedAt=\{timelineQuery\.dataUpdatedAt\}/);
+    }
+  });
+
   it("shares verified history with the order's signed-in merchant and refreshes it after a transition", () => {
     const merchant = source("app/merchant-order/[id].tsx");
     const history = source("components/marketplace-order-history.tsx");
