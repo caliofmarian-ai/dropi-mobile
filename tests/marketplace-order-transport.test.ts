@@ -466,6 +466,11 @@ describe("Marketplace order transport authority", () => {
       expect(view).not.toContain("estimatedTime");
     }
     expect(list).toContain("deliveryId: String(item.id)");
+    expect(list).toContain('canOpenTracking && item.status === "in_execution"');
+    expect(list).toMatch(/const isSignedInCustomer = [^;]*!loading[^;]*!!token[^;]*user\?\.channel === "C1"[^;]*user\.dropiRole === "customer"[^;]*user\.id === viewerId[^;]*!isDemo[^;]*!isPhantom;/);
+    expect(list).toMatch(/const canOpenTracking = isSignedInCustomer[^;]*ordersQuery\.isSuccess[^;]*ordersQuery\.isFetchedAfterMount[^;]*!ordersQuery\.isFetching[^;]*!unavailable;/);
+    expect(list).toContain("useRefreshOnForeground(isSignedInCustomer, onRefresh)");
+    expect(list).toContain("refetch({ cancelRefetch: false })");
     expect(detail).toContain("deliveryId: String(order.id)");
     expect(detail).toContain("getActiveDeliveryMessage(assignment?.vehicleType)");
   });

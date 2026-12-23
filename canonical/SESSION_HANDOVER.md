@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Recheck My Deliveries before opening Live Tracking (#396)
+
+In customer **My Deliveries**, the tracking shortcut waits for the signed-in customer’s current list read and is offered for in-progress orders. Returning to the foreground rechecks the list. Include this change with the customer **Order details** check in the next grouped APK. On the exact APK, use an existing isolated C1 fixture to verify re-entry, the in-progress shortcut and its order reference. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Grouped standalone Android acceptance before delivery (#275)
 
 The following 21 items are in the [main comparison](https://github.com/caliofmarian-ai/dropi-mobile/compare/c3dd34b658782b923c185bc356e663791153f3ac...11d9fe7b965c68b9cd26ef2e62a4e0cf6ddc6df3) from the retained owner APK to the source reviewed on 23 December. Confirm ancestry again against the actual build revision at dispatch. The retained APK archive belongs to the older revision. The next grouped APK is pending available capacity.
