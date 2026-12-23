@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Recheck displayed order transport before showing the assignment (#425)
+
+Customer and merchant Marketplace order details show **Checking transport assignment…** while the order read refreshes. The old assignment and vehicle-specific copy stay hidden until the refresh completes. A completed read still shows the recorded assignment or its unavailable state. Include this change in the next grouped APK. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Refresh assigned work from Active Deliveries (#431)
 
 In **Active → Active Deliveries**, **Refresh deliveries** rechecks the signed-in courier's Marketplace deliveries and B2B missions without a swipe. Each feed still has its own retry. Only two successful empty reads can show **No Active Delivery**. Include the action in the next grouped APK. Physical Android acceptance is pending.

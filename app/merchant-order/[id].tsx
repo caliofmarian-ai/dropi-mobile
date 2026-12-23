@@ -75,7 +75,8 @@ export default function MerchantOrderDetailScreen() {
   const currentStatus = order.status;
   const isClosed = currentStatus === "completed" || currentStatus === "cancelled";
   const stops = formatMarketplaceOrderStops(order);
-  const assignment = order.transportAssignment;
+  const checkingTransport = orderQuery.isFetching;
+  const assignment = checkingTransport ? null : order.transportAssignment;
   const modeInfo = assignment ? DELIVERY_MODE_INFO[assignment.deliveryMode] : null;
 
   const handleValidateOrder = async () => {
@@ -135,7 +136,9 @@ export default function MerchantOrderDetailScreen() {
 
         <View className="mx-4 bg-surface border border-border rounded-xl p-4 mb-4">
           <Text className="text-sm font-semibold text-foreground mb-2">Delivery mode</Text>
-          {assignment && modeInfo ? (
+          {checkingTransport ? (
+            <Text accessibilityLiveRegion="polite" className="text-sm text-muted">Checking transport assignment…</Text>
+          ) : assignment && modeInfo ? (
             <View style={{ flexDirection: "row", alignItems: "center" }}>
               <Text style={{ fontSize: 22 }}>{VEHICLE_ICONS[assignment.vehicleType]}</Text>
               <View style={{ marginLeft: 10, flex: 1 }}>

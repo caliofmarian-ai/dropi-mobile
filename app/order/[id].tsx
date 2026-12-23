@@ -112,7 +112,8 @@ export default function OrderDetailScreen() {
   // Completion can follow a fallback, so the final status alone does not establish a linear history.
   const currentStep = order.status === "completed" ? -1 : TIMELINE_STEPS.indexOf(order.status);
   const stops = formatMarketplaceOrderStops(order);
-  const assignment = order.transportAssignment;
+  const checkingTransport = orderQuery.isFetching;
+  const assignment = checkingTransport ? null : order.transportAssignment;
   const modeInfo = assignment ? DELIVERY_MODE_INFO[assignment.deliveryMode] : null;
   const routeColor = modeInfo?.color ?? colors.border;
   const canCancel = ["initiated", "validated", "preparing", "ready"].includes(order.status);
@@ -212,7 +213,9 @@ export default function OrderDetailScreen() {
               Delivery Route
             </Text>
 
-            {assignment && modeInfo ? (
+            {checkingTransport ? (
+              <Text accessibilityLiveRegion="polite" className="text-sm text-muted">Checking transport assignment…</Text>
+            ) : assignment && modeInfo ? (
               <View style={{ flexDirection: "row", alignItems: "center" }}>
                 <Text style={{ fontSize: 28 }}>{VEHICLE_ICONS[assignment.vehicleType]}</Text>
                 <View style={{ marginLeft: 12, flex: 1 }}>
@@ -225,7 +228,7 @@ export default function OrderDetailScreen() {
               <Text style={{ fontSize: 13, color: colors.muted }}>Transport assignment unavailable</Text>
             )}
 
-            {order.status === "fallback" && (
+            {!checkingTransport && order.status === "fallback" && (
               <Text style={{ fontSize: 12, color: colors.muted, marginTop: 8 }}>Fallback transport unavailable</Text>
             )}
 
