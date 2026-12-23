@@ -898,8 +898,8 @@ test("a failed saved address read can return to editing the same parcel endpoint
   assert.match(fallback, /accessibilityLiveRegion="polite"[\s\S]*?Saved addresses could not be loaded\./);
   assert.match(fallback, /disabled=\{disabled\}[\s\S]*?close\(\);\s*onEnterManually\(\);[\s\S]*?Edit \{endpoint\} address manually/);
   assert.doesNotMatch(fallback, /onUse\(|apply\(/);
-  assert.match(parcel, /ref=\{pickupAddressInput\} accessibilityLabel="Pickup address"[\s\S]*?endpoint="pickup"[\s\S]*?onEnterManually=\{\(\) => pickupAddressInput\.current\?\.focus\(\)\}/);
-  assert.match(parcel, /ref=\{deliveryAddressInput\} accessibilityLabel="Delivery address"[\s\S]*?endpoint="delivery"[\s\S]*?onEnterManually=\{\(\) => deliveryAddressInput\.current\?\.focus\(\)\}/);
+  assert.match(parcel, /accessibilityLabel="Pickup address" ref=\{pickupAddressInput\}[\s\S]*?endpoint="pickup"[\s\S]*?onEnterManually=\{\(\) => pickupAddressInput\.current\?\.focus\(\)\}/);
+  assert.match(parcel, /accessibilityLabel="Delivery address" ref=\{deliveryAddressInput\}[\s\S]*?endpoint="delivery"[\s\S]*?onEnterManually=\{\(\) => deliveryAddressInput\.current\?\.focus\(\)\}/);
 });
 
 test("the open saved address picker rechecks before applying a selection after foreground return", () => {

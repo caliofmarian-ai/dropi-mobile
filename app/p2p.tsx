@@ -1797,7 +1797,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             </Text>
           )}
           <Text style={parcelLabelStyle}>Pickup address</Text>
-          <TextInput ref={pickupAddressInput} accessibilityLabel="Pickup address" editable={!createParcel.isPending}
+          <TextInput accessibilityLabel="Pickup address" ref={pickupAddressInput} editable={!createParcel.isPending}
             value={pickupAddress} onChangeText={(value) => editParcelAddress("pickupAddress", value)}
             multiline style={{ ...parcelInputStyle, minHeight: 60 }} />
           {pickupAddressTooLong && (
@@ -1813,7 +1813,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
               onEnterManually={() => pickupAddressInput.current?.focus()} />
           )}
           <Text style={parcelLabelStyle}>Delivery address</Text>
-          <TextInput ref={deliveryAddressInput} accessibilityLabel="Delivery address" editable={!createParcel.isPending}
+          <TextInput accessibilityLabel="Delivery address" ref={deliveryAddressInput} editable={!createParcel.isPending}
             value={deliveryAddress} onChangeText={(value) => editParcelAddress("deliveryAddress", value)}
             multiline style={{ ...parcelInputStyle, minHeight: 60 }} />
           {deliveryAddressTooLong && (
