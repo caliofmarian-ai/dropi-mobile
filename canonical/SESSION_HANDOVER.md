@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Recheck the inbox after an uncertain Read all response (#103)
+
+In **Notifications**, **Check unread status** reads the signed-in inbox and unread total after a failed **Read all** response. The warning clears when both reads succeed and the list displays the resulting read states. This action issues no notification write. Include it in the next grouped APK. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Report the download and hashes for the owner APK (#275)
 
 A successful standalone owner APK build records the link for its GitHub archive, the embedded revision, the archive SHA-256 and the extracted APK SHA-256 together in the job summary. The link must point to the artifact in the current build run. Verify the archive and APK before handing over the next grouped build. The grouped build still requires available capacity, and physical Android acceptance is pending.

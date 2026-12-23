@@ -116,7 +116,7 @@ describe("Notification inbox integration", () => {
   it("keeps the inbox visible during Read all and an open message's read-status refresh", () => {
     const inbox = source("components/notification-inbox.tsx");
     expect(inbox).toContain("const syncingReadStatus = markAllAsRead.isPending || (expandedNotificationId !== null && markAsRead.isPending);");
-    expect(inbox).toContain("(feed.isRefetching && !syncingReadStatus)");
+    expect(inbox).toContain("(feed.isRefetching && !syncingReadStatus && !checkingReadAll)");
     expect(inbox).toContain('markAllAsRead.isPending ? "Marking as read…" : "Read all"');
     expect(inbox).toContain("accessibilityState={{ busy: markAllAsRead.isPending, disabled: updating || feed.isFetchingNextPage }}");
     expect(inbox).toContain("const notifications = !unavailable && !loadingInbox");
@@ -145,6 +145,20 @@ describe("Notification unread count recovery", () => {
   });
 });
 
+describe("Notification Read all verification", () => {
+  it("rechecks the inbox and unread total after an uncertain Read all response without issuing a new write", () => {
+    const inbox = source("components/notification-inbox.tsx");
+    const verify = inbox.slice(inbox.indexOf("async function checkReadAllStatus()"), inbox.indexOf("const renderNotification"));
+    expect(verify).toMatch(/setCheckingReadAll\(true\)[\s\S]*?refetchFeed\(\{ cancelRefetch: false \}\)[\s\S]*?refetchUnread\(\{ cancelRefetch: false \}\)/);
+    expect(verify).toMatch(/if \(inboxResult\.isSuccess && !inboxResult\.isPaused && countResult\.isSuccess && !countResult\.isPaused\) \{\s*markAllAsRead\.reset\(\)/);
+    expect(verify).not.toContain(".mutate");
+    expect(verify).not.toContain("setExpandedNotificationId");
+    expect(verify).toMatch(/finally \{\s*setCheckingReadAll\(false\)/);
+    expect(inbox).toMatch(/\{markAllAsRead\.isError && \([\s\S]*?Read all could not be confirmed\.[\s\S]*?onPress=\{\(\) => void checkReadAllStatus\(\)\}[\s\S]*?Check unread status/);
+    expect(inbox).toContain("feed.isRefetching && !syncingReadStatus && !checkingReadAll");
+  });
+});
+
 describe("Notification read-status retry", () => {
   it("refreshes the same inbox when a message is no longer available", () => {
     const inbox = source("components/notification-inbox.tsx");
@@ -162,7 +176,7 @@ describe("Notification read-status retry", () => {
     expect(retry).toContain("onPress={() => markAsRead.mutate({ viewerId, notificationId: item.id })}");
     expect(retry).toContain("Retry marking as read");
     expect(retry).not.toContain("setExpandedNotificationId");
-    expect(inbox).toMatch(/\{markAllAsRead\.isError && \([\s\S]*?Read status could not be updated\. Try again\./);
+    expect(inbox).toMatch(/\{markAllAsRead\.isError && \([\s\S]*?Read all could not be confirmed\./);
   });
 });
 
