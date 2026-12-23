@@ -110,7 +110,20 @@ function AssignedDeliveries({ viewerId }: { viewerId: number }) {
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 100 }}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} />}
       >
-        <Text className="text-2xl font-bold text-foreground mb-1">Active Deliveries</Text>
+        <View className="flex-row flex-wrap items-center justify-between gap-x-3">
+          <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">Active Deliveries</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ busy: isRefreshing, disabled: isRefreshing }}
+            className="min-h-11 justify-center"
+            disabled={isRefreshing}
+            onPress={refresh}
+          >
+            <Text className="font-semibold text-primary">
+              {isRefreshing ? "Checking deliveries…" : "Refresh deliveries"}
+            </Text>
+          </TouchableOpacity>
+        </View>
         {hasCompleteResult && (
           <Text className="text-sm text-muted mb-5">
             {assignedCount} assigned delivery item{assignedCount === 1 ? "" : "s"}
