@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceOrderReadFeedback } from "@/components/marketplace-order-read-feedback";
 import { OnboardingNudgeBanner } from "@/components/onboarding-nudge-banner";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
 import { DELIVERY_MODE_INFO, formatMarketplaceMissionMeasurements, formatMarketplaceOrderTotal, marketplaceVehicleAssignmentLabel } from "@/lib/marketplace-data";
 import type { DeliveryMode } from "@/lib/marketplace-data";
@@ -36,13 +37,20 @@ function StatusBadge({ status }: { status: OrderStatus }) {
 
 function CustomerDashboard({ viewerId }: { viewerId: number }) {
   const router = useRouter();
+  const { user, loading, token, isDemo, isPhantom } = useDropiAuth();
+  const isSignedInCustomer = !loading && !!token && user?.channel === "C1"
+    && user.dropiRole === "customer" && user.id === viewerId && !isDemo && !isPhantom;
   const ordersQuery = trpc.operations.myOrders.useQuery({ includeCompleted: false, viewerId });
   const unavailable = ordersQuery.isError || ordersQuery.isPaused;
   const showOrders = !unavailable && !ordersQuery.isPending;
   const activeOrders = ordersQuery.data?.orders ?? [];
+  const canOpenTracking = isSignedInCustomer && ordersQuery.isSuccess
+    && ordersQuery.isFetchedAfterMount && !ordersQuery.isFetching && !unavailable;
+  const { refetch } = ordersQuery;
   const onRefresh = useCallback(async () => {
-    await ordersQuery.refetch();
-  }, [ordersQuery]);
+    await refetch({ cancelRefetch: false });
+  }, [refetch]);
+  useRefreshOnForeground(isSignedInCustomer, onRefresh);
 
   return (
     <ScreenContainer className="px-4 pt-4">
@@ -73,7 +81,7 @@ function CustomerDashboard({ viewerId }: { viewerId: number }) {
                 <Text style={{ fontSize: 10, color: "#6B7280" }}>{item.transportAssignment.vehicleId}</Text>
               )}
             </View>
-            {item.status === "in_execution" && (
+            {canOpenTracking && item.status === "in_execution" && (
               <TouchableOpacity
                 accessibilityRole="button"
                 className="mt-3 min-h-11 justify-center bg-primary/10 rounded-lg px-3 py-2"
