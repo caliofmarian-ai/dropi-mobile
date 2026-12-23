@@ -151,6 +151,42 @@ describe("Private parcel history", () => {
     expect(db.createAuditLog).not.toHaveBeenCalled();
   });
 
+  const activeCancellingAccount = { isActive: true, dropiRole: "customer", channel: "C1" };
+
+  function mockCancellationReads(
+    readRequest: (condition: SQL) => unknown,
+    owner: typeof activeCancellingAccount | null = activeCancellingAccount,
+  ) {
+    const lockAccount = vi.fn(async (_mode: string) => owner ? [owner] : []);
+    const readAccount = vi.fn((_condition: SQL) => ({ for: lockAccount }));
+    return {
+      select: () => ({ from: (table: unknown) => ({ where: table === users ? readAccount : readRequest }) }),
+      readAccount,
+      lockAccount,
+    };
+  }
+
+  it.each([
+    { ...activeCancellingAccount, isActive: false },
+    { ...activeCancellingAccount, dropiRole: "merchant" },
+    { ...activeCancellingAccount, channel: "C2" },
+    null,
+  ])("leaves the parcel and its audit unchanged when the current account is ineligible (%j)", async (owner) => {
+    const readRequest = vi.fn();
+    const { select, lockAccount } = mockCancellationReads(readRequest, owner);
+    const update = vi.fn();
+    const insert = vi.fn();
+    const tx = { select, update, insert };
+    db.getDb.mockResolvedValue({ transaction: (callback: (connection: typeof tx) => unknown) => callback(tx) });
+
+    await expect(customer(11).cancelPrivateParcel({ requestId: 21, viewerId: 11 }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(lockAccount).toHaveBeenCalledWith("update");
+    expect(readRequest).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
+  });
+
   it("confirms a repeated cancellation without writing a second domain audit", async () => {
     const where = vi.fn<(condition: SQL) => Promise<[{ affectedRows: number }]>>()
       .mockResolvedValueOnce([{ affectedRows: 1 }])
@@ -158,9 +194,10 @@ describe("Private parcel history", () => {
     const readOwner = vi.fn((_condition: SQL) => ({ limit: async () => [{ status: "cancelled" }] }));
     const values = vi.fn().mockResolvedValue(undefined);
     const insert = vi.fn(() => ({ values }));
+    const { select, readAccount, lockAccount } = mockCancellationReads(readOwner);
     const tx = {
       insert,
-      select: () => ({ from: () => ({ where: readOwner }) }),
+      select,
       update: () => ({ set: () => ({ where }) }),
     };
     db.getDb.mockResolvedValue({ transaction: (callback: (connection: typeof tx) => unknown) => callback(tx) });
@@ -168,6 +205,12 @@ describe("Private parcel history", () => {
     const input = { requestId: 21, viewerId: 11 };
     await expect(customer(11).cancelPrivateParcel(input)).resolves.toEqual({ success: true });
     expect(readOwner).not.toHaveBeenCalled();
+    expect(new MySqlDialect().sqlToQuery(readAccount.mock.calls[0][0])).toMatchObject({
+      sql: expect.stringContaining("`users`.`id` = ?"),
+      params: [11],
+    });
+    expect(lockAccount).toHaveBeenCalledWith("update");
+    expect(lockAccount.mock.invocationCallOrder[0]).toBeLessThan(where.mock.invocationCallOrder[0]);
     await expect(customer(11).cancelPrivateParcel(input)).resolves.toEqual({ success: true });
     expect(insert).toHaveBeenCalledOnce();
     expect(insert).toHaveBeenCalledWith(auditLogs);
@@ -185,7 +228,7 @@ describe("Private parcel history", () => {
     const insert = vi.fn();
     const tx = {
       insert,
-      select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
+      select: mockCancellationReads(() => ({ limit: async () => [] })).select,
       update: () => ({ set: () => ({ where: async () => [{ affectedRows: 0 }] }) }),
     };
     db.getDb.mockResolvedValue({ transaction: (callback: (connection: typeof tx) => unknown) => callback(tx) });
@@ -203,7 +246,7 @@ describe("Private parcel history", () => {
     const insert = vi.fn(() => ({ values }));
     const tx = {
       insert,
-      select: () => ({ from: () => ({ where: () => ({ limit: async () => [request] }) }) }),
+      select: mockCancellationReads(() => ({ limit: async () => [request] })).select,
       update: () => ({ set: () => ({ where }) }),
     };
     db.getDb.mockResolvedValue({ transaction: (callback: (connection: typeof tx) => unknown) => callback(tx) });

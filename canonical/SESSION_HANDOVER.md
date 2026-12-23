@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Recheck the account before cancelling a private parcel (#362)
+
+In **Shop → P2P → My private parcels**, the cancellation transaction checks that the current account is still an active Channel 1 customer before changing the request. An ineligible account leaves the request and its audit unchanged. An eligible owner can retry a saved cancellation. The retained APK uses its existing generic cancellation failure. The more specific denial label in main remains queued for the grouped APK. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Recheck the account before closing a Community Offer (#364)
 
 In **Shop → P2P → My community offers**, closing an offer checks that the current account is still an active Channel 1 customer inside the same transaction as the closure and audit. If eligibility has changed, the offer stays as recorded. An eligible owner can still retry a closure that already committed. The retained Android APK displays its existing generic failure message. The specific denial label in current main will reach the owner with the next grouped APK. Physical Android acceptance is pending.

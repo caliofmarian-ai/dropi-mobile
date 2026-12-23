@@ -688,6 +688,14 @@ export const p2pRouter = router({
       const isAIAction = Boolean(ctx.user?.isAIAgent);
       const ownerFilter = and(eq(p2pParcelRequests.id, input.requestId), eq(p2pParcelRequests.ownerId, actor.id));
       return db.transaction(async (tx) => {
+        // Match the account-first lock order used by submission and erasure.
+        const [owner] = await tx.select({
+          isActive: users.isActive,
+          dropiRole: users.dropiRole,
+          channel: users.channel,
+        }).from(users).where(eq(users.id, actor.id)).for("update");
+        assertP2pActor(owner ?? {});
+
         const [result] = await tx.update(p2pParcelRequests).set({ status: "cancelled" }).where(and(
           ownerFilter,
           eq(p2pParcelRequests.status, "initiated"),
