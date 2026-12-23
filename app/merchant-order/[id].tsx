@@ -23,7 +23,7 @@ export default function MerchantOrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useColors();
-  const { user } = useDropiAuth();
+  const { user, loading, token, isDemo, isPhantom } = useDropiAuth();
   const orderId = Number(id);
   const viewerId = user?.id;
   const canReadOrder = viewerId != null && Number.isSafeInteger(orderId) && orderId > 0;
@@ -34,11 +34,11 @@ export default function MerchantOrderDetailScreen() {
   const order = orderQuery.data;
   const unavailable = orderQuery.isError || orderQuery.isPaused;
   const showOrderFeedback = canReadOrder && (unavailable || orderQuery.isPending);
-  const canReadTimeline = canReadOrder && orderQuery.isSuccess && !unavailable &&
+  const hasMerchantOrder = canReadOrder && orderQuery.isSuccess && !unavailable &&
     user?.dropiRole === "merchant" && order?.merchantId === viewerId;
   const timelineQuery = trpc.operations.myOrderTimeline.useQuery(
     { orderId, viewerId },
-    { enabled: canReadTimeline },
+    { enabled: hasMerchantOrder },
   );
 
   const { refetch: refetchOrder } = orderQuery;
@@ -46,9 +46,9 @@ export default function MerchantOrderDetailScreen() {
   const refreshOrder = useCallback(async () => {
     await Promise.all([
       refetchOrder({ cancelRefetch: false }),
-      canReadTimeline ? refetchTimeline({ cancelRefetch: false }) : undefined,
+      hasMerchantOrder ? refetchTimeline({ cancelRefetch: false }) : undefined,
     ]);
-  }, [refetchOrder, refetchTimeline, canReadTimeline]);
+  }, [refetchOrder, refetchTimeline, hasMerchantOrder]);
   const transitionOrder = trpc.operations.transitionOrder.useMutation({ onSuccess: refreshOrder });
 
   useRefreshOnForeground(canReadOrder, refreshOrder);
@@ -76,6 +76,8 @@ export default function MerchantOrderDetailScreen() {
   const isClosed = currentStatus === "completed" || currentStatus === "cancelled";
   const stops = formatMarketplaceOrderStops(order);
   const checkingTransport = orderQuery.isFetching;
+  const canOpenTracking = hasMerchantOrder && !loading && !!token && user?.channel === "C1"
+    && !isDemo && !isPhantom && !checkingTransport && currentStatus === "in_execution";
   const assignment = checkingTransport ? null : order.transportAssignment;
   const modeInfo = assignment ? DELIVERY_MODE_INFO[assignment.deliveryMode] : null;
 
@@ -149,9 +151,21 @@ export default function MerchantOrderDetailScreen() {
           ) : (
             <Text className="text-sm text-muted">Transport assignment unavailable</Text>
           )}
+          {canOpenTracking && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              className="min-h-11 justify-center self-start"
+              onPress={() => router.push({
+                pathname: "/pilot/live-tracking",
+                params: { deliveryId: String(order.id), target: "order" },
+              })}
+            >
+              <Text className="text-primary text-sm font-semibold">Open live tracking →</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
-        {canReadTimeline && (
+        {hasMerchantOrder && (
           <MarketplaceOrderHistory
             events={timelineQuery.isSuccess && !timelineQuery.isPaused ? timelineQuery.data.events : undefined}
             loading={!timelineQuery.isPaused && (timelineQuery.isPending || timelineQuery.isFetching)}
