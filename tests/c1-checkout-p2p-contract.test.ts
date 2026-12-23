@@ -692,7 +692,8 @@ test("private parcel receipt recovery stores only an attempt reference for the p
   assert.match(screen, /parcelAttemptKey = user && canUseSavedAddresses \? `@dropi_private_parcel_submission_v1:\$\{user\.id\}` : null/);
   assert.match(screen, /active && revision === parcelAttemptRevision\.current && isCurrentSession\(token\)/);
   assert.match(screen, /readMarketplaceSubmissionAttempt\(parcelAttemptKey\)\.then\(\s*\(attemptId\) => showCheck\(attemptId !== null\),\s*\(\) => showCheck\(true\)/);
-  assert.match(screen, /onMutate: async \(\{ attemptId \}\) => \{\s*if \(!parcelAttemptKey\) return;\s*await saveMarketplaceSubmissionAttempt\(parcelAttemptKey, attemptId\)\.catch/);
+  assert.match(screen, /onMutate: async \(\{ attemptId \}\) => \{\s*if \(!parcelAttemptKey\) return;\s*const previousAttempt = await replaceMarketplaceSubmissionAttempt\(parcelAttemptKey, attemptId\)\.catch[\s\S]*?await restoreMarketplaceSubmissionAttempt\(parcelAttemptKey, attemptId, previousAttempt\)[\s\S]*?throw new Error\("Parcel submission session changed"\);[\s\S]*?return previousAttempt/);
+  assert.match(screen, /onError: async \(error, \{ attemptId \}, previousAttempt\) => \{[\s\S]*?error\.data\?\.code !== "FORBIDDEN"\) return;\s*await restoreMarketplaceSubmissionAttempt\(parcelAttemptKey, attemptId, previousAttempt\)[\s\S]*?accountScreenActive\.current && isCurrentSession\(token\) && stored !== undefined[\s\S]*?setStoredParcelCheckToken\(stored \? token : null\)/);
   assert.match(check, /currentAttempt\?\.attemptId \?\? await readMarketplaceSubmissionAttempt\(parcelAttemptKey\);\s*if \(!isCurrent\(\)\) return/);
   assert.match(check, /finishMarketplaceSubmissionAttempt\(parcelAttemptKey, attemptId\)/);
   assert.match(storage, /\(\) => AsyncStorage\.setItem\(key, id\)/);
