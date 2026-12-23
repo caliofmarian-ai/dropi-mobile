@@ -49,7 +49,19 @@ describe("Marketplace checkout account eligibility", () => {
     expect(tx.update).not.toHaveBeenCalled();
   });
 
-  it("continues to the existing store check for an active customer", async () => {
+  it.each([
+    { address: "   ", message: "Enter the delivery address before placing the order." },
+    { address: "  AB  ", message: "Enter the delivery address before placing the order." },
+    { address: "A".repeat(1001), message: "Shorten the delivery address to 1,000 characters or fewer." },
+  ])("returns an address correction before opening the database ($message)", async ({ address, message }) => {
+    for (const checkoutAttemptId of [undefined, attemptId]) {
+      await expect(createMarketplaceOrder({ ...checkout, deliveryAddress: address, checkoutAttemptId }))
+        .rejects.toMatchObject({ code: "BAD_REQUEST", message });
+    }
+    expect(getDb).not.toHaveBeenCalled();
+  });
+
+  it.each(["  ABC  ", `  ${"A".repeat(1000)}  `])("accepts a trimmed boundary address", async (deliveryAddress) => {
     const customer = vi.fn(async () => [{ dropiRole: "customer", isActive: true }]);
     const store = vi.fn(async () => []);
     const select = vi.fn()
@@ -57,7 +69,7 @@ describe("Marketplace checkout account eligibility", () => {
       .mockReturnValueOnce({ from: () => ({ where: () => ({ limit: () => ({ for: store }) }) }) });
     getDb.mockResolvedValueOnce({ transaction: (run: (tx: { select: typeof select }) => unknown) => run({ select }) });
 
-    await expect(createMarketplaceOrder(checkout)).rejects.toMatchObject({
+    await expect(createMarketplaceOrder({ ...checkout, deliveryAddress })).rejects.toMatchObject({
       code: "BAD_REQUEST", message: expect.stringContaining("This store is no longer available"),
     });
     expect(customer).toHaveBeenCalledWith("update");
