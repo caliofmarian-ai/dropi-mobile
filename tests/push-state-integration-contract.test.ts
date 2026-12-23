@@ -127,6 +127,13 @@ describe("Notification inbox integration", () => {
 });
 
 describe("Notification read-status retry", () => {
+  it("refreshes the same inbox when a message is no longer available", () => {
+    const inbox = source("components/notification-inbox.tsx");
+    expect(inbox).toMatch(/error\.data\?\.code !== "NOT_FOUND" \|\| input\.viewerId !== viewerId[\s\S]*?setExpandedNotificationId\(\(current\) => current === input\.notificationId \? null : current\);\s*await refreshReadStatus\(\);/);
+    expect(inbox).toContain("markAsRead.variables.notificationId === item.id && !readMessageUnavailable");
+    expect(inbox).toMatch(/\{readMessageUnavailable && \([\s\S]*?accessibilityLiveRegion="polite"[\s\S]*?This notification is no longer available\./);
+  });
+
   it("retries the failed read-status write from the same expanded owner message", () => {
     const inbox = source("components/notification-inbox.tsx");
     const retry = inbox.slice(inbox.indexOf("{canRetryRead && ("), inbox.indexOf("{orderLink && ("));

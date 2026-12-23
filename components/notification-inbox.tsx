@@ -103,7 +103,16 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
       utils.notifications.getUnreadCount.invalidate({ viewerId }),
     ]);
   };
-  const markAsRead = trpc.notifications.markAsRead.useMutation({ onSuccess: refreshReadStatus });
+  const markAsRead = trpc.notifications.markAsRead.useMutation({
+    onSuccess: refreshReadStatus,
+    onError: async (error, input) => {
+      if (error.data?.code !== "NOT_FOUND" || input.viewerId !== viewerId) return;
+      setExpandedNotificationId((current) => current === input.notificationId ? null : current);
+      await refreshReadStatus();
+    },
+  });
+  const readMessageUnavailable = markAsRead.error?.data?.code === "NOT_FOUND"
+    && markAsRead.variables?.viewerId === viewerId;
   const markAllAsRead = trpc.notifications.markAllAsRead.useMutation({ onSuccess: refreshReadStatus });
   const updating = markAsRead.isPending || markAllAsRead.isPending;
   const unavailable = !feed.isFetchNextPageError && (feed.isError || feed.isPaused);
@@ -124,7 +133,7 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
     const disabled = openingUnread && (updating || feed.isFetchingNextPage);
     const canRetryRead = expanded && !item.isRead && markAsRead.isError
       && markAsRead.variables?.viewerId === viewerId
-      && markAsRead.variables.notificationId === item.id;
+      && markAsRead.variables.notificationId === item.id && !readMessageUnavailable;
     return (
       <View style={{
         borderBottomWidth: 0.5,
@@ -257,6 +266,11 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
         </View>
       )}
 
+      {readMessageUnavailable && (
+        <Text accessibilityLiveRegion="polite" className="px-4 py-2 text-sm text-muted">
+          This notification is no longer available.
+        </Text>
+      )}
       {markAllAsRead.isError && (
         <Text accessibilityLiveRegion="polite" className="px-4 py-2 text-sm text-muted">
           Read status could not be updated. Try again.

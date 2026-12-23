@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Refresh the inbox when an opened notification is gone (#103)
+
+In **Notifications**, marking an absent message as read returns an unavailable result. The inbox closes the stale message, rechecks the list and unread count, and shows the reason. A retry of a message whose read status was already saved still succeeds. The refresh behavior belongs in the next grouped APK. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Enforce the Marketplace product image rule in manual approval (#71)
 
 In **Admin → Product Moderation**, a product without a recorded image cannot be approved. A missing, empty or blank image list returns the existing Marketplace policy message and leaves the product pending without a decision audit. The check applies to manual approval; the merchant can still receive a rejection reason and correct the listing. Physical Android acceptance is pending.
