@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Recheck the store before approving a Marketplace product (#71)
+
+In **Admin → Product Moderation**, approval reads and locks the current store before locking the product, matching the store relocation flow. If the store is inactive or its zone no longer matches the product, approval stops and the existing Android screen asks the moderator to refresh. The product stays pending. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Preserve the earlier parcel receipt after a denied submission (#362)
 
 In **Shop → P2P → Private parcel**, a confirmed access denial restores the earlier saved attempt when the new submission replaced it. **Check parcel submission** can still look up that earlier receipt. A denied attempt with no earlier saved reference is cleared, while a connection failure keeps the new reference for lookup. Only attempt IDs are stored locally. Include this change in the next grouped APK. Physical acceptance is pending.

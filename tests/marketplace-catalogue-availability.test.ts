@@ -54,3 +54,50 @@ it("distinguishes a failed merchant store read from a confirmed first-store stat
   getDb.mockResolvedValueOnce({ select: () => query });
   await expect(merchant.getMyStore({ viewerId: 11 })).resolves.toBeNull();
 });
+
+it.each([
+  { status: "suspended", zone: "Synthetic catalogue zone", message: "The store is no longer active." },
+  { status: "active", zone: "A different zone", message: "The product no longer matches the store's zone." },
+  { status: "active", zone: "Synthetic catalogue zone", message: null },
+])("uses the locked store state for approval ($status / $zone)", async ({ status, zone, message }) => {
+  const moderator = productRouter.createCaller({
+    ...context,
+    user: { id: 11, role: "admin", dropiRole: "system_administrator", channel: "ADMIN", isActive: true } as TrpcContext["user"],
+  });
+  const product = {
+    id: 8, storeId: 7, status: "pending_review", moderationRevision: 3, zone: "Synthetic catalogue zone",
+    name: "Synthetic notebook", description: "An ordinary notebook for a test catalogue.", price: "15.00",
+    currency: "EUR", category: "Books & Stationery", weight: "120", stock: 3, isFragile: false,
+    requiresSpecialPackaging: false, images: ["https://example.test/notebook.jpg"],
+  };
+  const lookup = { from: () => lookup, where: () => lookup, limit: async () => [{ storeId: product.storeId }] };
+  const lockStore = vi.fn(async () => [{ id: 7, status, type: "internal", zone }]);
+  const lockProduct = vi.fn(async () => [product]);
+  const storeRead = { from: () => storeRead, where: () => storeRead, for: lockStore };
+  const productRead = { from: () => productRead, where: () => productRead, for: lockProduct };
+  const count = { from: () => count, where: async () => [{ count: 0 }] };
+  const select = vi.fn().mockReturnValueOnce(lookup).mockReturnValueOnce(storeRead)
+    .mockReturnValueOnce(productRead).mockReturnValueOnce(count);
+  const writeProduct = vi.fn(() => ({ where: async () => [{ affectedRows: 1 }] }));
+  const writeAudit = vi.fn().mockResolvedValue(undefined);
+  const update = vi.fn(() => ({ set: writeProduct }));
+  const insert = vi.fn(() => ({ values: writeAudit }));
+  const tx = { select, update, insert };
+  getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
+
+  const approval = moderator.moderate({
+    productId: 8, viewerId: 11, action: "approve", expectedStatus: "pending_review", expectedRevision: 3,
+  });
+  if (message) {
+    await expect(approval).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining(message) });
+    expect(update).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
+  } else {
+    await expect(approval).resolves.toEqual({ success: true });
+    expect(writeProduct).toHaveBeenCalledWith(expect.objectContaining({ status: "approved", isActive: true }));
+    expect(writeAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "marketplace.product.moderation_decision" }));
+  }
+  expect(lockStore).toHaveBeenCalledWith("update");
+  expect(lockProduct).toHaveBeenCalledWith("update");
+  expect(lockStore.mock.invocationCallOrder[0]).toBeLessThan(lockProduct.mock.invocationCallOrder[0]);
+});
