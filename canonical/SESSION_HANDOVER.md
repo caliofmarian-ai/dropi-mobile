@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Recheck the account before closing a Community Offer (#364)
+
+In **Shop → P2P → My community offers**, closing an offer checks that the current account is still an active Channel 1 customer inside the same transaction as the closure and audit. If eligibility has changed, the offer stays as recorded. An eligible owner can still retry a closure that already committed. The retained Android APK displays its existing generic failure message. The specific denial label in current main will reach the owner with the next grouped APK. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Retry the unread count from the loaded inbox (#103)
 
 In **Notifications**, an unavailable unread total has its own **Retry unread count** action when the inbox is available. The action refreshes the signed-in account's count, keeps any open message in place, and displays the total when confirmed. **Read all** continues to use unread rows when the count is unavailable. Include this change in the next grouped APK. Physical Android acceptance is pending.

@@ -1993,7 +1993,10 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     expect(courierInbox.markAsRead.mutate({ ...ownerViewer, notificationId: otherNotice.id })).rejects.toMatchObject(forbidden),
     expect(courierInbox.markAllAsRead.mutate(ownerViewer)).rejects.toMatchObject(forbidden),
   ]);
-  await courierInbox.markAsRead.mutate({ ...courierViewer, notificationId: otherNotice.id });
+  await expect(courierInbox.markAsRead.mutate({ ...courierViewer, notificationId: otherNotice.id })).rejects.toMatchObject({
+    data: { code: "NOT_FOUND" },
+  });
+  await courierInbox.markAsRead.mutate({ ...courierViewer, notificationId: latestNotice.id });
   await courierInbox.markAsRead.mutate({ ...courierViewer, notificationId: latestNotice.id });
   await expect(courierInbox.getUnreadCount.query(courierViewer)).resolves.toEqual({ count: unreadBefore.count - 1 });
   await expect(listOwnNotices()).resolves.toMatchObject({
