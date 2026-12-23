@@ -981,3 +981,16 @@ test("P2P receipt checks distinguish a denied account from a retryable failure",
   }
   assert.match(screen, /P2P_RECEIPT_ACCESS_MESSAGE = "Use the same active Channel 1 customer account to check this receipt\. Your saved reference is kept\."/);
 });
+
+test("Active Deliveries offers a tap to refresh both assignment feeds", () => {
+  const file = source("app/(tabs)/active.tsx");
+  assert.match(file, /const refresh = useCallback\(\(\) => \{\s*void refetchMarketplace\(\{ cancelRefetch: false \}\);\s*void refetchB2b\(\{ cancelRefetch: false \}\);/);
+  const control = file.slice(
+    file.indexOf('accessibilityRole="header"'),
+    file.indexOf("{hasCompleteResult && ("),
+  );
+  assert.match(control, /accessibilityRole="button"[\s\S]*?accessibilityState=\{\{ busy: isRefreshing, disabled: isRefreshing \}\}[\s\S]*?disabled=\{isRefreshing\}\s*onPress=\{refresh\}/);
+  assert.match(control, /isRefreshing \? "Checking deliveries…" : "Refresh deliveries"/);
+  assert.match(file, /const hasCompleteResult = hasMarketplaceResult && hasB2bResult;/);
+  assert.match(file, /hasCompleteResult && assignedCount === 0[\s\S]*?No Active Delivery/);
+});

@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Refresh assigned work from Active Deliveries (#431)
+
+In **Active → Active Deliveries**, **Refresh deliveries** rechecks the signed-in courier's Marketplace deliveries and B2B missions without a swipe. Each feed still has its own retry. Only two successful empty reads can show **No Active Delivery**. Include the action in the next grouped APK. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Explain confirmed access denials when checking P2P receipts (#362, #364)
 
 In **Shop → P2P**, **Check parcel submission** and **Check previous submission** now explain when the current account cannot check the receipt. The draft and the saved attempt stay available for the same eligible account. Temporary errors continue to offer a retry. Include this change in the next grouped APK. Physical Android acceptance is pending.
