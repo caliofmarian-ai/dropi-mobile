@@ -504,6 +504,14 @@ export const p2pRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const ownerFilter = and(eq(p2pCommunityListings.id, input.listingId), eq(p2pCommunityListings.ownerId, actor.id));
       return db.transaction(async (tx) => {
+        // Recheck the account under the same lock order as submission and account erasure.
+        const [owner] = await tx.select({
+          isActive: users.isActive,
+          dropiRole: users.dropiRole,
+          channel: users.channel,
+        }).from(users).where(eq(users.id, actor.id)).for("update");
+        assertP2pActor(owner ?? {});
+
         const [result] = await tx.update(p2pCommunityListings).set({ status: "closed" }).where(and(
           ownerFilter,
           inArray(p2pCommunityListings.status, ["pending_review", "approved"]),

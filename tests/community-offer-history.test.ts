@@ -5,7 +5,7 @@ import type { AppRouter } from "../server/routers";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { SQL } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { auditLogs } from "../drizzle/schema";
+import { auditLogs, users } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
 
@@ -65,7 +65,15 @@ describe("Community Offer history", () => {
 describe("Community Offer closure from owner history", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  function mockClosure(affectedRows: number, storedStatus?: "closed" | "rejected") {
+  const activeOwner = { isActive: true, dropiRole: "customer", channel: "C1" };
+
+  function mockClosure(
+    affectedRows: number,
+    storedStatus?: "closed" | "rejected",
+    owner: typeof activeOwner | null = activeOwner,
+  ) {
+    const lockOwner = vi.fn(async (_mode: string) => owner ? [owner] : []);
+    const readOwner = vi.fn((_condition: SQL) => ({ for: lockOwner }));
     const write = vi.fn(async (_condition: SQL) => [{ affectedRows }]);
     const set = vi.fn((_values: { status: "closed" }) => ({ where: write }));
     const read = vi.fn((_condition: SQL) => ({
@@ -74,11 +82,11 @@ describe("Community Offer closure from owner history", () => {
     const auditValues = vi.fn(async () => {});
     const transaction = {
       update: () => ({ set }),
-      select: () => ({ from: () => ({ where: read }) }),
+      select: () => ({ from: (table: unknown) => ({ where: table === users ? readOwner : read }) }),
       insert: vi.fn(() => ({ values: auditValues })),
     };
     db.getDb.mockResolvedValueOnce({ transaction: (run: (tx: typeof transaction) => Promise<unknown>) => run(transaction) });
-    return { write, set, read, auditValues, insert: transaction.insert };
+    return { write, set, read, readOwner, lockOwner, auditValues, insert: transaction.insert };
   }
 
   it("rejects a closure confirmed by a different account before accessing listings", async () => {
@@ -86,9 +94,29 @@ describe("Community Offer closure from owner history", () => {
     expect(db.getDb).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { ...activeOwner, isActive: false },
+    { ...activeOwner, dropiRole: "merchant" },
+    { ...activeOwner, channel: "C2" },
+    null,
+  ])("keeps the offer and its audit unchanged when the current account is ineligible (%j)", async (owner) => {
+    const { write, read, lockOwner, auditValues } = mockClosure(1, undefined, owner);
+    await expect(api.closeCommunityOffer({ listingId: 7, viewerId: 11 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(lockOwner).toHaveBeenCalledWith("update");
+    expect(read).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+    expect(auditValues).not.toHaveBeenCalled();
+  });
+
   it("writes only an eligible offer belonging to the caller and records the transition", async () => {
-    const { write, set, read, auditValues, insert } = mockClosure(1);
+    const { write, set, read, readOwner, lockOwner, auditValues, insert } = mockClosure(1);
     await expect(api.closeCommunityOffer({ listingId: 7, viewerId: 11 })).resolves.toEqual({ success: true });
+    expect(new MySqlDialect().sqlToQuery(readOwner.mock.calls[0][0])).toMatchObject({
+      sql: expect.stringContaining("`users`.`id` = ?"),
+      params: [11],
+    });
+    expect(lockOwner).toHaveBeenCalledWith("update");
+    expect(lockOwner.mock.invocationCallOrder[0]).toBeLessThan(write.mock.invocationCallOrder[0]);
     expect(set).toHaveBeenCalledWith({ status: "closed" });
     expect(new MySqlDialect().sqlToQuery(write.mock.calls[0][0])).toMatchObject({
       sql: expect.stringContaining("`status` in (?, ?)"),
