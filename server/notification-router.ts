@@ -145,12 +145,21 @@ export const notificationRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notifications unavailable." });
 
-      await db.update(inAppNotifications)
+      const ownedMessage = and(
+        eq(inAppNotifications.id, input.notificationId),
+        eq(inAppNotifications.userId, userId),
+      );
+      const [write] = await db.update(inAppNotifications)
         .set({ isRead: true })
-        .where(and(
-          eq(inAppNotifications.id, input.notificationId),
-          eq(inAppNotifications.userId, userId)
-        ));
+        .where(and(ownedMessage, eq(inAppNotifications.isRead, false)));
+
+      if (write.affectedRows === 0) {
+        // A retry can find the owner's message already read. A missing row
+        // has the same result regardless of why it is absent from this inbox.
+        const [existing] = await db.select({ id: inAppNotifications.id })
+          .from(inAppNotifications).where(ownedMessage).limit(1);
+        if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "This notification is no longer available." });
+      }
 
       return { success: true };
     }),
