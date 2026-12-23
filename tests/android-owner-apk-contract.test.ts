@@ -79,6 +79,57 @@ test("owner APK workflow reports the checksum of the uploaded APK path", () => {
   assert.match(workflow, /Record owner APK checksum[\s\S]*?APK_PATH: \$\{\{ steps\.locate_apk\.outputs\.apk_path \}\}[\s\S]*?sha256sum -- "\$APK_PATH"[\s\S]*?APK SHA-256[\s\S]*?GITHUB_STEP_SUMMARY/);
 });
 
+test("owner APK checksum summary requires the exact upload URL and archive digest", () => {
+  assert.match(workflow, /Upload standalone owner APK artifact\n\s+id: upload_apk/);
+  assert.match(workflow, /ARCHIVE_SHA256: \$\{\{ steps\.upload_apk\.outputs\.artifact-digest \}\}/);
+  const step = workflow.match(/Record owner APK checksum and archive[\s\S]*?\n        run: \|\n([\s\S]+?)(?=\n      - name:|$)/)?.[1];
+  assert.ok(step);
+  const folder = mkdtempSync(resolve(tmpdir(), "dropi-apk-receipt-"));
+  const summary = resolve(folder, "summary");
+  const artifactUrl = "https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/23/artifacts/42";
+  const revision = "a".repeat(40);
+  const digest = "b".repeat(64);
+  const record = (overrides: Record<string, string> = {}) => spawnSync("bash", ["-e", "-u", "-c", step], {
+    cwd: folder,
+    env: {
+      ...process.env,
+      APK_PATH: "app-release.apk",
+      ARTIFACT_ID: "42",
+      ARTIFACT_URL: artifactUrl,
+      ARCHIVE_SHA256: digest,
+      GITHUB_SERVER_URL: "https://github.com",
+      GITHUB_REPOSITORY: "caliofmarian-ai/dropi-mobile",
+      GITHUB_RUN_ID: "23",
+      GITHUB_SHA: revision,
+      GITHUB_STEP_SUMMARY: summary,
+      ...overrides,
+    },
+    encoding: "utf8",
+  });
+
+  try {
+    writeFileSync(resolve(folder, "app-release.apk"), "fixture");
+    const missing = record({ ARCHIVE_SHA256: "" });
+    assert.equal(missing.status, 1, missing.stderr);
+    assert.match(missing.stdout, /expected an artifact ID and archive SHA-256/);
+    const wrongUrl = record({ ARTIFACT_URL: artifactUrl.replace("/runs/23/", "/runs/99/") });
+    assert.equal(wrongUrl.status, 1, wrongUrl.stderr);
+    assert.match(wrongUrl.stdout, /does not match the current build artifact/);
+    assert.throws(() => readFileSync(summary), { code: "ENOENT" });
+
+    const valid = record();
+    assert.equal(valid.status, 0, valid.stderr);
+    const output = readFileSync(summary, "utf8");
+    assert.ok(output.includes("[artifact 42](" + artifactUrl + ")"));
+    assert.ok(output.includes("Embedded revision: \x60" + revision + "\x60"));
+    assert.ok(output.includes("Archive SHA-256: \x60" + digest + "\x60"));
+    assert.match(output, /APK SHA-256: \x60[a-f0-9]{64}\x60/);
+    assert.ok(!output.includes("APK SHA-256: \x60" + digest + "\x60"));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test("owner Android artifact cannot target a local development API", () => {
   assert.match(workflow, /localhost\|127\\\.0\\\.0\\\.1/);
   assert.match(workflow, /EXPO_PUBLIC_API_BASE_URL/);

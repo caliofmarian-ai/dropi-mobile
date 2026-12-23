@@ -163,6 +163,7 @@ jobs:
             | node scripts/qa/check-android-artifact-capacity.mjs owner-apk "$archive_payload_bytes"
 
       - name: Upload standalone owner APK artifact
+        id: upload_apk
         uses: actions/upload-artifact@v7
         with:
           name: dropi-standalone-owner-apk
@@ -170,15 +171,29 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Record owner APK checksum
+      - name: Record owner APK checksum and archive
         shell: bash
         env:
           APK_PATH: ${{ steps.locate_apk.outputs.apk_path }}
+          ARTIFACT_ID: ${{ steps.upload_apk.outputs.artifact-id }}
+          ARTIFACT_URL: ${{ steps.upload_apk.outputs.artifact-url }}
+          ARCHIVE_SHA256: ${{ steps.upload_apk.outputs.artifact-digest }}
         run: |
           apk_sha256=$(sha256sum -- "$APK_PATH" | cut -d ' ' -f1)
           [[ "$apk_sha256" =~ ^[a-f0-9]{64}$ ]]
+          if ! [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$ARCHIVE_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
+            echo "ERROR: expected an artifact ID and archive SHA-256 from the APK upload."
+            exit 1
+          fi
+          expected_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts/$ARTIFACT_ID"
+          if [[ "$ARTIFACT_URL" != "$expected_url" ]]; then
+            echo "ERROR: APK download URL does not match the current build artifact."
+            exit 1
+          fi
           {
             printf '### DROPi standalone owner APK\n\n'
+            printf -- '- Download archive: [artifact %s](%s)\n' "$ARTIFACT_ID" "$ARTIFACT_URL"
             printf -- '- Embedded revision: `%s`\n' "$GITHUB_SHA"
+            printf -- '- Archive SHA-256: `%s`\n' "$ARCHIVE_SHA256"
             printf -- '- APK SHA-256: `%s`\n' "$apk_sha256"
           } >> "$GITHUB_STEP_SUMMARY"

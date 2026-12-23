@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Report the download and hashes for the owner APK (#275)
+
+A successful standalone owner APK build records the link for its GitHub archive, the embedded revision, the archive SHA-256 and the extracted APK SHA-256 together in the job summary. The link must point to the artifact in the current build run. Verify the archive and APK before handing over the next grouped build. The grouped build still requires available capacity, and physical Android acceptance is pending.
+
 ## 2026-12-23 — Return to manual parcel address entry after a saved-address read fails (#362)
 
 In **Shop → P2P → Private parcel**, a failed saved-address read offers **Edit pickup address manually** or **Edit delivery address manually** alongside the retry. Editing closes the chooser and focuses the matching draft field. The recorded draft address and point stay in place until the customer edits the address. Include this change in the next grouped APK. Physical Android acceptance is pending.
