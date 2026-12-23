@@ -236,23 +236,31 @@ function DeliveryPartnerDashboard() {
   const { user, loading, token } = useDropiAuth();
   const viewerId = user?.id;
   const canReadMissions = !loading && Boolean(token) && viewerId != null;
-  const marketplaceAvailableQuery = trpc.operations.availableMarketplaceOrders.useQuery({ viewerId }, { enabled: canReadMissions });
-  const marketplaceAssignedQuery = trpc.operations.myMarketplacePilotOrders.useQuery({ viewerId }, { enabled: canReadMissions });
+  const missionReadOptions = { enabled: canReadMissions, refetchOnMount: "always" } as const;
+  const marketplaceAvailableQuery = trpc.operations.availableMarketplaceOrders.useQuery({ viewerId }, missionReadOptions);
+  const marketplaceAssignedQuery = trpc.operations.myMarketplacePilotOrders.useQuery({ viewerId }, missionReadOptions);
   const transitionMarketplaceOrder = trpc.operations.transitionOrder.useMutation({
     onSuccess: async () => {
       await Promise.all([marketplaceAvailableQuery.refetch(), marketplaceAssignedQuery.refetch()]);
     },
   });
   const readyOrders = canReadMissions && marketplaceAvailableQuery.isSuccess &&
-    !marketplaceAvailableQuery.isPaused && !marketplaceAvailableQuery.isFetching
+    !marketplaceAvailableQuery.isPaused && !marketplaceAvailableQuery.isFetching && marketplaceAvailableQuery.isFetchedAfterMount
     ? marketplaceAvailableQuery.data.orders : null;
   const assignedOrders = canReadMissions && marketplaceAssignedQuery.isSuccess &&
-    !marketplaceAssignedQuery.isPaused && !marketplaceAssignedQuery.isFetching
+    !marketplaceAssignedQuery.isPaused && !marketplaceAssignedQuery.isFetching && marketplaceAssignedQuery.isFetchedAfterMount
     ? marketplaceAssignedQuery.data.orders : null;
+  const { refetch: refetchAvailable } = marketplaceAvailableQuery;
+  const { refetch: refetchAssigned } = marketplaceAssignedQuery;
   const onRefresh = useCallback(async () => {
     if (!canReadMissions) return;
-    await Promise.all([marketplaceAvailableQuery.refetch(), marketplaceAssignedQuery.refetch()]);
-  }, [canReadMissions, marketplaceAvailableQuery, marketplaceAssignedQuery]);
+    await Promise.all([refetchAvailable({ cancelRefetch: false }), refetchAssigned({ cancelRefetch: false })]);
+  }, [canReadMissions, refetchAvailable, refetchAssigned]);
+  useRefreshOnForeground(canReadMissions, onRefresh);
+  const checkingAvailable = !marketplaceAvailableQuery.isPaused
+    && (marketplaceAvailableQuery.isFetching || (!marketplaceAvailableQuery.isError && !marketplaceAvailableQuery.isFetchedAfterMount));
+  const checkingAssigned = !marketplaceAssignedQuery.isPaused
+    && (marketplaceAssignedQuery.isFetching || (!marketplaceAssignedQuery.isError && !marketplaceAssignedQuery.isFetchedAfterMount));
   const isUnverified = user && !(user as any).isVerified;
 
   return (
@@ -294,7 +302,7 @@ function DeliveryPartnerDashboard() {
                 <Text className="text-base font-semibold text-foreground mb-2">My Marketplace Deliveries</Text>
                 {assignedOrders === null && (
                   <MarketplaceOrderReadFeedback
-                    loading={!marketplaceAssignedQuery.isPaused && marketplaceAssignedQuery.isFetching}
+                    loading={checkingAssigned}
                     loadingMessage="Checking assigned Marketplace deliveries…"
                     unavailableMessage="Assigned Marketplace deliveries unavailable"
                     onRetry={() => void marketplaceAssignedQuery.refetch()}
@@ -401,7 +409,7 @@ function DeliveryPartnerDashboard() {
         ListEmptyComponent={canReadMissions ? (
           readyOrders === null ? (
             <MarketplaceOrderReadFeedback
-              loading={!marketplaceAvailableQuery.isPaused && marketplaceAvailableQuery.isFetching}
+              loading={checkingAvailable}
               loadingMessage="Checking available Marketplace missions…"
               unavailableMessage="Available Marketplace missions unavailable"
               onRetry={() => void marketplaceAvailableQuery.refetch()}
