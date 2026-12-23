@@ -126,6 +126,25 @@ describe("Notification inbox integration", () => {
   });
 });
 
+describe("Notification unread count recovery", () => {
+  it("retries the account count while leaving the loaded inbox and open message in place", () => {
+    const inbox = source("components/notification-inbox.tsx");
+    expect(inbox).toContain("const unread = trpc.notifications.getUnreadCount.useQuery({ viewerId }, readOptions);");
+    expect(inbox).toContain("const { refetch: refetchUnread } = unread;");
+    expect(inbox).toContain("const unreadCountUnavailable = unread.isError || unread.isPaused;");
+    const feedback = inbox.slice(
+      inbox.indexOf("{unreadCountUnavailable &&"),
+      inbox.indexOf("{readMessageUnavailable &&"),
+    );
+    expect(feedback).toContain("unreadCountUnavailable && !unavailable && !loadingInbox");
+    expect(feedback).toContain('accessibilityLiveRegion="polite"');
+    expect(feedback).toContain("Checking unread count…");
+    expect(feedback).toContain("disabled={updating || unread.isFetching}");
+    expect(feedback).toContain("onPress={() => void refetchUnread({ cancelRefetch: false })}");
+    expect(feedback).not.toMatch(/refetchFeed|setExpandedNotificationId|\.mutate\(/);
+  });
+});
+
 describe("Notification read-status retry", () => {
   it("refreshes the same inbox when a message is no longer available", () => {
     const inbox = source("components/notification-inbox.tsx");

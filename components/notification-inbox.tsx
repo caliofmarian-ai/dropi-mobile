@@ -124,6 +124,7 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
     : [];
   const unreadCount = unread.isSuccess && !unread.isPaused ? unread.data.count : null;
   const hasUnread = (unreadCount ?? 0) > 0 || notifications.some(({ isRead }) => !isRead);
+  const unreadCountUnavailable = unread.isError || unread.isPaused;
 
   const renderNotification = ({ item }: { item: InboxNotification }) => {
     const categoryInfo = CATEGORY_ICONS[item.category] || CATEGORY_ICONS.general;
@@ -263,6 +264,23 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
           <Text className="text-xs text-muted">
             {unreadCount} {unreadCount === 1 ? "unread notification" : "unread notifications"}
           </Text>
+        </View>
+      )}
+
+      {unreadCountUnavailable && !unavailable && !loadingInbox && (
+        <View className="flex-row flex-wrap items-center justify-between gap-x-3 bg-surface px-4">
+          <Text accessibilityLiveRegion="polite" className="py-2 text-xs text-muted">
+            {unread.isFetching ? "Checking unread count…" : "Unread count unavailable"}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ busy: unread.isFetching, disabled: updating || unread.isFetching }}
+            disabled={updating || unread.isFetching}
+            className="min-h-11 justify-center"
+            onPress={() => void refetchUnread({ cancelRefetch: false })}
+          >
+            <Text className="text-sm font-semibold text-primary">Retry unread count</Text>
+          </Pressable>
         </View>
       )}
 
