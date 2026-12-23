@@ -890,6 +890,18 @@ test("private parcel keeps GPS feedback on the affected endpoint", () => {
   assert.match(screen, /setParcelAddresses\(null\);\s*setLocationFeedback\(\{\}\);/);
 });
 
+test("a failed saved address read can return to editing the same parcel endpoint", () => {
+  const picker = source("components/parcel-saved-address-picker.tsx");
+  const parcel = source("app/p2p.tsx");
+  const fallback = picker.slice(picker.indexOf("{unavailable ?"), picker.indexOf(") : addresses.isPending"));
+  assert.match(fallback, /^\{unavailable \? !addresses\.isFetching && \(/);
+  assert.match(fallback, /accessibilityLiveRegion="polite"[\s\S]*?Saved addresses could not be loaded\./);
+  assert.match(fallback, /disabled=\{disabled\}[\s\S]*?close\(\);\s*onEnterManually\(\);[\s\S]*?Edit \{endpoint\} address manually/);
+  assert.doesNotMatch(fallback, /onUse\(|apply\(/);
+  assert.match(parcel, /ref=\{pickupAddressInput\} accessibilityLabel="Pickup address"[\s\S]*?endpoint="pickup"[\s\S]*?onEnterManually=\{\(\) => pickupAddressInput\.current\?\.focus\(\)\}/);
+  assert.match(parcel, /ref=\{deliveryAddressInput\} accessibilityLabel="Delivery address"[\s\S]*?endpoint="delivery"[\s\S]*?onEnterManually=\{\(\) => deliveryAddressInput\.current\?\.focus\(\)\}/);
+});
+
 test("the open saved address picker rechecks before applying a selection after foreground return", () => {
   const picker = source("components/parcel-saved-address-picker.tsx");
   assert.match(picker, /const canRead = open && !disabled && Boolean\(token\)/);
