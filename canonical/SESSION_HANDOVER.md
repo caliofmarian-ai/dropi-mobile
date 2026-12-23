@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Show the store contact phone limit before saving (#71)
+
+In **Store → Store Setup**, a contact phone longer than 20 characters after trimming returns a correction before a store is created or edited. The existing Android form preserves the entered details. A blank update clears the number, and an omitted number leaves it unchanged. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Explain confirmed checkout account denials (#103, #71)
 
 In **Cart → Place order**, an inactive account or an account whose role is no longer Customer receives a clear denial. Both checkout endpoints verify the account again before reading saved attempts or changing stock and order data. The existing Android checkout displays the server message and keeps the cart. Physical Android acceptance is pending.

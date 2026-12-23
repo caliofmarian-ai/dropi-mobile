@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TrpcContext } from "../server/_core/context";
 import { productRouter, storeRouter } from "../server/marketplace-router";
 
@@ -100,4 +100,54 @@ it.each([
   expect(lockStore).toHaveBeenCalledWith("update");
   expect(lockProduct).toHaveBeenCalledWith("update");
   expect(lockStore.mock.invocationCallOrder[0]).toBeLessThan(lockProduct.mock.invocationCallOrder[0]);
+});
+
+describe("Marketplace store contact phone", () => {
+  const merchant = storeRouter.createCaller({
+    ...context,
+    user: { id: 11, role: "user", dropiRole: "merchant", channel: "C1", isActive: true } as TrpcContext["user"],
+  });
+  const storeDraft = { name: "Synthetic store", type: "internal", zone: "Synthetic zone", category: "Other" } as const;
+
+  it("explains an oversized phone before a create or update reaches the database", async () => {
+    getDb.mockClear();
+    const contactPhone = "1".repeat(21);
+    for (const action of [
+      () => merchant.create({ ...storeDraft, contactPhone }),
+      () => merchant.update({ contactPhone }),
+    ]) {
+      await expect(action()).rejects.toMatchObject({
+        code: "BAD_REQUEST", message: "Enter a contact phone number with at most 20 characters.",
+      });
+    }
+    expect(getDb).not.toHaveBeenCalled();
+  });
+
+  it("stores a trimmed phone at the length boundary for a new store", async () => {
+    const owner = { from: () => owner, where: () => owner, for: async () => [{ isActive: true, dropiRole: "merchant" }] };
+    const existing = { from: () => existing, where: () => existing, limit: async () => [] };
+    const select = vi.fn().mockReturnValueOnce(owner).mockReturnValueOnce(existing);
+    const values = vi.fn().mockResolvedValue(undefined);
+    const tx = { select, insert: () => ({ values }) };
+    getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
+
+    const phone = "+" + "1".repeat(19);
+    await expect(merchant.create({ ...storeDraft, contactPhone: `  ${phone}  ` })).resolves.toMatchObject({ success: true });
+    expect(values).toHaveBeenCalledWith(expect.objectContaining({ contactPhone: phone }));
+  });
+
+  it.each([
+    { input: { contactPhone: "  " }, expected: { contactPhone: null } },
+    { input: { contactPhone: null }, expected: { contactPhone: null } },
+    { input: { contactPhone: "  +123  " }, expected: { contactPhone: "+123" } },
+    { input: { name: "Renamed store" }, expected: { name: "Renamed store" } },
+  ])("preserves clear, edit and omitted phone semantics ($input)", async ({ input, expected }) => {
+    const target = { from: () => target, where: () => target, limit: () => target, for: async () => [{ id: 7 }] };
+    const set = vi.fn(() => ({ where: async () => [{ affectedRows: 1 }] }));
+    const tx = { select: () => target, update: () => ({ set }) };
+    getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
+
+    await expect(merchant.update(input)).resolves.toEqual({ success: true });
+    expect(set).toHaveBeenCalledWith(expected);
+  });
 });
