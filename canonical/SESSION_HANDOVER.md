@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Explain confirmed checkout account denials (#103, #71)
+
+In **Cart → Place order**, an inactive account or an account whose role is no longer Customer receives a clear denial. Both checkout endpoints verify the account again before reading saved attempts or changing stock and order data. The existing Android checkout displays the server message and keeps the cart. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Recheck the store before approving a Marketplace product (#71)
 
 In **Admin → Product Moderation**, approval reads and locks the current store before locking the product, matching the store relocation flow. If the store is inactive or its zone no longer matches the product, approval stops and the existing Android screen asks the moderator to refresh. The product stays pending. Physical Android acceptance is pending.

@@ -1,0 +1,66 @@
+import { users } from "../drizzle/schema";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createMarketplaceOrder } from "../server/order-management-service";
+
+const { getDb } = vi.hoisted(() => ({ getDb: vi.fn() }));
+vi.mock("../server/db", () => ({ getDb }));
+
+const checkout = {
+  actor: { id: 11, dropiRole: "customer", isActive: true },
+  storeId: 7,
+  items: [{ productId: 8, quantity: 1 }],
+  deliveryAddress: "Synthetic delivery address",
+  zone: "Synthetic zone",
+};
+const attemptId = "synthetic-checkout-reference";
+
+describe("Marketplace checkout account eligibility", () => {
+  beforeEach(() => getDb.mockReset());
+
+  it.each([
+    { actor: { id: 11, dropiRole: "merchant", isActive: true }, message: "Only customer accounts" },
+    { actor: { id: 11, dropiRole: "customer", isActive: false }, message: "Inactive accounts" },
+  ])("returns an explicit denial from the account context ($message)", async ({ actor, message }) => {
+    await expect(createMarketplaceOrder({ ...checkout, actor })).rejects.toMatchObject({
+      code: "FORBIDDEN", message: expect.stringContaining(message),
+    });
+    expect(getDb).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { attempt: undefined, current: { dropiRole: "merchant", isActive: true }, message: "Only customer accounts" },
+    { attempt: attemptId, current: { dropiRole: "merchant", isActive: true }, message: "Only customer accounts" },
+    { attempt: undefined, current: { dropiRole: "customer", isActive: false }, message: "Inactive accounts" },
+    { attempt: attemptId, current: { dropiRole: "customer", isActive: false }, message: "Inactive accounts" },
+  ])("stops at the current locked account before reads or writes ($attempt / $message)", async ({ attempt, current, message }) => {
+    const lock = vi.fn(async () => [current]);
+    const from = vi.fn(() => ({ where: () => ({ for: lock }) }));
+    const select = vi.fn(() => ({ from }));
+    const tx = { select, insert: vi.fn(), update: vi.fn() };
+    getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
+
+    await expect(createMarketplaceOrder({ ...checkout, checkoutAttemptId: attempt })).rejects.toMatchObject({
+      code: "FORBIDDEN", message: expect.stringContaining(message),
+    });
+    expect(from).toHaveBeenCalledWith(users);
+    expect(lock).toHaveBeenCalledWith("update");
+    expect(select).toHaveBeenCalledTimes(1);
+    expect(tx.insert).not.toHaveBeenCalled();
+    expect(tx.update).not.toHaveBeenCalled();
+  });
+
+  it("continues to the existing store check for an active customer", async () => {
+    const customer = vi.fn(async () => [{ dropiRole: "customer", isActive: true }]);
+    const store = vi.fn(async () => []);
+    const select = vi.fn()
+      .mockReturnValueOnce({ from: () => ({ where: () => ({ for: customer }) }) })
+      .mockReturnValueOnce({ from: () => ({ where: () => ({ limit: () => ({ for: store }) }) }) });
+    getDb.mockResolvedValueOnce({ transaction: (run: (tx: { select: typeof select }) => unknown) => run({ select }) });
+
+    await expect(createMarketplaceOrder(checkout)).rejects.toMatchObject({
+      code: "BAD_REQUEST", message: expect.stringContaining("This store is no longer available"),
+    });
+    expect(customer).toHaveBeenCalledWith("update");
+    expect(store).toHaveBeenCalledWith("share");
+  });
+});
