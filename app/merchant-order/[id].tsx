@@ -23,7 +23,7 @@ export default function MerchantOrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colors = useColors();
-  const { user } = useDropiAuth();
+  const { user, loading, token, isDemo, isPhantom } = useDropiAuth();
   const orderId = Number(id);
   const viewerId = user?.id;
   const canReadOrder = viewerId != null && Number.isSafeInteger(orderId) && orderId > 0;
@@ -78,6 +78,8 @@ export default function MerchantOrderDetailScreen() {
   const checkingTransport = orderQuery.isFetching;
   const assignment = checkingTransport ? null : order.transportAssignment;
   const modeInfo = assignment ? DELIVERY_MODE_INFO[assignment.deliveryMode] : null;
+  const canOpenTracking = canReadTimeline && !loading && !!token && user?.channel === "C1"
+    && !isDemo && !isPhantom && !checkingTransport && currentStatus === "in_execution";
 
   const handleValidateOrder = async () => {
     try {
@@ -148,6 +150,18 @@ export default function MerchantOrderDetailScreen() {
             </View>
           ) : (
             <Text className="text-sm text-muted">Transport assignment unavailable</Text>
+          )}
+          {canOpenTracking && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              className="min-h-11 justify-center self-start"
+              onPress={() => router.push({
+                pathname: "/pilot/live-tracking",
+                params: { deliveryId: String(order.id), target: "order" },
+              })}
+            >
+              <Text className="text-primary text-sm font-semibold">Open live tracking →</Text>
+            </TouchableOpacity>
           )}
         </View>
 

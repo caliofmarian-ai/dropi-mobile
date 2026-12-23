@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Open Live Tracking from a merchant Marketplace order (#396)
+
+In **Merchant → Order details → Delivery mode**, **Open live tracking** opens the existing authenticated tracking view for the merchant's in-progress Marketplace order. The link waits for the current order read and uses the order's saved ID. Tracking still uses server-authorized participant access. No new position data or transport assignment is introduced. Include this change in the next grouped APK. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Recheck displayed order transport before showing the assignment (#425)
 
 Customer and merchant Marketplace order details show **Checking transport assignment…** while the order read refreshes. The old assignment and vehicle-specific copy stay hidden until the refresh completes. A completed read still shows the recorded assignment or its unavailable state. Include this change in the next grouped APK. Physical Android acceptance is pending.
