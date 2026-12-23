@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Recheck B2B mission details before displaying the vehicle (#425)
+
+Opening delivery-partner **Mission Details** or returning the screen to the foreground checks the current mission before displaying its route details, recorded transport or vehicle-dependent controls. An unavailable read keeps the retry visible. Include this change in the next grouped APK. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Browse pages of approved Community Offers (#364, #71)
 
 In **Marketplace → Community offers**, **Next offers** and **Previous offers** browse the current operating zone using the existing public listing count and its ten-offer pages. An empty later page still offers a way back. The open details panel continues to check the selected offer individually. Include this change in the next grouped APK. Physical Android acceptance is pending.

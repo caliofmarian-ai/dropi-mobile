@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Text, View, ScrollView, TouchableOpacity, Alert } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useLiveTracking } from "@/hooks/use-live-tracking";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
 import { DELIVERY_MODE_INFO, formatRecordedPackageWeight } from "@/lib/marketplace-data";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -85,10 +86,16 @@ export default function MissionDetailScreen() {
   const canReadMission = !loading && signedIn && validMissionId;
   const missionQuery = trpc.operations.myPilotMissionById.useQuery(
     { id: missionId, viewerId },
-    { enabled: canReadMission },
+    { enabled: canReadMission, refetchOnMount: "always", staleTime: 0 },
   );
+  const { refetch: refetchMission } = missionQuery;
+  const refreshMission = useCallback(() => { void refetchMission({ cancelRefetch: false }); }, [refetchMission]);
+  useRefreshOnForeground(canReadMission, refreshMission);
   const missionReadUnavailable = missionQuery.isError || missionQuery.isPaused;
-  const mission = canReadMission && !missionReadUnavailable ? missionQuery.data : null;
+  const checkingMission = canReadMission && !missionQuery.isPaused
+    && (missionQuery.isFetching || (!missionReadUnavailable && !missionQuery.isFetchedAfterMount));
+  const mission = canReadMission && !checkingMission && !missionReadUnavailable && missionQuery.isSuccess
+    ? missionQuery.data : null;
   const [phase, setPhase] = useState<MissionPhase>("detail");
   const [verificationStatus, setVerificationStatus] = useState<string | null>(null);
   const [checkingVerification, setCheckingVerification] = useState(false);
@@ -135,7 +142,7 @@ export default function MissionDetailScreen() {
   }, [missionId, vehicleType]);
 
   if (!mission) {
-    const awaitingMission = loading || (canReadMission && (missionQuery.isFetching || (missionQuery.isPending && !missionReadUnavailable)));
+    const awaitingMission = loading || checkingMission;
     const showRetry = canReadMission && missionReadUnavailable && !missionQuery.isFetching;
     return (
       <ScreenContainer edges={["top", "bottom", "left", "right"]} className="items-center justify-center px-6">
@@ -146,7 +153,7 @@ export default function MissionDetailScreen() {
           <TouchableOpacity
             accessibilityRole="button"
             className="min-h-11 justify-center px-4"
-            onPress={() => void missionQuery.refetch({ cancelRefetch: false })}
+            onPress={refreshMission}
           >
             <Text className="text-primary font-semibold">Retry Mission Data</Text>
           </TouchableOpacity>
@@ -223,7 +230,7 @@ export default function MissionDetailScreen() {
               accessibilityRole="button"
               disabled={missionQuery.isFetching}
               className="min-h-11 justify-center self-start mt-3"
-              onPress={() => void missionQuery.refetch()}
+              onPress={refreshMission}
             >
               <Text className="text-primary font-semibold">{missionQuery.isFetching ? "Refreshing…" : "Retry Mission Data"}</Text>
             </TouchableOpacity>
