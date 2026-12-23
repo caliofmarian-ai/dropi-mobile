@@ -34,11 +34,11 @@ export default function MerchantOrderDetailScreen() {
   const order = orderQuery.data;
   const unavailable = orderQuery.isError || orderQuery.isPaused;
   const showOrderFeedback = canReadOrder && (unavailable || orderQuery.isPending);
-  const hasMerchantOrder = canReadOrder && orderQuery.isSuccess && !unavailable &&
+  const canReadTimeline = canReadOrder && orderQuery.isSuccess && !unavailable &&
     user?.dropiRole === "merchant" && order?.merchantId === viewerId;
   const timelineQuery = trpc.operations.myOrderTimeline.useQuery(
     { orderId, viewerId },
-    { enabled: hasMerchantOrder },
+    { enabled: canReadTimeline },
   );
 
   const { refetch: refetchOrder } = orderQuery;
@@ -46,9 +46,9 @@ export default function MerchantOrderDetailScreen() {
   const refreshOrder = useCallback(async () => {
     await Promise.all([
       refetchOrder({ cancelRefetch: false }),
-      hasMerchantOrder ? refetchTimeline({ cancelRefetch: false }) : undefined,
+      canReadTimeline ? refetchTimeline({ cancelRefetch: false }) : undefined,
     ]);
-  }, [refetchOrder, refetchTimeline, hasMerchantOrder]);
+  }, [refetchOrder, refetchTimeline, canReadTimeline]);
   const transitionOrder = trpc.operations.transitionOrder.useMutation({ onSuccess: refreshOrder });
 
   useRefreshOnForeground(canReadOrder, refreshOrder);
@@ -76,10 +76,10 @@ export default function MerchantOrderDetailScreen() {
   const isClosed = currentStatus === "completed" || currentStatus === "cancelled";
   const stops = formatMarketplaceOrderStops(order);
   const checkingTransport = orderQuery.isFetching;
-  const canOpenTracking = hasMerchantOrder && !loading && !!token && user?.channel === "C1"
-    && !isDemo && !isPhantom && !checkingTransport && currentStatus === "in_execution";
   const assignment = checkingTransport ? null : order.transportAssignment;
   const modeInfo = assignment ? DELIVERY_MODE_INFO[assignment.deliveryMode] : null;
+  const canOpenTracking = canReadTimeline && !loading && !!token && user?.channel === "C1"
+    && !isDemo && !isPhantom && !checkingTransport && currentStatus === "in_execution";
 
   const handleValidateOrder = async () => {
     try {
@@ -165,7 +165,7 @@ export default function MerchantOrderDetailScreen() {
           )}
         </View>
 
-        {hasMerchantOrder && (
+        {canReadTimeline && (
           <MarketplaceOrderHistory
             events={timelineQuery.isSuccess && !timelineQuery.isPaused ? timelineQuery.data.events : undefined}
             loading={!timelineQuery.isPaused && (timelineQuery.isPending || timelineQuery.isFetching)}

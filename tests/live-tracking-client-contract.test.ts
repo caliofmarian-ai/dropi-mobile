@@ -283,8 +283,8 @@ describe("live-tracking client wiring", () => {
 
   it("opens the merchant's active Marketplace order in the existing authenticated tracker", () => {
     const screen = source("app/merchant-order/[id].tsx");
-    expect(screen).toMatch(/hasMerchantOrder = canReadOrder && orderQuery\.isSuccess && !unavailable &&\s*user\?\.dropiRole === "merchant" && order\?\.merchantId === viewerId/);
-    expect(screen).toMatch(/canOpenTracking = hasMerchantOrder && !loading && !!token && user\?\.channel === "C1"\s*&& !isDemo && !isPhantom && !checkingTransport && currentStatus === "in_execution"/);
+    expect(screen).toMatch(/canReadTimeline = canReadOrder && orderQuery\.isSuccess && !unavailable &&\s*user\?\.dropiRole === "merchant" && order\?\.merchantId === viewerId/);
+    expect(screen).toMatch(/canOpenTracking = canReadTimeline && !loading && !!token && user\?\.channel === "C1"\s*&& !isDemo && !isPhantom && !checkingTransport && currentStatus === "in_execution"/);
     expect(screen).toMatch(/\{canOpenTracking && \([\s\S]*?accessibilityRole="button"[\s\S]*?pathname: "\/pilot\/live-tracking",\s*params: \{ deliveryId: String\(order\.id\), target: "order" \}[\s\S]*?Open live tracking/);
   });
 
