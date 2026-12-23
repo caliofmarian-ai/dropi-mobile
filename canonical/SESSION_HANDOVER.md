@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Check saved Community Offer photos before approval (#364)
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, approval now checks that the saved photo bytes can be opened by the existing preview renderer. An unreadable photo leaves the offer pending and displays a correction in the existing Android moderator screen. The check runs before saving the decision or its audit. Physical Android acceptance is pending.
+
 ## 2026-12-22 — Limit the Community Offer expiry calendar to dates the server accepts (#362)
 
 In **Shop → P2P → Community offer**, the expiry calendar disables future days whose local end-of-day time would exceed the stored expiry limit. Month navigation stops at the last month containing a selectable date. The draft asks for an earlier day if its selected expiry is outside the range. Server validation still handles older clients. Include this client change in the next grouped APK. Physical Android acceptance is pending.
