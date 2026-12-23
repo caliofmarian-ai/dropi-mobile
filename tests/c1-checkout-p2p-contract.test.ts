@@ -961,3 +961,23 @@ test("address-book GPS capture belongs to the current draft and needs a separate
   assert.match(editor, /stopLocationCapture\(\);[\s\S]*?address, location: null, capturedLocation: null/);
   assert.match(editor, /openDraft\(null\)/);
 });
+
+test("P2P receipt checks distinguish a denied account from a retryable failure", () => {
+  const screen = readFileSync("app/p2p.tsx", "utf8");
+  const checks = [
+    { start: "checkPreviousOfferSubmission", end: "submitOffer", retry: "Try Check previous submission again." },
+    { start: "checkParcelReceipt", end: "submitParcel", retry: "Try Check parcel submission again." },
+  ];
+  for (const { start, end, retry } of checks) {
+    const handler = screen.slice(
+      screen.indexOf(`async function ${start}(`),
+      screen.indexOf(`async function ${end}(`),
+    );
+    const failure = handler.slice(handler.lastIndexOf("} catch"), handler.lastIndexOf("} finally"));
+    assert.match(failure, /if \(!isCurrent\(\)\) return;/);
+    assert.match(failure, /code === "FORBIDDEN" \|\| code === "UNAUTHORIZED"[\s\S]*?return Alert.alert\("Receipt check denied", P2P_RECEIPT_ACCESS_MESSAGE\)/);
+    assert.ok(failure.indexOf(retry) > failure.indexOf("Receipt check denied"));
+    assert.doesNotMatch(failure, /finishMarketplaceSubmissionAttempt|setStoredParcelCheckToken|setCanCheckOfferSubmission|setUnconfirmedParcel|resetOfferForm|\.mutate/);
+  }
+  assert.match(screen, /P2P_RECEIPT_ACCESS_MESSAGE = "Use the same active Channel 1 customer account to check this receipt\. Your saved reference is kept\."/);
+});

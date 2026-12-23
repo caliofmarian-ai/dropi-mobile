@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Explain confirmed access denials when checking P2P receipts (#362, #364)
+
+In **Shop → P2P**, **Check parcel submission** and **Check previous submission** now explain when the current account cannot check the receipt. The draft and the saved attempt stay available for the same eligible account. Temporary errors continue to offer a retry. Include this change in the next grouped APK. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Recheck the account before cancelling a private parcel (#362)
 
 In **Shop → P2P → My private parcels**, the cancellation transaction checks that the current account is still an active Channel 1 customer before changing the request. An ineligible account leaves the request and its audit unchanged. An eligible owner can retry a saved cancellation. The retained APK uses its existing generic cancellation failure. The more specific denial label in main remains queued for the grouped APK. Physical Android acceptance is pending.

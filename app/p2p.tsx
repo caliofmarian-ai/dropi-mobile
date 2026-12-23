@@ -90,6 +90,7 @@ type ParcelHistoryAddress = ParcelAddresses & {
   pickupLocation?: PrivateParcelLocation | null;
   deliveryLocation?: PrivateParcelLocation | null;
 };
+const P2P_RECEIPT_ACCESS_MESSAGE = "Use the same active Channel 1 customer account to check this receipt. Your saved reference is kept.";
 const PARCEL_WEIGHT_GUIDANCE = `Enter 1 to ${PRIVATE_PARCEL_MAX_WEIGHT_GRAMS} grams using digits only.`;
 const EMPTY_PARCEL_ADDRESSES: ParcelAddresses = { pickupAddress: "", deliveryAddress: "" };
 const PARCEL_ADDRESS_REUSE_OPTIONS = [
@@ -751,8 +752,13 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         { text: "OK" },
         offerHistoryAction(saved.listingId),
       ]);
-    } catch {
-      if (isCurrent()) Alert.alert("Submission check unavailable", "Try Check previous submission again.");
+    } catch (error) {
+      if (!isCurrent()) return;
+      const code = error instanceof TRPCClientError ? error.data?.code : undefined;
+      if (code === "FORBIDDEN" || code === "UNAUTHORIZED") {
+        return Alert.alert("Receipt check denied", P2P_RECEIPT_ACCESS_MESSAGE);
+      }
+      Alert.alert("Submission check unavailable", "Try Check previous submission again.");
     } finally {
       offerSubmission.current = false;
       setIsCheckingOfferSubmission(false);
@@ -1006,8 +1012,13 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       Alert.alert("Private parcel submission found",
         `Request ${requestUid}. Status: ${PARCEL_STATUS_LABELS[status] ?? "Status unavailable"}.`,
         [{ text: "OK" }, parcelHistoryAction({ requestId, requestUid })]);
-    } catch {
-      if (isCurrent()) Alert.alert("Parcel receipt unavailable", "Try Check parcel submission again.");
+    } catch (error) {
+      if (!isCurrent()) return;
+      const code = error instanceof TRPCClientError ? error.data?.code : undefined;
+      if (code === "FORBIDDEN" || code === "UNAUTHORIZED") {
+        return Alert.alert("Receipt check denied", P2P_RECEIPT_ACCESS_MESSAGE);
+      }
+      Alert.alert("Parcel receipt unavailable", "Try Check parcel submission again.");
     } finally {
       parcelReceiptInFlight.current = false;
       if (accountScreenActive.current) setCheckingParcelReceipt(false);
