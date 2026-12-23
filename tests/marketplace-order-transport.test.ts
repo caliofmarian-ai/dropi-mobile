@@ -402,6 +402,18 @@ describe("Marketplace order transport authority", () => {
     }
   });
 
+  it("hides the previous vehicle in both order details while the assignment is checked", () => {
+    const customer = readFileSync("app/order/[id].tsx", "utf8");
+    const merchant = readFileSync("app/merchant-order/[id].tsx", "utf8");
+    for (const screen of [customer, merchant]) {
+      expect(screen).toMatch(/const checkingTransport = orderQuery\.isFetching;\s*const assignment = checkingTransport \? null : order\.transportAssignment;/);
+      expect(screen).toMatch(/\{checkingTransport \? \([\s\S]*?accessibilityLiveRegion="polite"[\s\S]*?Checking transport assignment…[\s\S]*?\) : assignment && modeInfo \? \(/);
+    }
+    expect(customer).toContain("getActiveDeliveryMessage(assignment?.vehicleType)");
+    expect(customer).toContain('{!checkingTransport && order.status === "fallback"');
+    expect(merchant).toContain('assignment?.deliveryMode === "drone"');
+  });
+
   it("refreshes recorded assignments and customer evidence without reopening order details", () => {
     const customer = readFileSync("app/order/[id].tsx", "utf8");
     const merchant = readFileSync("app/merchant-order/[id].tsx", "utf8");
