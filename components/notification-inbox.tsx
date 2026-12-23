@@ -82,6 +82,7 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
   const router = useRouter();
   const utils = trpc.useUtils();
   const [expandedNotificationId, setExpandedNotificationId] = useState<number | null>(null);
+  const [checkingReadAll, setCheckingReadAll] = useState(false);
   const feed = trpc.notifications.getNotifications.useInfiniteQuery({ viewerId, limit: 50 }, {
     ...readOptions,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
@@ -114,17 +115,33 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
   const readMessageUnavailable = markAsRead.error?.data?.code === "NOT_FOUND"
     && markAsRead.variables?.viewerId === viewerId;
   const markAllAsRead = trpc.notifications.markAllAsRead.useMutation({ onSuccess: refreshReadStatus });
-  const updating = markAsRead.isPending || markAllAsRead.isPending;
+  const updating = markAsRead.isPending || markAllAsRead.isPending || checkingReadAll;
   const unavailable = !feed.isFetchNextPageError && (feed.isError || feed.isPaused);
   // Keep the current messages visible while a read-status write refreshes them.
   const syncingReadStatus = markAllAsRead.isPending || (expandedNotificationId !== null && markAsRead.isPending);
-  const loadingInbox = !feed.isPaused && (feed.isPending || (feed.isRefetching && !syncingReadStatus));
+  const loadingInbox = !feed.isPaused && (feed.isPending || (feed.isRefetching && !syncingReadStatus && !checkingReadAll));
   const notifications = !unavailable && !loadingInbox
     ? feed.data?.pages.flatMap((page) => page.notifications) ?? []
     : [];
   const unreadCount = unread.isSuccess && !unread.isPaused ? unread.data.count : null;
   const hasUnread = (unreadCount ?? 0) > 0 || notifications.some(({ isRead }) => !isRead);
   const unreadCountUnavailable = unread.isError || unread.isPaused;
+
+  async function checkReadAllStatus() {
+    if (updating || feed.isFetching || unread.isFetching) return;
+    setCheckingReadAll(true);
+    try {
+      const [inboxResult, countResult] = await Promise.all([
+        refetchFeed({ cancelRefetch: false }),
+        refetchUnread({ cancelRefetch: false }),
+      ]);
+      if (inboxResult.isSuccess && !inboxResult.isPaused && countResult.isSuccess && !countResult.isPaused) {
+        markAllAsRead.reset();
+      }
+    } finally {
+      setCheckingReadAll(false);
+    }
+  }
 
   const renderNotification = ({ item }: { item: InboxNotification }) => {
     const categoryInfo = CATEGORY_ICONS[item.category] || CATEGORY_ICONS.general;
@@ -290,9 +307,20 @@ function AccountNotificationInbox({ viewerId, role, showBack }: { viewerId: numb
         </Text>
       )}
       {markAllAsRead.isError && (
-        <Text accessibilityLiveRegion="polite" className="px-4 py-2 text-sm text-muted">
-          Read status could not be updated. Try again.
-        </Text>
+        <View className="flex-row flex-wrap items-center justify-between gap-x-3 px-4">
+          <Text accessibilityLiveRegion="polite" className="py-2 text-sm text-muted">
+            {checkingReadAll ? "Checking unread status…" : "Read all could not be confirmed."}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ busy: checkingReadAll, disabled: updating || feed.isFetching || unread.isFetching }}
+            disabled={updating || feed.isFetching || unread.isFetching}
+            onPress={() => void checkReadAllStatus()}
+            className="min-h-11 justify-center"
+          >
+            <Text className="text-sm font-semibold text-primary">Check unread status</Text>
+          </Pressable>
+        </View>
       )}
       <FlatList
         data={notifications}

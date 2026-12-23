@@ -145,6 +145,20 @@ describe("Notification unread count recovery", () => {
   });
 });
 
+describe("Notification Read all verification", () => {
+  it("rechecks the inbox and unread total after an uncertain Read all response without issuing a new write", () => {
+    const inbox = source("components/notification-inbox.tsx");
+    const verify = inbox.slice(inbox.indexOf("async function checkReadAllStatus()"), inbox.indexOf("const renderNotification"));
+    expect(verify).toMatch(/setCheckingReadAll\(true\)[\s\S]*?refetchFeed\(\{ cancelRefetch: false \}\)[\s\S]*?refetchUnread\(\{ cancelRefetch: false \}\)/);
+    expect(verify).toMatch(/if \(inboxResult\.isSuccess && !inboxResult\.isPaused && countResult\.isSuccess && !countResult\.isPaused\) \{\s*markAllAsRead\.reset\(\)/);
+    expect(verify).not.toContain(".mutate");
+    expect(verify).not.toContain("setExpandedNotificationId");
+    expect(verify).toMatch(/finally \{\s*setCheckingReadAll\(false\)/);
+    expect(inbox).toMatch(/\{markAllAsRead\.isError && \([\s\S]*?Read all could not be confirmed\.[\s\S]*?onPress=\{\(\) => void checkReadAllStatus\(\)\}[\s\S]*?Check unread status/);
+    expect(inbox).toContain("feed.isRefetching && !syncingReadStatus && !checkingReadAll");
+  });
+});
+
 describe("Notification read-status retry", () => {
   it("refreshes the same inbox when a message is no longer available", () => {
     const inbox = source("components/notification-inbox.tsx");
