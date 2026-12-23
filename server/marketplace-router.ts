@@ -985,8 +985,24 @@ export const productRouter = router({
 
       const moderator = ctx.user!;
       return db.transaction(async (tx) => {
-        const [product] = await tx.select().from(products).where(eq(products.id, input.productId)).for("update");
-        if (!product) throw new Error("Product not found");
+        let approvalStoreId: number | undefined;
+        let approvalStore: typeof stores.$inferSelect | undefined;
+        if (input.action === "approve") {
+          const [target] = await tx.select({ storeId: products.storeId }).from(products)
+            .where(eq(products.id, input.productId)).limit(1);
+          if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Product no longer available. Refresh the review queue." });
+
+          // Match Store Setup's store-before-product lock order. This locking
+          // read uses current store data even if the lookup saw an older snapshot.
+          approvalStoreId = target.storeId;
+          [approvalStore] = await tx.select().from(stores).where(eq(stores.id, approvalStoreId)).for("update");
+        }
+
+        const [product] = await tx.select().from(products).where(and(
+          eq(products.id, input.productId),
+          approvalStoreId === undefined ? undefined : eq(products.storeId, approvalStoreId),
+        )).for("update");
+        if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "Product no longer available. Refresh the review queue." });
         const requiresPendingReview = input.action === "approve" ||
           input.expectedStatus !== undefined || input.expectedRevision !== undefined;
         if (requiresPendingReview && product.status !== "pending_review") {
@@ -1002,12 +1018,16 @@ export const productRouter = router({
         }
 
         if (input.action === "approve") {
-          const [store] = await tx.select().from(stores).where(eq(stores.id, product.storeId)).limit(1);
-          if (!store || store.status !== "active") throw new Error("Product store must be active before approval");
+          const store = approvalStore;
+          if (!store || store.status !== "active") {
+            throw new TRPCError({ code: "CONFLICT", message: "The store is no longer active. Refresh the review queue before approving this product." });
+          }
           if (store.type !== "internal") {
             throw new TRPCError({ code: "BAD_REQUEST", message: INTERNAL_CATALOGUE_REQUIRED });
           }
-          if (!sameMarketplaceZone(product.zone, store.zone)) throw new Error("Product zone no longer matches its store zone");
+          if (!sameMarketplaceZone(product.zone, store.zone)) {
+            throw new TRPCError({ code: "CONFLICT", message: "The product no longer matches the store's zone. Refresh the review queue." });
+          }
           const [rejCount] = await tx.select({ count: sql<number>`count(*)` }).from(products)
             .where(and(eq(products.storeId, store.id), eq(products.status, "rejected")));
           const policyCheck = moderateProduct({
