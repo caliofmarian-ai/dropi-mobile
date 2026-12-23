@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Browse pages of approved Community Offers (#364, #71)
+
+In **Marketplace → Community offers**, **Next offers** and **Previous offers** browse the current operating zone using the existing public listing count and its ten-offer pages. An empty later page still offers a way back. The open details panel continues to check the selected offer individually. Include this change in the next grouped APK. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Recheck the inbox after an uncertain Read all response (#103)
 
 In **Notifications**, **Check unread status** reads the signed-in inbox and unread total after a failed **Read all** response. The warning clears when both reads succeed and the list displays the resulting read states. This action issues no notification write. Include it in the next grouped APK. Physical Android acceptance is pending.
