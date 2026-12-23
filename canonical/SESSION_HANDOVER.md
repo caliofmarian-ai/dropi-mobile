@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Explain checkout address corrections (#103, #71)
+
+In **Cart → Place order**, a missing or too-long delivery address returns field-specific feedback before checkout reads or changes order data. Both checkout endpoints keep the existing 3–1,000 character limit after trimming. The retained Android APK displays the message and retains the cart. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Show the store contact phone limit before saving (#71)
 
 In **Store → Store Setup**, a contact phone longer than 20 characters after trimming returns a correction before a store is created or edited. The existing Android form preserves the entered details. A blank update clears the number, and an omitted number leaves it unchanged. Physical Android acceptance is pending.

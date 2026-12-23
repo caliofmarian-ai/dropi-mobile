@@ -106,6 +106,14 @@ export async function createMarketplaceOrder(input: {
 }> {
   assertMarketplaceCheckoutCustomer(input.actor);
 
+  const deliveryAddress = input.deliveryAddress.trim();
+  if (deliveryAddress.length < 3) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Enter the delivery address before placing the order." });
+  }
+  if (deliveryAddress.length > 1000) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Shorten the delivery address to 1,000 characters or fewer." });
+  }
+
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");
 
@@ -127,7 +135,6 @@ export async function createMarketplaceOrder(input: {
   const normalizedItems = Array.from(quantityByProduct, ([productId, quantity]) => ({ productId, quantity }));
   const productIds = [...quantityByProduct.keys()];
   const requestedZone = normalizeMarketplaceZone(input.zone);
-  const deliveryAddress = input.deliveryAddress.trim();
   const attempt = input.checkoutAttemptId;
   const orderUid = attempt ? marketplaceCheckoutOrderUid(input.actor.id, attempt) : randomUUID();
   const checkoutFingerprint = attempt ? createHash("sha256").update(JSON.stringify([

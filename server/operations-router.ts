@@ -136,7 +136,7 @@ const marketplaceCheckoutInput = z.object({
       currency: z.string().trim().length(3).toUpperCase(),
     }).optional(),
   })).min(1),
-  deliveryAddress: z.string().trim().min(3).max(1000),
+  deliveryAddress: z.string(),
   zone: z.string().trim().min(1).max(100),
 });
 
