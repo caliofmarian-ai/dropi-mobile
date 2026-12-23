@@ -191,7 +191,9 @@ export function moderateProduct(
   }
 
   // Rule 5: Image requirement (for submission, not draft)
-  if (!product.images || product.images.length === 0) {
+  const hasImage = Array.isArray(product.images)
+    && product.images.some((image) => typeof image === "string" && image.trim().length > 0);
+  if (!hasImage) {
     violations.push({
       rule: "NO_IMAGES",
       severity: "warning",
@@ -248,7 +250,7 @@ export function moderateProduct(
   } else if (
     storeContext.trustScore >= 80 &&
     storeContext.previousRejections === 0 &&
-    product.images && product.images.length > 0
+    hasImage
   ) {
     // Trusted merchant, no violations, has images = auto-approve
     autoAction = "approve";

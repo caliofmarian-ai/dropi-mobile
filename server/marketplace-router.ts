@@ -1059,6 +1059,10 @@ export const productRouter = router({
           if (policyCheck.violations.some((violation) => violation.severity === "critical")) {
             throw new Error(formatViolationsForNote(policyCheck));
           }
+          const missingImage = policyCheck.violations.find((violation) => violation.rule === "NO_IMAGES");
+          if (missingImage) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: missingImage.message });
+          }
         }
 
         const newStatus = input.action === "approve" ? "approved" : "rejected";
