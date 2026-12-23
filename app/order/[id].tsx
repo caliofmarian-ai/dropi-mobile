@@ -287,6 +287,7 @@ export default function OrderDetailScreen() {
         <MarketplaceOrderHistory
           events={auditEvents}
           loading={!timelineQuery.isPaused && (timelineQuery.isPending || timelineQuery.isFetching)}
+          checkedAt={timelineQuery.dataUpdatedAt}
           onRetry={() => { void timelineQuery.refetch(); }}
         />
 

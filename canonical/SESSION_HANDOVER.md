@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Show verified order history only after its refresh (#103)
+
+The customer and merchant **Order details → Verified History** panel shows a loading state during refresh, then the latest verified events or the confirmed empty state. A successful response displays its device-local check time separately from the times recorded on each event. Failed reads keep the existing retry. Include the display in the next grouped APK. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Open Live Tracking from a merchant Marketplace order (#396)
 
 In **Merchant → Order details → Delivery mode**, **Open live tracking** opens the existing authenticated tracking view for the merchant's in-progress Marketplace order. The link waits for the current order read and uses the order's saved ID. Tracking still uses server-authorized participant access. No new position data or transport assignment is introduced. Include this change in the next grouped APK. Physical Android acceptance is pending.
