@@ -184,6 +184,8 @@ function ProductCard({ product, onPress }: { product: MarketplaceProduct; onPres
   );
 }
 
+const COMMUNITY_PAGE_SIZE = 10;
+
 export default function MarketplaceScreen() {
   const colors = useColors();
   const router = useRouter();
@@ -191,6 +193,7 @@ export default function MarketplaceScreen() {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [offerSelection, setOfferSelection] = useState<{ id: number; zone: string; viewerId: number } | null>(null);
   const [offerClock, setOfferClock] = useState(Date.now);
+  const [offerPage, setOfferPage] = useState<{ zone: string; viewerId: number | undefined; offset: number } | null>(null);
   const zone = user?.zone?.trim() || "";
   const viewerId = user?.id;
 
@@ -198,8 +201,9 @@ export default function MarketplaceScreen() {
     { zone, category: selectedCategory || undefined, limit: 50, offset: 0 },
     { enabled: Boolean(zone) },
   );
+  const communityOffset = offerPage?.zone === zone && offerPage.viewerId === viewerId ? offerPage.offset : 0;
   const communityQuery = trpc.p2p.publicCommunityOffers.useQuery(
-    { zone, limit: 10, offset: 0 },
+    { zone, limit: COMMUNITY_PAGE_SIZE, offset: communityOffset },
     { enabled: Boolean(zone) },
   );
   const { refetch: refetchCommunityOffers } = communityQuery;
@@ -213,6 +217,8 @@ export default function MarketplaceScreen() {
   const { refetch: refetchOfferDetail } = offerDetailQuery;
   const communityUnavailable = communityQuery.isError || communityQuery.isPaused;
   const communityRefreshing = communityQuery.isFetching;
+  const hasNextCommunityPage = communityQuery.isSuccess && !communityUnavailable && !communityRefreshing
+    && communityOffset + COMMUNITY_PAGE_SIZE < communityQuery.data.total;
   const offerDetailUnavailable = offerDetailQuery.isError || offerDetailQuery.isPaused;
 
   const productsUnavailable = productsQuery.isError || productsQuery.isPaused;
@@ -332,6 +338,25 @@ export default function MarketplaceScreen() {
               ListHeaderComponent={(
                 <View style={{ marginBottom: 14 }}>
                   <Text accessibilityRole="header" style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, marginBottom: 8 }}>Community offers</Text>
+                  {(communityOffset > 0 || hasNextCommunityPage) && (
+                    <View className="mb-2 flex-row flex-wrap items-center gap-x-3">
+                      {communityOffset > 0 && (
+                        <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center"
+                          onPress={() => setOfferPage({ zone, viewerId, offset: communityOffset - COMMUNITY_PAGE_SIZE })}>
+                          <Text className="font-semibold text-primary">Previous offers</Text>
+                        </TouchableOpacity>
+                      )}
+                      <Text accessibilityLiveRegion="polite" className="text-sm text-muted">
+                        Page {communityOffset / COMMUNITY_PAGE_SIZE + 1}
+                      </Text>
+                      {hasNextCommunityPage && (
+                        <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center"
+                          onPress={() => setOfferPage({ zone, viewerId, offset: communityOffset + COMMUNITY_PAGE_SIZE })}>
+                          <Text className="font-semibold text-primary">Next offers</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  )}
                   {communityUnavailable ? (
                     <View className="bg-surface border border-border rounded-xl px-3 py-2">
                       <Text accessibilityLiveRegion="polite" className="text-sm text-muted">Community offers could not be loaded.</Text>
@@ -350,7 +375,9 @@ export default function MarketplaceScreen() {
                   ) : communityQuery.isPending || communityRefreshing ? (
                     <ActivityIndicator accessibilityLabel="Loading community offers" color={colors.primary} />
                   ) : communityOffers.length === 0 ? (
-                    <Text className="text-sm text-muted">No current community offers to show.</Text>
+                    <Text className="text-sm text-muted">
+                      {communityOffset === 0 ? "No current community offers to show." : "No current offers on this page."}
+                    </Text>
                   ) : null}
                   {!communityRefreshing && communityOffers.map((offer) => (
                     <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 0.5, borderColor: colors.border }}>

@@ -290,6 +290,17 @@ test("Marketplace and food declarations show the stored offer expiry as local da
   assert.match(file, /communityOffers\.map[\s\S]*?communityOfferExpiryLabel\(offer\.expiresAt\)/);
 });
 
+test("the public Marketplace browses community offer pages using the current account and zone", () => {
+  const file = source("app/(tabs)/marketplace.tsx");
+  assert.match(file, /const COMMUNITY_PAGE_SIZE = 10/);
+  assert.match(file, /communityOffset = offerPage\?\.zone === zone && offerPage\.viewerId === viewerId \? offerPage\.offset : 0/);
+  assert.match(file, /communityQuery = trpc\.p2p\.publicCommunityOffers\.useQuery\(\s*\{ zone, limit: COMMUNITY_PAGE_SIZE, offset: communityOffset \}/);
+  assert.match(file, /hasNextCommunityPage = communityQuery\.isSuccess && !communityUnavailable && !communityRefreshing\s*&& communityOffset \+ COMMUNITY_PAGE_SIZE < communityQuery\.data\.total/);
+  assert.match(file, /communityOffset > 0 && \([\s\S]*?setOfferPage\(\{ zone, viewerId, offset: communityOffset - COMMUNITY_PAGE_SIZE \}\)[\s\S]*?Previous offers/);
+  assert.match(file, /hasNextCommunityPage && \([\s\S]*?setOfferPage\(\{ zone, viewerId, offset: communityOffset \+ COMMUNITY_PAGE_SIZE \}\)[\s\S]*?Next offers/);
+  assert.match(file, /communityOffers\.length === 0[\s\S]*?communityOffset === 0 \? "No current community offers to show\." : "No current offers on this page\."/);
+});
+
 test("cached community offers expire at the stored instant and the next boundary stays current", () => {
   const now = Date.parse("2026-11-30T13:00:00Z");
   const long = { id: 1, expiresAt: new Date(now + 1000) };
