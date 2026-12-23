@@ -25,6 +25,19 @@ export const COMMUNITY_OFFER_PHOTO_CONTENT_TYPE = "image/webp";
 
 export { renderMarketplacePhoto as renderCommunityOfferPhoto } from "./marketplace-photo";
 
+export function decodeStoredCommunityOfferPhoto({ byteLength, dataBase64 }: {
+  byteLength: number;
+  dataBase64: string;
+}): Buffer | null {
+  if (byteLength <= 0 || byteLength > MARKETPLACE_MAX_IMAGE_BYTES ||
+      dataBase64.length > 4 * Math.ceil(byteLength / 3)) {
+    return null;
+  }
+
+  const buffer = Buffer.from(dataBase64, "base64");
+  return buffer.length === byteLength ? buffer : null;
+}
+
 export function registerP2pMediaRoutes(app: Express): void {
   app.get("/api/p2p-media/:mediaUid", async (req: Request, res: Response) => {
     // A public offer can close before its expiry. Every new photo request must
@@ -90,13 +103,8 @@ export function registerP2pMediaRoutes(app: Express): void {
         }
       }
 
-      if (row.byteLength <= 0 || row.byteLength > MARKETPLACE_MAX_IMAGE_BYTES ||
-          row.dataBase64.length > 4 * Math.ceil(row.byteLength / 3)) {
-        res.status(500).json({ error: "Stored media integrity mismatch" });
-        return;
-      }
-      const buffer = Buffer.from(row.dataBase64, "base64");
-      if (buffer.length !== row.byteLength) {
+      const buffer = decodeStoredCommunityOfferPhoto(row);
+      if (!buffer) {
         res.status(500).json({ error: "Stored media integrity mismatch" });
         return;
       }

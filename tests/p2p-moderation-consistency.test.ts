@@ -18,6 +18,8 @@ vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockRes
 
 const mediaUid = "1f682440-0c44-4e56-a15b-9fd636071741";
 const photoPath = `/api/p2p-media/${mediaUid}`;
+const dataBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQmPYBAAJoAZ/uQxFeAAAAAElFTkSuQmCC";
+const byteLength = Buffer.from(dataBase64, "base64").length;
 
 const listing = {
   id: 11,
@@ -59,7 +61,7 @@ function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSaf
   const auditValues = vi.fn().mockResolvedValue(undefined);
   const approvalRead = vi.fn(async () => [{ id: row.id }]);
   const listingLock = vi.fn(async (_mode: string) => [row]);
-  const photoLock = vi.fn(async (_mode: string) => Array.from({ length: photoCount }, (_, id) => ({ id })));
+  const photoLock = vi.fn(async (_mode: string) => Array.from({ length: photoCount }, () => ({ byteLength, dataBase64 })));
   const photoFilter = vi.fn((_condition: SQL) => ({ for: photoLock }));
   const tx = {
     update: () => ({ set }),
@@ -146,6 +148,22 @@ describe("Community Offer moderation consistency", () => {
     expect(query.params).toEqual([11, 55, mediaUid, 0, MARKETPLACE_MAX_IMAGE_BYTES]);
     expect(where.insert).toHaveBeenCalledOnce();
     expect(where.insert).toHaveBeenCalledWith(auditLogs);
+  });
+
+  it("blocks approval before writing if a stored photo cannot be decoded for display", async () => {
+    const where = mockListingStore();
+    const unreadable = Buffer.from("Not a photo");
+    where.photoLock.mockResolvedValueOnce([{
+      byteLength: unreadable.length,
+      dataBase64: unreadable.toString("base64"),
+    }]);
+
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "A saved item photo could not be opened. Check the photos before approving this Community Offer.",
+    });
+    expect(where).not.toHaveBeenCalled();
+    expect(where.insert).not.toHaveBeenCalled();
   });
 
   it("allows rejection when the offer lacks a governed photo", async () => {

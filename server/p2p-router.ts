@@ -38,7 +38,12 @@ import {
   normalizeP2pCommunityOffer,
   privateParcelLocationSchema,
 } from "./p2p-policy";
-import { COMMUNITY_OFFER_PHOTO_CONTENT_TYPE, p2pMediaPath, renderCommunityOfferPhoto } from "./p2p-media";
+import {
+  COMMUNITY_OFFER_PHOTO_CONTENT_TYPE,
+  decodeStoredCommunityOfferPhoto,
+  p2pMediaPath,
+  renderCommunityOfferPhoto,
+} from "./p2p-media";
 import { communityFoodDisclosure, readCommunityFoodAcknowledgement, saveCommunityFoodAcknowledgement } from "./community-food-acknowledgement";
 
 const communityFoodAcknowledgementTargetSchema = z.object({
@@ -806,7 +811,10 @@ export const p2pRouter = router({
           const photoIds = publicCommunityOfferPhotoUris(listing.imageUrls, "")
             .map((path) => path.slice("/api/p2p-media/".length));
           const photos = photoIds.length > 0
-            ? await tx.select({ id: p2pListingMedia.id }).from(p2pListingMedia).where(and(
+            ? await tx.select({
+                byteLength: p2pListingMedia.byteLength,
+                dataBase64: p2pListingMedia.dataBase64,
+              }).from(p2pListingMedia).where(and(
                 eq(p2pListingMedia.listingId, listing.id),
                 eq(p2pListingMedia.ownerId, listing.ownerId),
                 inArray(p2pListingMedia.mediaUid, photoIds),
@@ -819,6 +827,20 @@ export const p2pRouter = router({
               code: "BAD_REQUEST",
               message: "The item photos are missing from this offer. Ask the seller to submit the offer again with the photos attached.",
             });
+          }
+          // Check the locked bytes with the same renderer used to display the photos.
+          for (const photo of photos) {
+            try {
+              const buffer = decodeStoredCommunityOfferPhoto(photo);
+              if (!buffer) throw new Error("Stored media integrity mismatch");
+              await renderCommunityOfferPhoto(buffer);
+            } catch (cause) {
+              throw new TRPCError({
+                code: "BAD_REQUEST",
+                message: "A saved item photo could not be opened. Check the photos before approving this Community Offer.",
+                cause,
+              });
+            }
           }
         }
 

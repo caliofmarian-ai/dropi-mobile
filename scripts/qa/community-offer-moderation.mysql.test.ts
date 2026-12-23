@@ -101,6 +101,29 @@ it("requires the offer photos and records each moderation decision together with
   await db.update(p2pCommunityListings).set({ fixedPrice: "12.35", currency: "EUR" })
     .where(eq(p2pCommunityListings.id, candidate.id));
 
+  const validLength = Buffer.from(dataBase64, "base64").length;
+  const unreadable = Buffer.from("Not a photo");
+  try {
+    for (const damagedPhoto of [
+      { byteLength: validLength + 1, dataBase64 },
+      { byteLength: unreadable.length, dataBase64: unreadable.toString("base64") },
+    ]) {
+      await db.update(p2pListingMedia).set(damagedPhoto).where(eq(p2pListingMedia.mediaUid, photoId));
+      await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: expect.stringContaining("saved item photo could not be opened"),
+      });
+      expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
+        expect.objectContaining({ id: candidate.id, status: "pending_review", moderatedAt: null }),
+      );
+      expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+      expect(await readDecisionAudits()).toHaveLength(0);
+    }
+  } finally {
+    await db.update(p2pListingMedia).set({ byteLength: validLength, dataBase64 })
+      .where(eq(p2pListingMedia.mediaUid, photoId));
+  }
+
   const startTransaction = db.transaction.bind(db);
   const withdrawPhotoBeforeDecision = vi.spyOn(db, "transaction").mockImplementationOnce(async (callback, config) => {
     await db.update(p2pListingMedia).set({ listingId: source.id }).where(eq(p2pListingMedia.mediaUid, photoId));
