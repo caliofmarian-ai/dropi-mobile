@@ -233,16 +233,20 @@ describe("B2B delivery mode display", () => {
     await expect(missionReader(12).myPilotMissionById({ id: 7 })).resolves.toBeNull();
   });
 
-  it("offers a retry without exposing cached mission controls after an unavailable read", () => {
+  it("checks fresh mission data on open and foreground return before exposing controls", () => {
     const mission = readFileSync("app/mission/[id].tsx", "utf8");
     const fallback = mission.slice(mission.indexOf("if (!mission)"), mission.indexOf("const syncStatusToServer"));
     expect(mission).toContain("missionReadUnavailable = missionQuery.isError || missionQuery.isPaused");
-    expect(mission).toContain("canReadMission && !missionReadUnavailable ? missionQuery.data : null");
+    expect(mission).toMatch(/checkingMission = canReadMission && !missionQuery\.isPaused\s*&& \(missionQuery\.isFetching \|\| \(!missionReadUnavailable && !missionQuery\.isFetchedAfterMount\)\)/);
+    expect(mission).toMatch(/mission = canReadMission && !checkingMission && !missionReadUnavailable && missionQuery\.isSuccess\s*\? missionQuery\.data : null/);
+    expect(mission).toContain("useRefreshOnForeground(canReadMission, refreshMission)");
+    expect(mission).toMatch(/const refreshMission = useCallback\(\(\) => \{ void refetchMission\(\{ cancelRefetch: false \}\)/);
     expect(mission).toContain("const canReadMission = !loading && signedIn && validMissionId;");
-    expect(mission).toMatch(/myPilotMissionById\.useQuery\(\s*\{ id: missionId, viewerId \},\s*\{ enabled: canReadMission \}/);
+    expect(mission).toMatch(/myPilotMissionById\.useQuery\(\s*\{ id: missionId, viewerId \},\s*\{ enabled: canReadMission, refetchOnMount: "always", staleTime: 0 \}/);
     expect(fallback).toContain("Sign in to view the mission.");
     expect(fallback).toContain('showRetry ? "Mission data unavailable" : "Mission not found"');
-    expect(fallback).toContain("missionQuery.refetch({ cancelRefetch: false })");
+    expect(fallback).toContain("const awaitingMission = loading || checkingMission;");
+    expect(fallback).toContain("onPress={refreshMission}");
     expect(fallback).not.toContain("pilotUpdateStatus");
   });
 
