@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Retry the unread count from the loaded inbox (#103)
+
+In **Notifications**, an unavailable unread total has its own **Retry unread count** action when the inbox is available. The action refreshes the signed-in account's count, keeps any open message in place, and displays the total when confirmed. **Read all** continues to use unread rows when the count is unavailable. Include this change in the next grouped APK. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Refresh the inbox when an opened notification is gone (#103)
 
 In **Notifications**, marking an absent message as read returns an unavailable result. The inbox closes the stale message, rechecks the list and unread count, and shows the reason. A retry of a message whose read status was already saved still succeeds. The refresh behavior belongs in the next grouped APK. Physical Android acceptance is pending.
