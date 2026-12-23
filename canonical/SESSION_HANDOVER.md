@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Recheck the two Marketplace feeds in Mission Radar (#425)
+
+In delivery-partner **Mission Radar**, the available and assigned Marketplace feeds each wait for a current read before rendering their mission cards. Returning from the background refreshes both feeds. An unavailable feed has its own retry. Include this change in the next grouped APK and verify the two feeds independently with existing isolated fixtures. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Recheck My Deliveries before opening Live Tracking (#396)
 
 In customer **My Deliveries**, the tracking shortcut waits for the signed-in customer’s current list read and is offered for in-progress orders. Returning to the foreground rechecks the list. Include this change with the customer **Order details** check in the next grouped APK. On the exact APK, use an existing isolated C1 fixture to verify re-entry, the in-progress shortcut and its order reference. Physical Android acceptance is pending.

@@ -330,11 +330,16 @@ describe("Marketplace order transport authority", () => {
 
   it("keeps Mission Radar counts, empty states and retries tied to each feed", () => {
     const radar = readFileSync("components/c1-transactional-dashboards.tsx", "utf8").split("function DeliveryPartnerDashboard")[1];
-    expect(radar).toMatch(/readyOrders = canReadMissions && marketplaceAvailableQuery\.isSuccess &&\s*!marketplaceAvailableQuery\.isPaused && !marketplaceAvailableQuery\.isFetching/);
-    expect(radar).toMatch(/assignedOrders = canReadMissions && marketplaceAssignedQuery\.isSuccess &&\s*!marketplaceAssignedQuery\.isPaused && !marketplaceAssignedQuery\.isFetching/);
+    expect(radar).toContain('missionReadOptions = { enabled: canReadMissions, refetchOnMount: "always" }');
+    expect(radar).toMatch(/availableMarketplaceOrders\.useQuery\(\{ viewerId \}, missionReadOptions\)/);
+    expect(radar).toMatch(/myMarketplacePilotOrders\.useQuery\(\{ viewerId \}, missionReadOptions\)/);
+    expect(radar).toMatch(/readyOrders = canReadMissions && marketplaceAvailableQuery\.isSuccess &&\s*!marketplaceAvailableQuery\.isPaused && !marketplaceAvailableQuery\.isFetching && marketplaceAvailableQuery\.isFetchedAfterMount/);
+    expect(radar).toMatch(/assignedOrders = canReadMissions && marketplaceAssignedQuery\.isSuccess &&\s*!marketplaceAssignedQuery\.isPaused && !marketplaceAssignedQuery\.isFetching && marketplaceAssignedQuery\.isFetchedAfterMount/);
+    expect(radar).toContain("useRefreshOnForeground(canReadMissions, onRefresh)");
+    expect(radar).toContain("Promise.all([refetchAvailable({ cancelRefetch: false }), refetchAssigned({ cancelRefetch: false })])");
     expect(radar).toMatch(/\{readyOrders && \([\s\S]*?readyOrders.length/);
-    expect(radar).toMatch(/readyOrders === null \? \([\s\S]*?Available Marketplace missions unavailable[\s\S]*?marketplaceAvailableQuery\.refetch\(\)[\s\S]*?No Marketplace missions available/);
-    expect(radar).toMatch(/assignedOrders === null && \([\s\S]*?Assigned Marketplace deliveries unavailable[\s\S]*?marketplaceAssignedQuery\.refetch\(\)[\s\S]*?assignedOrders\?\.length === 0/);
+    expect(radar).toMatch(/readyOrders === null \? \([\s\S]*?loading=\{checkingAvailable\}[\s\S]*?Available Marketplace missions unavailable[\s\S]*?marketplaceAvailableQuery\.refetch\(\)[\s\S]*?No Marketplace missions available/);
+    expect(radar).toMatch(/assignedOrders === null && \([\s\S]*?loading=\{checkingAssigned\}[\s\S]*?Assigned Marketplace deliveries unavailable[\s\S]*?marketplaceAssignedQuery\.refetch\(\)[\s\S]*?assignedOrders\?\.length === 0/);
   });
 
   it("reports evidence reads as unavailable when the database is down", async () => {
