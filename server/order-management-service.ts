@@ -83,6 +83,15 @@ export async function readMarketplaceCheckoutReceipt(customerId: number, attempt
   return orderId === null ? null : { orderId };
 }
 
+function assertMarketplaceCheckoutCustomer(actor: Pick<OrderActor, "dropiRole" | "isActive"> | undefined) {
+  if (!actor?.isActive) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Inactive accounts cannot place Marketplace orders." });
+  }
+  if (actor.dropiRole !== "customer") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Only customer accounts can place Marketplace orders." });
+  }
+}
+
 export async function createMarketplaceOrder(input: {
   actor: MarketplaceOrderActor;
   storeId: number;
@@ -95,12 +104,7 @@ export async function createMarketplaceOrder(input: {
   orderId: number; orderUid: string; status: "initiated";
   recovery?: { cartMatches: boolean };
 }> {
-  if (input.actor.dropiRole !== "customer") {
-    throw new Error("Only customer accounts can place Marketplace orders.");
-  }
-  if (!input.actor.isActive) {
-    throw new Error("Inactive accounts cannot place orders.");
-  }
+  assertMarketplaceCheckoutCustomer(input.actor);
 
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");
@@ -135,11 +139,13 @@ export async function createMarketplaceOrder(input: {
   // Acquire product locks in the same order across overlapping carts.
   const stockUpdates = [...normalizedItems].sort((a, b) => a.productId - b.productId);
   const result = await db.transaction(async (tx) => {
+    // Recheck the current customer and serialize retries before the first
+    // snapshot read. This also covers clients without a recovery reference.
+    const [customer] = await tx.select({ isActive: users.isActive, dropiRole: users.dropiRole }).from(users)
+      .where(eq(users.id, input.actor.id)).for("update");
+    assertMarketplaceCheckoutCustomer(customer);
+
     if (checkoutFingerprint) {
-      // Serialize retries for the account before the first snapshot read.
-      const [customer] = await tx.select({ isActive: users.isActive }).from(users)
-        .where(eq(users.id, input.actor.id)).for("update");
-      if (!customer?.isActive) throw new TRPCError({ code: "FORBIDDEN", message: "Inactive accounts cannot place orders." });
       const previousOrderId = await findMarketplaceCheckoutOrderId(tx, input.actor.id, orderUid);
       if (previousOrderId !== null) {
         const [audit] = await tx.select({ fingerprint: sql<string | null>`JSON_UNQUOTE(JSON_EXTRACT(${auditLogs.details}, '$.checkoutFingerprint'))` })
