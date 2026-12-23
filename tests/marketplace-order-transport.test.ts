@@ -384,6 +384,10 @@ describe("Marketplace order transport authority", () => {
     if (path === "app/(tabs)/history.tsx") {
       expect(source).toContain("onRetry={refreshOrders}");
       expect(source).toMatch(/refetch: refetchOrders \} = ordersQuery[\s\S]*?refetchOrders\(\{ cancelRefetch: false \}\)/);
+    } else if (path === "components/c1-transactional-dashboards.tsx") {
+      const customer = source.split("function CustomerDashboard")[1].split("function MerchantDashboard")[0];
+      expect(customer).toContain("onRetry={onRefresh}");
+      expect(customer).toMatch(/const \{ refetch \} = ordersQuery[\s\S]*?const onRefresh = useCallback\(async \(\) => \{\s+await refetch\(\{ cancelRefetch: false \}\);/);
     } else if (path === "app/merchant-order/[id].tsx") {
       expect(source).toContain("onRetry={refreshOrder}");
       expect(source).toMatch(/refetch: refetchOrder \} = orderQuery[\s\S]*?refetchOrder\(\{ cancelRefetch: false \}\)/);
