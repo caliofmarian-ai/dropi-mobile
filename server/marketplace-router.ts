@@ -121,6 +121,18 @@ function calculateDeliveryModes(storedWeightGrams: number, dimensions: unknown) 
 }
 
 // ===== STORE ROUTER =====
+// The stores.contactPhone column is VARCHAR(20).
+const STORE_CONTACT_PHONE_MAX_LENGTH = 20;
+
+function normalizeStoreContactPhone(value: string | null | undefined) {
+  if (value == null) return value;
+  const phone = value.trim();
+  if ([...phone].length > STORE_CONTACT_PHONE_MAX_LENGTH) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: `Enter a contact phone number with at most ${STORE_CONTACT_PHONE_MAX_LENGTH} characters.` });
+  }
+  return phone || null;
+}
+
 export const storeRouter = router({
   // Real merchant portfolio summary across the complete catalog and order lifecycle.
   portfolioSummary: protectedProcedure.input(z.object({ viewerId: z.number().int().positive() }).optional()).query(async ({ ctx, input }) => {
@@ -148,13 +160,13 @@ export const storeRouter = router({
       contactPhone: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new Error("Database unavailable");
-
       const user = ctx.user;
       if (user?.dropiRole !== "merchant") {
         throw new TRPCError({ code: "FORBIDDEN", message: "Only merchants can create stores." });
       }
+      const contactPhone = normalizeStoreContactPhone(input.contactPhone);
+      const db = await getDb();
+      if (!db) throw new Error("Database unavailable");
 
       await db.transaction(async (tx) => {
         // Serialize first-store saves on the owner row, even before a store exists.
@@ -185,7 +197,7 @@ export const storeRouter = router({
           status: "pending",
           workingHours: input.workingHours || null,
           physicalAddress: input.physicalAddress || null,
-          contactPhone: input.contactPhone || null,
+          contactPhone: contactPhone ?? null,
         });
       });
 
@@ -208,6 +220,7 @@ export const storeRouter = router({
       webhookUrl: z.string().url().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
+      const contactPhone = normalizeStoreContactPhone(input.contactPhone);
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
 
@@ -220,7 +233,7 @@ export const storeRouter = router({
       if (input.category) updateData.category = normalizeMarketplaceCategory(input.category);
       if (input.workingHours !== undefined) updateData.workingHours = input.workingHours;
       if (input.physicalAddress !== undefined) updateData.physicalAddress = input.physicalAddress || null;
-      if (input.contactPhone !== undefined) updateData.contactPhone = input.contactPhone || null;
+      if (contactPhone !== undefined) updateData.contactPhone = contactPhone;
       if (input.logoUrl !== undefined) updateData.logoUrl = input.logoUrl;
       if (input.coverImageUrl !== undefined) updateData.coverImageUrl = input.coverImageUrl;
       if (input.webhookUrl !== undefined) updateData.webhookUrl = input.webhookUrl;
