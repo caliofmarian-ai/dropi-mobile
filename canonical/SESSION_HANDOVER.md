@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Return to manual parcel address entry after a saved-address read fails (#362)
+
+In **Shop → P2P → Private parcel**, a failed saved-address read offers **Edit pickup address manually** or **Edit delivery address manually** alongside the retry. Editing closes the chooser and focuses the matching draft field. The recorded draft address and point stay in place until the customer edits the address. Include this change in the next grouped APK. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Show verified order history only after its refresh (#103)
 
 The customer and merchant **Order details → Verified History** panel shows a loading state during refresh, then the latest verified events or the confirmed empty state. A successful response displays its device-local check time separately from the times recorded on each event. Failed reads keep the existing retry. Include the display in the next grouped APK. Physical Android acceptance is pending.

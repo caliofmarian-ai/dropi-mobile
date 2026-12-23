@@ -370,6 +370,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   }, [isCurrentSession, parcelAttemptKey, token]);
   const [parcelToCancel, setParcelToCancel] = useState<{ requestId: number; requestUid: string; viewerId: number } | null>(null);
   const screenScroll = useRef<ScrollView>(null);
+  const pickupAddressInput = useRef<TextInput>(null);
+  const deliveryAddressInput = useRef<TextInput>(null);
   const parcelFormTop = useRef(0);
   const parcelHistoryTop = useRef(0);
   const offerHistoryTop = useRef(0);
@@ -1795,7 +1797,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             </Text>
           )}
           <Text style={parcelLabelStyle}>Pickup address</Text>
-          <TextInput accessibilityLabel="Pickup address" editable={!createParcel.isPending}
+          <TextInput accessibilityLabel="Pickup address" ref={pickupAddressInput} editable={!createParcel.isPending}
             value={pickupAddress} onChangeText={(value) => editParcelAddress("pickupAddress", value)}
             multiline style={{ ...parcelInputStyle, minHeight: 60 }} />
           {pickupAddressTooLong && (
@@ -1807,10 +1809,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           {canUseSavedAddresses && (
             <ParcelSavedAddressPicker key={`${token}:pickup`} userId={user.id} endpoint="pickup"
               disabled={createParcel.isPending} allowLocation={canAttachParcelLocation} draftAddress={pickupAddress} draftLocation={parcelDraft.pickupLocation}
-              onUse={(address, location) => editParcelAddress("pickupAddress", address, { location })} />
+              onUse={(address, location) => editParcelAddress("pickupAddress", address, { location })}
+              onEnterManually={() => pickupAddressInput.current?.focus()} />
           )}
           <Text style={parcelLabelStyle}>Delivery address</Text>
-          <TextInput accessibilityLabel="Delivery address" editable={!createParcel.isPending}
+          <TextInput accessibilityLabel="Delivery address" ref={deliveryAddressInput} editable={!createParcel.isPending}
             value={deliveryAddress} onChangeText={(value) => editParcelAddress("deliveryAddress", value)}
             multiline style={{ ...parcelInputStyle, minHeight: 60 }} />
           {deliveryAddressTooLong && (
@@ -1822,7 +1825,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           {canUseSavedAddresses && (
             <ParcelSavedAddressPicker key={`${token}:delivery`} userId={user.id} endpoint="delivery"
               disabled={createParcel.isPending} allowLocation={canAttachParcelLocation} draftAddress={deliveryAddress} draftLocation={parcelDraft.deliveryLocation}
-              onUse={(address, location) => editParcelAddress("deliveryAddress", address, { location })} />
+              onUse={(address, location) => editParcelAddress("deliveryAddress", address, { location })}
+              onEnterManually={() => deliveryAddressInput.current?.focus()} />
           )}
           <Text style={parcelLabelStyle}>Package description</Text>
           <TextInput accessibilityLabel="Package description" editable={!createParcel.isPending}

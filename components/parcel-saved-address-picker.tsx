@@ -10,7 +10,7 @@ import { sameSavedAddressSnapshot, type SavedAddressSnapshot } from "@/shared/sa
 
 const ACTION_STYLE = "min-h-11 justify-center px-2";
 
-export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLocation, draftAddress, draftLocation, onUse }: {
+export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLocation, draftAddress, draftLocation, onUse, onEnterManually }: {
   userId: number;
   endpoint: "pickup" | "delivery";
   disabled: boolean;
@@ -18,6 +18,7 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
   draftAddress: string;
   draftLocation?: PrivateParcelLocation;
   onUse: (address: string, location?: PrivateParcelLocation) => void;
+  onEnterManually: () => void;
 }) {
   const { token, isCurrentSession } = useDropiAuth();
   const colors = useColors();
@@ -148,7 +149,25 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
               </Text>
             </TouchableOpacity>
           )}
-          {unavailable ? null : addresses.isPending || addresses.isFetching ? (
+          {unavailable ? !addresses.isFetching && (
+            <View>
+              <Text accessibilityLiveRegion="polite" className="text-muted">
+                Saved addresses could not be loaded.
+              </Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ disabled }}
+                disabled={disabled}
+                className={ACTION_STYLE}
+                onPress={() => {
+                  close();
+                  onEnterManually();
+                }}
+              >
+                <Text className="text-primary font-semibold">Edit {endpoint} address manually</Text>
+              </TouchableOpacity>
+            </View>
+          ) : addresses.isPending || addresses.isFetching ? (
             <ActivityIndicator accessibilityLabel="Loading saved addresses" />
           ) : addresses.data.length === 0 ? (
             <Text className="text-muted">Add an address in Profile → Saved addresses.</Text>
