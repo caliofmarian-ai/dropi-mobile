@@ -56,10 +56,15 @@ it("distinguishes a failed merchant store read from a confirmed first-store stat
 });
 
 it.each([
-  { status: "suspended", zone: "Synthetic catalogue zone", message: "The store is no longer active." },
-  { status: "active", zone: "A different zone", message: "The product no longer matches the store's zone." },
-  { status: "active", zone: "Synthetic catalogue zone", message: null },
-])("uses the locked store state for approval ($status / $zone)", async ({ status, zone, message }) => {
+  { status: "suspended", zone: "Synthetic catalogue zone", code: "CONFLICT", message: "The store is no longer active." },
+  { status: "active", zone: "A different zone", code: "CONFLICT", message: "The product no longer matches the store's zone." },
+  { status: "active", zone: "Synthetic catalogue zone", images: null, code: "BAD_REQUEST", message: "At least one product image is required" },
+  { status: "active", zone: "Synthetic catalogue zone", images: [], code: "BAD_REQUEST", message: "At least one product image is required" },
+  { status: "active", zone: "Synthetic catalogue zone", images: ["   "], code: "BAD_REQUEST", message: "At least one product image is required" },
+  { status: "active", zone: "Synthetic catalogue zone", code: null, message: null },
+])("checks locked store eligibility and required image for approval ($status / $zone / $code)", async ({
+  status, zone, images = ["https://example.test/notebook.jpg"], code, message,
+}) => {
   const moderator = productRouter.createCaller({
     ...context,
     user: { id: 11, role: "admin", dropiRole: "system_administrator", channel: "ADMIN", isActive: true } as TrpcContext["user"],
@@ -68,7 +73,7 @@ it.each([
     id: 8, storeId: 7, status: "pending_review", moderationRevision: 3, zone: "Synthetic catalogue zone",
     name: "Synthetic notebook", description: "An ordinary notebook for a test catalogue.", price: "15.00",
     currency: "EUR", category: "Books & Stationery", weight: "120", stock: 3, isFragile: false,
-    requiresSpecialPackaging: false, images: ["https://example.test/notebook.jpg"],
+    requiresSpecialPackaging: false, images,
   };
   const lookup = { from: () => lookup, where: () => lookup, limit: async () => [{ storeId: product.storeId }] };
   const lockStore = vi.fn(async () => [{ id: 7, status, type: "internal", zone }]);
@@ -89,7 +94,7 @@ it.each([
     productId: 8, viewerId: 11, action: "approve", expectedStatus: "pending_review", expectedRevision: 3,
   });
   if (message) {
-    await expect(approval).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining(message) });
+    await expect(approval).rejects.toMatchObject({ code, message: expect.stringContaining(message) });
     expect(update).not.toHaveBeenCalled();
     expect(insert).not.toHaveBeenCalled();
   } else {

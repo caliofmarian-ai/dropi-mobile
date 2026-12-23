@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-23 — Enforce the Marketplace product image rule in manual approval (#71)
+
+In **Admin → Product Moderation**, a product without a recorded image cannot be approved. A missing, empty or blank image list returns the existing Marketplace policy message and leaves the product pending without a decision audit. The check applies to manual approval; the merchant can still receive a rejection reason and correct the listing. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Explain checkout address corrections (#103, #71)
 
 In **Cart → Place order**, a missing or too-long delivery address returns field-specific feedback before checkout reads or changes order data. Both checkout endpoints keep the existing 3–1,000 character limit after trimming. The retained Android APK displays the message and retains the cart. Physical Android acceptance is pending.
