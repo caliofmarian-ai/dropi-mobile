@@ -15,6 +15,13 @@ export const MARKETPLACE_CATEGORY_POLICIES = [
 // Catalogue package screen only. The order and its operational assignment are evaluated separately.
 export const MARKETPLACE_DRONE_PARCEL_LIMITS = { weightGrams: 2000, sideCm: 30 } as const;
 
+export function getMarketplaceDeliveryAddressError(address: string): string | null {
+  const length = address.trim().length;
+  if (length < 3) return "Enter the delivery address before placing the order.";
+  if (length > 1000) return "Shorten the delivery address to 1,000 characters or fewer.";
+  return null;
+}
+
 export function isStorableMarketplaceWeight(weightGrams: number): boolean {
   if (!Number.isFinite(weightGrams)) return false;
   const storedWeight = Number(weightGrams.toFixed(2));

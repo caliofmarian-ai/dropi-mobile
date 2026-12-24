@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { filterSavedParcelAddresses, parcelPointChange, planParcelAddressReuse, selectRecordedParcelPoints } from "../lib/private-parcel-addresses";
 import { sameSavedAddressSnapshot } from "../shared/saved-account-address";
+import { getMarketplaceDeliveryAddressError } from "../shared/marketplace-policy";
 import { communityOfferConditionLabel, communityOfferExpiryLabel, communityOfferFoodFields, visibleCommunityOffers } from "../lib/community-offer-visibility";
 
 function source(path: string) {
@@ -523,6 +524,25 @@ test("cart uses the canonical checkout service through the recovery-capable rout
   assert.match(file, /trpc\.operations\.placeOrderWithRecovery\.useMutation/);
   assert.match(file, /deliveryAddress/);
   assert.doesNotMatch(file, /DEMO_CART|Simulated cart|deliveryCost|estimatedTime/);
+});
+
+test("cart checks the trimmed delivery address with the order service's limits before checkout", () => {
+  const short = "Enter the delivery address before placing the order.";
+  const long = "Shorten the delivery address to 1,000 characters or fewer.";
+  assert.equal(getMarketplaceDeliveryAddressError("  "), short);
+  assert.equal(getMarketplaceDeliveryAddressError("  AB\n"), short);
+  assert.equal(getMarketplaceDeliveryAddressError("  ABC\n"), null);
+  assert.equal(getMarketplaceDeliveryAddressError(`  ${"A".repeat(1000)}\n`), null);
+  assert.equal(getMarketplaceDeliveryAddressError("A".repeat(1001)), long);
+
+  const cart = source("app/cart.tsx");
+  const checkout = cart.slice(cart.indexOf("async function handleCheckout()"), cart.indexOf("\n  return ("));
+  const orderService = source("server/order-management-service.ts");
+  assert.match(cart, /getMarketplaceDeliveryAddressError\(deliveryAddress\)/);
+  assert.match(cart, /checkoutDisabled = .*deliveryAddressError !== null/);
+  assert.match(cart, /deliveryAddress\.length > 0 && deliveryAddressError[\s\S]*?accessibilityLiveRegion="polite"[\s\S]*?\{deliveryAddressError\}/);
+  assert.match(checkout, /if \(deliveryAddressError\) \{[\s\S]*?return;\s*\}[\s\S]*?getMarketplaceCheckoutAttempt/);
+  assert.match(orderService, /const deliveryAddressError = getMarketplaceDeliveryAddressError\(deliveryAddress\);[\s\S]*?code: "BAD_REQUEST", message: deliveryAddressError[\s\S]*?await getDb\(\)/);
 });
 
 test("cart refreshes prices after a checkout conflict and waits for another tap", () => {
