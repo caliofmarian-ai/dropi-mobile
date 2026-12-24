@@ -54,6 +54,7 @@ export default function CartScreen() {
 
   const first = cart.items[0];
   const cartBusy = isCheckingOut || isCheckingReceipt || isRefreshingCart;
+  const hasUnavailableItems = cart.items.some((item) => item.unavailable === true);
   const needsStockCorrection = cart.items.some((item) => item.stock !== null && item.quantity > item.stock);
   const oneCurrency = cart.items.every((item) => item.currency.toUpperCase() === first?.currency.toUpperCase());
   const displaySubtotal = useMemo(
@@ -110,9 +111,9 @@ export default function CartScreen() {
         { staleTime: 0, retry: false, networkMode: "always" },
       );
       if (!product || product.storeId !== item.storeId) {
-        throw new Error(`${item.name} is unavailable. Remove it from the cart to continue.`);
+        return { ...item, unavailable: true };
       }
-      return { ...item, currency: product.currency, unitPriceDisplay: Number(product.price), stock: product.stock };
+      return { ...item, unavailable: false, currency: product.currency, unitPriceDisplay: Number(product.price), stock: product.stock };
     }));
     if (!isCurrentCheckoutSession()) return;
     await refreshMarketplaceCartPrices(cart.items, refreshedItems);
@@ -146,7 +147,7 @@ export default function CartScreen() {
   }
 
   async function handleCheckout() {
-    if (!first || needsStockCorrection || cartActionInFlight.current || viewerId == null || !isCurrentCheckoutSession()) return;
+    if (!first || hasUnavailableItems || needsStockCorrection || cartActionInFlight.current || viewerId == null || !isCurrentCheckoutSession()) return;
     if (deliveryAddress.trim().length < 3) {
       Alert.alert("Delivery address required", "Enter the actual delivery address before placing the order.");
       return;
@@ -203,7 +204,9 @@ export default function CartScreen() {
       try {
         const refreshedItems = await refreshCurrentCart();
         if (!refreshedItems) return;
-        if (refreshedItems.some((item) => item.stock !== null && item.quantity > item.stock)) {
+        if (refreshedItems.some((item) => item.unavailable === true)) {
+          Alert.alert("Some items are unavailable", "Remove the unavailable items or refresh prices and stock to check again.");
+        } else if (refreshedItems.some((item) => item.stock !== null && item.quantity > item.stock)) {
           Alert.alert("Stock changed", "Review the updated prices and reduce the highlighted quantities before placing your order.");
         } else {
           Alert.alert("Prices updated", "Review the updated prices in your cart, then tap Place order again.");
@@ -218,7 +221,7 @@ export default function CartScreen() {
     }
   }
 
-  const checkoutDisabled = cartBusy || viewerId == null || !oneCurrency || needsStockCorrection || deliveryAddress.trim().length < 3;
+  const checkoutDisabled = cartBusy || viewerId == null || !oneCurrency || hasUnavailableItems || needsStockCorrection || deliveryAddress.trim().length < 3;
 
   return (
     <ScreenContainer edges={["top", "left", "right"]}>
@@ -272,29 +275,38 @@ export default function CartScreen() {
               )}
               {cart.items.map((item) => {
                 const stock = item.stock;
-                const quantityExceedsStock = stock !== null && item.quantity > stock;
+                const unavailable = item.unavailable === true;
+                const quantityExceedsStock = !unavailable && stock !== null && item.quantity > stock;
                 return (
                   <View key={item.productId} style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 0.5, borderColor: colors.border }}>
                     <View style={{ flexDirection: "row", alignItems: "center" }}>
                       <Text style={{ fontSize: 26 }}>📦</Text>
                       <View style={{ flex: 1, marginLeft: 12 }}>
                         <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground }} numberOfLines={2}>{item.name}</Text>
-                        <Text style={{ fontSize: 12, color: colors.primary, marginTop: 3 }}>{item.currency} {item.unitPriceDisplay.toFixed(2)} each</Text>
-                        <Text style={{ fontSize: 10, color: colors.muted, marginTop: 3 }}>Displayed price only; server revalidates price and stock at checkout.</Text>
+                        {unavailable ? (
+                          <Text accessibilityLiveRegion="polite" className="mt-1 text-sm text-foreground">
+                            This item is currently unavailable. Remove it or refresh prices and stock.
+                          </Text>
+                        ) : (
+                          <>
+                            <Text style={{ fontSize: 12, color: colors.primary, marginTop: 3 }}>{item.currency} {item.unitPriceDisplay.toFixed(2)} each</Text>
+                            <Text style={{ fontSize: 10, color: colors.muted, marginTop: 3 }}>Displayed price only; server revalidates price and stock at checkout.</Text>
+                          </>
+                        )}
                       </View>
                       <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Remove ${item.name}`} disabled={cartBusy} onPress={() => void changeQuantity(item.productId, 0)}>
                         <Text style={{ fontSize: 18, color: colors.error }}>✕</Text>
                       </TouchableOpacity>
                     </View>
                     <View style={{ flexDirection: "row", alignItems: "center", marginTop: 12 }}>
-                      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Decrease quantity of ${item.name}`} disabled={cartBusy} onPress={() => void changeQuantity(item.productId, item.quantity - 1)} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}>
+                      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Decrease quantity of ${item.name}`} disabled={cartBusy || unavailable} onPress={() => void changeQuantity(item.productId, item.quantity - 1)} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}>
                         <Text style={{ color: colors.foreground, fontSize: 18 }}>−</Text>
                       </TouchableOpacity>
                       <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 16, marginHorizontal: 14 }}>{item.quantity}</Text>
                       <TouchableOpacity
                         accessibilityRole="button"
                         accessibilityLabel={`Increase quantity of ${item.name}`}
-                        disabled={cartBusy || (stock !== null && item.quantity >= stock)}
+                        disabled={cartBusy || unavailable || (stock !== null && item.quantity >= stock)}
                         onPress={() => void changeQuantity(item.productId, item.quantity + 1)}
                         style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}
                       >
@@ -339,7 +351,7 @@ export default function CartScreen() {
                 <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 10 }}>
                   <Text style={{ fontSize: 13, color: colors.muted }}>Displayed product subtotal</Text>
                   <Text style={{ fontSize: 13, color: colors.foreground }}>
-                    {oneCurrency && first ? `${first.currency} ${displaySubtotal.toFixed(2)}` : "Use one currency per order"}
+                    {hasUnavailableItems ? "Review unavailable items" : oneCurrency && first ? `${first.currency} ${displaySubtotal.toFixed(2)}` : "Use one currency per order"}
                   </Text>
                 </View>
                 <Text style={{ fontSize: 11, color: colors.muted, marginTop: 10 }}>No delivery fee or delivery time is invented in the cart. The canonical order service calculates authoritative product totals from current database values.</Text>

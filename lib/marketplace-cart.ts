@@ -17,6 +17,7 @@ export type MarketplaceCartItem = {
   currency: string;
   quantity: number;
   stock: number | null;
+  unavailable?: boolean;
 };
 
 type CartState = {
