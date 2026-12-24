@@ -404,8 +404,9 @@ test("product details retry temporary faults and wait for availability before al
   assert.match(screen, /if \(productReadUnavailable\)[\s\S]*?retryLabel="Retry product"[\s\S]*?onRetry=\{refreshProduct\}[\s\S]*?Product is not available in this zone/);
   assert.match(screen, /useRefreshOnForeground\(canReadProduct, refreshProduct\)/);
   assert.match(screen, /checkingProduct = canReadProduct && \(!productQuery\.isFetchedAfterMount \|\| productQuery\.isFetching\)/);
-  assert.match(screen, /async function handleAddToCart\(\) \{\s*if \(checkingProduct\) return;/);
-  assert.match(screen, /disabled=\{checkingProduct\}[\s\S]*?checkingProduct \? "Checking availability…" : "Add to cart"/);
+  assert.match(screen, /canAddToCart = !checkingProduct && !quantityExceedsStock/);
+  assert.match(screen, /async function handleAddToCart\(\) \{\s*if \(!canAddToCart\) return;/);
+  assert.match(screen, /disabled=\{!canAddToCart\}[\s\S]*?checkingProduct \? "Checking availability…" : "Add to cart"/);
 });
 
 test("product details distinguish a store read failure from a completed missing store read", () => {
@@ -414,7 +415,16 @@ test("product details distinguish a store read failure from a completed missing 
   assert.match(screen, /storeQuery\.isSuccess && !storeReadUnavailable \? storeQuery\.data : undefined/);
   assert.match(screen, /storeReadUnavailable \? \([\s\S]*?retryLabel="Retry store information"[\s\S]*?storeQuery\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?\) : store \? \([\s\S]*?View store/);
   assert.match(screen, /storeQuery\.isPending \|\| storeQuery\.isFetching\s*\? "Checking store information…"\s*:\s*"Store information is unavailable in this zone\."/);
-  assert.match(screen, /disabled=\{checkingProduct\}[\s\S]*?Add to cart/);
+  assert.match(screen, /canAddToCart = !checkingProduct && !quantityExceedsStock/);
+});
+
+test("product details let the buyer correct a quantity above the refreshed stock", () => {
+  const screen = source("app/product/[id].tsx");
+  assert.match(screen, /quantityExceedsStock = stock !== null && quantity > stock/);
+  assert.match(screen, /canIncreaseQuantity = !checkingProduct && \(stock === null \|\| quantity < stock\)/);
+  assert.match(screen, /accessibilityLabel="Increase quantity"[\s\S]*?disabled=\{!canIncreaseQuantity\}/);
+  assert.match(screen, /!checkingProduct && quantityExceedsStock && stock !== null && stock > 0 && \([\s\S]*?onPress=\{\(\) => setQuantity\(stock\)\}[\s\S]*?Use available quantity/);
+  assert.match(screen, /await addMarketplaceCartItem\(\{[\s\S]*?quantity,\s*stock,/);
 });
 
 test("the public storefront pages within the selected store and zone", () => {

@@ -91,9 +91,12 @@ export default function ProductDetailScreen() {
   const unitPrice = Number(product.price);
   const displaySubtotal = unitPrice * quantity;
   const stock = product.stock == null ? null : Number(product.stock);
+  const quantityExceedsStock = stock !== null && quantity > stock;
+  const canIncreaseQuantity = !checkingProduct && (stock === null || quantity < stock);
+  const canAddToCart = !checkingProduct && !quantityExceedsStock;
 
   async function handleAddToCart() {
-    if (checkingProduct) return;
+    if (!canAddToCart) return;
     try {
       await addMarketplaceCartItem({
         productId: product!.id,
@@ -194,13 +197,28 @@ export default function ProductDetailScreen() {
             </TouchableOpacity>
             <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground, marginHorizontal: 16 }}>{quantity}</Text>
             <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Increase quantity"
+              accessibilityState={{ disabled: !canIncreaseQuantity }}
+              disabled={!canIncreaseQuantity}
               onPress={() => setQuantity((current) => stock == null ? current + 1 : Math.min(stock, current + 1))}
-              style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" }}
+              style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", opacity: canIncreaseQuantity ? 1 : 0.6 }}
             >
               <Text style={{ fontSize: 18, color: colors.foreground }}>+</Text>
             </TouchableOpacity>
             {stock != null && <Text style={{ marginLeft: 12, color: colors.muted, fontSize: 11 }}>{stock} available</Text>}
           </View>
+          {!checkingProduct && quantityExceedsStock && stock !== null && stock > 0 && (
+            <View className="mt-2">
+              <Text accessibilityLiveRegion="polite" className="text-sm text-muted">
+                The current stock is {stock}. Reduce the selected quantity to continue.
+              </Text>
+              <TouchableOpacity accessibilityRole="button" className="min-h-11 self-start justify-center"
+                onPress={() => setQuantity(stock)}>
+                <Text className="font-semibold text-primary">Use available quantity</Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
           <View style={{ marginTop: 22 }}>
             <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>Eligible delivery modes</Text>
@@ -221,8 +239,8 @@ export default function ProductDetailScreen() {
           <Text style={{ fontSize: 11, color: colors.muted }}>Displayed product subtotal</Text>
           <Text style={{ fontSize: 20, fontWeight: "800", color: colors.foreground }}>{product.currency} {displaySubtotal.toFixed(2)}</Text>
         </View>
-        <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: checkingProduct }} disabled={checkingProduct}
-          onPress={() => void handleAddToCart()} style={{ backgroundColor: colors.primary, borderRadius: 14, paddingHorizontal: 24, paddingVertical: 14, opacity: checkingProduct ? 0.6 : 1 }} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: !canAddToCart }} disabled={!canAddToCart}
+          onPress={() => void handleAddToCart()} style={{ backgroundColor: colors.primary, borderRadius: 14, paddingHorizontal: 24, paddingVertical: 14, opacity: canAddToCart ? 1 : 0.6 }} activeOpacity={0.8}>
           <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 15 }}>
             {checkingProduct ? "Checking availability…" : "Add to cart"}
           </Text>
