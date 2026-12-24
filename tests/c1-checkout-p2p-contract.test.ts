@@ -413,9 +413,19 @@ test("product details distinguish a store read failure from a completed missing 
   const screen = source("app/product/[id].tsx");
   assert.match(screen, /storeReadUnavailable = storeQuery\.isError \|\| storeQuery\.isPaused/);
   assert.match(screen, /storeQuery\.isSuccess && !storeReadUnavailable \? storeQuery\.data : undefined/);
-  assert.match(screen, /storeReadUnavailable \? \([\s\S]*?retryLabel="Retry store information"[\s\S]*?storeQuery\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?\) : store \? \([\s\S]*?View store/);
-  assert.match(screen, /storeQuery\.isPending \|\| storeQuery\.isFetching\s*\? "Checking store information…"\s*:\s*"Store information is unavailable in this zone\."/);
+  assert.match(screen, /storeReadUnavailable \? \([\s\S]*?retryLabel="Retry store information"[\s\S]*?onRetry=\{refreshStore\}[\s\S]*?\) : store && !checkingStore \? \([\s\S]*?View store/);
+  assert.match(screen, /checkingStore\s*\? "Checking store information…"\s*:\s*"Store information is unavailable in this zone\."/);
   assert.match(screen, /canAddToCart = !checkingProduct && !quantityExceedsStock/);
+});
+
+test("product details recheck the selected product's store on focus and foreground", () => {
+  const screen = source("app/product/[id].tsx");
+  assert.match(screen, /canReadStore = Boolean\(product\?\.storeId\) && Boolean\(zone\)/);
+  assert.match(screen, /store\.getById\.useQuery\(\s*\{ id: product\?\.storeId \|\| 0, zone \},\s*\{ enabled: canReadStore, refetchOnMount: "always", staleTime: 0, retry: false \}/);
+  assert.match(screen, /void refetchStore\(\{ cancelRefetch: false \}\)/);
+  assert.match(screen, /useFocusEffect\(useCallback\(\(\) => \{\s*if \(canReadStore\) refreshStore\(\);\s*\}, \[canReadStore, refreshStore\]\)\)/);
+  assert.match(screen, /useRefreshOnForeground\(canReadStore, refreshStore\)/);
+  assert.match(screen, /checkingStore = canReadStore && \(!storeQuery\.isFetchedAfterMount \|\| storeQuery\.isFetching\)/);
 });
 
 test("product details let the buyer correct a quantity above the refreshed stock", () => {

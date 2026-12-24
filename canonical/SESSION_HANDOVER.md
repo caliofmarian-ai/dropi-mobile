@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-24 — Recheck the store shortcut on Marketplace product details (#71)
+
+When **Marketplace → Product details** returns to focus or foreground, the store panel rechecks the selected product’s store in the current zone. While the read runs it shows **Checking store information…**. **View store** appears after a successful current read. **Retry store information** remains available after a failed or paused read. Product availability still controls **Add to cart** independently. On the next grouped APK, use an existing isolated product and store to verify the shortcut after returning from the storefront, a store that became unavailable, and a recoverable read failure. Physical Android acceptance is pending.
+
 ## 2026-12-24 — Group Marketplace catalogue and storefront refresh in the owner APK (#71, #275)
 
 The current [standalone Android test APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/51635827680/artifacts/17788947098) embeds `0230baa8e288a36978f21bd93b3e0ab67a7ab4f9`. It groups [#896](https://github.com/caliofmarian-ai/dropi-mobile/pull/896) and [#897](https://github.com/caliofmarian-ai/dropi-mobile/pull/897) so reopening Marketplace and the storefront refreshes the selected catalogue page. The archive is available through 2026-12-31 17:50 UTC. Archive SHA-256 `6e596c472dd271d9abb09835d01eaa76c12a503150ffad3e6d60200035486f05`. Extracted APK SHA-256 `b1e8744139015cc21e1cd251af4f9313fa32487d396209d4cbdc2cd7217666a8`. The APK keeps the previous test package and signer. The [Android 11 and Android 16 (16 KiB) emulator checks](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/51638088323) verified installation, startup, signed-out navigation, local demo restoration and the embedded revision. Authenticated physical acceptance of the two Marketplace flows remains open in [#71](https://github.com/caliofmarian-ai/dropi-mobile/issues/71).
