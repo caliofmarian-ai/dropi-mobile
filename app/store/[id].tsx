@@ -1,4 +1,5 @@
 import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from "react-native";
+import { useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Image } from "expo-image";
 import { getApiBaseUrl } from "@/constants/oauth";
@@ -23,6 +24,8 @@ type LiveStoreProduct = {
   stock: number | null;
   deliveryModes: unknown;
 };
+
+const PRODUCT_PAGE_SIZE = 50;
 
 function productModes(product: LiveStoreProduct): string[] {
   return Array.isArray(product.deliveryModes)
@@ -63,19 +66,25 @@ export default function StoreScreen() {
   const storeId = Number(id);
   const validStoreId = Number.isSafeInteger(storeId) && storeId > 0;
   const zone = user?.zone?.trim() || "";
+  const viewerId = user?.id;
+  const [productPage, setProductPage] = useState<{ storeId: number; zone: string; viewerId: number | undefined; offset: number } | null>(null);
+  const productOffset = productPage?.storeId === storeId && productPage.zone === zone && productPage.viewerId === viewerId
+    ? productPage.offset : 0;
 
   const storeQuery = trpc.store.getById.useQuery(
     { id: validStoreId ? storeId : 0, zone },
     { enabled: validStoreId && Boolean(zone) },
   );
   const productsQuery = trpc.product.listActive.useQuery(
-    { storeId: validStoreId ? storeId : undefined, zone, limit: 50, offset: 0 },
+    { storeId: validStoreId ? storeId : undefined, zone, limit: PRODUCT_PAGE_SIZE, offset: productOffset },
     { enabled: validStoreId && Boolean(zone) },
   );
 
   const store = storeQuery.data;
   const productsUnavailable = productsQuery.isError || productsQuery.isPaused;
   const catalogue = productsQuery.isSuccess && !productsUnavailable ? productsQuery.data : undefined;
+  const hasNextProductPage = !!catalogue && !productsQuery.isFetching
+    && productOffset + PRODUCT_PAGE_SIZE < catalogue.total;
   const products: LiveStoreProduct[] = catalogue?.products ?? [];
   const catalogModes = Array.from(new Set(products.flatMap(productModes)));
 
@@ -236,7 +245,7 @@ export default function StoreScreen() {
 
               {catalogModes.length > 0 && (
                 <View style={{ marginTop: 14 }}>
-                  <Text style={{ fontSize: 12, fontWeight: "700", color: colors.foreground }}>Eligible modes across current catalog</Text>
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: colors.foreground }}>Eligible modes for products on this page</Text>
                   <Text style={{ fontSize: 10, color: colors.muted, marginTop: 3 }}>
                     Product eligibility only. DROPi confirms the final operational method later.
                   </Text>
@@ -251,6 +260,25 @@ export default function StoreScreen() {
               <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>
                 {catalogue ? `Available products (${catalogue.total})` : "Available products"}
               </Text>
+              {(productOffset > 0 || hasNextProductPage) && (
+                <View className="flex-row flex-wrap items-center gap-x-3">
+                  {productOffset > 0 && (
+                    <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center"
+                      onPress={() => setProductPage({ storeId, zone, viewerId, offset: productOffset - PRODUCT_PAGE_SIZE })}>
+                      <Text className="font-semibold text-primary">Previous products</Text>
+                    </TouchableOpacity>
+                  )}
+                  <Text accessibilityLiveRegion="polite" className="text-sm text-muted">
+                    Product page {productOffset / PRODUCT_PAGE_SIZE + 1}
+                  </Text>
+                  {hasNextProductPage && (
+                    <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center"
+                      onPress={() => setProductPage({ storeId, zone, viewerId, offset: productOffset + PRODUCT_PAGE_SIZE })}>
+                      <Text className="font-semibold text-primary">Next products</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
             </View>
           </View>
         }
@@ -328,7 +356,9 @@ export default function StoreScreen() {
           <View style={{ alignItems: "center", paddingTop: 40, paddingHorizontal: 20 }}>
             <Text style={{ fontSize: 40 }}>📦</Text>
             <Text style={{ fontSize: 14, color: colors.muted, marginTop: 8, textAlign: "center" }}>
-              No approved, active products are currently available from this store in your zone.
+              {productOffset === 0
+                ? "No approved, active products are currently available from this store in your zone."
+                : "No products on this page."}
             </Text>
           </View>
         )}

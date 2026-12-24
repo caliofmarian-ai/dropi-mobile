@@ -417,6 +417,18 @@ test("product details distinguish a store read failure from a completed missing 
   assert.match(screen, /disabled=\{checkingProduct\}[\s\S]*?Add to cart/);
 });
 
+test("the public storefront pages within the selected store and zone", () => {
+  const screen = source("app/store/[id].tsx");
+  assert.match(screen, /productPage\?\.storeId === storeId && productPage\.zone === zone && productPage\.viewerId === viewerId\s*\? productPage\.offset : 0/);
+  assert.match(screen, /product\.listActive\.useQuery\(\s*\{ storeId: validStoreId \? storeId : undefined, zone, limit: PRODUCT_PAGE_SIZE, offset: productOffset \}/);
+  assert.match(screen, /hasNextProductPage = !!catalogue && !productsQuery\.isFetching\s*&& productOffset \+ PRODUCT_PAGE_SIZE < catalogue\.total/);
+  assert.match(screen, /productOffset > 0 && \([\s\S]*?setProductPage\(\{ storeId, zone, viewerId, offset: productOffset - PRODUCT_PAGE_SIZE \}\)[\s\S]*?Previous products/);
+  assert.match(screen, /hasNextProductPage && \([\s\S]*?setProductPage\(\{ storeId, zone, viewerId, offset: productOffset \+ PRODUCT_PAGE_SIZE \}\)[\s\S]*?Next products/);
+  assert.match(screen, /productOffset === 0\s*\? "No approved, active products[\s\S]*?: "No products on this page\."/);
+  assert.match(screen, /Eligible modes for products on this page/);
+  assert.match(screen, /router\.push\(`\/product\/\$\{item\.id\}`/);
+});
+
 test("catalogue failures offer targeted retries and only show counts from successful reads", () => {
   const screens = [source("app/(tabs)/marketplace.tsx"), source("app/store/[id].tsx")];
   for (const screen of screens) {
