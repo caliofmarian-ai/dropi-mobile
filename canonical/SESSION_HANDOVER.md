@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-24 — Recheck the open Marketplace storefront on return (#71)
+
+In **Marketplace → Product details → View store**, returning to the storefront or foreground rechecks the zoned store and current product page. The screen waits for the current result before showing a missing store, an empty product page or a product total. **Retry store** and **Retry products** still address their respective reads. Include this with the Marketplace catalogue refresh in the next grouped APK. On that exact APK, use an existing isolated store to verify the same page after reentry, a store that became unavailable, and a product read failure followed by retry. Physical Android acceptance is pending.
+
 ## 2026-12-24 — Recheck the current Marketplace product page on return (#71)
 
 Reopening **Marketplace** or returning to it from the background refreshes the current zoned product page with its category and page intact. A pending read keeps the previous empty result from being shown as current. A failed or paused read offers **Retry products** on the same page. Include this change in the next grouped APK. On that exact APK, use an existing isolated zone fixture to verify category and page retention, recovery after a failed read, a newly available product after an empty result, and a confirmed empty page. Physical Android acceptance is pending.
