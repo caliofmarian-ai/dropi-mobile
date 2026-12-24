@@ -252,27 +252,27 @@ export default function MarketplaceScreen() {
 
   useFocusEffect(useCallback(() => {
     if (!zone || viewerId == null) return;
-    void refetchProducts({ cancelRefetch: false });
     setOfferClock(Date.now());
     void refetchCommunityOffers({ cancelRefetch: false });
+    void refetchProducts({ cancelRefetch: false });
     // The selection belongs to this visit and to the account and zone it opened in.
     return () => setOfferSelection(null);
-  }, [zone, viewerId, refetchProducts, refetchCommunityOffers]));
+  }, [zone, viewerId, refetchCommunityOffers, refetchProducts]));
 
   useFocusEffect(useCallback(() => {
     if (!zone) return;
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "active") return;
-      void refetchProducts({ cancelRefetch: false });
       setOfferClock(Date.now());
       if (openOfferId !== null) {
         void refetchOfferDetail({ cancelRefetch: false });
       } else {
         void refetchCommunityOffers({ cancelRefetch: false });
       }
+      void refetchProducts({ cancelRefetch: false });
     });
     return () => subscription.remove();
-  }, [zone, openOfferId, refetchProducts, refetchCommunityOffers, refetchOfferDetail]));
+  }, [zone, openOfferId, refetchCommunityOffers, refetchOfferDetail, refetchProducts]));
 
   function closeOfferDetails() {
     setOfferClock(Date.now());
@@ -347,7 +347,7 @@ export default function MarketplaceScreen() {
               contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }}
               renderItem={({ item }) => <ProductCard product={item} onPress={() => router.push(`/product/${item.id}` as any)} />}
               refreshing={productsQuery.isFetching || communityQuery.isFetching}
-              onRefresh={() => { void refetchProducts({ cancelRefetch: false }); void communityQuery.refetch(); }}
+              onRefresh={() => { void productsQuery.refetch(); void communityQuery.refetch(); }}
               ListHeaderComponent={(
                 <View style={{ marginBottom: 14 }}>
                   <Text accessibilityRole="header" style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, marginBottom: 8 }}>Community offers</Text>
@@ -439,7 +439,7 @@ export default function MarketplaceScreen() {
                   message="Marketplace products could not be loaded."
                   retryLabel="Retry products"
                   retrying={productsQuery.isFetching}
-                  onRetry={() => void refetchProducts({ cancelRefetch: false })}
+                  onRetry={() => void productsQuery.refetch({ cancelRefetch: false })}
                 />
               ) : productsQuery.isPending || productsQuery.isFetching ? (
                 <ActivityIndicator accessibilityLabel="Loading products" style={{ marginTop: 30 }} />

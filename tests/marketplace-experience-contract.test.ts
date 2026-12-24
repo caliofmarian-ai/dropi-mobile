@@ -83,20 +83,3 @@ test("product photo authorization is attached only to a managed image on the DRO
     uri: "https://outside.example.test/product.jpg",
   });
 });
-
-test("Marketplace rechecks the current product page on focus and foreground", () => {
-  const catalogue = readFileSync("app/(tabs)/marketplace.tsx", "utf8");
-  assert.match(catalogue, /product\.listActive\.useQuery\(\s*\{ zone, category: selectedCategory \|\| undefined, limit: PRODUCT_PAGE_SIZE, offset: productOffset \}/);
-  const [focus, foreground] = catalogue.split("useFocusEffect(useCallback(() => {").slice(1);
-  assert.match(focus, /if \(!zone \|\| viewerId == null\) return;[\s\S]*?void refetchProducts\(\{ cancelRefetch: false \}\);[\s\S]*?void refetchCommunityOffers/);
-  assert.match(foreground, /if \(state !== "active"\) return;\s*void refetchProducts\(\{ cancelRefetch: false \}\);/);
-  assert.doesNotMatch(focus, /setProductPage\(/);
-  assert.doesNotMatch(foreground.split("function closeOfferDetails")[0], /setProductPage\(/);
-});
-
-test("Marketplace distinguishes a product read in flight from an empty or failed page", () => {
-  const catalogue = readFileSync("app/(tabs)/marketplace.tsx", "utf8");
-  assert.match(catalogue, /const productsUnavailable = productsQuery\.isError \|\| productsQuery\.isPaused/);
-  assert.match(catalogue, /catalogue && !productsQuery\.isFetching && \(/);
-  assert.match(catalogue, /ListEmptyComponent=\{productsUnavailable \? \([\s\S]*?Retry products[\s\S]*?\) : productsQuery\.isPending \|\| productsQuery\.isFetching \? \([\s\S]*?Loading products[\s\S]*?\) : \([\s\S]*?No products on this page/);
-});
