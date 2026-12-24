@@ -367,7 +367,7 @@ test("closing offer details refreshes the Marketplace page before showing cached
 
 test("returning to Marketplace rechecks the zone before showing cached Community Offers", () => {
   const file = source("app/(tabs)/marketplace.tsx");
-  assert.match(file, /useFocusEffect\(useCallback\(\(\) => \{\s*if \(!zone \|\| viewerId == null\) return;\s*setOfferClock\(Date\.now\(\)\);\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);[\s\S]*?return \(\) => setOfferSelection\(null\);\s*\}, \[zone, viewerId, refetchCommunityOffers\]\)\)/);
+  assert.match(file, /useFocusEffect\(useCallback\(\(\) => \{\s*if \(!zone \|\| viewerId == null\) return;\s*setOfferClock\(Date\.now\(\)\);\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);[\s\S]*?return \(\) => setOfferSelection\(null\);\s*\}, \[zone, viewerId, refetchCommunityOffers, refetchProducts\]\)\)/);
   assert.match(file, /AppState\.addEventListener\("change"[\s\S]*?setOfferClock\(Date\.now\(\)\);[\s\S]*?else \{\s*void refetchCommunityOffers\(\{ cancelRefetch: false \}\);[\s\S]*?return \(\) => subscription\.remove\(\)/);
   assert.match(file, /communityRefreshing = communityQuery\.isFetching/);
   assert.match(file, /communityQuery\.isPending \|\| communityRefreshing \? \([\s\S]*?Loading community offers/);
@@ -448,6 +448,23 @@ test("catalogue failures offer targeted retries and only show counts from succes
   }
   assert.match(screens[0], /ListHeaderComponent=\{\([\s\S]*?communityUnavailable/);
   assert.match(screens[1], /if \(storeQuery\.isError \|\| storeQuery\.isPaused\)[\s\S]*?retryLabel="Retry store"[\s\S]*?storeQuery\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?if \(!store\)/);
+});
+
+test("Marketplace rechecks the current product page on focus and foreground", () => {
+  const file = source("app/(tabs)/marketplace.tsx");
+  assert.match(file, /product\.listActive\.useQuery\(\s*\{ zone, category: selectedCategory \|\| undefined, limit: PRODUCT_PAGE_SIZE, offset: productOffset \}/);
+  const [focus, foreground] = file.split("useFocusEffect(useCallback(() => {").slice(1);
+  assert.match(focus, /if \(!zone \|\| viewerId == null\) return;[\s\S]*?void refetchProducts\(\{ cancelRefetch: false \}\);/);
+  const appStateHandler = foreground.split("function closeOfferDetails")[0];
+  assert.match(appStateHandler, /if \(state !== "active"\) return;[\s\S]*?void refetchProducts\(\{ cancelRefetch: false \}\);\s*\}\);/);
+  assert.doesNotMatch(focus, /setProductPage\(/);
+  assert.doesNotMatch(appStateHandler, /setProductPage\(/);
+});
+
+test("Marketplace waits for the current read before showing empty results or product counts", () => {
+  const file = source("app/(tabs)/marketplace.tsx");
+  assert.match(file, /catalogue && !productsQuery\.isFetching && \(/);
+  assert.match(file, /\) : productsQuery\.isPending \|\| productsQuery\.isFetching \? \([\s\S]*?Loading products[\s\S]*?\) : \([\s\S]*?No products on this page/);
 });
 
 test("product detail reads governed APIs and links to the live store route", () => {

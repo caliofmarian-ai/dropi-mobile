@@ -204,6 +204,7 @@ export default function MarketplaceScreen() {
     { zone, category: selectedCategory || undefined, limit: PRODUCT_PAGE_SIZE, offset: productOffset },
     { enabled: Boolean(zone) },
   );
+  const { refetch: refetchProducts } = productsQuery;
   const communityOffset = offerPage?.zone === zone && offerPage.viewerId === viewerId ? offerPage.offset : 0;
   const communityQuery = trpc.p2p.publicCommunityOffers.useQuery(
     { zone, limit: COMMUNITY_PAGE_SIZE, offset: communityOffset },
@@ -253,9 +254,10 @@ export default function MarketplaceScreen() {
     if (!zone || viewerId == null) return;
     setOfferClock(Date.now());
     void refetchCommunityOffers({ cancelRefetch: false });
+    void refetchProducts({ cancelRefetch: false });
     // The selection belongs to this visit and to the account and zone it opened in.
     return () => setOfferSelection(null);
-  }, [zone, viewerId, refetchCommunityOffers]));
+  }, [zone, viewerId, refetchCommunityOffers, refetchProducts]));
 
   useFocusEffect(useCallback(() => {
     if (!zone) return;
@@ -267,9 +269,10 @@ export default function MarketplaceScreen() {
       } else {
         void refetchCommunityOffers({ cancelRefetch: false });
       }
+      void refetchProducts({ cancelRefetch: false });
     });
     return () => subscription.remove();
-  }, [zone, openOfferId, refetchCommunityOffers, refetchOfferDetail]));
+  }, [zone, openOfferId, refetchCommunityOffers, refetchOfferDetail, refetchProducts]));
 
   function closeOfferDetails() {
     setOfferClock(Date.now());
@@ -301,7 +304,7 @@ export default function MarketplaceScreen() {
               <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: colors.primary + "10", borderRadius: 10, padding: 10 }}>
                 <Text style={{ fontSize: 14 }}>📍</Text>
                 <Text style={{ fontSize: 12, color: colors.primary, fontWeight: "600", marginLeft: 6 }}>{zone}</Text>
-                {catalogue && (
+                {catalogue && !productsQuery.isFetching && (
                   <Text style={{ fontSize: 11, color: colors.muted, marginLeft: 8 }}>• {catalogue.total} available products</Text>
                 )}
               </View>
@@ -438,7 +441,7 @@ export default function MarketplaceScreen() {
                   retrying={productsQuery.isFetching}
                   onRetry={() => void productsQuery.refetch({ cancelRefetch: false })}
                 />
-              ) : productsQuery.isPending ? (
+              ) : productsQuery.isPending || productsQuery.isFetching ? (
                 <ActivityIndicator accessibilityLabel="Loading products" style={{ marginTop: 30 }} />
               ) : (
                 <View style={{ alignItems: "center", paddingTop: 40 }}>
