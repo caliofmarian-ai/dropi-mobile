@@ -6,6 +6,11 @@ name: GitHub Build — Android APK (standalone owner test)
 # Runs only when explicitly requested.
 on:
   workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full main commit SHA approved for this APK
+        required: false
+        type: string
 
 permissions:
   actions: read
@@ -25,9 +30,19 @@ jobs:
 
       - name: Verify the requested source revision
         shell: bash
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
           test "$GITHUB_REF" = refs/heads/main
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ -n "$EXPECTED_SHA" && ! "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Use the full 40-character main commit SHA for expected_sha."
+            exit 1
+          fi
+          if [[ -n "$EXPECTED_SHA" && "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::main changed after the APK revision was approved. Revalidate main before dispatching again."
+            exit 1
+          fi
 
       - name: Validate EXPO_PUBLIC_API_BASE_URL
         run: |
