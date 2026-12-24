@@ -452,7 +452,7 @@ test("public storefront rechecks its existing zoned queries without changing the
 
 test("public storefront waits for revalidation before showing missing or available results", () => {
   const screen = source("app/store/[id].tsx");
-  assert.match(screen, /if \(storeQuery\.isPending \|\| \(!store && storeQuery\.isFetching\)\)[\s\S]*?Loading Marketplace store[\s\S]*?if \(!store\)/);
+  assert.match(screen, /if \(storeQuery\.isPending \|\| \(storeQuery\.isFetching && !store\)\)[\s\S]*?Loading Marketplace store[\s\S]*?if \(!store\)/);
   assert.match(screen, /!storeQuery\.isFetching && \([\s\S]*?ACTIVE MARKETPLACE STORE/);
   assert.match(screen, /catalogue && !productsQuery\.isFetching \? .Available products/);
   assert.match(screen, /\) : productsQuery\.isPending \|\| productsQuery\.isFetching \? \([\s\S]*?Loading store products[\s\S]*?\) : \([\s\S]*?No products on this page/);

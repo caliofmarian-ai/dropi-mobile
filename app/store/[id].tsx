@@ -146,7 +146,7 @@ export default function StoreScreen() {
     );
   }
 
-  if (storeQuery.isPending || (!store && storeQuery.isFetching)) {
+  if (storeQuery.isPending || (storeQuery.isFetching && !store)) {
     return (
       <ScreenContainer className="items-center justify-center">
         <ActivityIndicator size="large" color={colors.primary} />
