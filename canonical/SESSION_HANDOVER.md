@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-24 — Browse more eligible products within a Marketplace store (#71)
+
+In **Marketplace → Product details → View store**, **Next products** and **Previous products** use the eligible total for the selected store and zone. The mode summary describes the displayed product page. An empty later page still offers a way back. Include this change in the next grouped APK. On that exact APK, use an existing isolated store fixture with more than 50 eligible products to verify both directions, the last page, scope and the exact product detail route. Physical Android acceptance is pending.
+
 ## 2026-12-24 — Retry the store information on Marketplace product details (#71)
 
 In **Marketplace → Product details**, a failed or paused store read offers **Retry store information** while the product remains visible. A successful read with no store has a separate message. A successful store result opens the matching storefront. Include this change in the next grouped APK. On that exact APK, use an existing isolated product and a controlled store-read failure to verify the retry in place. Physical Android acceptance is pending.
