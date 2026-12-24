@@ -31,6 +31,20 @@ it("distinguishes a failed product catalogue read from a confirmed empty result"
   await expect(products.listActive(input)).resolves.toEqual({ products: [], total: 0 });
 });
 
+it("distinguishes a failed product detail read from a confirmed absent product", async () => {
+  const input = { id: 8, zone: "Synthetic catalogue zone" };
+  getDb.mockResolvedValueOnce(null);
+  await expect(products.getById(input)).rejects.toMatchObject({
+    code: "SERVICE_UNAVAILABLE", message: "Product availability could not be checked.",
+  });
+
+  const query = { from: () => query, innerJoin: () => query, where: () => query, limit: async () => [] };
+  const tx = { select: vi.fn(() => query) };
+  getDb.mockResolvedValueOnce({ transaction: (read: (transaction: typeof tx) => unknown) => read(tx) });
+  await expect(products.getById(input)).resolves.toBeNull();
+  expect(tx.select).toHaveBeenCalledTimes(1);
+});
+
 it("distinguishes a failed storefront read from an absent store", async () => {
   const input = { id: 7, zone: "Synthetic catalogue zone" };
   getDb.mockResolvedValueOnce(null);

@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-24 — Retry a failed Marketplace product read (#71)
+
+In **Marketplace → Product details**, an interrupted availability read offers **Retry product**. A confirmed unavailable product keeps its existing zonal message. Returning from the background refreshes the same product and **Add to cart** waits during the check. Include this change in the next grouped APK. With an existing isolated product fixture, verify a controlled read failure, recovery on the same product, and a confirmed unavailable product separately. Physical Android acceptance is pending.
+
 ## 2026-12-24 — Browse more eligible Marketplace products (#71)
 
 In **Marketplace**, **Next products** and **Previous products** use the eligible product total for the current zone and category. Changing category returns to the first product page. An empty later page still offers a way back. Include this change in the next grouped APK. On that exact APK, use an existing isolated zone fixture with more than 50 eligible products to verify both directions, the final page, the category reset and the exact product detail route. Physical Android acceptance is pending.

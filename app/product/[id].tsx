@@ -1,11 +1,13 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { MarketplaceProductPhoto } from "@/components/marketplace-product-photo";
+import { MarketplaceReadError } from "@/components/marketplace-read-error";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { publicProductPhotoSource } from "@/lib/marketplace-product-photo-source";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
 import { addMarketplaceCartItem } from "@/lib/marketplace-cart";
 import { safeGoBack } from "@/lib/safe-back";
@@ -19,12 +21,20 @@ export default function ProductDetailScreen() {
   const [quantity, setQuantity] = useState(1);
   const zone = user?.zone?.trim() || "";
   const productId = Number(id);
+  const canReadProduct = Boolean(zone) && Number.isSafeInteger(productId) && productId > 0;
 
   const productQuery = trpc.product.getById.useQuery(
     { id: Number.isSafeInteger(productId) ? productId : 0, zone },
-    { enabled: Boolean(zone) && Number.isSafeInteger(productId) && productId > 0 },
+    { enabled: canReadProduct, refetchOnMount: "always", staleTime: 0, retry: false },
   );
-  const product = productQuery.data;
+  const { refetch: refetchProduct } = productQuery;
+  const refreshProduct = useCallback(() => {
+    void refetchProduct({ cancelRefetch: false });
+  }, [refetchProduct]);
+  useRefreshOnForeground(canReadProduct, refreshProduct);
+  const productReadUnavailable = productQuery.isError || productQuery.isPaused;
+  const checkingProduct = canReadProduct && (!productQuery.isFetchedAfterMount || productQuery.isFetching);
+  const product = productQuery.isSuccess && !productReadUnavailable ? productQuery.data : undefined;
   const storeQuery = trpc.store.getById.useQuery(
     { id: product?.storeId || 0, zone },
     { enabled: Boolean(product?.storeId) && Boolean(zone) },
@@ -46,8 +56,24 @@ export default function ProductDetailScreen() {
     );
   }
 
-  if (productQuery.isLoading) {
-    return <ScreenContainer className="items-center justify-center"><ActivityIndicator size="large" /></ScreenContainer>;
+  if (productReadUnavailable) {
+    return (
+      <ScreenContainer className="p-6">
+        <MarketplaceReadError
+          message="Product availability could not be checked."
+          retryLabel="Retry product"
+          retrying={productQuery.isFetching}
+          onRetry={refreshProduct}
+        />
+        <TouchableOpacity onPress={() => safeGoBack(router)} className="min-h-11 justify-center mt-2">
+          <Text style={{ color: colors.primary }}>← Back</Text>
+        </TouchableOpacity>
+      </ScreenContainer>
+    );
+  }
+
+  if (!product && checkingProduct) {
+    return <ScreenContainer className="items-center justify-center"><ActivityIndicator size="large" accessibilityLabel="Checking product availability" /></ScreenContainer>;
   }
 
   if (!product) {
@@ -66,6 +92,7 @@ export default function ProductDetailScreen() {
   const stock = product.stock == null ? null : Number(product.stock);
 
   async function handleAddToCart() {
+    if (checkingProduct) return;
     try {
       await addMarketplaceCartItem({
         productId: product!.id,
@@ -175,8 +202,11 @@ export default function ProductDetailScreen() {
           <Text style={{ fontSize: 11, color: colors.muted }}>Displayed product subtotal</Text>
           <Text style={{ fontSize: 20, fontWeight: "800", color: colors.foreground }}>{product.currency} {displaySubtotal.toFixed(2)}</Text>
         </View>
-        <TouchableOpacity onPress={() => void handleAddToCart()} style={{ backgroundColor: colors.primary, borderRadius: 14, paddingHorizontal: 24, paddingVertical: 14 }} activeOpacity={0.8}>
-          <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 15 }}>Add to cart</Text>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: checkingProduct }} disabled={checkingProduct}
+          onPress={() => void handleAddToCart()} style={{ backgroundColor: colors.primary, borderRadius: 14, paddingHorizontal: 24, paddingVertical: 14, opacity: checkingProduct ? 0.6 : 1 }} activeOpacity={0.8}>
+          <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 15 }}>
+            {checkingProduct ? "Checking availability…" : "Add to cart"}
+          </Text>
         </TouchableOpacity>
       </View>
     </ScreenContainer>
