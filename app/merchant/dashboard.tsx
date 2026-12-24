@@ -4,13 +4,14 @@
  * The main hub for merchants to manage their store, products, orders, and analytics.
  * Supports two store types: internal (products in DROPi) and external (redirect + Logistic API).
  */
-import { useState, useCallback } from "react";
+import { useCallback } from "react";
 import { Text, View, TouchableOpacity, ScrollView, RefreshControl, ActivityIndicator, Pressable } from "react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { MarketplaceReadError } from "@/components/marketplace-read-error";
 import { safeGoBack } from "@/lib/safe-back";
 import { ScreenContainer } from "@/components/screen-container";
 import { MarketplaceCompletedOrderTotals } from "@/components/marketplace-completed-order-totals";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
 import { trpc } from "@/lib/trpc";
 
@@ -35,26 +36,37 @@ function BadgeChip({ label, color }: { label: string; color: string }) {
 export default function MerchantDashboardScreen() {
   const router = useRouter();
   const { user, loading } = useDropiAuth();
-  const [refreshing, setRefreshing] = useState(false);
-
   const viewerId = user?.id;
   const isMerchant = user?.isAuthenticated && user.channel === "C1" && user.dropiRole === "merchant";
   const canReadStore = !loading && isMerchant === true && viewerId != null;
-  const storeQuery = trpc.store.getMyStore.useQuery(viewerId == null ? undefined : { viewerId }, { enabled: canReadStore });
+  const storeQuery = trpc.store.getMyStore.useQuery(
+    viewerId == null ? undefined : { viewerId },
+    { enabled: canReadStore, staleTime: 0, refetchOnMount: "always", retry: false },
+  );
+  const { refetch: refetchStore } = storeQuery;
+  const refreshStore = useCallback(() => {
+    void refetchStore({ cancelRefetch: false });
+  }, [refetchStore]);
+  useFocusEffect(useCallback(() => {
+    if (canReadStore) refreshStore();
+  }, [canReadStore, refreshStore, viewerId]));
+  useRefreshOnForeground(canReadStore, refreshStore);
+  const checkingStore = canReadStore && !storeQuery.isPaused && (storeQuery.isFetching || !storeQuery.isFetchedAfterMount);
   const store = storeQuery.data;
-  const canReadCatalogue = canReadStore && storeQuery.isSuccess && !storeQuery.isPaused && store != null;
-  const productsQuery = trpc.product.myProducts.useQuery({ viewerId, limit: 5 }, { enabled: canReadCatalogue });
-  const portfolioQuery = trpc.store.portfolioSummary.useQuery({ viewerId: viewerId ?? 0 }, { enabled: canReadCatalogue });
+  const canReadCatalogue = canReadStore && !checkingStore && storeQuery.isSuccess && !storeQuery.isPaused && store != null;
+  const productsQuery = trpc.product.myProducts.useQuery(
+    { viewerId, limit: 5 },
+    { enabled: canReadCatalogue, staleTime: 0, retry: false },
+  );
+  const portfolioQuery = trpc.store.portfolioSummary.useQuery(
+    { viewerId: viewerId ?? 0 },
+    { enabled: canReadCatalogue, staleTime: 0, retry: false },
+  );
 
-  const products = canReadCatalogue && productsQuery.isSuccess && !productsQuery.isPaused ? productsQuery.data : undefined;
-  const portfolio = canReadCatalogue && portfolioQuery.isSuccess && !portfolioQuery.isPaused ? portfolioQuery.data : undefined;
-
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
-    const reads: Promise<unknown>[] = [storeQuery.refetch()];
-    if (canReadCatalogue) reads.push(productsQuery.refetch(), portfolioQuery.refetch());
-    void Promise.allSettled(reads).then(() => setRefreshing(false));
-  }, [storeQuery, productsQuery, portfolioQuery, canReadCatalogue]);
+  const checkingProducts = canReadCatalogue && !productsQuery.isPaused && (productsQuery.isPending || productsQuery.isFetching);
+  const checkingPortfolio = canReadCatalogue && !portfolioQuery.isPaused && (portfolioQuery.isPending || portfolioQuery.isFetching);
+  const products = canReadCatalogue && !checkingProducts && productsQuery.isSuccess && !productsQuery.isPaused ? productsQuery.data : undefined;
+  const portfolio = canReadCatalogue && !checkingPortfolio && portfolioQuery.isSuccess && !portfolioQuery.isPaused ? portfolioQuery.data : undefined;
 
   const backToOrders = (
     <TouchableOpacity
@@ -66,11 +78,14 @@ export default function MerchantDashboardScreen() {
     </TouchableOpacity>
   );
 
-  if (loading || (canReadStore && storeQuery.isPending && !storeQuery.isPaused)) {
+  if (loading || checkingStore) {
     return (
-      <ScreenContainer className="items-center justify-center">
-        <ActivityIndicator size="large" />
-        <Text className="text-muted mt-4">Loading store…</Text>
+      <ScreenContainer className="gap-3 px-6 pt-6">
+        {backToOrders}
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" />
+          <Text className="text-muted mt-4" accessibilityLiveRegion="polite">Checking store…</Text>
+        </View>
       </ScreenContainer>
     );
   }
@@ -84,7 +99,7 @@ export default function MerchantDashboardScreen() {
             message="Your store could not be loaded."
             retryLabel="Retry store"
             retrying={storeQuery.isFetching}
-            onRetry={() => void storeQuery.refetch({ cancelRefetch: false })}
+            onRetry={refreshStore}
           />
         ) : <Text className="text-muted">Sign in as a C1 merchant to manage your store.</Text>}
       </ScreenContainer>
@@ -127,7 +142,7 @@ export default function MerchantDashboardScreen() {
     <ScreenContainer className="px-4 pt-4">
       <ScrollView
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={<RefreshControl refreshing={storeQuery.isFetching} onRefresh={refreshStore} />}
         contentContainerStyle={{ paddingBottom: 100 }}
       >
         {backToOrders}
@@ -175,7 +190,9 @@ export default function MerchantDashboardScreen() {
           </View>
         </Pressable>
 
-        {portfolioQuery.isError || portfolioQuery.isPaused ? (
+        {checkingPortfolio ? (
+          <Text className="text-muted mb-3" accessibilityLiveRegion="polite">Checking store statistics…</Text>
+        ) : portfolioQuery.isError || portfolioQuery.isPaused ? (
           <View className="mb-3">
             <MarketplaceReadError
               message="Store statistics could not be loaded."
@@ -198,10 +215,10 @@ export default function MerchantDashboardScreen() {
         </View>
         <MarketplaceCompletedOrderTotals
           totals={portfolio?.completedOrderTotals}
-          loading={canReadCatalogue && portfolioQuery.isPending && !portfolioQuery.isPaused}
+          loading={checkingPortfolio}
         />
         <View className="bg-surface border border-border rounded-xl p-4 mb-4">
-          <Text className="text-xs text-muted mt-1">Listing approval: {!portfolio ? "Unavailable" : portfolio.listingQuality.approvalRate == null ? "Not enough reviewed listings" : `${portfolio.listingQuality.approvalRate}%`}</Text>
+          <Text className="text-xs text-muted mt-1">Listing approval: {checkingPortfolio ? "Checking…" : !portfolio ? "Unavailable" : portfolio.listingQuality.approvalRate == null ? "Not enough reviewed listings" : `${portfolio.listingQuality.approvalRate}%`}</Text>
         </View>
 
         {/* Quick Actions */}
@@ -283,6 +300,16 @@ export default function MerchantDashboardScreen() {
         </View>
 
         {/* Recent Products */}
+        {checkingProducts ? (
+          <Text className="text-muted mb-3" accessibilityLiveRegion="polite">Checking recent products…</Text>
+        ) : productsQuery.isError || productsQuery.isPaused ? (
+          <MarketplaceReadError
+            message="Recent products could not be loaded."
+            retryLabel="Retry recent products"
+            retrying={productsQuery.isFetching}
+            onRetry={() => void productsQuery.refetch({ cancelRefetch: false })}
+          />
+        ) : null}
         {products && products.products.length > 0 && (
           <View>
             <View className="flex-row items-center justify-between mb-3">
