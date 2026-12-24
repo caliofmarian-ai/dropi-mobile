@@ -55,6 +55,8 @@ Use the existing authorized isolated QA accounts and fixtures. Start with read-o
 
 After confirming capacity and the accepted `main` revision, pass its full SHA as `expected_sha` to **GitHub Build — Android APK (standalone owner test)**. The workflow compares this input with the dispatched revision before its capacity and compilation steps. If `main` moved, repeat the release checks against the new head before requesting another build.
 
+The Marketplace catalogue regression checks the second page with a simulated 51 eligible products for a category and a storefront. Both scenarios verify that the page and total share the same zone and scope predicates and that the page order has a stable tie breaker. Use the existing isolated catalogue and storefront fixtures when checking these routes on the installed APK.
+
 ## 2026-12-23 — Wait for the current customer order before opening Live Tracking (#396)
 
 In customer **Order details**, **Open live tracking** is available after the signed-in customer’s own C1 order read confirms an in-progress delivery. A cached or currently refreshing read waits. The action sends the recorded order ID to the existing Live Tracking screen. Include this change in the next grouped APK. Physical Android acceptance is pending.

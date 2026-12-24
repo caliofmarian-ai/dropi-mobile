@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import type { SQL } from "drizzle-orm";
+import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { TrpcContext } from "../server/_core/context";
 import { productRouter, storeRouter } from "../server/marketplace-router";
 
@@ -29,6 +31,50 @@ it("distinguishes a failed product catalogue read from a confirmed empty result"
   getDb.mockResolvedValueOnce({ transaction: (read: (tx: { select: typeof select }) => unknown) => read({ select }) });
 
   await expect(products.listActive(input)).resolves.toEqual({ products: [], total: 0 });
+});
+
+it.each([
+  { scope: { category: "Electronics" }, column: "category", value: "Electronics" },
+  { scope: { storeId: 37 }, column: "storeId", value: 37 },
+])("preserves the $column scope and total beyond the first product page", async ({ scope, column, value }) => {
+  const zone = "Synthetic catalogue zone";
+  const lastProduct = { id: 501 };
+  const page = {
+    from: () => page,
+    innerJoin: () => page,
+    where: vi.fn((_condition: SQL) => page),
+    orderBy: vi.fn((..._columns: SQL[]) => page),
+    limit: vi.fn((_limit: number) => page),
+    offset: vi.fn(async (_offset: number) => [lastProduct]),
+  };
+  const count = {
+    from: () => count,
+    innerJoin: () => count,
+    where: vi.fn(async (_condition: SQL) => [{ count: 51 }]),
+  };
+  const select = vi.fn().mockReturnValueOnce(page).mockReturnValueOnce(count);
+  const transaction = vi.fn(async (read: (tx: { select: typeof select }) => unknown) => read({ select }));
+  getDb.mockResolvedValueOnce({ transaction });
+
+  await expect(products.listActive({ ...scope, zone, limit: 50, offset: 50 })).resolves.toEqual({
+    products: [lastProduct], total: 51,
+  });
+  expect(page.limit.mock.calls).toEqual([[50]]);
+  expect(page.offset.mock.calls).toEqual([[50]]);
+  expect(transaction.mock.calls).toEqual([[expect.any(Function), {
+    isolationLevel: "repeatable read", accessMode: "read only",
+  }]]);
+  const dialect = new MySqlDialect();
+  const pageFilter = dialect.sqlToQuery(page.where.mock.calls[0][0]);
+  const countFilter = dialect.sqlToQuery(count.where.mock.calls[0][0]);
+  expect(countFilter).toEqual(pageFilter);
+  expect(pageFilter.sql).toContain("`products`.`" + column + "` = ?");
+  expect(pageFilter.sql).toContain("`products`.`zone` = ?");
+  expect(pageFilter.sql).toContain("`stores`.`zone` = ?");
+  expect(pageFilter.params).toContain(value);
+  expect(pageFilter.params.filter(param => param === zone)).toHaveLength(2);
+  const order = page.orderBy.mock.calls[0].map(condition => dialect.sqlToQuery(condition).sql);
+  expect(order).toEqual(["`products`.`orderCount` desc", "`products`.`id` desc"]);
 });
 
 it("distinguishes a failed product detail read from a confirmed absent product", async () => {
