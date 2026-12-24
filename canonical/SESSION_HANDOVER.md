@@ -34,7 +34,7 @@ In customer **My Deliveries**, the tracking shortcut waits for the signed-in cus
 
 ## 2026-12-23 — Grouped standalone Android acceptance before delivery (#275)
 
-The [main comparison](https://github.com/caliofmarian-ai/dropi-mobile/compare/c3dd34b658782b923c185bc356e663791153f3ac...7ffb60f6c2c6edfde65933ab2a269a4143b89f50) confirms 29 distinct application PRs since the retained owner APK. The matrix was refreshed on 24 December after #891 merged. Confirm ancestry again against the actual build revision at dispatch. The retained owner APK is the comparison baseline. The next grouped APK is pending available capacity.
+The [APK comparison](https://github.com/caliofmarian-ai/dropi-mobile/compare/c3dd34b658782b923c185bc356e663791153f3ac...8c23fd1b80ec974705b95d90d57977f8e5f67061) confirms 29 application PRs since the 21 December owner APK. The [grouped standalone APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/51589512031/artifacts/17773028998) embeds the comparison head. Its [Android 11 and Android 16 emulator runs](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/51598857999) passed for the exact APK, including the 16 KiB Android 16 profile. Use the rows below for separate authenticated physical acceptance.
 
 | Flow and role | Pull requests | Physical Android acceptance still pending |
 | --- | --- | --- |
