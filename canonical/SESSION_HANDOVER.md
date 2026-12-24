@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-24 — Browse more eligible Marketplace products (#71)
+
+In **Marketplace**, **Next products** and **Previous products** use the eligible product total for the current zone and category. Changing category returns to the first product page. An empty later page still offers a way back. Include this change in the next grouped APK. On that exact APK, use an existing isolated zone fixture with more than 50 eligible products to verify both directions, the final page, the category reset and the exact product detail route. Physical Android acceptance is pending.
+
 ## 2026-12-24 — Show the recorded vehicle in the merchant delivery queue (#425)
 
 In merchant **Order Queue → In delivery**, cards show the recorded assigned vehicle after the current read, or **Vehicle assignment unavailable** when a concrete assignment is missing. Returning from the background refreshes the delivery queue. During a recheck the card shows **Checking vehicle assignment…**. Include this change in the next grouped APK and verify the recorded or unavailable result with existing isolated merchant fixtures. Physical Android acceptance is pending.

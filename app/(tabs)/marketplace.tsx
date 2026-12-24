@@ -185,20 +185,23 @@ function ProductCard({ product, onPress }: { product: MarketplaceProduct; onPres
 }
 
 const COMMUNITY_PAGE_SIZE = 10;
+const PRODUCT_PAGE_SIZE = 50;
 
 export default function MarketplaceScreen() {
   const colors = useColors();
   const router = useRouter();
   const { user } = useDropiAuth();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [productPage, setProductPage] = useState<{ zone: string; viewerId: number | undefined; offset: number } | null>(null);
   const [offerSelection, setOfferSelection] = useState<{ id: number; zone: string; viewerId: number } | null>(null);
   const [offerClock, setOfferClock] = useState(Date.now);
   const [offerPage, setOfferPage] = useState<{ zone: string; viewerId: number | undefined; offset: number } | null>(null);
   const zone = user?.zone?.trim() || "";
   const viewerId = user?.id;
 
+  const productOffset = productPage?.zone === zone && productPage.viewerId === viewerId ? productPage.offset : 0;
   const productsQuery = trpc.product.listActive.useQuery(
-    { zone, category: selectedCategory || undefined, limit: 50, offset: 0 },
+    { zone, category: selectedCategory || undefined, limit: PRODUCT_PAGE_SIZE, offset: productOffset },
     { enabled: Boolean(zone) },
   );
   const communityOffset = offerPage?.zone === zone && offerPage.viewerId === viewerId ? offerPage.offset : 0;
@@ -223,6 +226,8 @@ export default function MarketplaceScreen() {
 
   const productsUnavailable = productsQuery.isError || productsQuery.isPaused;
   const catalogue = productsQuery.isSuccess && !productsUnavailable ? productsQuery.data : undefined;
+  const hasNextProductPage = !!catalogue && !productsQuery.isFetching
+    && productOffset + PRODUCT_PAGE_SIZE < catalogue.total;
   const products: MarketplaceProduct[] = catalogue?.products ?? [];
   const { offers: communityOffers, nextExpiry: listExpiry } = visibleCommunityOffers(
     communityQuery.isSuccess && !communityUnavailable ? communityQuery.data.offers : [],
@@ -272,6 +277,11 @@ export default function MarketplaceScreen() {
     setOfferSelection(null);
   }
 
+  function selectProductCategory(category: string | null) {
+    setSelectedCategory(category);
+    setProductPage(null);
+  }
+
   return (
     <ScreenContainer>
       <View style={{ flex: 1 }}>
@@ -300,7 +310,7 @@ export default function MarketplaceScreen() {
             <View style={{ marginBottom: 12 }}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20 }}>
                 <TouchableOpacity
-                  onPress={() => setSelectedCategory(null)}
+                  onPress={() => selectProductCategory(null)}
                   style={{ backgroundColor: selectedCategory === null ? colors.primary : colors.surface, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8, marginRight: 8 }}
                 >
                   <Text style={{ color: selectedCategory === null ? "#fff" : colors.foreground, fontSize: 12, fontWeight: "600" }}>All</Text>
@@ -308,7 +318,7 @@ export default function MarketplaceScreen() {
                 {MARKETPLACE_CATEGORY_POLICIES.map((category) => (
                   <TouchableOpacity
                     key={category.id}
-                    onPress={() => setSelectedCategory(selectedCategory === category.label ? null : category.label)}
+                    onPress={() => selectProductCategory(selectedCategory === category.label ? null : category.label)}
                     style={{ backgroundColor: selectedCategory === category.label ? colors.primary : colors.surface, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8, marginRight: 8 }}
                   >
                     <Text style={{ color: selectedCategory === category.label ? "#fff" : colors.foreground, fontSize: 12, fontWeight: "600" }}>{category.label}</Text>
@@ -400,6 +410,25 @@ export default function MarketplaceScreen() {
                       </TouchableOpacity>
                     </View>
                   ))}
+                  {(productOffset > 0 || hasNextProductPage) && (
+                    <View className="mt-3 flex-row flex-wrap items-center gap-x-3">
+                      {productOffset > 0 && (
+                        <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center"
+                          onPress={() => setProductPage({ zone, viewerId, offset: productOffset - PRODUCT_PAGE_SIZE })}>
+                          <Text className="font-semibold text-primary">Previous products</Text>
+                        </TouchableOpacity>
+                      )}
+                      <Text accessibilityLiveRegion="polite" className="text-sm text-muted">
+                        Product page {productOffset / PRODUCT_PAGE_SIZE + 1}
+                      </Text>
+                      {hasNextProductPage && (
+                        <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center"
+                          onPress={() => setProductPage({ zone, viewerId, offset: productOffset + PRODUCT_PAGE_SIZE })}>
+                          <Text className="font-semibold text-primary">Next products</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  )}
                 </View>
               )}
               ListEmptyComponent={productsUnavailable ? (
@@ -414,7 +443,9 @@ export default function MarketplaceScreen() {
               ) : (
                 <View style={{ alignItems: "center", paddingTop: 40 }}>
                   <Text style={{ fontSize: 36 }}>🔍</Text>
-                  <Text style={{ fontSize: 14, color: colors.muted, marginTop: 8 }}>No eligible products are currently available in this zone.</Text>
+                  <Text style={{ fontSize: 14, color: colors.muted, marginTop: 8 }}>
+                    {productOffset === 0 ? "No eligible products are currently available in this zone." : "No products on this page."}
+                  </Text>
                 </View>
               )}
             />
