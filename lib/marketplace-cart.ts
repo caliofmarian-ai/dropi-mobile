@@ -89,7 +89,9 @@ export async function setMarketplaceCartQuantity(productId: number, quantity: nu
   if (quantity === 0) return removeMarketplaceCartItem(productId);
   const current = state.items.find((entry) => entry.productId === productId);
   if (!current) return;
-  if (current.stock != null && quantity > current.stock) throw new Error("Requested quantity exceeds the currently displayed stock.");
+  if (current.stock != null && quantity > current.stock && quantity > current.quantity) {
+    throw new Error("Requested quantity exceeds the currently displayed stock.");
+  }
   state = { hydrated: true, items: state.items.map((entry) => entry.productId === productId ? { ...entry, quantity } : entry) };
   emit();
   await persist();

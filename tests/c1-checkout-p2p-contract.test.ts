@@ -530,10 +530,24 @@ test("cart refreshes prices after a checkout conflict and waits for another tap"
   const checkout = file.slice(file.indexOf("async function handleCheckout()"), file.indexOf("\n  return ("));
   assert.match(checkout, /acceptedPrice: \{ minor: Math\.round\(item\.unitPriceDisplay \* 100\), currency: item\.currency \}/);
   assert.match(checkout, /error\.data\?\.code !== "CONFLICT"/);
-  assert.match(checkout, /utils\.product\.getById\.fetch/);
-  assert.match(checkout, /refreshMarketplaceCartPrices\(cart\.items, refreshedItems\)/);
+  assert.match(file, /async function refreshCurrentCart\(\)[\s\S]*?utils\.product\.getById\.fetch[\s\S]*?refreshMarketplaceCartPrices\(cart\.items, refreshedItems\)/);
+  assert.match(checkout, /const refreshedItems = await refreshCurrentCart\(\)/);
   assert.match(checkout, /tap Place order again/);
   assert.equal((checkout.match(/placeOrder\.mutateAsync\(/g) ?? []).length, 1);
+});
+
+test("cart lets the customer correct known stock without reordering or silently changing quantity", () => {
+  const file = source("app/cart.tsx");
+  const storage = source("lib/marketplace-cart.ts");
+  const refresh = file.slice(file.indexOf("async function refreshCurrentCart"), file.indexOf("async function changeQuantity"));
+  assert.match(refresh, /return \{ \.\.\.item, currency: product\.currency, unitPriceDisplay: Number\(product\.price\), stock: product\.stock \}/);
+  assert.doesNotMatch(refresh, /placeOrder|quantity:/);
+  assert.match(file, /onPress=\{\(\) => void handleRefreshCart\(\)\}[\s\S]*?Refresh prices and stock/);
+  assert.match(file, /needsStockCorrection = cart\.items\.some\(\(item\) => item\.stock !== null && item\.quantity > item\.stock\)/);
+  assert.match(file, /if \(!first \|\| needsStockCorrection \|\| cartActionInFlight\.current/);
+  assert.match(file, /checkoutDisabled = .*needsStockCorrection[\s\S]*?disabled=\{checkoutDisabled\}/);
+  assert.match(file, /quantityExceedsStock && \([\s\S]*?changeQuantity\(item\.productId, stock\)[\s\S]*?Use available quantity/);
+  assert.match(storage, /quantity > current\.stock && quantity > current\.quantity/);
 });
 
 test("cart persists an account-scoped attempt before sending and retires it after confirmation", () => {
@@ -575,7 +589,8 @@ test("checkout results and order links stay in the initiating authenticated sess
   assert.match(guard, /if \(isCurrentCheckoutSession\(\)\) router\.replace\(/);
   assert.match(checkout, /await getMarketplaceCheckoutAttempt\(viewerId\);\s*if \(!isCurrentCheckoutSession\(\)\) return;/);
   assert.match(checkout, /await placeOrder\.mutateAsync\([\s\S]*?\}\);\s*if \(!isCurrentCheckoutSession\(\)\) return;/);
-  assert.match(checkout, /await refreshMarketplaceCartPrices\(cart\.items, refreshedItems\);\s*if \(!isCurrentCheckoutSession\(\)\) return;/);
+  const refresh = file.slice(file.indexOf("async function refreshCurrentCart"), file.indexOf("async function handleRefreshCart"));
+  assert.match(refresh, /if \(!isCurrentCheckoutSession\(\)\) return;\s*await refreshMarketplaceCartPrices\(cart\.items, refreshedItems\);\s*if \(!isCurrentCheckoutSession\(\)\) return;/);
 });
 
 test("canonical checkout atomically consumes finite stock before order creation", () => {

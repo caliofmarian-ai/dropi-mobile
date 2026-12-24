@@ -11,7 +11,6 @@ import {
   getMarketplaceCheckoutAttempt,
   readMarketplaceCheckoutAttempt,
   refreshMarketplaceCartPrices,
-  removeMarketplaceCartItem,
   setMarketplaceCartQuantity,
   useMarketplaceCart,
 } from "@/lib/marketplace-cart";
@@ -32,6 +31,7 @@ export default function CartScreen() {
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [isCheckingReceipt, setIsCheckingReceipt] = useState(false);
+  const [isRefreshingCart, setIsRefreshingCart] = useState(false);
   useLayoutEffect(() => {
     currentViewer.current = viewerId;
     let active = true;
@@ -53,6 +53,8 @@ export default function CartScreen() {
   const utils = trpc.useUtils();
 
   const first = cart.items[0];
+  const cartBusy = isCheckingOut || isCheckingReceipt || isRefreshingCart;
+  const needsStockCorrection = cart.items.some((item) => item.stock !== null && item.quantity > item.stock);
   const oneCurrency = cart.items.every((item) => item.currency.toUpperCase() === first?.currency.toUpperCase());
   const displaySubtotal = useMemo(
     () => cart.items.reduce((sum, item) => sum + item.unitPriceDisplay * item.quantity, 0),
@@ -101,8 +103,50 @@ export default function CartScreen() {
     }
   }
 
+  async function refreshCurrentCart() {
+    const refreshedItems = await Promise.all(cart.items.map(async (item) => {
+      const product = await utils.product.getById.fetch(
+        { id: item.productId, zone: item.zone },
+        { staleTime: 0, retry: false, networkMode: "always" },
+      );
+      if (!product || product.storeId !== item.storeId) {
+        throw new Error(`${item.name} is unavailable. Remove it from the cart to continue.`);
+      }
+      return { ...item, currency: product.currency, unitPriceDisplay: Number(product.price), stock: product.stock };
+    }));
+    if (!isCurrentCheckoutSession()) return;
+    await refreshMarketplaceCartPrices(cart.items, refreshedItems);
+    if (!isCurrentCheckoutSession()) return;
+    return refreshedItems;
+  }
+
+  async function handleRefreshCart() {
+    if (!first || cartActionInFlight.current || !isCurrentCheckoutSession()) return;
+    cartActionInFlight.current = true;
+    setIsRefreshingCart(true);
+    try {
+      await refreshCurrentCart();
+    } catch (error) {
+      if (isCurrentCheckoutSession()) {
+        Alert.alert("Cart could not be refreshed", error instanceof Error ? error.message : "Try again.");
+      }
+    } finally {
+      cartActionInFlight.current = false;
+      setIsRefreshingCart(false);
+    }
+  }
+
+  async function changeQuantity(productId: number, quantity: number) {
+    if (cartActionInFlight.current) return;
+    try {
+      await setMarketplaceCartQuantity(productId, quantity);
+    } catch (error) {
+      Alert.alert("Quantity unavailable", error instanceof Error ? error.message : "Cannot update quantity.");
+    }
+  }
+
   async function handleCheckout() {
-    if (!first || cartActionInFlight.current || viewerId == null || !isCurrentCheckoutSession()) return;
+    if (!first || needsStockCorrection || cartActionInFlight.current || viewerId == null || !isCurrentCheckoutSession()) return;
     if (deliveryAddress.trim().length < 3) {
       Alert.alert("Delivery address required", "Enter the actual delivery address before placing the order.");
       return;
@@ -157,17 +201,13 @@ export default function CartScreen() {
         return;
       }
       try {
-        const refreshedItems = await Promise.all(cart.items.map(async (item) => {
-          const product = await utils.product.getById.fetch({ id: item.productId, zone: item.zone }, { staleTime: 0 });
-          if (!product || product.storeId !== item.storeId) {
-            throw new Error(`${item.name} is unavailable. Remove it from the cart to continue.`);
-          }
-          return { ...item, currency: product.currency, unitPriceDisplay: Number(product.price), stock: product.stock };
-        }));
-        if (!isCurrentCheckoutSession()) return;
-        await refreshMarketplaceCartPrices(cart.items, refreshedItems);
-        if (!isCurrentCheckoutSession()) return;
-        Alert.alert("Prices updated", "Review the updated prices in your cart, then tap Place order again.");
+        const refreshedItems = await refreshCurrentCart();
+        if (!refreshedItems) return;
+        if (refreshedItems.some((item) => item.stock !== null && item.quantity > item.stock)) {
+          Alert.alert("Stock changed", "Review the updated prices and reduce the highlighted quantities before placing your order.");
+        } else {
+          Alert.alert("Prices updated", "Review the updated prices in your cart, then tap Place order again.");
+        }
       } catch (refreshError) {
         if (!isCurrentCheckoutSession()) return;
         Alert.alert("Prices could not be refreshed", refreshError instanceof Error ? refreshError.message : "Try again.");
@@ -177,6 +217,8 @@ export default function CartScreen() {
       setIsCheckingOut(false);
     }
   }
+
+  const checkoutDisabled = cartBusy || viewerId == null || !oneCurrency || needsStockCorrection || deliveryAddress.trim().length < 3;
 
   return (
     <ScreenContainer edges={["top", "left", "right"]}>
@@ -191,8 +233,8 @@ export default function CartScreen() {
         {viewerId != null && checkoutAttempt?.viewerId === viewerId && checkoutAttempt.available && (
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityState={{ busy: isCheckingReceipt, disabled: isCheckingReceipt || isCheckingOut }}
-            disabled={isCheckingReceipt || isCheckingOut}
+            accessibilityState={{ busy: isCheckingReceipt, disabled: cartBusy }}
+            disabled={cartBusy}
             onPress={() => void handleCheckPreviousOrder()}
             style={{ marginHorizontal: 20, marginTop: 16, minHeight: 44, justifyContent: "center" }}
           >
@@ -215,34 +257,67 @@ export default function CartScreen() {
         ) : (
           <>
             <View style={{ paddingHorizontal: 20, marginTop: 20 }}>
-              {cart.items.map((item) => (
-                <View key={item.productId} style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 0.5, borderColor: colors.border }}>
-                  <View style={{ flexDirection: "row", alignItems: "center" }}>
-                    <Text style={{ fontSize: 26 }}>📦</Text>
-                    <View style={{ flex: 1, marginLeft: 12 }}>
-                      <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground }} numberOfLines={2}>{item.name}</Text>
-                      <Text style={{ fontSize: 12, color: colors.primary, marginTop: 3 }}>{item.currency} {item.unitPriceDisplay.toFixed(2)} each</Text>
-                      <Text style={{ fontSize: 10, color: colors.muted, marginTop: 3 }}>Displayed price only; server revalidates price and stock at checkout.</Text>
+              {viewerId != null && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityState={{ busy: isRefreshingCart, disabled: cartBusy }}
+                  disabled={cartBusy}
+                  onPress={() => void handleRefreshCart()}
+                  className="mb-2 min-h-11 self-start justify-center"
+                >
+                  <Text className="font-semibold text-primary">
+                    {isRefreshingCart ? "Refreshing prices and stock…" : "Refresh prices and stock"}
+                  </Text>
+                </TouchableOpacity>
+              )}
+              {cart.items.map((item) => {
+                const stock = item.stock;
+                const quantityExceedsStock = stock !== null && item.quantity > stock;
+                return (
+                  <View key={item.productId} style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 0.5, borderColor: colors.border }}>
+                    <View style={{ flexDirection: "row", alignItems: "center" }}>
+                      <Text style={{ fontSize: 26 }}>📦</Text>
+                      <View style={{ flex: 1, marginLeft: 12 }}>
+                        <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground }} numberOfLines={2}>{item.name}</Text>
+                        <Text style={{ fontSize: 12, color: colors.primary, marginTop: 3 }}>{item.currency} {item.unitPriceDisplay.toFixed(2)} each</Text>
+                        <Text style={{ fontSize: 10, color: colors.muted, marginTop: 3 }}>Displayed price only; server revalidates price and stock at checkout.</Text>
+                      </View>
+                      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Remove ${item.name}`} disabled={cartBusy} onPress={() => void changeQuantity(item.productId, 0)}>
+                        <Text style={{ fontSize: 18, color: colors.error }}>✕</Text>
+                      </TouchableOpacity>
                     </View>
-                    <TouchableOpacity disabled={isCheckingOut} onPress={() => void removeMarketplaceCartItem(item.productId)}>
-                      <Text style={{ fontSize: 18, color: colors.error }}>✕</Text>
-                    </TouchableOpacity>
+                    <View style={{ flexDirection: "row", alignItems: "center", marginTop: 12 }}>
+                      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Decrease quantity of ${item.name}`} disabled={cartBusy} onPress={() => void changeQuantity(item.productId, item.quantity - 1)} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}>
+                        <Text style={{ color: colors.foreground, fontSize: 18 }}>−</Text>
+                      </TouchableOpacity>
+                      <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 16, marginHorizontal: 14 }}>{item.quantity}</Text>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`Increase quantity of ${item.name}`}
+                        disabled={cartBusy || (stock !== null && item.quantity >= stock)}
+                        onPress={() => void changeQuantity(item.productId, item.quantity + 1)}
+                        style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}
+                      >
+                        <Text style={{ color: colors.foreground, fontSize: 18 }}>+</Text>
+                      </TouchableOpacity>
+                    </View>
+                    {quantityExceedsStock && (
+                      <View className="mt-2">
+                        <Text accessibilityLiveRegion="polite" className="text-sm text-foreground">
+                          {stock === 0 ? "This item is out of stock. Remove it to continue." : `Only ${stock} available. Reduce the quantity to continue.`}
+                        </Text>
+                        {stock !== null && stock > 0 && (
+                          <TouchableOpacity accessibilityRole="button" disabled={cartBusy}
+                            onPress={() => void changeQuantity(item.productId, stock)}
+                            className="min-h-11 self-start justify-center">
+                            <Text className="font-semibold text-primary">Use available quantity</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    )}
                   </View>
-                  <View style={{ flexDirection: "row", alignItems: "center", marginTop: 12 }}>
-                    <TouchableOpacity disabled={isCheckingOut} onPress={() => void setMarketplaceCartQuantity(item.productId, Math.max(0, item.quantity - 1))} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}>
-                      <Text style={{ color: colors.foreground, fontSize: 18 }}>−</Text>
-                    </TouchableOpacity>
-                    <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 16, marginHorizontal: 14 }}>{item.quantity}</Text>
-                    <TouchableOpacity
-                      disabled={isCheckingOut}
-                      onPress={() => void setMarketplaceCartQuantity(item.productId, item.quantity + 1).catch((error) => Alert.alert("Quantity unavailable", error instanceof Error ? error.message : "Cannot update quantity."))}
-                      style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}
-                    >
-                      <Text style={{ color: colors.foreground, fontSize: 18 }}>+</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ))}
+                );
+              })}
             </View>
 
             <View style={{ paddingHorizontal: 20, marginTop: 14 }}>
@@ -278,8 +353,8 @@ export default function CartScreen() {
         <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.background, borderTopWidth: 0.5, borderTopColor: colors.border, paddingHorizontal: 20, paddingVertical: 16, paddingBottom: 34 }}>
           <TouchableOpacity
             onPress={() => void handleCheckout()}
-            disabled={isCheckingOut || isCheckingReceipt || viewerId == null || !oneCurrency || deliveryAddress.trim().length < 3}
-            style={{ backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 16, alignItems: "center", opacity: isCheckingOut || isCheckingReceipt || viewerId == null || !oneCurrency || deliveryAddress.trim().length < 3 ? 0.5 : 1 }}
+            disabled={checkoutDisabled}
+            style={{ backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 16, alignItems: "center", opacity: checkoutDisabled ? 0.5 : 1 }}
           >
             {isCheckingOut ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 16 }}>Place order</Text>}
           </TouchableOpacity>

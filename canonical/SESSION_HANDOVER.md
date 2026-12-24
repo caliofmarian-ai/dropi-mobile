@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-24 — Correct Marketplace cart quantities after a stock change (#71)
+
+In **Marketplace → Cart**, an authenticated customer can choose **Refresh prices and stock** before checkout. It reads the current offers and preserves chosen quantities. When reported stock is below a cart quantity, reduce it with the quantity control or **Use available quantity**. If the read confirms a listing is unavailable, the message identifies the item to remove. A stock correction does not place an order. On the next grouped APK, use an existing isolated product to verify a lower stock, incremental decrease, direct correction, repeated read and the separate previous-order check. Physical Android acceptance is pending.
+
 ## 2026-12-24 — Recheck the store shortcut on Marketplace product details (#71)
 
 When **Marketplace → Product details** returns to focus or foreground, the store panel rechecks the selected product’s store in the current zone. While the read runs it shows **Checking store information…**. **View store** appears after a successful current read. **Retry store information** remains available after a failed or paused read. Product availability still controls **Add to cart** independently. On the next grouped APK, use an existing isolated product and store to verify the shortcut after returning from the storefront, a store that became unavailable, and a recoverable read failure. Physical Android acceptance is pending.
