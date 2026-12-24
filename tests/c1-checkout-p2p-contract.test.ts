@@ -439,6 +439,25 @@ test("the public storefront pages within the selected store and zone", () => {
   assert.match(screen, /router\.push\(`\/product\/\$\{item\.id\}`/);
 });
 
+test("public storefront rechecks its existing zoned queries without changing the product page", () => {
+  const screen = source("app/store/[id].tsx");
+  const refresh = screen.slice(screen.indexOf("const refreshStorePage ="), screen.indexOf("const store = storeQuery.data"));
+  assert.match(screen, /product\.listActive\.useQuery\(\s*\{ storeId: validStoreId \? storeId : undefined, zone, limit: PRODUCT_PAGE_SIZE, offset: productOffset \}/);
+  assert.match(refresh, /void refetchStore\(\{ cancelRefetch: false \}\);\s*void refetchProducts\(\{ cancelRefetch: false \}\);/);
+  assert.match(refresh, /useFocusEffect\(useCallback\(\(\) => \{\s*if \(!validStoreId \|\| !zone\) return;\s*refreshStorePage\(\);/);
+  assert.match(refresh, /AppState\.addEventListener\("change", \(state\) => \{\s*if \(state === "active"\) refreshStorePage\(\);\s*\}\);\s*return \(\) => subscription\.remove\(\)/);
+  assert.doesNotMatch(refresh, /setProductPage\(/);
+  assert.match(screen, /onRefresh=\{refreshStorePage\}/);
+});
+
+test("public storefront waits for revalidation before showing missing or available results", () => {
+  const screen = source("app/store/[id].tsx");
+  assert.match(screen, /if \(storeQuery\.isPending \|\| \(storeQuery\.isFetching && !store\)\)[\s\S]*?Loading Marketplace store[\s\S]*?if \(!store\)/);
+  assert.match(screen, /!storeQuery\.isFetching && \([\s\S]*?ACTIVE MARKETPLACE STORE/);
+  assert.match(screen, /catalogue && !productsQuery\.isFetching \? .Available products/);
+  assert.match(screen, /\) : productsQuery\.isPending \|\| productsQuery\.isFetching \? \([\s\S]*?Loading store products[\s\S]*?\) : \([\s\S]*?No products on this page/);
+});
+
 test("catalogue failures offer targeted retries and only show counts from successful reads", () => {
   const screens = [source("app/(tabs)/marketplace.tsx"), source("app/store/[id].tsx")];
   for (const screen of screens) {

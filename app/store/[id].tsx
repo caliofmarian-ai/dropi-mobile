@@ -1,6 +1,6 @@
-import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from "react-native";
-import { useState } from "react";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { ActivityIndicator, AppState, FlatList, Text, TouchableOpacity, View } from "react-native";
+import { useCallback, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Image } from "expo-image";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { publicProductPhotoSource } from "@/lib/marketplace-product-photo-source";
@@ -80,6 +80,23 @@ export default function StoreScreen() {
     { enabled: validStoreId && Boolean(zone) },
   );
 
+  const { refetch: refetchStore } = storeQuery;
+  const { refetch: refetchProducts } = productsQuery;
+
+  const refreshStorePage = useCallback(() => {
+    void refetchStore({ cancelRefetch: false });
+    void refetchProducts({ cancelRefetch: false });
+  }, [refetchStore, refetchProducts]);
+
+  useFocusEffect(useCallback(() => {
+    if (!validStoreId || !zone) return;
+    refreshStorePage();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refreshStorePage();
+    });
+    return () => subscription.remove();
+  }, [validStoreId, zone, refreshStorePage]));
+
   const store = storeQuery.data;
   const productsUnavailable = productsQuery.isError || productsQuery.isPaused;
   const catalogue = productsQuery.isSuccess && !productsUnavailable ? productsQuery.data : undefined;
@@ -129,7 +146,7 @@ export default function StoreScreen() {
     );
   }
 
-  if (storeQuery.isPending) {
+  if (storeQuery.isPending || (storeQuery.isFetching && !store)) {
     return (
       <ScreenContainer className="items-center justify-center">
         <ActivityIndicator size="large" color={colors.primary} />
@@ -159,10 +176,7 @@ export default function StoreScreen() {
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={{ paddingBottom: 24 }}
         refreshing={storeQuery.isFetching || productsQuery.isFetching}
-        onRefresh={() => {
-          void storeQuery.refetch();
-          void productsQuery.refetch();
-        }}
+        onRefresh={refreshStorePage}
         ListHeaderComponent={
           <View>
             <TouchableOpacity onPress={() => safeGoBack(router)} style={{ paddingHorizontal: 20, paddingTop: 12 }}>
@@ -207,9 +221,11 @@ export default function StoreScreen() {
                 <View style={{ flex: 1, marginLeft: 14 }}>
                   <Text style={{ fontSize: 20, fontWeight: "800", color: colors.foreground }}>{store.name}</Text>
                   <Text style={{ fontSize: 12, color: colors.muted, marginTop: 3 }}>{store.category}</Text>
-                  <View style={{ alignSelf: "flex-start", marginTop: 7, backgroundColor: colors.success + "15", borderRadius: 12, paddingHorizontal: 9, paddingVertical: 4 }}>
-                    <Text style={{ fontSize: 10, color: colors.success, fontWeight: "700" }}>ACTIVE MARKETPLACE STORE</Text>
-                  </View>
+                  {!storeQuery.isFetching && (
+                    <View style={{ alignSelf: "flex-start", marginTop: 7, backgroundColor: colors.success + "15", borderRadius: 12, paddingHorizontal: 9, paddingVertical: 4 }}>
+                      <Text style={{ fontSize: 10, color: colors.success, fontWeight: "700" }}>ACTIVE MARKETPLACE STORE</Text>
+                    </View>
+                  )}
                 </View>
               </View>
 
@@ -243,7 +259,7 @@ export default function StoreScreen() {
                 </View>
               ) : null}
 
-              {catalogModes.length > 0 && (
+              {catalogModes.length > 0 && !productsQuery.isFetching && (
                 <View style={{ marginTop: 14 }}>
                   <Text style={{ fontSize: 12, fontWeight: "700", color: colors.foreground }}>Eligible modes for products on this page</Text>
                   <Text style={{ fontSize: 10, color: colors.muted, marginTop: 3 }}>
@@ -258,7 +274,7 @@ export default function StoreScreen() {
 
             <View style={{ paddingHorizontal: 20, marginTop: 20, marginBottom: 12 }}>
               <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>
-                {catalogue ? `Available products (${catalogue.total})` : "Available products"}
+                {catalogue && !productsQuery.isFetching ? `Available products (${catalogue.total})` : "Available products"}
               </Text>
               {(productOffset > 0 || hasNextProductPage) && (
                 <View className="flex-row flex-wrap items-center gap-x-3">
@@ -350,7 +366,7 @@ export default function StoreScreen() {
               onRetry={() => void productsQuery.refetch({ cancelRefetch: false })}
             />
           </View>
-        ) : productsQuery.isPending ? (
+        ) : productsQuery.isPending || productsQuery.isFetching ? (
           <ActivityIndicator accessibilityLabel="Loading store products" color={colors.primary} />
         ) : (
           <View style={{ alignItems: "center", paddingTop: 40, paddingHorizontal: 20 }}>
