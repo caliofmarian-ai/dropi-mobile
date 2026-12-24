@@ -408,6 +408,15 @@ test("product details retry temporary faults and wait for availability before al
   assert.match(screen, /disabled=\{checkingProduct\}[\s\S]*?checkingProduct \? "Checking availability…" : "Add to cart"/);
 });
 
+test("product details distinguish a store read failure from a completed missing store read", () => {
+  const screen = source("app/product/[id].tsx");
+  assert.match(screen, /storeReadUnavailable = storeQuery\.isError \|\| storeQuery\.isPaused/);
+  assert.match(screen, /storeQuery\.isSuccess && !storeReadUnavailable \? storeQuery\.data : undefined/);
+  assert.match(screen, /storeReadUnavailable \? \([\s\S]*?retryLabel="Retry store information"[\s\S]*?storeQuery\.refetch\(\{ cancelRefetch: false \}\)[\s\S]*?\) : store \? \([\s\S]*?View store/);
+  assert.match(screen, /storeQuery\.isPending \|\| storeQuery\.isFetching\s*\? "Checking store information…"\s*:\s*"Store information is unavailable in this zone\."/);
+  assert.match(screen, /disabled=\{checkingProduct\}[\s\S]*?Add to cart/);
+});
+
 test("catalogue failures offer targeted retries and only show counts from successful reads", () => {
   const screens = [source("app/(tabs)/marketplace.tsx"), source("app/store/[id].tsx")];
   for (const screen of screens) {
