@@ -540,14 +540,26 @@ test("cart lets the customer correct known stock without reordering or silently 
   const file = source("app/cart.tsx");
   const storage = source("lib/marketplace-cart.ts");
   const refresh = file.slice(file.indexOf("async function refreshCurrentCart"), file.indexOf("async function changeQuantity"));
-  assert.match(refresh, /return \{ \.\.\.item, currency: product\.currency, unitPriceDisplay: Number\(product\.price\), stock: product\.stock \}/);
+  assert.match(refresh, /return \{ \.\.\.item, unavailable: false, currency: product\.currency, unitPriceDisplay: Number\(product\.price\), stock: product\.stock \}/);
   assert.doesNotMatch(refresh, /placeOrder|quantity:/);
   assert.match(file, /onPress=\{\(\) => void handleRefreshCart\(\)\}[\s\S]*?Refresh prices and stock/);
   assert.match(file, /needsStockCorrection = cart\.items\.some\(\(item\) => item\.stock !== null && item\.quantity > item\.stock\)/);
-  assert.match(file, /if \(!first \|\| needsStockCorrection \|\| cartActionInFlight\.current/);
+  assert.match(file, /if \(!first \|\| hasUnavailableItems \|\| needsStockCorrection \|\| cartActionInFlight\.current/);
   assert.match(file, /checkoutDisabled = .*needsStockCorrection[\s\S]*?disabled=\{checkoutDisabled\}/);
   assert.match(file, /quantityExceedsStock && \([\s\S]*?changeQuantity\(item\.productId, stock\)[\s\S]*?Use available quantity/);
   assert.match(storage, /quantity > current\.stock && quantity > current\.quantity/);
+});
+
+test("cart keeps confirmed unavailable lines removable while refreshing the other lines", () => {
+  const file = source("app/cart.tsx");
+  const refresh = file.slice(file.indexOf("async function refreshCurrentCart"), file.indexOf("async function handleRefreshCart"));
+  assert.match(refresh, /Promise\.all\(cart\.items\.map[\s\S]*?if \(!product \|\| product\.storeId !== item\.storeId\) \{\s*return \{ \.\.\.item, unavailable: true \};\s*\}[\s\S]*?return \{ \.\.\.item, unavailable: false,/);
+  assert.match(refresh, /if \(!isCurrentCheckoutSession\(\)\) return;\s*await refreshMarketplaceCartPrices\(cart\.items, refreshedItems\)/);
+  assert.match(file, /const hasUnavailableItems = cart\.items\.some\(\(item\) => item\.unavailable === true\)/);
+  assert.match(file, /unavailable \? \([\s\S]*?This item is currently unavailable[\s\S]*?Remove \$\{item\.name\}[\s\S]*?changeQuantity\(item\.productId, 0\)/);
+  assert.match(file, /checkoutDisabled = .*hasUnavailableItems[\s\S]*?disabled=\{checkoutDisabled\}/);
+  assert.match(file, /hasUnavailableItems \? "Review unavailable items"/);
+  assert.match(file, /Check previous order/);
 });
 
 test("cart persists an account-scoped attempt before sending and retires it after confirmation", () => {
