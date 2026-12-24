@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-24 — Recheck the current Marketplace product page on return (#71)
+
+Reopening **Marketplace** or returning to it from the background refreshes the current zoned product page with its category and page intact. A pending read keeps the previous empty result from being shown as current. A failed or paused read offers **Retry products** on the same page. Include this change in the next grouped APK. On that exact APK, use an existing isolated zone fixture to verify category and page retention, recovery after a failed read, a newly available product after an empty result, and a confirmed empty page. Physical Android acceptance is pending.
+
 ## 2026-12-24 — Confirm a lower available quantity before adding a product (#71)
 
 In **Marketplace → Product details**, if a refreshed finite stock is below the selected quantity, **Add to cart** waits for a correction. Choose **Use available quantity** or lower the quantity manually. The former selection stays visible until the buyer changes it. Include this change in the next grouped APK. Use an existing isolated product and a controlled stock decrease to verify the prompt, unchanged selection and recalculated subtotal before adding to a test cart. Physical Android acceptance is pending.
