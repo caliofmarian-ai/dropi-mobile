@@ -1,7 +1,7 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-12-22
+> Updated: 2026-12-24
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
@@ -22,13 +22,13 @@ In **Shop → P2P → Community Offer**, losing the active C1 customer role now 
 
 In **Shop → P2P → Community Offer**, the server returns a category correction when the selected category is no longer eligible. Both submission paths reject it before saving the offer, its photos or a receipt. The existing Android client displays the correction while retaining the draft. Acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
 
-The standalone Android APK workflow estimates artifact capacity before dependency installation. It includes all unexpired repository artifacts and space for the APK and emulator evidence within the existing 2 GiB limit. When blocked, it reports how much space is missing and projects a retry time from known expirations when possible. The workflow requires exactly one release APK and records its embedded revision and SHA-256 after upload. Account-level allowance and the downloaded Android artifact still require verification at dispatch and delivery. The current grouped build is pending available capacity. See [#275](https://github.com/caliofmarian-ai/dropi-mobile/issues/275).
+The standalone Android APK workflow estimates artifact capacity before dependency installation. It includes all unexpired repository artifacts and space for the APK and emulator evidence within the existing 2 GiB limit. When blocked, it reports how much space is missing and projects a retry time from known expirations when possible. The workflow requires exactly one release APK and records its embedded revision and SHA-256 after upload. Account-level allowance and the downloaded Android artifact still require verification at dispatch and delivery. The grouped APK passed both storage gates before the successful delivery below. See [#275](https://github.com/caliofmarian-ai/dropi-mobile/issues/275).
 
 In either signed-in **Notifications** inbox, **Read all** stays available when a loaded message is unread and the separate count returns zero or is unavailable. The number displayed still comes from the successful count response. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 
 In **Shop → P2P → Community Offer → Offer expiry**, **Go to current month** takes the calendar back from a future month. The selected expiry changes only when the seller selects an eligible date or uses the existing clear action. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
 
-The [current grouped Android test APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50846972665/artifacts/17459100971) embeds `c3dd34b658782b923c185bc356e663791153f3ac` with #830 and #831. The archive is available through 28 December 2026 at 16:45 UTC. Its [Android 11 emulator evidence](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/50849772285) covers installation, signed-out navigation and local demo restoration. Authenticated phone acceptance remains in #103 and #362.
+The [current grouped Android test APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/51589512031/artifacts/17773028998) embeds `8c23fd1b80ec974705b95d90d57977f8e5f67061` and includes 29 application PRs since the 21 December build. The archive is available through 31 December 2026 at 13:53 UTC. Archive SHA-256 `97b60933627b653e8ca288b9d7731eb177b2ab193df78c216d83eee2a89956c0`. Extracted APK SHA-256 `04947bce2f0ecc73885e1446f3ee0cb9974c772f9e01baf5a471df849903aaa5`. [Android 11 and Android 16 with 16 KiB pages](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/51598857999) installed this exact APK and checked startup, signed-out navigation, local demo restoration and the embedded revision. The test APK retains package `space.manus.dropi.mobile.t20260627`, version code 1 and the previous owner APK's debug signer. The [12-flow acceptance matrix](SESSION_HANDOVER.md#2026-12-23--grouped-standalone-android-acceptance-before-delivery-275) tracks authenticated physical checks, which are pending.
 
 In the signed-in **Notifications** inbox, the settings gear opens **Notification preferences** from either the tab or the standalone inbox. The standalone inbox keeps its back action. Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 
