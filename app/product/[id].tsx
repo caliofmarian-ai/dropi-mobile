@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { MarketplaceProductPhoto } from "@/components/marketplace-product-photo";
 import { MarketplaceReadError } from "@/components/marketplace-read-error";
 import { getApiBaseUrl } from "@/constants/oauth";
@@ -35,10 +35,20 @@ export default function ProductDetailScreen() {
   const productReadUnavailable = productQuery.isError || productQuery.isPaused;
   const checkingProduct = canReadProduct && (!productQuery.isFetchedAfterMount || productQuery.isFetching);
   const product = productQuery.isSuccess && !productReadUnavailable ? productQuery.data : undefined;
+  const canReadStore = Boolean(product?.storeId) && Boolean(zone);
   const storeQuery = trpc.store.getById.useQuery(
     { id: product?.storeId || 0, zone },
-    { enabled: Boolean(product?.storeId) && Boolean(zone), retry: false },
+    { enabled: canReadStore, refetchOnMount: "always", staleTime: 0, retry: false },
   );
+  const { refetch: refetchStore } = storeQuery;
+  const refreshStore = useCallback(() => {
+    void refetchStore({ cancelRefetch: false });
+  }, [refetchStore]);
+  useFocusEffect(useCallback(() => {
+    if (canReadStore) refreshStore();
+  }, [canReadStore, refreshStore]));
+  useRefreshOnForeground(canReadStore, refreshStore);
+  const checkingStore = canReadStore && (!storeQuery.isFetchedAfterMount || storeQuery.isFetching);
   const storeReadUnavailable = storeQuery.isError || storeQuery.isPaused;
   const store = storeQuery.isSuccess && !storeReadUnavailable ? storeQuery.data : undefined;
 
@@ -142,9 +152,9 @@ export default function ProductDetailScreen() {
                 message="Store information could not be loaded."
                 retryLabel="Retry store information"
                 retrying={storeQuery.isFetching}
-                onRetry={() => void storeQuery.refetch({ cancelRefetch: false })}
+                onRetry={refreshStore}
               />
-            ) : store ? (
+            ) : store && !checkingStore ? (
               <TouchableOpacity
                 accessibilityRole="button"
                 onPress={() => router.push(`/store/${product.storeId}` as any)}
@@ -162,7 +172,7 @@ export default function ProductDetailScreen() {
             ) : (
               <View className="rounded-xl border border-border bg-surface p-3">
                 <Text accessibilityLiveRegion="polite" className="text-sm text-muted">
-                  {storeQuery.isPending || storeQuery.isFetching
+                  {checkingStore
                     ? "Checking store information…"
                     : "Store information is unavailable in this zone."}
                 </Text>
