@@ -901,7 +901,7 @@ export const productRouter = router({
     .input(z.object({ id: z.number(), zone: z.string().min(1).max(100) }))
     .query(async ({ input }) => {
       const db = await getDb();
-      if (!db) return null;
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Product availability could not be checked." });
       const zone = normalizeMarketplaceZone(input.zone);
 
       return db.transaction(async (tx) => {

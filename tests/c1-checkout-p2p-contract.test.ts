@@ -398,6 +398,16 @@ test("the public product catalogue pages within its zone and category", () => {
   assert.match(screen, /router\.push\(`\/product\/\$\{item\.id\}`/);
 });
 
+test("product details retry temporary faults and wait for availability before allowing Add to cart", () => {
+  const screen = source("app/product/[id].tsx");
+  assert.match(screen, /productReadUnavailable = productQuery\.isError \|\| productQuery\.isPaused/);
+  assert.match(screen, /if \(productReadUnavailable\)[\s\S]*?retryLabel="Retry product"[\s\S]*?onRetry=\{refreshProduct\}[\s\S]*?Product is not available in this zone/);
+  assert.match(screen, /useRefreshOnForeground\(canReadProduct, refreshProduct\)/);
+  assert.match(screen, /checkingProduct = canReadProduct && \(!productQuery\.isFetchedAfterMount \|\| productQuery\.isFetching\)/);
+  assert.match(screen, /async function handleAddToCart\(\) \{\s*if \(checkingProduct\) return;/);
+  assert.match(screen, /disabled=\{checkingProduct\}[\s\S]*?checkingProduct \? "Checking availability…" : "Add to cart"/);
+});
+
 test("catalogue failures offer targeted retries and only show counts from successful reads", () => {
   const screens = [source("app/(tabs)/marketplace.tsx"), source("app/store/[id].tsx")];
   for (const screen of screens) {
