@@ -64,9 +64,20 @@ test("the normal merchant queue opens its existing store dashboard and keeps the
 });
 
 test("recent products use the current account and each product’s stored currency", () => {
-  assert.match(merchantDashboard, /trpc\.product\.myProducts\.useQuery\(\{ viewerId, limit: 5 \}, \{ enabled: canReadCatalogue \}\)/);
+  assert.match(merchantDashboard, /trpc\.product\.myProducts\.useQuery\(\s*\{ viewerId, limit: 5 \},\s*\{ enabled: canReadCatalogue, staleTime: 0, retry: false \}/);
   assert.match(merchantDashboard, /\{product.currency\} \{product.price\}/);
   assert.match(merchantDashboard, /Recent Products/);
+});
+
+test("merchant dashboard rechecks store access before showing current catalogue or setup", () => {
+  assert.match(merchantDashboard, /useFocusEffect\(useCallback\(\(\) => \{\s*if \(canReadStore\) refreshStore\(\);/);
+  assert.match(merchantDashboard, /useRefreshOnForeground\(canReadStore, refreshStore\)/);
+  assert.match(merchantDashboard, /refetchStore\(\{ cancelRefetch: false \}\)/);
+  assert.match(merchantDashboard, /checkingStore = canReadStore && !storeQuery.isPaused && \(storeQuery.isFetching \|\| !storeQuery.isFetchedAfterMount\)/);
+  assert.match(merchantDashboard, /canReadCatalogue = canReadStore && !checkingStore && storeQuery.isSuccess && !storeQuery.isPaused && store != null/);
+  assert.match(merchantDashboard, /if \(loading \|\| checkingStore\)[\s\S]*?Checking store…[\s\S]*?Retry store[\s\S]*?storeQuery\.isSuccess && store === null/);
+  assert.match(merchantDashboard, /canReadCatalogue && !checkingProducts[\s\S]*?canReadCatalogue && !checkingPortfolio/);
+  assert.match(merchantDashboard, /retryLabel="Retry recent products"[\s\S]*?productsQuery\.refetch\(\{ cancelRefetch: false \}\)/);
 });
 
 test("product photo authorization is attached only to a managed image on the DROPi API", () => {
