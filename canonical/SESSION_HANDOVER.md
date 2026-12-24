@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-24 — Show the recorded vehicle in the merchant delivery queue (#425)
+
+In merchant **Order Queue → In delivery**, cards show the recorded assigned vehicle after the current read, or **Vehicle assignment unavailable** when a concrete assignment is missing. Returning from the background refreshes the delivery queue. During a recheck the card shows **Checking vehicle assignment…**. Include this change in the next grouped APK and verify the recorded or unavailable result with existing isolated merchant fixtures. Physical Android acceptance is pending.
+
 ## 2026-12-23 — Recheck the two Marketplace feeds in Mission Radar (#425)
 
 In delivery-partner **Mission Radar**, the available and assigned Marketplace feeds each wait for a current read before rendering their mission cards. Returning from the background refreshes both feeds. An unavailable feed has its own retry. Include this change in the next grouped APK and verify the two feeds independently with existing isolated fixtures. Physical Android acceptance is pending.

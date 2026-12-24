@@ -411,6 +411,16 @@ describe("Marketplace order transport authority", () => {
     }
   });
 
+  it("shows a verified vehicle assignment on merchant In delivery cards", () => {
+    const queue = readFileSync("components/c1-transactional-dashboards.tsx", "utf8")
+      .split("function MerchantDashboard")[1].split("function DeliveryPartnerDashboard")[0];
+    expect(queue).toContain('refetchOnMount: "always"');
+    expect(queue).toContain("useRefreshOnForeground(isDelivery, onRefresh)");
+    expect(queue).toContain("checkingAssignment = !ordersQuery.isFetchedAfterMount || ordersQuery.isRefetching");
+    expect(queue).toMatch(/\{isDelivery && \(\s*<Text[^>]*>\s*\{checkingAssignment\s*\? "Checking vehicle assignment…"\s*:\s*marketplaceVehicleAssignmentLabel\(order\.transportAssignment \?\? \{\}\) \?\? "Vehicle assignment unavailable"/);
+    expect(queue).toContain("Retry older orders");
+  });
+
   it("hides the previous vehicle in both order details while the assignment is checked", () => {
     const customer = readFileSync("app/order/[id].tsx", "utf8");
     const merchant = readFileSync("app/merchant-order/[id].tsx", "utf8");

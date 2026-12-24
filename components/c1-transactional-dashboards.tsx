@@ -118,6 +118,7 @@ function MerchantDashboard({ viewerId }: { viewerId: number }) {
     {
       networkMode: "always",
       retry: false,
+      refetchOnMount: "always",
       trpc: { abortOnUnmount: true },
       getNextPageParam: (lastPage) => lastPage.nextCursor,
     },
@@ -130,6 +131,8 @@ function MerchantDashboard({ viewerId }: { viewerId: number }) {
   const onRefresh = useCallback(async () => {
     await refetch({ cancelRefetch: false });
   }, [refetch]);
+  useRefreshOnForeground(isDelivery, onRefresh);
+  const checkingAssignment = !ordersQuery.isFetchedAfterMount || ordersQuery.isRefetching;
   const sections = isDelivery
     ? (["accepted", "in_execution", "fallback"] as const).map((status) => ({
         title: ORDER_STATUS_LABELS[status],
@@ -221,6 +224,13 @@ function MerchantDashboard({ viewerId }: { viewerId: number }) {
                   </View>
                   <Text className="text-sm font-medium text-foreground">{formatMarketplaceOrderTotal(order)}</Text>
                 </View>
+                {isDelivery && (
+                  <Text className="text-xs text-muted mt-2">
+                    {checkingAssignment
+                      ? "Checking vehicle assignment…"
+                      : marketplaceVehicleAssignmentLabel(order.transportAssignment ?? {}) ?? "Vehicle assignment unavailable"}
+                  </Text>
+                )}
               </TouchableOpacity>
             ))}
             {section.data.length === 0 && <Text className="text-xs text-muted italic ml-4">No orders</Text>}
