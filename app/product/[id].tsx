@@ -37,9 +37,10 @@ export default function ProductDetailScreen() {
   const product = productQuery.isSuccess && !productReadUnavailable ? productQuery.data : undefined;
   const storeQuery = trpc.store.getById.useQuery(
     { id: product?.storeId || 0, zone },
-    { enabled: Boolean(product?.storeId) && Boolean(zone) },
+    { enabled: Boolean(product?.storeId) && Boolean(zone), retry: false },
   );
-  const store = storeQuery.data;
+  const storeReadUnavailable = storeQuery.isError || storeQuery.isPaused;
+  const store = storeQuery.isSuccess && !storeReadUnavailable ? storeQuery.data : undefined;
 
   const imageSource = publicProductPhotoSource(product?.images, getApiBaseUrl(), zone);
   const eligibleModes = useMemo(
@@ -132,21 +133,39 @@ export default function ProductDetailScreen() {
           <Text style={{ fontSize: 22, fontWeight: "800", color: colors.foreground }}>{product.name}</Text>
           {product.description ? <Text style={{ fontSize: 14, color: colors.muted, marginTop: 6 }}>{product.description}</Text> : null}
 
-          <TouchableOpacity
-            onPress={() => router.push(`/store/${product.storeId}` as any)}
-            activeOpacity={0.7}
-            style={{ marginTop: 12, backgroundColor: colors.surface, borderRadius: 12, padding: 12, borderWidth: 0.5, borderColor: colors.border }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground }}>{store?.name || "Marketplace merchant"}</Text>
-                <Text style={{ fontSize: 11, color: colors.muted, marginTop: 3 }}>
-                  {store ? `Trust score ${store.trustScore} • ${store.totalOrders} orders` : "Verified store information loading…"}
+          <View className="mt-3">
+            {storeReadUnavailable ? (
+              <MarketplaceReadError
+                message="Store information could not be loaded."
+                retryLabel="Retry store information"
+                retrying={storeQuery.isFetching}
+                onRetry={() => void storeQuery.refetch({ cancelRefetch: false })}
+              />
+            ) : store ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => router.push(`/store/${product.storeId}` as any)}
+                activeOpacity={0.7}
+                className="min-h-11 flex-row items-center justify-between rounded-xl border border-border bg-surface p-3"
+              >
+                <View className="flex-1">
+                  <Text className="text-sm font-bold text-foreground">{store.name}</Text>
+                  <Text className="mt-1 text-xs text-muted">
+                    {`Trust score ${store.trustScore} • ${store.totalOrders} orders`}
+                  </Text>
+                </View>
+                <Text className="ml-3 text-xs font-bold text-primary">View store →</Text>
+              </TouchableOpacity>
+            ) : (
+              <View className="rounded-xl border border-border bg-surface p-3">
+                <Text accessibilityLiveRegion="polite" className="text-sm text-muted">
+                  {storeQuery.isPending || storeQuery.isFetching
+                    ? "Checking store information…"
+                    : "Store information is unavailable in this zone."}
                 </Text>
               </View>
-              <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700", marginLeft: 12 }}>View store →</Text>
-            </View>
-          </TouchableOpacity>
+            )}
+          </View>
 
           <View style={{ flexDirection: "row", marginTop: 16, gap: 8 }}>
             <View style={{ flex: 1, backgroundColor: colors.surface, borderRadius: 12, padding: 12, alignItems: "center" }}>

@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-24 — Retry the store information on Marketplace product details (#71)
+
+In **Marketplace → Product details**, a failed or paused store read offers **Retry store information** while the product remains visible. A successful read with no store has a separate message. A successful store result opens the matching storefront. Include this change in the next grouped APK. On that exact APK, use an existing isolated product and a controlled store-read failure to verify the retry in place. Physical Android acceptance is pending.
+
 ## 2026-12-24 — Retry a failed Marketplace product read (#71)
 
 In **Marketplace → Product details**, an interrupted availability read offers **Retry product**. A confirmed unavailable product keeps its existing zonal message. Returning from the background refreshes the same product and **Add to cart** waits during the check. Include this change in the next grouped APK. With an existing isolated product fixture, verify a controlled read failure, recovery on the same product, and a confirmed unavailable product separately. Physical Android acceptance is pending.
