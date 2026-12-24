@@ -33,8 +33,42 @@ test("the owner APK producer only builds the requested main revision", () => {
   assert.match(workflow, /^  build:\s*\n    name: Build standalone Android APK\s*\n    if: github\.ref == 'refs\/heads\/main'/m);
   const refCheck = workflow.indexOf('test "$GITHUB_REF" = refs/heads/main');
   const sourceCheck = workflow.indexOf('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"');
+  const approvalCheck = workflow.indexOf('"$EXPECTED_SHA" != "$GITHUB_SHA"');
+  const capacityCheck = workflow.indexOf("Check capacity for APK and emulator artifacts");
   const install = workflow.indexOf("pnpm install --frozen-lockfile");
-  assert.ok(refCheck >= 0 && sourceCheck > refCheck && install > sourceCheck);
+  assert.ok(refCheck >= 0 && sourceCheck > refCheck && approvalCheck > sourceCheck);
+  assert.ok(capacityCheck > approvalCheck && install > capacityCheck);
+  assert.match(workflow, /workflow_dispatch:\s+inputs:\s+expected_sha:[\s\S]+?required: false\s+type: string/);
+  assert.match(workflow, /EXPECTED_SHA: \$\{\{ inputs\.expected_sha \}\}/);
+
+  const step = workflow.match(/Verify the requested source revision[\s\S]*?\n        run: \|\n([\s\S]+?)\n      - name:/)?.[1];
+  assert.ok(step);
+  const source = "a".repeat(40);
+  const other = "b".repeat(40);
+  const verify = (overrides: Record<string, string> = {}) => spawnSync(
+    "bash", ["-e", "-u", "-c", 'git() { printf "%s\\n" "$CHECKOUT_SHA"; }\n' + step],
+    {
+      env: {
+        ...process.env,
+        GITHUB_REF: "refs/heads/main",
+        GITHUB_SHA: source,
+        CHECKOUT_SHA: source,
+        EXPECTED_SHA: source,
+        ...overrides,
+      },
+      encoding: "utf8",
+    },
+  );
+  assert.equal(verify().status, 0);
+  assert.equal(verify({ EXPECTED_SHA: "" }).status, 0);
+  assert.equal(verify({ GITHUB_REF: "refs/heads/topic" }).status, 1);
+  assert.equal(verify({ CHECKOUT_SHA: other }).status, 1);
+  const moved = verify({ GITHUB_SHA: other, CHECKOUT_SHA: other });
+  assert.equal(moved.status, 1, moved.stderr);
+  assert.match(moved.stdout, /main changed after the APK revision was approved/);
+  const abbreviated = verify({ EXPECTED_SHA: source.slice(0, 7) });
+  assert.equal(abbreviated.status, 1, abbreviated.stderr);
+  assert.match(abbreviated.stdout, /Use the full 40-character main commit SHA/);
 });
 
 test("the verified owner APK runs both emulator profiles after the producer succeeds", () => {

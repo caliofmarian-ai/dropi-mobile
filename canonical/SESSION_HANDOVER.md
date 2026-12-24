@@ -53,6 +53,8 @@ The [main comparison](https://github.com/caliofmarian-ai/dropi-mobile/compare/c3
 
 Use the existing authorized isolated QA accounts and fixtures. Start with read-only checks. Exercise write or failure-recovery outcomes only where an authorized isolated fixture or test environment supports them. Record a case as blocked if the fixture or controlled failure is unavailable. Use the existing #877 workflow summary to compare archive and extracted APK SHA-256, verify the embedded commit and review the Android 11 and 16 KB emulator reports before device handoff. Record the exact APK, Android version and device, role, steps, result, defect and retest for physical acceptance.
 
+After confirming capacity and the accepted `main` revision, pass its full SHA as `expected_sha` to **GitHub Build — Android APK (standalone owner test)**. The workflow compares this input with the dispatched revision before its capacity and compilation steps. If `main` moved, repeat the release checks against the new head before requesting another build.
+
 ## 2026-12-23 — Wait for the current customer order before opening Live Tracking (#396)
 
 In customer **Order details**, **Open live tracking** is available after the signed-in customer’s own C1 order read confirms an in-progress delivery. A cached or currently refreshing read waits. The action sends the recorded order ID to the existing Live Tracking screen. Include this change in the next grouped APK. Physical Android acceptance is pending.
