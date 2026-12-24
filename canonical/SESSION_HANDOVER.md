@@ -1,5 +1,14 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-24 — Group Marketplace catalogue and storefront refresh in the owner APK (#71, #275)
+
+The current [standalone Android test APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/51635827680/artifacts/17788947098) embeds `0230baa8e288a36978f21bd93b3e0ab67a7ab4f9`. It groups [#896](https://github.com/caliofmarian-ai/dropi-mobile/pull/896) and [#897](https://github.com/caliofmarian-ai/dropi-mobile/pull/897) so reopening Marketplace and the storefront refreshes the selected catalogue page. The archive is available through 2026-12-31 17:50 UTC. Archive SHA-256 `6e596c472dd271d9abb09835d01eaa76c12a503150ffad3e6d60200035486f05`. Extracted APK SHA-256 `b1e8744139015cc21e1cd251af4f9313fa32487d396209d4cbdc2cd7217666a8`. The APK keeps the previous test package and signer. The [Android 11 and Android 16 (16 KiB) emulator checks](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/51638088323) verified installation, startup, signed-out navigation, local demo restoration and the embedded revision. Authenticated physical acceptance of the two Marketplace flows remains open in [#71](https://github.com/caliofmarian-ai/dropi-mobile/issues/71).
+
+- In **Marketplace**, use an existing isolated zone fixture with another product page. Verify the category and page survive tab reentry and foreground, a failed read gives **Retry products** on the current page, and an empty result follows the current read.
+- In **Marketplace → Product details → View store**, use an existing isolated storefront. Verify the same product page on return, a newly unavailable store, a failed product read and its in-place retry.
+
+Confirm the revision in **Profile → App information** on the authorized device before recording acceptance.
+
 ## 2026-12-24 — Recheck the open Marketplace storefront on return (#71)
 
 In **Marketplace → Product details → View store**, returning to the storefront or foreground rechecks the zoned store and current product page. The screen waits for the current result before showing a missing store, an empty product page or a product total. **Retry store** and **Retry products** still address their respective reads. Include this with the Marketplace catalogue refresh in the next grouped APK. On that exact APK, use an existing isolated store to verify the same page after reentry, a store that became unavailable, and a product read failure followed by retry. Physical Android acceptance is pending.
