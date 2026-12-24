@@ -386,6 +386,18 @@ test("store detail uses the governed zone-scoped store and product APIs", () => 
   assert.doesNotMatch(file, /Manila-Central/);
 });
 
+test("the public product catalogue pages within its zone and category", () => {
+  const screen = source("app/(tabs)/marketplace.tsx");
+  assert.match(screen, /productPage\?\.zone === zone && productPage\.viewerId === viewerId \? productPage\.offset : 0/);
+  assert.match(screen, /product\.listActive\.useQuery\(\s*\{ zone, category: selectedCategory \|\| undefined, limit: PRODUCT_PAGE_SIZE, offset: productOffset \}/);
+  assert.match(screen, /hasNextProductPage = !!catalogue && !productsQuery\.isFetching\s*&& productOffset \+ PRODUCT_PAGE_SIZE < catalogue\.total/);
+  assert.match(screen, /function selectProductCategory[\s\S]*?setSelectedCategory\(category\);\s*setProductPage\(null\)/);
+  assert.match(screen, /productOffset > 0 && \([\s\S]*?setProductPage\(\{ zone, viewerId, offset: productOffset - PRODUCT_PAGE_SIZE \}\)[\s\S]*?Previous products/);
+  assert.match(screen, /hasNextProductPage && \([\s\S]*?setProductPage\(\{ zone, viewerId, offset: productOffset \+ PRODUCT_PAGE_SIZE \}\)[\s\S]*?Next products/);
+  assert.match(screen, /productOffset === 0 \? "No eligible products are currently available in this zone\." : "No products on this page\."/);
+  assert.match(screen, /router\.push\(`\/product\/\$\{item\.id\}`/);
+});
+
 test("catalogue failures offer targeted retries and only show counts from successful reads", () => {
   const screens = [source("app/(tabs)/marketplace.tsx"), source("app/store/[id].tsx")];
   for (const screen of screens) {
