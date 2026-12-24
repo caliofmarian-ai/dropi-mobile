@@ -23,6 +23,7 @@ import { sendPreferenceAwarePush } from "./preference-aware-push";
 import { isStorableFixedPrice, readFiatCurrency } from "../shared/fiat-currency";
 import {
   evaluateMarketplaceListingVisibility,
+  getMarketplaceDeliveryAddressError,
   isStorableMarketplaceWeight,
   normalizeMarketplaceZone,
   sameMarketplaceZone,
@@ -107,11 +108,9 @@ export async function createMarketplaceOrder(input: {
   assertMarketplaceCheckoutCustomer(input.actor);
 
   const deliveryAddress = input.deliveryAddress.trim();
-  if (deliveryAddress.length < 3) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "Enter the delivery address before placing the order." });
-  }
-  if (deliveryAddress.length > 1000) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "Shorten the delivery address to 1,000 characters or fewer." });
+  const deliveryAddressError = getMarketplaceDeliveryAddressError(deliveryAddress);
+  if (deliveryAddressError) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: deliveryAddressError });
   }
 
   const db = await getDb();

@@ -16,6 +16,7 @@ import {
 } from "@/lib/marketplace-cart";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
+import { getMarketplaceDeliveryAddressError } from "@/shared/marketplace-policy";
 
 export default function CartScreen() {
   const colors = useColors();
@@ -56,6 +57,7 @@ export default function CartScreen() {
   const cartBusy = isCheckingOut || isCheckingReceipt || isRefreshingCart;
   const hasUnavailableItems = cart.items.some((item) => item.unavailable === true);
   const needsStockCorrection = cart.items.some((item) => item.stock !== null && item.quantity > item.stock);
+  const deliveryAddressError = getMarketplaceDeliveryAddressError(deliveryAddress);
   const oneCurrency = cart.items.every((item) => item.currency.toUpperCase() === first?.currency.toUpperCase());
   const displaySubtotal = useMemo(
     () => cart.items.reduce((sum, item) => sum + item.unitPriceDisplay * item.quantity, 0),
@@ -148,8 +150,8 @@ export default function CartScreen() {
 
   async function handleCheckout() {
     if (!first || hasUnavailableItems || needsStockCorrection || cartActionInFlight.current || viewerId == null || !isCurrentCheckoutSession()) return;
-    if (deliveryAddress.trim().length < 3) {
-      Alert.alert("Delivery address required", "Enter the actual delivery address before placing the order.");
+    if (deliveryAddressError) {
+      Alert.alert("Check delivery address", deliveryAddressError);
       return;
     }
     cartActionInFlight.current = true;
@@ -221,7 +223,7 @@ export default function CartScreen() {
     }
   }
 
-  const checkoutDisabled = cartBusy || viewerId == null || !oneCurrency || hasUnavailableItems || needsStockCorrection || deliveryAddress.trim().length < 3;
+  const checkoutDisabled = cartBusy || viewerId == null || !oneCurrency || hasUnavailableItems || needsStockCorrection || deliveryAddressError !== null;
 
   return (
     <ScreenContainer edges={["top", "left", "right"]}>
@@ -335,6 +337,7 @@ export default function CartScreen() {
             <View style={{ paddingHorizontal: 20, marginTop: 14 }}>
               <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground, marginBottom: 8 }}>Delivery address</Text>
               <TextInput
+                accessibilityLabel="Delivery address"
                 value={deliveryAddress}
                 onChangeText={setDeliveryAddress}
                 placeholder="Enter the actual delivery address"
@@ -342,6 +345,11 @@ export default function CartScreen() {
                 multiline
                 style={{ backgroundColor: colors.surface, borderRadius: 12, borderWidth: 0.5, borderColor: colors.border, color: colors.foreground, padding: 14, minHeight: 90, textAlignVertical: "top" }}
               />
+              {deliveryAddress.length > 0 && deliveryAddressError && (
+                <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground, fontSize: 13, marginTop: 6 }}>
+                  {deliveryAddressError}
+                </Text>
+              )}
               <Text style={{ color: colors.muted, fontSize: 11, marginTop: 6 }}>Marketplace initiates the request. DROPi validates availability and decides the final delivery execution method.</Text>
             </View>
 
@@ -364,6 +372,8 @@ export default function CartScreen() {
       {cart.hydrated && cart.items.length > 0 && (
         <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.background, borderTopWidth: 0.5, borderTopColor: colors.border, paddingHorizontal: 20, paddingVertical: 16, paddingBottom: 34 }}>
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ disabled: checkoutDisabled, busy: isCheckingOut }}
             onPress={() => void handleCheckout()}
             disabled={checkoutDisabled}
             style={{ backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 16, alignItems: "center", opacity: checkoutDisabled ? 0.5 : 1 }}

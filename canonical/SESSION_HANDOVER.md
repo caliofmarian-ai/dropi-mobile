@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-24 — Correct a Marketplace delivery address before checkout (#71, #103)
+
+In **Marketplace → Cart → Delivery address**, an incomplete or oversized entry displays the correction while the customer edits it. **Place order** becomes available after the trimmed address satisfies the existing 3–1,000 character limit and the other cart conditions are met. Pasted content is retained for editing. Android and the order service use the same validation, and **Check previous order** remains a separate read. On a grouped APK containing this change, try a short address, paste an oversized address, and correct it. Confirm the button state without submitting an order. Physical Android acceptance is pending.
+
 ## 2026-12-24 — Identify unavailable items in the Marketplace cart (#71)
 
 In **Marketplace → Cart**, **Refresh prices and stock** keeps a confirmed unavailable item visible with its chosen quantity and a removal action. Current prices and stock still update for other lines returned by the same refresh. **Place order** waits until the unavailable item is removed or a later successful read confirms it is available again. A transport failure keeps the previously saved cart. **Check previous order** remains a separate read. On the next grouped APK, use an existing isolated cart with at least two products to verify confirmed unavailability, unaffected lines, retry after a failed read and availability restored on a later refresh. Physical Android acceptance is pending.
