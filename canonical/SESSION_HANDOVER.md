@@ -1,5 +1,14 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-24 — Group Marketplace store and cart stock correction in the owner APK (#71, #275)
+
+The current [standalone Android test APK](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/51662529727/artifacts/17800866021) embeds `f73050de124e0e2988eeab7c0b87b7bb4e484f26`. It groups [#899](https://github.com/caliofmarian-ai/dropi-mobile/pull/899) and [#900](https://github.com/caliofmarian-ai/dropi-mobile/pull/900) for fresh store information on product details and correction of cart quantities after a stock change. The archive is available through 2026-12-31 20:50 UTC. Archive SHA-256 `ffc98c6f633d40a1c0ab2270e228a567bb4daa196d216fc39cccd99dc8b174a0`. Extracted APK SHA-256 `00f8af9548e9a9fb3272fd55de425299a4a23f0629d9931e4007a163350eaeb6`. The APK keeps the previous test package and signer. The [Android 11 and Android 16 (16 KiB) emulator checks](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/51664839137) verified installation, startup, signed-out navigation, local demo restoration and the embedded revision. Authenticated physical acceptance of the two Marketplace flows remains open in [#71](https://github.com/caliofmarian-ai/dropi-mobile/issues/71).
+
+- In **Marketplace → Product details**, use an existing isolated product. Return from the storefront or the background and verify the current store status. Confirm **Retry store information** after a failed read and **View store** after recovery.
+- In **Marketplace → Cart**, use an existing isolated product to verify **Refresh prices and stock** after a stock drop. Confirm the selected quantity is preserved, a smaller quantity can be chosen directly or step by step, the subtotal follows the correction, and the previous-order read remains independent.
+
+Confirm the revision in **Profile → App information → Built-in bundle** on the authorized device before recording acceptance.
+
 ## 2026-12-24 — Correct Marketplace cart quantities after a stock change (#71)
 
 In **Marketplace → Cart**, an authenticated customer can choose **Refresh prices and stock** before checkout. It reads the current offers and preserves chosen quantities. When reported stock is below a cart quantity, reduce it with the quantity control or **Use available quantity**. If the read confirms a listing is unavailable, the message identifies the item to remove. A stock correction does not place an order. On the next grouped APK, use an existing isolated product to verify a lower stock, incremental decrease, direct correction, repeated read and the separate previous-order check. Physical Android acceptance is pending.
