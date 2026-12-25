@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Browse more than 50 products in the merchant catalogue (#71)
+
+In **Merchant order queue → Manage store → Manage Products**, **Next products** and **Previous products** use the signed-in store's total for the selected status. Changing the account or status resets the page. A failed or empty later page still offers **Previous products**. On a grouped APK containing this change, verify forward and back, the final page, a status change and recovery from an interrupted read using an existing isolated merchant catalogue. This test needs no listing changes. Physical Android acceptance is pending.
+
 ## 2026-12-25 — Keep purchase links private in Marketplace reviews (#71)
 
 Public **Marketplace → Product details** and its product reviews read return the rating, comment, purchase verification indicator and date. The order and reviewer account links stay in the existing authorized reads. The public response retains the review and catalogue references. The isolated HTTP/MySQL fixture compares both public responses with the merchant's owned-product response. This is a server response change and works with the existing Android APK.

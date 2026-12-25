@@ -87,6 +87,18 @@ test("merchant product detail separates interrupted reads from confirmed absence
   assert.match(detail, /const editing = parcelEdit && parcelEdit\.status === editableStatus && parcelEdit\.viewerId === viewerId/);
 });
 
+test("merchant catalogue pages the current account and filter with a way back after a failed read", () => {
+  const screen = readFileSync("app/merchant/products.tsx", "utf8");
+  assert.match(screen, /page && page\.viewerId === viewerId \? page\.offset : 0/);
+  assert.match(screen, /useEffect\(\(\) => setPage\(null\), \[viewerId\]\)/);
+  assert.match(screen, /trpc\.product\.myProducts\.useQuery\(\s*\{ viewerId, status: filter === "all" \? undefined : filter, limit: PAGE_SIZE, offset \}/);
+  assert.match(screen, /function selectFilter\(value: FilterStatus\) \{\s*setFilter\(value\);\s*setPage\(null\);/);
+  assert.match(screen, /onPress=\{\(\) => selectFilter\(f\.key\)\}/);
+  assert.match(screen, /catalogue && !isFetching && nextOffset < catalogue\.total/);
+  assert.match(screen, /\(offset > 0 \|\| hasNext\)[\s\S]*?setPage\(\{ viewerId, offset: offset - PAGE_SIZE \}\)[\s\S]*?Previous products[\s\S]*?setPage\(\{ viewerId, offset: nextOffset \}\)[\s\S]*?Next products[\s\S]*?Products unavailable/);
+  assert.match(screen, /offset > 0 \? "No products on this page"[\s\S]*?offset === 0 && filter === "all"/);
+});
+
 test("merchant dashboard rechecks store access before showing current catalogue or setup", () => {
   assert.match(merchantDashboard, /useFocusEffect\(useCallback\(\(\) => \{\s*if \(canReadStore\) refreshStore\(\);/);
   assert.match(merchantDashboard, /useRefreshOnForeground\(canReadStore, refreshStore\)/);
