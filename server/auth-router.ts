@@ -4,6 +4,7 @@ import { savedAccountAddresses, users } from "../drizzle/schema";
 import { SAVED_ADDRESS_LABEL_MAX_LENGTH, SAVED_ADDRESS_LIMIT, SAVED_ADDRESS_MAX_LENGTH, sameSavedAddressSnapshot, type SavedAddressSnapshot } from "../shared/saved-account-address";
 import { hasPersonalParcelSession, privateParcelLocationSchema } from "./p2p-policy";
 import { FIAT_CURRENCIES } from "../shared/fiat-currency";
+import { normalizeMarketplaceZone } from "../shared/marketplace-policy";
 import type { TrpcContext } from "./_core/context";
 import { TRPCError } from "@trpc/server";
 import bcrypt from "bcryptjs";
@@ -248,6 +249,18 @@ function checkRateLimit(key: string): boolean {
 // ===== DROPI AUTH ROUTER =====
 export const dropiAuthRouter = router({
   register: publicProcedure.input(registerSchema).mutation(async ({ input, ctx }) => {
+    let zone: string | undefined;
+    if (input.zone?.trim()) {
+      try {
+        zone = normalizeMarketplaceZone(input.zone);
+      } catch (cause) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: cause instanceof Error ? cause.message : "Enter a valid operating zone.",
+          cause,
+        });
+      }
+    }
     const normalizedEmail = input.email.toLowerCase().trim();
 
     // Check if email already exists using the same normalized representation
@@ -286,7 +299,7 @@ export const dropiAuthRouter = router({
       passwordHash,
       dropiRole: input.dropiRole,
       channel: input.channel,
-      zone: input.zone,
+      zone,
       displayCurrency: input.displayCurrency,
       isActive,
       isVerified,

@@ -90,13 +90,27 @@ it.each([true, false])("registers and verifies a customer when first delivery su
   const email = `registration-${randomUUID()}@example.invalid`;
   const password = `Qa1${randomBytes(18).toString("hex")}`;
   const displayCurrency = firstDeliverySucceeds ? "PHP" : undefined;
-  const registration = await client().dropiAuth.register.mutate({
-    name: "QA customer", email, password, dropiRole: "customer", channel: "C1", displayCurrency,
+  const register = client().dropiAuth.register;
+  const details = { name: "QA customer", email, password, dropiRole: "customer", channel: "C1", displayCurrency } as const;
+  const parcelZone = "Isolated parcel location QA";
+  const expectedZone = firstDeliverySucceeds ? parcelZone : null;
+  if (firstDeliverySucceeds) {
+    await expect(register.mutate({ ...details, zone: "Z".repeat(101) })).rejects.toMatchObject({
+      data: { code: "BAD_REQUEST" },
+      message: "Marketplace zone exceeds 100 characters.",
+    });
+    expect(mail).not.toHaveBeenCalled();
+    const database = (await getDb())!;
+    expect(await database.select({ id: users.id }).from(users).where(eq(users.email, email))).toEqual([]);
+  }
+  const registration = await register.mutate({
+    ...details, zone: firstDeliverySucceeds ? "  Isolated   parcel location QA  " : undefined,
   });
   expect(registration.token).toBeTruthy();
   expect(registration.emailVerificationSent).toBe(firstDeliverySucceeds);
   expect(registration.accountPendingApproval).toBe(false);
   expectAccountProfile(registration.user, email);
+  expect(registration.user?.zone).toBe(expectedZone);
   let account = client(registration.token!);
   expectAccountProfile(await account.dropiAuth.me.query(), email);
   const scope = { expectedUserId: registration.user!.id };
@@ -136,6 +150,7 @@ it.each([true, false])("registers and verifies a customer when first delivery su
   const login = await client().dropiAuth.login.mutate({ identifier: email, password });
   expectAccountProfile(login.user, email);
   expect(login.user?.id).toBe(registration.user!.id);
+  expect(login.user?.zone).toBe(expectedZone);
   expect((await client(login.token).dropiAuth.me.query())?.emailVerified).toBeTruthy();
   const reopened = client(login.token);
   expect(await reopened.dropiAuth.currencyPreference.query(scope)).toEqual({ displayCurrency: "EUR" });
@@ -192,7 +207,7 @@ it.each([true, false])("registers and verifies a customer when first delivery su
       pickupAddress: "Synthetic pickup address",
       deliveryAddress: "Synthetic delivery address",
       packageDescription: "Synthetic parcel",
-      zone: "Isolated parcel location QA",
+      zone: parcelZone,
       weightGrams: 250,
     };
     const pickupLocation = { latitude: 0, longitude: 123.123456 };

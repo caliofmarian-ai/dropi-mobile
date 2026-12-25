@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Store the registration operating zone in Marketplace format (#362)
+
+On Android **Create Account → C1 Operating Zone**, the server uses the same whitespace normalization and 100-character limit as Marketplace. A zone above the limit gets a corrective message before an account or verification email is created. The isolated HTTP test checks the invalid submission, normalized zone on registration and sign-in, and omitted-zone compatibility. The retained APK uses this registration endpoint. Physical acceptance remains pending.
+
 ## 2026-12-25 — Confirm a saved address removal after an interrupted response (#362)
 
 In **Profile → Saved addresses**, retrying a removal returns the current address book if the selected address is already absent. A saved address whose label, street or GPS point has changed still needs a fresh review before removal. The isolated HTTP test discards the original response, saves a different address under the same label, then checks that two retries preserve the replacement. This server update uses the retained Android APK. Physical acceptance remains pending.
