@@ -1230,6 +1230,24 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     price: "15.00", currency: "EUR", weight: "300.00", status: "approved", isActive: true, moderationRevision: 7,
   }).$returningId();
   const readRelocationProduct = (id: number) => outsider.api.product.getOwnedById.query({ id });
+  const reviewForPublicListing = {
+    productId: listedProductId, storeId: currencyStore.id, overallRating: 5, qualityRating: 4,
+    comment: "Synthetic catalogue review", isVerifiedPurchase: true, createdAt: reviewTime,
+  };
+  const privateReviewLinks = { orderId: olderReady.id, userId: admin.id };
+  const [publicListingReview] = await db.insert(productReviews)
+    .values({ ...reviewForPublicListing, ...privateReviewLinks }).$returningId();
+  try {
+    const expected = { id: publicListingReview.id, ...reviewForPublicListing };
+    const detail = await client().product.getById.query({ id: listedProductId, zone });
+    expect(detail?.reviews).toEqual([expected]);
+    await expect(client().review.getForProduct.query({ productId: listedProductId }))
+      .resolves.toEqual({ reviews: [expected], total: 1 });
+    const owned = await readRelocationProduct(listedProductId);
+    expect(owned?.reviews).toEqual([{ ...expected, ...privateReviewLinks }]);
+  } finally {
+    await db.delete(productReviews).where(eq(productReviews.id, publicListingReview.id));
+  }
   const draftBeforeMove = await readRelocationProduct(legacy.productId);
   expect(draftBeforeMove).toMatchObject({ zone, status: "draft" });
   if (!draftBeforeMove) throw new Error("Missing synthetic relocation draft");

@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Keep purchase links private in Marketplace reviews (#71)
+
+Public **Marketplace → Product details** and its product reviews read return the rating, comment, purchase verification indicator and date. The order and reviewer account links stay in the existing authorized reads. The public response retains the review and catalogue references. The isolated HTTP/MySQL fixture compares both public responses with the merchant's owned-product response. This is a server response change and works with the existing Android APK.
+
 ## 2026-12-25 — Continue a private parcel after an empty saved-address result (#362)
 
 In **Shop → P2P → Private parcel**, the saved-address chooser offers **Edit pickup address manually** or **Edit delivery address manually** when the saved list is empty, the search has no matches, or the read fails. The action closes the chooser and focuses the matching draft field. An existing address and GPS point stay in the draft until the customer edits the address. Search can still be cleared. The map and reference FX dependencies remain open. Physical Android acceptance is pending.
