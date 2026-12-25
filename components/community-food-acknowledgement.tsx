@@ -51,11 +51,12 @@ export function CommunityFoodAcknowledgement({ listingId, viewerId, zone, disclo
 
   async function checkSavedAcknowledgement() {
     if (!isCurrent()) return;
+    setMessage(null);
     setReconciling(true);
     try {
       const result = await receiptQuery.refetch({ cancelRefetch: false });
       if (!isCurrent()) return;
-      if (result.isSuccess) {
+      if (result.isSuccess && result.data !== undefined) {
         setUncertain(false);
         setMessage(result.data ? null : "No saved acknowledgement was found. You can try again.");
         if (result.data) setChecked(false);
@@ -71,11 +72,14 @@ export function CommunityFoodAcknowledgement({ listingId, viewerId, zone, disclo
   }
 
   const busy = acknowledgement.isPending || reconciling;
-  const unavailable = receiptQuery.isError || receiptQuery.isPaused;
-  const checking = receiptQuery.isPending || receiptQuery.isFetching;
-  const receipt = !checking && !unavailable && !uncertain ? receiptQuery.data : null;
+  const checking = !receiptQuery.isPaused && (
+    reconciling || receiptQuery.isFetching || (!receiptQuery.isError && !receiptQuery.isFetchedAfterMount)
+  );
+  const hasReceiptResult = receiptQuery.isSuccess && receiptQuery.isFetchedAfterMount && receiptQuery.data !== undefined;
+  const unavailable = receiptQuery.isPaused || (!checking && !hasReceiptResult);
+  const receipt = !checking && !unavailable && !uncertain && !needsRecheck ? receiptQuery.data : null;
   const receiptAccessChanged = receiptQuery.isError && requiresOfferRecheck(receiptQuery.error);
-  const canSave = checked && !busy && !checking && !unavailable && !uncertain && !needsRecheck && !receipt;
+  const canSave = checked && !busy && !checking && !unavailable && !uncertain && !needsRecheck && receiptQuery.data === null;
 
   async function save() {
     if (!canSave || writing.current || !isCurrent()) return;
@@ -95,7 +99,6 @@ export function CommunityFoodAcknowledgement({ listingId, viewerId, zone, disclo
         setMessage("The offer information or your access has changed. Check the offer again before acknowledging it.");
       } else {
         setUncertain(true);
-        setMessage("The server response could not be confirmed. Check the saved acknowledgement before trying again.");
         await checkSavedAcknowledgement();
       }
     } finally {
@@ -119,15 +122,19 @@ export function CommunityFoodAcknowledgement({ listingId, viewerId, zone, disclo
             <Text className="font-semibold text-primary">Check offer again</Text>
           </TouchableOpacity>
         </>
+      ) : checking ? (
+        <Text accessibilityLiveRegion="polite" className="mt-3 text-sm text-muted">Checking your saved acknowledgement…</Text>
       ) : unavailable || uncertain ? (
         <>
-          <Text accessibilityLiveRegion="polite" className="mt-3 text-sm text-muted">Your saved acknowledgement could not be checked.</Text>
-          <TouchableOpacity accessibilityRole="button" disabled={busy || receiptQuery.isFetching} accessibilityState={{ disabled: busy || receiptQuery.isFetching }} className="mt-2 min-h-11 justify-center" onPress={() => void checkSavedAcknowledgement()}>
+          <Text accessibilityLiveRegion="polite" className="mt-3 text-sm text-muted">
+            {receiptQuery.isPaused
+              ? "Waiting for a connection to check your saved acknowledgement."
+              : "Your saved acknowledgement could not be checked."}
+          </Text>
+          <TouchableOpacity accessibilityRole="button" disabled={busy} accessibilityState={{ disabled: busy }} className="mt-2 min-h-11 justify-center" onPress={() => void checkSavedAcknowledgement()}>
             <Text className="font-semibold text-primary">Check saved acknowledgement</Text>
           </TouchableOpacity>
         </>
-      ) : checking ? (
-        <Text accessibilityLiveRegion="polite" className="mt-3 text-sm text-muted">Checking your saved acknowledgement…</Text>
       ) : (
         <>
           <TouchableOpacity
