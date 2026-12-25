@@ -638,7 +638,28 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     productId: sizedDraft.productId, dimensions: { ...exactFit, h: 0 },
   })).rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
   await expect(readSizedDraft()).resolves.toMatchObject({ dimensions: exactFit });
-  await outsider.api.product.update.mutate({ productId: sizedDraft.productId, weight: 2000.01 });
+  let editedBeforeBadgeRead = false;
+  const editDraftBeforeBadgeRead = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
+    const prepared: ReturnType<typeof prepareProductSelect> = Reflect.apply(prepareProductSelect, this, []);
+    if (this.toSQL().sql.includes(" from `deliveryBadges` where")) {
+      const execute = prepared.execute.bind(prepared);
+      vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
+        await outsider.api.product.update.mutate({ productId: sizedDraft.productId, weight: 2000.01 });
+        editedBeforeBadgeRead = true;
+        return execute(values);
+      });
+    }
+    return prepared;
+  });
+  try {
+    await expect(readSizedDraft()).resolves.toMatchObject({
+      weight: "2000.00", deliveryModes: ["terrestrial", "drone", "multimodal"],
+      deliveryBadges: expect.arrayContaining([expect.objectContaining({ mode: "drone", isEligible: true })]),
+    });
+    expect(editedBeforeBadgeRead).toBe(true);
+  } finally {
+    editDraftBeforeBadgeRead.mockRestore();
+  }
   await expect(readSizedDraft()).resolves.toMatchObject({
     weight: "2000.01", dimensions: exactFit, deliveryModes: ["terrestrial"],
     deliveryBadges: expect.arrayContaining([expect.objectContaining({ mode: "drone", isEligible: false })]),
