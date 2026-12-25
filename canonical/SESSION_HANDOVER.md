@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Check the saved GPS point when retrying a new address (#362)
+
+In **Profile → Saved addresses**, retrying a new address confirms the existing entry only when its label, street and GPS point match the submitted draft. If a matching label already has a point and the new draft does not, the existing label conflict is shown and the saved point remains intact. Identical retries with or without a point still work. Isolated HTTP/MySQL verifies both retry cases and verifies the unchanged saved address on conflict. The retained Android APK displays the result. Physical acceptance remains pending.
+
 ## 2026-12-25 — Recover a saved parcel retry after an operating-zone change (#362)
 
 In **Shop → P2P → Private parcel**, retrying the same saved draft can return the original reference even if the personal account now has a different operating zone. New requests still require the current zone. A changed draft cannot reuse the reference. The isolated HTTP test discards the first response, changes the account zone and verifies the retry without a new request or creation audit. The retained Android APK uses this endpoint. Physical acceptance remains pending.
