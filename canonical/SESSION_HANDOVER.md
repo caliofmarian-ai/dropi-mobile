@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Send Marketplace READY availability alerts to the assigned courier (#71)
+
+In the delivery partner **Notifications** inbox, the **Delivery available** alert for a ready order with a recorded assignment goes only to its eligible assigned courier. The same candidate rule applies to push delivery. Unassigned ready orders use the existing eligible recipients. The isolated HTTP/MySQL test checks that a second available courier in the same zone receives neither the inbox alert nor a push request for the assigned order. This change uses the existing Android inbox. Physical acceptance and device push receipt remain separate and pending.
+
 ## 2026-12-25 — Keep Marketplace READY cards scoped to the current courier (#71)
 
 In the delivery partner **Mission Radar → Marketplace — READY** list, an order with a recorded assignment appears only for its assigned courier. Unassigned ready orders remain in the existing scoped list. The server applies the assignment condition before the list limit and retains the existing eligibility, ordering and voluntary acceptance rules. The isolated HTTP/MySQL regression reads a ready card for the assigned courier, changes its assignment in the fixture, and verifies that the same courier no longer receives the card. The existing Android client uses this API. Authenticated physical acceptance remains pending.
