@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Continue a private parcel after an empty saved-address result (#362)
+
+In **Shop → P2P → Private parcel**, the saved-address chooser offers **Edit pickup address manually** or **Edit delivery address manually** when the saved list is empty, the search has no matches, or the read fails. The action closes the chooser and focuses the matching draft field. An existing address and GPS point stay in the draft until the customer edits the address. Search can still be cleared. The map and reference FX dependencies remain open. Physical Android acceptance is pending.
+
 ## 2026-12-25 — Explain Community Offer food acknowledgement recovery (#364)
 
 In **Marketplace → Community offers → View offer details → Food declarations**, the acknowledgement panel distinguishes a receipt check in progress, waiting for a connection, and a failed check. The same account and disclosure can retry the receipt. Saving is available after a current read confirms no saved acknowledgement and the customer has selected the acknowledgement. A saved receipt displays its original timestamp. An interrupted write checks the receipt before a further save. Physical Android acceptance is pending. The governed acquisition criteria remain open.
