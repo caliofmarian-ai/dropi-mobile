@@ -4,7 +4,7 @@
  * Shows all products for the merchant's store with filtering by status.
  * Uses product.myProducts query which returns products with fields from the products table.
  */
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { Text, View, TouchableOpacity, FlatList, RefreshControl, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { useIsFocused } from "@react-navigation/native";
@@ -31,6 +31,8 @@ const STATUS_LABELS: Record<string, string> = {
   suspended: "Suspended",
 };
 
+const PAGE_SIZE = 50;
+
 type FilterStatus = "all" | "draft" | "pending_review" | "approved" | "rejected" | "suspended";
 
 const FILTERS: { key: FilterStatus; label: string }[] = [
@@ -48,8 +50,12 @@ export default function MerchantProductsScreen() {
   const canRead = !loading && viewerId !== undefined;
   const isFocused = useIsFocused();
   const [filter, setFilter] = useState<FilterStatus>("all");
+  const [page, setPage] = useState<{ viewerId: number; offset: number } | null>(null);
+  const offset = page && page.viewerId === viewerId ? page.offset : 0;
+  useEffect(() => setPage(null), [viewerId]);
+
   const productsQuery = trpc.product.myProducts.useQuery(
-    { viewerId, status: filter === "all" ? undefined : filter, limit: 50 },
+    { viewerId, status: filter === "all" ? undefined : filter, limit: PAGE_SIZE, offset },
     { enabled: canRead && isFocused, trpc: { abortOnUnmount: true } },
   );
   const { data, isFetching, isPaused, isError, isSuccess, refetch } = productsQuery;
@@ -57,6 +63,13 @@ export default function MerchantProductsScreen() {
   useRefreshOnForeground(canRead && isFocused, refresh);
   const unavailable = isError || isPaused;
   const catalogue = canRead && isFocused && isSuccess && !unavailable ? data : undefined;
+  const nextOffset = offset + PAGE_SIZE;
+  const hasNext = Boolean(catalogue && !isFetching && nextOffset < catalogue.total);
+
+  function selectFilter(value: FilterStatus) {
+    setFilter(value);
+    setPage(null);
+  }
 
   return (
     <ScreenContainer className="px-4 pt-4">
@@ -90,11 +103,31 @@ export default function MerchantProductsScreen() {
               key={f.key}
               className={`px-3 py-1.5 rounded-full ${filter === f.key ? "bg-primary" : "bg-surface border border-border"}`}
               activeOpacity={0.7}
-              onPress={() => setFilter(f.key)}
+              onPress={() => selectFilter(f.key)}
             >
               <Text className={`text-xs font-medium ${filter === f.key ? "text-background" : "text-muted"}`}>{f.label}</Text>
             </TouchableOpacity>
           ))}
+        </View>
+      )}
+
+      {canRead && isFocused && viewerId !== undefined && (offset > 0 || hasNext) && (
+        <View className="mb-2 flex-row flex-wrap items-center gap-x-3">
+          {offset > 0 && (
+            <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center"
+              onPress={() => setPage({ viewerId, offset: offset - PAGE_SIZE })}>
+              <Text className="font-semibold text-primary">Previous products</Text>
+            </TouchableOpacity>
+          )}
+          <Text accessibilityLiveRegion="polite" className="text-sm text-muted">
+            Product page {offset / PAGE_SIZE + 1}
+          </Text>
+          {hasNext && (
+            <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center"
+              onPress={() => setPage({ viewerId, offset: nextOffset })}>
+              <Text className="font-semibold text-primary">Next products</Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
 
@@ -115,6 +148,7 @@ export default function MerchantProductsScreen() {
       )}
       {catalogue && (
         <FlatList
+          key={`${viewerId}:${filter}:${offset}`}
           data={catalogue.products}
           keyExtractor={(item) => item.id.toString()}
           refreshControl={<RefreshControl refreshing={isFetching} onRefresh={refresh} />}
@@ -180,8 +214,10 @@ export default function MerchantProductsScreen() {
           ListEmptyComponent={
             <View className="items-center py-12">
               <Text style={{ fontSize: 40, marginBottom: 12 }}>📦</Text>
-              <Text className="text-base text-muted">{filter === "all" ? "No products yet" : "No products match this filter"}</Text>
-              {filter === "all" && (
+              <Text className="text-base text-muted">
+                {offset > 0 ? "No products on this page" : filter === "all" ? "No products yet" : "No products match this filter"}
+              </Text>
+              {offset === 0 && filter === "all" && (
                 <TouchableOpacity
                   className="mt-4 bg-primary px-5 py-2.5 rounded-xl"
                   onPress={() => router.push("/merchant/product-new")}
