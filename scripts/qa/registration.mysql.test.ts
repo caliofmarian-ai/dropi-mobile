@@ -3126,6 +3126,13 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(phantom.p2p.createPrivateParcelWithReference.mutate(parcelAttempt))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(phantom.p2p.createPrivateParcelWithReference.mutate({
+    ...parcelAttempt, attemptId: randomUUID(), pickupLocation: undefined, deliveryLocation: undefined,
+  })).rejects.toMatchObject({
+    data: { code: "FORBIDDEN" },
+    message: "Submission checks require your own account session.",
+  });
+  expect(await readParcelCreationAudit()).toEqual(creationAudit);
   expect(await phantom.p2p.myPrivateParcels.query({ viewerId: customer.id, includeLocations: true })).toContainEqual(
     expect.objectContaining({ requestUid: saved.requestUid, pickupLocation: null, deliveryLocation: null }),
   );

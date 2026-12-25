@@ -375,8 +375,10 @@ async function createPrivateParcel(ctx: TrpcContext, input: z.infer<typeof priva
   if (input.viewerId !== undefined && input.viewerId !== actor.id) {
     throw new TRPCError({ code: "FORBIDDEN", message: "The parcel draft belongs to a different account." });
   }
-  if ((input.pickupLocation || input.deliveryLocation) &&
-      (input.viewerId !== actor.id || !hasPersonalParcelSession(ctx))) {
+  if (attemptId) {
+    requirePersonalP2pSubmissionViewer(ctx, actor.id);
+  } else if ((input.pickupLocation || input.deliveryLocation) &&
+             (input.viewerId !== actor.id || !hasPersonalParcelSession(ctx))) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Parcel locations require your own account session." });
   }
   const db = await getDb();

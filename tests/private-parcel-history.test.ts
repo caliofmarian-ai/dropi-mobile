@@ -14,6 +14,7 @@ vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockRes
 function customer(id: number) {
   return p2pRouter.createCaller({
     user: { id, role: "user", dropiRole: "customer", channel: "C1", isActive: true },
+    session: { userId: id, isPhantom: false, phantomAdminId: null },
     req: { headers: {} },
     res: {},
   } as TrpcContext);
