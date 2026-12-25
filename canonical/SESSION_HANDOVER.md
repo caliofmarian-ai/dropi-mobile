@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Keep merchant product details consistent during a concurrent edit (#71)
+
+In **Merchant order queue → Manage store → Manage Products → Product details**, product fields, delivery eligibility badges and recent reviews now come from the same committed database snapshot. When an edit changes the parcel weight and its eligibility, the next read shows the updated values together. The HTTP/MySQL regression commits a weight edit between the product and badge reads and checks both responses. The existing Android client uses the same API. Physical Android acceptance is pending.
+
 ## 2026-12-25 — Browse more than 50 products in the merchant catalogue (#71)
 
 In **Merchant order queue → Manage store → Manage Products**, **Next products** and **Previous products** use the signed-in store's total for the selected status. Changing the account or status resets the page. A failed or empty later page still offers **Previous products**. On a grouped APK containing this change, verify forward and back, the final page, a status change and recovery from an interrupted read using an existing isolated merchant catalogue. This test needs no listing changes. Physical Android acceptance is pending.

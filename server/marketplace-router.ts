@@ -898,13 +898,18 @@ export const productRouter = router({
       if (input.viewerId !== undefined && user.id !== input.viewerId) {
         throw new TRPCError({ code: "FORBIDDEN", message: "This product view belongs to another account." });
       }
-      const [store] = await db.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
-      if (!store) return null;
-      const [product] = await db.select().from(products).where(and(eq(products.id, input.id), eq(products.storeId, store.id))).limit(1);
-      if (!product) return null;
-      const badges = await db.select().from(deliveryBadges).where(eq(deliveryBadges.productId, input.id));
-      const reviews = await db.select().from(productReviews).where(eq(productReviews.productId, input.id)).orderBy(desc(productReviews.createdAt)).limit(10);
-      return { ...product, deliveryBadges: badges, reviews };
+      return db.transaction(async (tx) => {
+        const [store] = await tx.select({ id: stores.id }).from(stores).where(eq(stores.ownerId, user.id)).limit(1);
+        if (!store) return null;
+        const [product] = await tx.select().from(products)
+          .where(and(eq(products.id, input.id), eq(products.storeId, store.id))).limit(1);
+        if (!product) return null;
+
+        const badges = await tx.select().from(deliveryBadges).where(eq(deliveryBadges.productId, product.id));
+        const reviews = await tx.select().from(productReviews).where(eq(productReviews.productId, product.id))
+          .orderBy(desc(productReviews.createdAt)).limit(10);
+        return { ...product, deliveryBadges: badges, reviews };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
 
   // Get single product by ID (public marketplace view — approved, active, stocked and zone-scoped)
