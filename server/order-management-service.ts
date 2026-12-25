@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   auditLogs,
   orders,
@@ -660,7 +660,11 @@ export async function listReadyMarketplaceOrders(actor: MarketplaceOrderActor) {
 
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace missions unavailable" });
-  const filters = [eq(orders.status, "ready")];
+  // Match the existing READY → ACCEPTED assignment check before applying the page limit.
+  const filters = [
+    eq(orders.status, "ready"),
+    or(isNull(orders.pilotId), eq(orders.pilotId, actor.id)),
+  ];
   if (actor.zone) filters.push(eq(orders.zone, actor.zone));
 
   const rows = await db.select().from(orders).where(and(...filters))
