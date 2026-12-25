@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Keep the public Community Offer reference visible (#364)
+
+In **Marketplace → Community offers → View offer details**, the card and detail panel show the same offer number. During a fresh read the panel keeps the reference visible and waits for the current result before displaying seller declarations, photos and food acknowledgement controls. An interrupted read offers **Retry offer details** for that number. This uses the existing public listing reference and the same scoped read. On a grouped APK containing the change, compare the number before and after retry with an existing isolated offer. Physical Android acceptance is pending. The governed acquisition criteria remain open.
+
 ## 2026-12-25 — Recheck owned product details in the merchant catalogue (#71)
 
 In **Merchant order queue → Manage store → Manage Products → Product details**, opening the detail or returning to it rechecks the signed-in merchant's product. An interrupted or paused read shows **Retry product**. A confirmed missing product shows **Product Not Found**. The detail waits for the current result before displaying moderation status and editing controls. On the next grouped APK, use an existing C1 merchant QA account and an isolated product to verify re-entry, a failed read and retry, and confirmed absence. An unsaved correction remains tied to the same merchant, product and editable status. No listing mutation is needed. Physical Android acceptance is pending.

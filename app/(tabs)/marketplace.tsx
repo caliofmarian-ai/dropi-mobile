@@ -51,7 +51,8 @@ function CommunityOfferPhoto({ uri, number }: { uri: string; number: number }) {
   );
 }
 
-function CommunityOfferDetails({ offer, checking, unavailableMessage, onRetry, onClose, onRecheck }: {
+function CommunityOfferDetails({ listingId, offer, checking, unavailableMessage, onRetry, onClose, onRecheck }: {
+  listingId: number;
   offer: CommunityOffer | undefined;
   checking: boolean;
   unavailableMessage: string;
@@ -77,6 +78,7 @@ function CommunityOfferDetails({ offer, checking, unavailableMessage, onRetry, o
           </TouchableOpacity>
         </View>
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 36 }}>
+          <Text className="mb-2 text-sm text-muted">Offer #{listingId}</Text>
           {checking ? (
             <Text accessibilityLiveRegion="polite" className="text-sm text-muted">Checking offer availability…</Text>
           ) : offer ? (
@@ -127,8 +129,8 @@ function CommunityOfferDetails({ offer, checking, unavailableMessage, onRetry, o
             <View>
               <Text accessibilityLiveRegion="polite" className="text-sm text-muted">{unavailableMessage}</Text>
               {onRetry && (
-                <TouchableOpacity accessibilityRole="button" className="mt-2 min-h-11 self-start justify-center" onPress={onRetry}>
-                  <Text className="font-semibold text-primary">Retry community offers</Text>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Retry offer #${listingId}`} className="mt-2 min-h-11 self-start justify-center" onPress={onRetry}>
+                  <Text className="font-semibold text-primary">Retry offer details</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -224,6 +226,9 @@ export default function MarketplaceScreen() {
   const hasNextCommunityPage = communityQuery.isSuccess && !communityUnavailable && !communityRefreshing
     && communityOffset + COMMUNITY_PAGE_SIZE < communityQuery.data.total;
   const offerDetailUnavailable = offerDetailQuery.isError || offerDetailQuery.isPaused;
+  const checkingOfferDetail = !offerDetailQuery.isPaused && (
+    offerDetailQuery.isFetching || (!offerDetailQuery.isError && !offerDetailQuery.isFetchedAfterMount)
+  );
 
   const productsUnavailable = productsQuery.isError || productsQuery.isPaused;
   const catalogue = productsQuery.isSuccess && !productsUnavailable ? productsQuery.data : undefined;
@@ -395,13 +400,14 @@ export default function MarketplaceScreen() {
                   {!communityRefreshing && communityOffers.map((offer) => (
                     <View key={offer.id} style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 0.5, borderColor: colors.border }}>
                       <Text style={{ color: colors.foreground, fontWeight: "700" }}>{offer.title}</Text>
+                      <Text className="mt-1 text-xs text-muted">Offer #{offer.id}</Text>
                       <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{offer.offerType.replace("_", " ")} • {communityOfferExpiryLabel(offer.expiresAt)}</Text>
                       {offer.offerType === "fixed_price" && (
                         <Text style={{ color: colors.primary, fontWeight: "700", marginTop: 4 }}>{formatStoredCommunityOfferPrice(offer.fixedPrice, offer.currency) ?? "Offer price unavailable"}</Text>
                       )}
                       <TouchableOpacity
                         accessibilityRole="button"
-                        accessibilityLabel={`View offer details for ${offer.title}`}
+                        accessibilityLabel={`View offer details for ${offer.title}, offer #${offer.id}`}
                         onPress={() => {
                           if (viewerId == null) return;
                           setOfferClock(Date.now());
@@ -457,8 +463,9 @@ export default function MarketplaceScreen() {
       </View>
       {zone && openOfferId !== null && (
         <CommunityOfferDetails
+          listingId={openOfferId}
           offer={selectedOffer}
-          checking={!offerDetailQuery.isPaused && (offerDetailQuery.isPending || offerDetailQuery.isFetching)}
+          checking={checkingOfferDetail}
           unavailableMessage={offerDetailUnavailable ? "This offer could not be checked." : "This offer is no longer available."}
           onRetry={offerDetailUnavailable ? () => void refetchOfferDetail({ cancelRefetch: false }) : undefined}
           onClose={closeOfferDetails}

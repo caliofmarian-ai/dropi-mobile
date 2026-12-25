@@ -342,10 +342,21 @@ test("open offer details recheck the selected zone and can retry a paused or fai
   assert.match(file, /offerDetailQuery = trpc\.p2p\.publicCommunityOffers\.useQuery\(\s*\{ zone, listingId: openOfferId \?\? undefined, limit: 1, offset: 0 \},\s*\{ enabled: Boolean\(zone\) && openOfferId !== null, refetchOnMount: "always", staleTime: 0 \}/);
   assert.match(file, /offerDetailQuery\.data\.offers\.filter\(\(offer\) => offer\.id === openOfferId\)/);
   assert.match(file, /state !== "active"\) return;\s*setOfferClock\(Date\.now\(\)\);\s*if \(openOfferId !== null\) \{\s*void refetchOfferDetail\(\{ cancelRefetch: false \}\)/);
-  assert.match(file, /checking=\{!offerDetailQuery\.isPaused && \(offerDetailQuery\.isPending \|\| offerDetailQuery\.isFetching\)\}/);
+  assert.match(file, /checkingOfferDetail = !offerDetailQuery\.isPaused && \(\s*offerDetailQuery\.isFetching \|\| \(!offerDetailQuery\.isError && !offerDetailQuery\.isFetchedAfterMount\)/);
+  assert.match(file, /checking=\{checkingOfferDetail\}/);
   assert.match(file, /onRetry=\{offerDetailUnavailable \? \(\) => void refetchOfferDetail\(\{ cancelRefetch: false \}\) : undefined\}/);
   assert.match(panel, /checking \? \([\s\S]*?Checking offer availability[\s\S]*?\) : offer \?/);
-  assert.match(panel, /onPress=\{onRetry\}[\s\S]*?Retry community offers/);
+  assert.match(panel, /onPress=\{onRetry\}[\s\S]*?Retry offer details/);
+});
+
+test("the public card and safety panel retain the selected offer reference during rechecks", () => {
+  const file = source("app/(tabs)/marketplace.tsx");
+  const panel = file.slice(file.indexOf("function CommunityOfferDetails("), file.indexOf("function ProductCard("));
+  assert.match(file, /communityOffers\.map\(\(offer\)[\s\S]*?Offer #\{offer\.id\}[\s\S]*?setOfferSelection\(\{ id: offer\.id, zone, viewerId \}\)/);
+  assert.match(file, /<CommunityOfferDetails\s+listingId=\{openOfferId\}\s+offer=\{selectedOffer\}/);
+  assert.match(panel, /Offer #\{listingId\}<\/Text>\s*\{checking \? \(/);
+  assert.match(panel, /accessibilityLabel=\{`Retry offer #\$\{listingId\}`\}/);
+  assert.match(panel, /\) : offer \? \([\s\S]*?Food declarations[\s\S]*?<CommunityFoodAcknowledgement[\s\S]*?listingId=\{offer\.id\}/);
 });
 
 test("Marketplace hides saved photos while the selected offer is being checked", () => {
