@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Verify the store before opening merchant setup (#71)
+
+In **Merchant order queue → Manage store → Store Setup**, the screen checks the signed-in merchant's current store before showing **Edit Store** or **Create Store**. On a failed read it offers **Retry store**. The check leaves **Go back** available and prevents a save while a current result is pending. A retry returning the same store snapshot keeps unsaved edits. On the next grouped APK, use existing isolated merchant accounts to verify delayed reads with a cached result, recovery from a failed read, and a confirmed empty store. No save is needed to verify the screen state. Physical Android acceptance is pending.
+
 ## 2026-12-24 — Recheck the Marketplace merchant dashboard on return (#71)
 
 In **Merchant order queue → Manage store**, returning to the dashboard or foregrounding DROPi checks the current merchant store before presenting setup, catalogue and portfolio data. A failed store read offers **Retry store**. Once the store is confirmed, **Retry statistics** and **Retry recent products** recover their own reads. On the next grouped APK, use an existing C1 merchant QA role and an isolated store to verify return from **Store Setup**, a failed read and retry, and the fresh empty-store result for an eligible existing account. Physical Android acceptance is pending.

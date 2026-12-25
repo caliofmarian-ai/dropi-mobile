@@ -4,7 +4,7 @@
  * Allows merchants to create or edit their store.
  * Two modes: internal (products hosted in DROPi) or external (redirect + API key).
  */
-import { useState, useEffect } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Text, View, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { MarketplaceReadError } from "@/components/marketplace-read-error";
@@ -45,12 +45,17 @@ export default function StoreSetupScreen() {
 function StoreSetupForm({ viewerId }: { viewerId: number }) {
   const router = useRouter();
   const utils = trpc.useUtils();
-  const storeQuery = trpc.store.getMyStore.useQuery({ viewerId });
+  const storeQuery = trpc.store.getMyStore.useQuery(
+    { viewerId },
+    { refetchOnMount: "always", staleTime: 0, retry: false },
+  );
   const createMutation = trpc.store.create.useMutation();
   const updateMutation = trpc.store.update.useMutation();
 
-  const isEditing = !!storeQuery.data;
   const store = storeQuery.data;
+  const isEditing = !!store;
+  const storeReady = storeQuery.isSuccess && storeQuery.isFetchedAfterMount && !storeQuery.isFetching && !storeQuery.isPaused;
+  const loadedStore = useRef<typeof store>(undefined);
 
   // Form state
   const [name, setName] = useState("");
@@ -64,22 +69,22 @@ function StoreSetupForm({ viewerId }: { viewerId: number }) {
   const [address, setAddress] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // Populate form when editing
-  useEffect(() => {
-    if (store) {
-      setName(store.name || "");
-      setDescription(store.description || "");
-      setStoreType(store.type as StoreType || "internal");
-      setExternalUrl(store.externalUrl || "");
-      setZone(store.zone || "");
-      setCategory(store.category || "");
-      setPhone(store.contactPhone || "");
-      setAddress(store.physicalAddress || "");
-    }
-  }, [store]);
+  // Populate the draft from the verified store. A retry of the same snapshot keeps edits.
+  useLayoutEffect(() => {
+    if (!storeReady || loadedStore.current === store) return;
+    loadedStore.current = store;
+    setName(store?.name ?? "");
+    setDescription(store?.description ?? "");
+    setStoreType(store?.type ?? "internal");
+    setExternalUrl(store?.externalUrl ?? "");
+    setZone(store?.zone ?? "");
+    setCategory(store?.category ?? "");
+    setPhone(store?.contactPhone ?? "");
+    setAddress(store?.physicalAddress ?? "");
+  }, [store, storeReady]);
 
   const handleSave = async () => {
-    if (!storeQuery.isSuccess || storeQuery.isPaused) return;
+    if (!storeReady || saving) return;
     if (!name.trim()) {
       Alert.alert("Error", "Store name is required");
       return;
@@ -135,7 +140,7 @@ function StoreSetupForm({ viewerId }: { viewerId: number }) {
     }
   };
 
-  if (storeQuery.isError || storeQuery.isPaused) {
+  if ((storeQuery.isError && !storeQuery.isFetching) || storeQuery.isPaused) {
     return (
       <ScreenContainer className="gap-3 px-6 pt-6">
         <MarketplaceReadError
@@ -151,10 +156,16 @@ function StoreSetupForm({ viewerId }: { viewerId: number }) {
     );
   }
 
-  if (storeQuery.isPending) {
+  if (!storeReady) {
     return (
-      <ScreenContainer className="items-center justify-center">
-        <ActivityIndicator size="large" />
+      <ScreenContainer className="gap-3 px-6 pt-6">
+        <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center" onPress={() => safeGoBack(router)}>
+          <Text className="font-semibold text-primary">Go back</Text>
+        </TouchableOpacity>
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" />
+          <Text className="text-muted mt-4" accessibilityLiveRegion="polite">Checking store…</Text>
+        </View>
       </ScreenContainer>
     );
   }
@@ -310,7 +321,7 @@ function StoreSetupForm({ viewerId }: { viewerId: number }) {
           className="bg-primary rounded-2xl py-4 items-center"
           activeOpacity={0.8}
           onPress={handleSave}
-          disabled={saving}
+          disabled={saving || !storeReady}
         >
           {saving ? (
             <ActivityIndicator color="#fff" />

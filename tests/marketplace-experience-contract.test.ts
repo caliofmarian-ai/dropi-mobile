@@ -60,7 +60,16 @@ test("the normal merchant queue opens its existing store dashboard and keeps the
   assert.match(merchantDashboard, /accessibilityLabel="Store Setup"/);
   assert.match(merchantDashboard, /router\.push\("\/merchant\/reviews"\)/);
   assert.match(storeSetup, /<StoreSetupForm key=\{user.id\} viewerId=\{user.id\}/);
-  assert.match(storeSetup, /storeQuery\.isError \|\| storeQuery\.isPaused[\s\S]*?Retry store[\s\S]*?Create Store/);
+  assert.match(storeSetup, /\(storeQuery\.isError && !storeQuery\.isFetching\) \|\| storeQuery\.isPaused[\s\S]*?Retry store[\s\S]*?Create Store/);
+});
+
+test("merchant store setup waits for the current result before choosing create or edit", () => {
+  assert.match(storeSetup, /getMyStore\.useQuery\(\s*\{ viewerId \},\s*\{ refetchOnMount: "always", staleTime: 0, retry: false \}/);
+  assert.match(storeSetup, /storeReady = storeQuery\.isSuccess && storeQuery\.isFetchedAfterMount && !storeQuery\.isFetching && !storeQuery\.isPaused/);
+  assert.match(storeSetup, /if \(!storeReady \|\| loadedStore\.current === store\) return;\s*loadedStore\.current = store;/);
+  assert.match(storeSetup, /if \(!storeReady \|\| saving\) return;[\s\S]*?updateMutation\.mutateAsync[\s\S]*?createMutation\.mutateAsync/);
+  assert.match(storeSetup, /if \(!storeReady\)[\s\S]*?Checking store…[\s\S]*?isEditing \? "Edit Store" : "Create Store"/);
+  assert.match(storeSetup, /disabled=\{saving \|\| !storeReady\}/);
 });
 
 test("recent products use the current account and each product’s stored currency", () => {
