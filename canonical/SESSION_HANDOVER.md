@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Validate the stock field before saving a new product (#71)
+
+In **Merchant order queue → Manage store → Add New Product → Stock (units)**, pasted fractional or mixed text stays in the field and the correction appears underneath it. Both **Save as Draft** and **Submit for Review** stop before sending an invalid quantity. The Android form and server share the existing whole-unit storage limit. Blank still means unlimited stock. Zero is saved explicitly. Include this change in the next grouped APK. On that exact APK, use an existing authorized Merchant account and an isolated draft. Paste `1.5` and `12 boxes` and verify both save paths reject them, then save an explicit zero and check the draft. Authenticated physical acceptance remains pending.
+
 ## 2026-12-25 — Explain invalid product stock during draft saves (#71)
 
 In **Merchant order queue → Manage store → Add New Product**, saving a quantity beyond the stored range shows the allowed whole-unit range in the existing alert. The server applies the same check to create and update before saving the product or its delivery badges. Zero remains an explicit stock count and leaving stock unset on create still uses the existing unlimited-stock value. The isolated HTTP/MySQL regression checks the storage boundary, zero, and preservation of the draft after an invalid edit. The current Android app displays the server message. Authenticated physical acceptance remains pending.

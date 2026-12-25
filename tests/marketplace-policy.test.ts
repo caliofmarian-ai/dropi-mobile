@@ -10,9 +10,21 @@ import {
   normalizeMarketplaceCategory,
   normalizeMarketplaceZone,
   parseMarketplaceParcelInputs,
+  parseMarketplaceProductStock,
   readMarketplaceOrderCurrency,
   sameMarketplaceZone,
 } from "../shared/marketplace-policy";
+
+test("stock text distinguishes an omitted count, explicit zero and invalid text", () => {
+  assert.equal(parseMarketplaceProductStock(""), undefined);
+  assert.equal(parseMarketplaceProductStock("   "), undefined);
+  assert.equal(parseMarketplaceProductStock(" 0 "), 0);
+  assert.equal(parseMarketplaceProductStock("007"), 7);
+  assert.equal(parseMarketplaceProductStock("2147483647"), 2_147_483_647);
+  for (const text of ["-1", "1.5", "1,5", "12 boxes", "1 000", "1e2", "0x12", "2147483648"]) {
+    assert.equal(parseMarketplaceProductStock(text), null);
+  }
+});
 
 test("the drone catalogue check requires a complete package and includes the size and weight boundaries", () => {
   const box = { l: 30, w: 30, h: 30 };

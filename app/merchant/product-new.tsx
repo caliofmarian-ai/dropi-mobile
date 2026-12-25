@@ -34,8 +34,10 @@ import { parseFixedPrice, type FiatCurrency } from "@/shared/fiat-currency";
 import {
   MARKETPLACE_CATEGORY_POLICIES,
   MARKETPLACE_DRONE_PARCEL_LIMITS,
+  MARKETPLACE_PRODUCT_STOCK_ERROR,
   getMarketplaceDroneParcelFit,
   parseMarketplaceParcelInputs,
+  parseMarketplaceProductStock,
 } from "@/shared/marketplace-policy";
 
 const PARCEL_FIT_LABELS = {
@@ -72,6 +74,7 @@ export default function ProductNewScreen() {
     weight, l: dimL, w: dimW, h: dimH,
   });
   const parcelFit = getMarketplaceDroneParcelFit(storedWeight, dimensions);
+  const stockQuantity = parseMarketplaceProductStock(stock);
   const { weightGrams: maxDroneWeight, sideCm: maxDroneSide } = MARKETPLACE_DRONE_PARCEL_LIMITS;
 
   const selectCurrency = (value: FiatCurrency | null) => {
@@ -102,6 +105,11 @@ export default function ProductNewScreen() {
       return;
     }
 
+    if (stockQuantity === null) {
+      Alert.alert("Invalid stock", MARKETPLACE_PRODUCT_STOCK_ERROR);
+      return;
+    }
+
     setSaving(true);
     let createdProductId: number | undefined;
     try {
@@ -114,7 +122,7 @@ export default function ProductNewScreen() {
         subcategory: subcategory.trim() || undefined,
         weight: weightGrams,
         dimensions: dimensions ?? undefined,
-        stock: stock ? parseInt(stock) : undefined,
+        stock: stockQuantity,
         isFragile,
         requiresSpecialPackaging,
       });
@@ -265,12 +273,19 @@ export default function ProductNewScreen() {
             <Text className="text-sm font-semibold text-foreground mb-2">Stock (units)</Text>
             <TextInput
               className="bg-surface border border-border rounded-xl px-4 py-3 text-foreground"
+              accessibilityLabel="Stock (units)"
+              editable={!saving}
               value={stock}
               onChangeText={setStock}
               placeholder="Optional"
               placeholderTextColor="#9BA1A6"
               keyboardType="number-pad"
             />
+            {stockQuantity === null && (
+              <Text className="mt-1 text-xs text-error" accessibilityLiveRegion="polite">
+                {MARKETPLACE_PRODUCT_STOCK_ERROR}
+              </Text>
+            )}
           </View>
         </View>
 
