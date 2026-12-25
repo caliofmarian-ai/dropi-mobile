@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Keep Marketplace READY cards scoped to the current courier (#71)
+
+In the delivery partner **Mission Radar → Marketplace — READY** list, an order with a recorded assignment appears only for its assigned courier. Unassigned ready orders remain in the existing scoped list. The server applies the assignment condition before the list limit and retains the existing eligibility, ordering and voluntary acceptance rules. The isolated HTTP/MySQL regression reads a ready card for the assigned courier, changes its assignment in the fixture, and verifies that the same courier no longer receives the card. The existing Android client uses this API. Authenticated physical acceptance remains pending.
+
 ## 2026-12-25 — Validate the stock field before saving a new product (#71)
 
 In **Merchant order queue → Manage store → Add New Product → Stock (units)**, pasted fractional or mixed text stays in the field and the correction appears underneath it. Both **Save as Draft** and **Submit for Review** stop before sending an invalid quantity. The Android form and server share the existing whole-unit storage limit. Blank still means unlimited stock. Zero is saved explicitly. Include this change in the next grouped APK. On that exact APK, use an existing authorized Merchant account and an isolated draft. Paste `1.5` and `12 boxes` and verify both save paths reject them, then save an explicit zero and check the draft. Authenticated physical acceptance remains pending.

@@ -1869,20 +1869,24 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const earlierRadarTimestamp = new Date("2026-01-03T10:00:00Z");
   await db.update(orders).set({ createdAt: radarTimestamp }).where(eq(orders.id, secondOrderId));
   const radarOrder = { customerId: buyer.id, merchantId: owner.id, zone };
-  const [sameSecondReady, earlierReady, firstAssigned, secondAssigned] = await db.insert(orders).values([
+  const [sameSecondReady, earlierReady, firstAssigned, secondAssigned, reservedReady] = await db.insert(orders).values([
     { ...radarOrder, orderUid: randomUUID(), status: "ready", createdAt: radarTimestamp },
     { ...radarOrder, orderUid: randomUUID(), status: "ready", createdAt: earlierRadarTimestamp },
     { ...radarOrder, orderUid: randomUUID(), status: "accepted", pilotId: courier.id, updatedAt: radarTimestamp,
       pickupAddress: " \t ", deliveryAddress: " Synthetic Marketplace destination " },
     { ...radarOrder, orderUid: randomUUID(), status: "in_execution", pilotId: courier.id, updatedAt: radarTimestamp },
+    { ...radarOrder, orderUid: randomUUID(), status: "ready", pilotId: courier.id, createdAt: radarTimestamp },
   ]).$returningId();
   const readyRadarIds = async () => (await courier.api.operations.availableMarketplaceOrders
     .query({ viewerId: courier.id })).orders.map(({ id }) => id);
   const assignedRadarIds = async () => (await courier.api.operations.myMarketplacePilotOrders
     .query({ viewerId: courier.id })).orders.map(({ id }) => id);
   const expectedReadyRadarIds = [sameSecondReady.id, secondOrderId, earlierReady.id];
+  await expect(readyRadarIds()).resolves.toEqual([reservedReady.id, ...expectedReadyRadarIds]);
+  await db.update(orders).set({ pilotId: crossChannel.id }).where(eq(orders.id, reservedReady.id));
   await expect(readyRadarIds()).resolves.toEqual(expectedReadyRadarIds);
   await expect(readyRadarIds()).resolves.toEqual(expectedReadyRadarIds);
+  await db.delete(orders).where(eq(orders.id, reservedReady.id));
   await expect(assignedRadarIds()).resolves.toEqual([secondAssigned.id, firstAssigned.id]);
   const assignedCards = (await courier.api.operations.myMarketplacePilotOrders.query({ viewerId: courier.id })).orders;
   expect(assignedCards).toContainEqual(expect.objectContaining({
