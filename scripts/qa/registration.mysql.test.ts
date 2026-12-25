@@ -1314,6 +1314,13 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(readRelocationProduct(listedProductId)).resolves.toMatchObject({
     zone, status: "approved", isActive: true, moderationRevision: 7,
   });
+  await expect(updateStore({ zone: "Z".repeat(101) })).rejects.toMatchObject({
+    data: { code: "BAD_REQUEST" }, message: "Marketplace zone exceeds 100 characters.",
+  });
+  await expect(outsider.api.store.getMyStore.query()).resolves.toMatchObject({ id: currencyStore.id, zone });
+  await expect(readRelocationProduct(listedProductId)).resolves.toMatchObject({
+    zone, status: "approved", isActive: true, moderationRevision: 7,
+  });
   const relocateStore = () => updateStore({ zone: newStoreZone });
   await db.execute(sql`
     ALTER TABLE products ADD CONSTRAINT marketplace_store_move_qa_failure
