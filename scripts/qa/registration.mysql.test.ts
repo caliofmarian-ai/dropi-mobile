@@ -1215,6 +1215,31 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(owner.api.product.remove.mutate({ productId: correction.productId }))
     .rejects.toMatchObject({ data: { code: "NOT_FOUND" } });
   await expect(withdrawalAudits()).resolves.toEqual([]);
+
+  const [suspendedListing] = await db.insert(products).values({
+    storeId: currencyStore.id, name: "Synthetic suspended listing", zone, category: "Other",
+    price: "15.00", currency: "EUR", weight: "300.00", status: "suspended", isActive: false,
+    moderationRevision: 7, moderationNote: "Synthetic suspension evidence",
+  }).$returningId();
+  const suspendedDetails = { id: suspendedListing.id, viewerId: outsider.id };
+  const originalSuspension = await outsider.api.product.getOwnedById.query(suspendedDetails);
+  expect(originalSuspension).toMatchObject({ status: "suspended", isActive: false, moderationRevision: 7 });
+  try {
+    await expect(outsider.api.product.remove.mutate({ productId: suspendedListing.id })).rejects.toMatchObject({
+      data: { code: "CONFLICT" },
+      message: "This product is already unavailable because its listing is suspended.",
+    });
+    await expect(outsider.api.product.getOwnedById.query(suspendedDetails)).resolves.toEqual(originalSuspension);
+    await expect(client().product.getById.query({ id: suspendedListing.id, zone })).resolves.toBeNull();
+    const suspensionWrites = await db.select({ id: auditLogs.id }).from(auditLogs).where(and(
+      eq(auditLogs.action, "marketplace.product.deleted"),
+      eq(auditLogs.resourceId, String(suspendedListing.id)),
+    ));
+    expect(suspensionWrites).toEqual([]);
+  } finally {
+    await db.delete(products).where(eq(products.id, suspendedListing.id));
+  }
+
   await db.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT marketplace_withdrawal_qa_audit_failure
       CHECK (action <> 'marketplace.product.deleted')
