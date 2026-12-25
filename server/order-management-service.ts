@@ -392,12 +392,15 @@ async function notifyReadyPilots(order: typeof orders.$inferSelect): Promise<num
   const db = await getDb();
   if (!db) return 0;
 
+  // Mission Radar scopes governed test missions to the recorded tester.
+  const ownerQaPilotId = readOwnerQaMissionMetadata(order.items)?.targetPilotId;
   const availableProfiles = await db
     .select({ userId: pilotProfiles.userId })
     .from(pilotProfiles)
     .where(and(
       eq(pilotProfiles.isAvailable, true),
       order.pilotId === null ? undefined : eq(pilotProfiles.userId, order.pilotId),
+      ownerQaPilotId === undefined ? undefined : eq(pilotProfiles.userId, ownerQaPilotId),
     ));
   const ids = [...new Set(availableProfiles.map((profile) => profile.userId))];
   if (ids.length === 0) return 0;

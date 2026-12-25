@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Keep governed test mission alerts with their assigned tester (#103)
+
+When a governed Owner QA mission moves to READY, **Delivery Partner → Notifications** uses the recorded tester restriction already enforced by **Mission Radar**. The restriction applies even before a courier is assigned. Ordinary unassigned Marketplace orders still notify eligible couriers. The isolated HTTP/MySQL regression checks both inbox audiences, mocked push requests and the governed mission's Radar visibility with two eligible couriers. Physical validation remains pending.
+
 ## 2026-12-25 — Send one READY alert to the assigned Marketplace courier (#71)
 
 In **Delivery Partner → Notifications**, an assigned courier eligible for the availability alert receives one **Delivery available** entry when the merchant marks the order READY. An assigned courier who is unavailable for new work still gets one **Order ready** status entry. The customer retains the order status update. The isolated HTTP/MySQL test checks both cases and their mocked push calls with a second available courier in the same zone. The existing Android inbox uses these server notices. Physical acceptance and receipt of a device push remain pending.

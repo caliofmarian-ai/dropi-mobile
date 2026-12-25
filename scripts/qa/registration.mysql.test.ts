@@ -1561,11 +1561,22 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const [{ id: otherProfileId }] = await db.insert(pilotProfiles)
     .values({ userId: crossChannel.id, isAvailable: true }).$returningId();
   const readyFixtures = [
-    { orderUid: randomUUID(), isAvailable: true },
-    { orderUid: randomUUID(), isAvailable: false },
+    { orderUid: randomUUID(), isAvailable: true, isAssigned: true, isOwnerQa: false },
+    { orderUid: randomUUID(), isAvailable: false, isAssigned: true, isOwnerQa: false },
+    { orderUid: randomUUID(), isAvailable: true, isAssigned: false, isOwnerQa: true },
+    { orderUid: randomUUID(), isAvailable: true, isAssigned: false, isOwnerQa: false },
   ];
-  const reservedOrders = await db.insert(orders).values(readyFixtures.map(({ orderUid }) => ({
-    orderUid, customerId: buyer.id, merchantId: owner.id, status: "preparing" as const, pilotId: courier.id, zone,
+  const readyOrders = await db.insert(orders).values(readyFixtures.map(({ orderUid, isAssigned, isOwnerQa }) => ({
+    orderUid, customerId: buyer.id, merchantId: owner.id, status: "preparing" as const,
+    pilotId: isAssigned ? courier.id : null, zone,
+    items: isOwnerQa ? [{
+      name: "Synthetic Owner QA item",
+      quantity: 1,
+      ownerQaFixture: {
+        issue: 380, kind: "terrestrial", label: "Synthetic QA mission", targetPilotId: courier.id,
+        deliveryMode: "terrestrial", vehicleType: "van", vehicleId: "Synthetic QA van",
+      },
+    }] : [],
   }))).$returningId();
   const readyNotices = (orderUid: string) => ({
     availability: `Order ${orderUid} is READY and available for voluntary acceptance.`,
@@ -1576,27 +1587,39 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     await db.update(users).set({ channel: "C1", isVerified: true }).where(eq(users.id, crossChannel.id));
     await expect(acceptAs(crossChannel)).rejects.toThrow("Transition accepted → accepted is not allowed.");
 
-    for (const [index, { orderUid, isAvailable }] of readyFixtures.entries()) {
-      const orderId = reservedOrders[index].id;
+    for (const [index, { orderUid, isAvailable, isAssigned, isOwnerQa }] of readyFixtures.entries()) {
+      const orderId = readyOrders[index].id;
+      const isAvailableToOtherCourier = !isAssigned && !isOwnerQa;
+      const readyPilotNotifications = Number(isAvailable) + Number(isAvailableToOtherCourier);
       await db.update(pilotProfiles).set({ isAvailable }).where(eq(pilotProfiles.userId, courier.id));
       await expect(owner.api.operations.transitionOrder.mutate({ orderId, newStatus: "ready" }))
-        .resolves.toMatchObject({ status: "ready", pilotId: courier.id, readyPilotNotifications: Number(isAvailable) });
+        .resolves.toMatchObject({ status: "ready", pilotId: isAssigned ? courier.id : null, readyPilotNotifications });
       const { availability, status } = readyNotices(orderUid);
       const inboxNotices = await db.select({ userId: inAppNotifications.userId, body: inAppNotifications.body })
         .from(inAppNotifications).where(inArray(inAppNotifications.body, [availability, status]));
-      expect(inboxNotices).toHaveLength(2);
+      expect(inboxNotices).toHaveLength(2 + Number(isAvailableToOtherCourier));
       expect(inboxNotices).toEqual(expect.arrayContaining([
         { userId: buyer.id, body: status },
         { userId: courier.id, body: isAvailable ? availability : status },
+        ...(isAvailableToOtherCourier ? [{ userId: crossChannel.id, body: availability }] : []),
       ]));
       const orderPushes = vi.mocked(sendPushToUser).mock.calls
         .filter(([, message]) => message.data?.orderId === orderId)
         .map(([userId, message]) => ({ userId, title: message.title }));
-      expect(orderPushes).toHaveLength(2);
+      expect(orderPushes).toHaveLength(2 + Number(isAvailableToOtherCourier));
       expect(orderPushes).toEqual(expect.arrayContaining([
         { userId: buyer.id, title: "Order Ready" },
         { userId: courier.id, title: isAvailable ? "Delivery available" : "Mission Ready" },
+        ...(isAvailableToOtherCourier ? [{ userId: crossChannel.id, title: "Delivery available" }] : []),
       ]));
+      if (isOwnerQa) {
+        const [targetRadar, otherRadar] = await Promise.all([
+          courier.api.operations.availableMarketplaceOrders.query({ viewerId: courier.id }),
+          crossChannel.api.operations.availableMarketplaceOrders.query({ viewerId: crossChannel.id }),
+        ]);
+        expect(targetRadar.orders.some(({ id }) => id === orderId)).toBe(true);
+        expect(otherRadar.orders.some(({ id }) => id === orderId)).toBe(false);
+      }
     }
   } finally {
     await db.update(pilotProfiles).set({ isAvailable: true }).where(eq(pilotProfiles.userId, courier.id));
@@ -1604,7 +1627,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
       .where(eq(users.id, crossChannel.id));
     await db.delete(pilotProfiles).where(eq(pilotProfiles.id, otherProfileId));
     await db.delete(inAppNotifications).where(inArray(inAppNotifications.body, readyBodies));
-    await db.delete(orders).where(inArray(orders.id, reservedOrders.map(({ id }) => id)));
+    await db.delete(orders).where(inArray(orders.id, readyOrders.map(({ id }) => id)));
     await db.delete(verifications).where(eq(verifications.id, otherLicence));
   }
   const acceptedAudits = (await readReadyTimeline()).events.filter(({ action, details }) =>
