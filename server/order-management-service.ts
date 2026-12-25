@@ -615,28 +615,6 @@ export async function transitionMarketplaceOrder(input: {
     return { previousStatus, status: previousStatus, pilotId, readyPilotNotifications: 0, proofId: completionProofId };
   }
 
-  await notifyOrderTransition({
-    orderId: order.id,
-    orderUid: order.orderUid,
-    previousStatus,
-    newStatus: input.newStatus,
-    customerId: order.customerId,
-    merchantId: order.merchantId,
-    pilotId,
-    actorUserId: input.actor.id,
-  });
-
-  const participantIds = [...new Set([order.customerId, order.merchantId, pilotId].filter((id): id is number => Boolean(id && id !== input.actor.id)))];
-  for (const userId of participantIds) {
-    await createInAppNotification({
-      userId,
-      title: `Order ${input.newStatus.replace(/_/g, " ")}`,
-      body: `${order.orderUid}: ${previousStatus.replace(/_/g, " ")} → ${input.newStatus.replace(/_/g, " ")}.`,
-      category: userId === pilotId ? "missions" : "orders",
-      metadata: { orderId: order.id, orderUid: order.orderUid, previousStatus, status: input.newStatus },
-    });
-  }
-
   let readyPilotNotifications = 0;
   if (input.newStatus === "ready") {
     try {
@@ -645,6 +623,31 @@ export async function transitionMarketplaceOrder(input: {
       // The order and its audit are already committed.
       console.warn(`[ORDERS] Could not notify couriers for READY order ${order.id}.`);
     }
+  }
+
+  // The availability alert is the READY notice for the eligible assigned courier.
+  // Keep the participant status notice when no courier qualified for the availability alert.
+  const statusNoticePilotId = readyPilotNotifications > 0 ? null : pilotId;
+  await notifyOrderTransition({
+    orderId: order.id,
+    orderUid: order.orderUid,
+    previousStatus,
+    newStatus: input.newStatus,
+    customerId: order.customerId,
+    merchantId: order.merchantId,
+    pilotId: statusNoticePilotId,
+    actorUserId: input.actor.id,
+  });
+
+  const participantIds = [...new Set([order.customerId, order.merchantId, statusNoticePilotId].filter((id): id is number => Boolean(id && id !== input.actor.id)))];
+  for (const userId of participantIds) {
+    await createInAppNotification({
+      userId,
+      title: `Order ${input.newStatus.replace(/_/g, " ")}`,
+      body: `${order.orderUid}: ${previousStatus.replace(/_/g, " ")} → ${input.newStatus.replace(/_/g, " ")}.`,
+      category: userId === pilotId ? "missions" : "orders",
+      metadata: { orderId: order.id, orderUid: order.orderUid, previousStatus, status: input.newStatus },
+    });
   }
 
   return { previousStatus, status: input.newStatus, pilotId, readyPilotNotifications, proofId: completionProofId };

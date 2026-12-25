@@ -1560,33 +1560,51 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const otherCourier = (await getUserById(crossChannel.id))!;
   const [{ id: otherProfileId }] = await db.insert(pilotProfiles)
     .values({ userId: crossChannel.id, isAvailable: true }).$returningId();
-  const reservedReadyUid = randomUUID();
-  const [{ id: reservedReadyId }] = await db.insert(orders).values({
-    orderUid: reservedReadyUid, customerId: buyer.id, merchantId: owner.id,
-    status: "preparing", pilotId: courier.id, zone,
-  }).$returningId();
-  const readyAvailabilityBody = `Order ${reservedReadyUid} is READY and available for voluntary acceptance.`;
+  const readyFixtures = [
+    { orderUid: randomUUID(), isAvailable: true },
+    { orderUid: randomUUID(), isAvailable: false },
+  ];
+  const reservedOrders = await db.insert(orders).values(readyFixtures.map(({ orderUid }) => ({
+    orderUid, customerId: buyer.id, merchantId: owner.id, status: "preparing" as const, pilotId: courier.id, zone,
+  }))).$returningId();
+  const readyNotices = (orderUid: string) => ({
+    availability: `Order ${orderUid} is READY and available for voluntary acceptance.`,
+    status: `${orderUid}: preparing → ready.`,
+  });
+  const readyBodies = readyFixtures.flatMap(({ orderUid }) => Object.values(readyNotices(orderUid)));
   try {
     await db.update(users).set({ channel: "C1", isVerified: true }).where(eq(users.id, crossChannel.id));
     await expect(acceptAs(crossChannel)).rejects.toThrow("Transition accepted → accepted is not allowed.");
 
-    await expect(owner.api.operations.transitionOrder.mutate({ orderId: reservedReadyId, newStatus: "ready" }))
-      .resolves.toMatchObject({ status: "ready", pilotId: courier.id, readyPilotNotifications: 1 });
-    const inboxRecipients = await db.select({ userId: inAppNotifications.userId })
-      .from(inAppNotifications).where(eq(inAppNotifications.body, readyAvailabilityBody));
-    expect(inboxRecipients).toEqual([{ userId: courier.id }]);
-    const availabilityPushRecipients = vi.mocked(sendPushToUser).mock.calls
-      .filter(([, message]) => message.body === readyAvailabilityBody)
-      .map(([userId]) => userId);
-    expect(availabilityPushRecipients).toEqual([courier.id]);
+    for (const [index, { orderUid, isAvailable }] of readyFixtures.entries()) {
+      const orderId = reservedOrders[index].id;
+      await db.update(pilotProfiles).set({ isAvailable }).where(eq(pilotProfiles.userId, courier.id));
+      await expect(owner.api.operations.transitionOrder.mutate({ orderId, newStatus: "ready" }))
+        .resolves.toMatchObject({ status: "ready", pilotId: courier.id, readyPilotNotifications: Number(isAvailable) });
+      const { availability, status } = readyNotices(orderUid);
+      const inboxNotices = await db.select({ userId: inAppNotifications.userId, body: inAppNotifications.body })
+        .from(inAppNotifications).where(inArray(inAppNotifications.body, [availability, status]));
+      expect(inboxNotices).toHaveLength(2);
+      expect(inboxNotices).toEqual(expect.arrayContaining([
+        { userId: buyer.id, body: status },
+        { userId: courier.id, body: isAvailable ? availability : status },
+      ]));
+      const orderPushes = vi.mocked(sendPushToUser).mock.calls
+        .filter(([, message]) => message.data?.orderId === orderId)
+        .map(([userId, message]) => ({ userId, title: message.title }));
+      expect(orderPushes).toHaveLength(2);
+      expect(orderPushes).toEqual(expect.arrayContaining([
+        { userId: buyer.id, title: "Order Ready" },
+        { userId: courier.id, title: isAvailable ? "Delivery available" : "Mission Ready" },
+      ]));
+    }
   } finally {
+    await db.update(pilotProfiles).set({ isAvailable: true }).where(eq(pilotProfiles.userId, courier.id));
     await db.update(users).set({ channel: otherCourier.channel, isVerified: otherCourier.isVerified })
       .where(eq(users.id, crossChannel.id));
     await db.delete(pilotProfiles).where(eq(pilotProfiles.id, otherProfileId));
-    await db.delete(inAppNotifications).where(inArray(inAppNotifications.body, [
-      readyAvailabilityBody, `${reservedReadyUid}: preparing → ready.`,
-    ]));
-    await db.delete(orders).where(eq(orders.id, reservedReadyId));
+    await db.delete(inAppNotifications).where(inArray(inAppNotifications.body, readyBodies));
+    await db.delete(orders).where(inArray(orders.id, reservedOrders.map(({ id }) => id)));
     await db.delete(verifications).where(eq(verifications.id, otherLicence));
   }
   const acceptedAudits = (await readReadyTimeline()).events.filter(({ action, details }) =>

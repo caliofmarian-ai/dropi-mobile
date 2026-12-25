@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Send one READY alert to the assigned Marketplace courier (#71)
+
+In **Delivery Partner → Notifications**, an assigned courier eligible for the availability alert receives one **Delivery available** entry when the merchant marks the order READY. An assigned courier who is unavailable for new work still gets one **Order ready** status entry. The customer retains the order status update. The isolated HTTP/MySQL test checks both cases and their mocked push calls with a second available courier in the same zone. The existing Android inbox uses these server notices. Physical acceptance and receipt of a device push remain pending.
+
 ## 2026-12-25 — Send Marketplace READY availability alerts to the assigned courier (#71)
 
 In the delivery partner **Notifications** inbox, the **Delivery available** alert for a ready order with a recorded assignment goes only to its eligible assigned courier. The same candidate rule applies to push delivery. Unassigned ready orders use the existing eligible recipients. The isolated HTTP/MySQL test checks that a second available courier in the same zone receives neither the inbox alert nor a push request for the assigned order. This change uses the existing Android inbox. Physical acceptance and device push receipt remain separate and pending.
