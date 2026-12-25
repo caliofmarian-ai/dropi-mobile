@@ -167,12 +167,23 @@ it.each([
   expect(lockStore.mock.invocationCallOrder[0]).toBeLessThan(lockProduct.mock.invocationCallOrder[0]);
 });
 
-describe("Marketplace store contact phone", () => {
+describe("Marketplace store details", () => {
   const merchant = storeRouter.createCaller({
     ...context,
     user: { id: 11, role: "user", dropiRole: "merchant", channel: "C1", isActive: true } as TrpcContext["user"],
   });
   const storeDraft = { name: "Synthetic store", type: "internal", zone: "Synthetic zone", category: "Other" } as const;
+
+  it.each([
+    ["", "Marketplace zone is required."],
+    [" \t ", "Marketplace zone is required."],
+    ["Z".repeat(101), "Marketplace zone exceeds 100 characters."],
+  ])("returns an operating zone correction before opening the database (%s)", async (zone, message) => {
+    getDb.mockClear();
+    await expect(merchant.create({ ...storeDraft, zone })).rejects.toMatchObject({ code: "BAD_REQUEST", message });
+    await expect(merchant.update({ zone })).rejects.toMatchObject({ code: "BAD_REQUEST", message });
+    expect(getDb).not.toHaveBeenCalled();
+  });
 
   it("explains an oversized phone before a create or update reaches the database", async () => {
     getDb.mockClear();
@@ -188,7 +199,7 @@ describe("Marketplace store contact phone", () => {
     expect(getDb).not.toHaveBeenCalled();
   });
 
-  it("stores a trimmed phone at the length boundary for a new store", async () => {
+  it("normalizes the operating zone and contact phone before storing a new store", async () => {
     const owner = { from: () => owner, where: () => owner, for: async () => [{ isActive: true, dropiRole: "merchant" }] };
     const existing = { from: () => existing, where: () => existing, limit: async () => [] };
     const select = vi.fn().mockReturnValueOnce(owner).mockReturnValueOnce(existing);
@@ -197,8 +208,10 @@ describe("Marketplace store contact phone", () => {
     getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
 
     const phone = "+" + "1".repeat(19);
-    await expect(merchant.create({ ...storeDraft, contactPhone: `  ${phone}  ` })).resolves.toMatchObject({ success: true });
-    expect(values).toHaveBeenCalledWith(expect.objectContaining({ contactPhone: phone }));
+    const zonePrefix = "Z".repeat(95);
+    await expect(merchant.create({ ...storeDraft, contactPhone: `  ${phone}  `, zone: `  ${zonePrefix}   West  ` }))
+      .resolves.toMatchObject({ success: true });
+    expect(values).toHaveBeenCalledWith(expect.objectContaining({ contactPhone: phone, zone: `${zonePrefix} West` }));
   });
 
   it.each([

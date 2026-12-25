@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Explain invalid Operating Zone in Store Setup (#71)
+
+In **Merchant order queue → Manage store → Store Setup**, the existing save alert identifies an empty operating zone or a name over 100 characters after trimming and collapsing whitespace. Store creation and updates use the same normalized name. Invalid input is rejected before store or catalogue changes. The HTTP/MySQL regression checks that an oversized zone leaves the existing store and published product intact and that the next valid relocation still works. The current Android app displays the server message. Authenticated physical acceptance remains pending.
+
 ## 2026-12-25 — Preserve a suspended Marketplace listing during merchant deactivation (#71)
 
 In **Merchant order queue → Manage store → Manage Products → Product details → Delete Product**, a suspended listing reports that it is already unavailable. The server keeps the recorded suspension, moderation note and revision. The isolated HTTP/MySQL regression checks the response, the retained owner record and the absence of a deactivation audit. Ordinary merchant deactivation retains its existing atomic and retry behavior. The current Android app displays the server response. Authenticated physical acceptance remains pending.

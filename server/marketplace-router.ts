@@ -144,6 +144,18 @@ function normalizeStoreContactPhone(value: string | null | undefined) {
   return phone || null;
 }
 
+function normalizeStoreOperatingZone(value: string) {
+  try {
+    return normalizeMarketplaceZone(value);
+  } catch (cause) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: cause instanceof Error ? cause.message : "Enter a valid operating zone.",
+      cause,
+    });
+  }
+}
+
 export const storeRouter = router({
   // Real merchant portfolio summary across the complete catalog and order lifecycle.
   portfolioSummary: protectedProcedure.input(z.object({ viewerId: z.number().int().positive() }).optional()).query(async ({ ctx, input }) => {
@@ -164,7 +176,7 @@ export const storeRouter = router({
       description: z.string().optional(),
       type: z.enum(["internal", "external"]),
       externalUrl: z.string().url().optional(),
-      zone: z.string().min(1).max(100),
+      zone: z.string(),
       category: z.string().min(1).max(100),
       workingHours: z.any().optional(),
       physicalAddress: z.string().optional(),
@@ -175,6 +187,7 @@ export const storeRouter = router({
       if (user?.dropiRole !== "merchant") {
         throw new TRPCError({ code: "FORBIDDEN", message: "Only merchants can create stores." });
       }
+      const zone = normalizeStoreOperatingZone(input.zone);
       const contactPhone = normalizeStoreContactPhone(input.contactPhone);
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
@@ -203,7 +216,7 @@ export const storeRouter = router({
           type: input.type,
           externalUrl: input.externalUrl || null,
           apiKey: input.type === "external" ? crypto.randomBytes(32).toString("hex") : null,
-          zone: normalizeMarketplaceZone(input.zone),
+          zone,
           category: normalizeMarketplaceCategory(input.category),
           status: "pending",
           workingHours: input.workingHours || null,
@@ -232,6 +245,7 @@ export const storeRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const contactPhone = normalizeStoreContactPhone(input.contactPhone);
+      const zone = input.zone === undefined ? undefined : normalizeStoreOperatingZone(input.zone);
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
 
@@ -240,7 +254,7 @@ export const storeRouter = router({
       if (input.name) updateData.name = input.name;
       if (input.description !== undefined) updateData.description = input.description;
       if (input.externalUrl !== undefined) updateData.externalUrl = input.externalUrl;
-      if (input.zone) updateData.zone = normalizeMarketplaceZone(input.zone);
+      if (zone !== undefined) updateData.zone = zone;
       if (input.category) updateData.category = normalizeMarketplaceCategory(input.category);
       if (input.workingHours !== undefined) updateData.workingHours = input.workingHours;
       if (input.physicalAddress !== undefined) updateData.physicalAddress = input.physicalAddress || null;
