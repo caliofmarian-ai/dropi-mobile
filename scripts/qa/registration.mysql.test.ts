@@ -1557,11 +1557,36 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     userId: crossChannel.id, documentType: "driving_license", status: "approved",
     reviewedBy: admin.id, reviewedAt: new Date(), expiryDate: new Date(Date.now() + 86_400_000),
   }).$returningId();
+  const otherCourier = (await getUserById(crossChannel.id))!;
+  const [{ id: otherProfileId }] = await db.insert(pilotProfiles)
+    .values({ userId: crossChannel.id, isAvailable: true }).$returningId();
+  const reservedReadyUid = randomUUID();
+  const [{ id: reservedReadyId }] = await db.insert(orders).values({
+    orderUid: reservedReadyUid, customerId: buyer.id, merchantId: owner.id,
+    status: "preparing", pilotId: courier.id, zone,
+  }).$returningId();
+  const readyAvailabilityBody = `Order ${reservedReadyUid} is READY and available for voluntary acceptance.`;
   try {
-    await db.update(users).set({ channel: "C1" }).where(eq(users.id, crossChannel.id));
+    await db.update(users).set({ channel: "C1", isVerified: true }).where(eq(users.id, crossChannel.id));
     await expect(acceptAs(crossChannel)).rejects.toThrow("Transition accepted → accepted is not allowed.");
+
+    await expect(owner.api.operations.transitionOrder.mutate({ orderId: reservedReadyId, newStatus: "ready" }))
+      .resolves.toMatchObject({ status: "ready", pilotId: courier.id, readyPilotNotifications: 1 });
+    const inboxRecipients = await db.select({ userId: inAppNotifications.userId })
+      .from(inAppNotifications).where(eq(inAppNotifications.body, readyAvailabilityBody));
+    expect(inboxRecipients).toEqual([{ userId: courier.id }]);
+    const availabilityPushRecipients = vi.mocked(sendPushToUser).mock.calls
+      .filter(([, message]) => message.body === readyAvailabilityBody)
+      .map(([userId]) => userId);
+    expect(availabilityPushRecipients).toEqual([courier.id]);
   } finally {
-    await db.update(users).set({ channel: "C2" }).where(eq(users.id, crossChannel.id));
+    await db.update(users).set({ channel: otherCourier.channel, isVerified: otherCourier.isVerified })
+      .where(eq(users.id, crossChannel.id));
+    await db.delete(pilotProfiles).where(eq(pilotProfiles.id, otherProfileId));
+    await db.delete(inAppNotifications).where(inArray(inAppNotifications.body, [
+      readyAvailabilityBody, `${reservedReadyUid}: preparing → ready.`,
+    ]));
+    await db.delete(orders).where(eq(orders.id, reservedReadyId));
     await db.delete(verifications).where(eq(verifications.id, otherLicence));
   }
   const acceptedAudits = (await readReadyTimeline()).events.filter(({ action, details }) =>

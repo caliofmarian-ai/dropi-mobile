@@ -395,7 +395,10 @@ async function notifyReadyPilots(order: typeof orders.$inferSelect): Promise<num
   const availableProfiles = await db
     .select({ userId: pilotProfiles.userId })
     .from(pilotProfiles)
-    .where(eq(pilotProfiles.isAvailable, true));
+    .where(and(
+      eq(pilotProfiles.isAvailable, true),
+      order.pilotId === null ? undefined : eq(pilotProfiles.userId, order.pilotId),
+    ));
   const ids = [...new Set(availableProfiles.map((profile) => profile.userId))];
   if (ids.length === 0) return 0;
 
