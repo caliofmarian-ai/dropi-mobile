@@ -114,6 +114,15 @@ const productPriceSchema = z.number()
 const productWeightSchema = z.number()
   .refine(isStorableMarketplaceWeight, "Enter a positive weight below 1,000,000 grams.");
 
+// products.stock is a signed MySQL INT. An omitted stock remains unlimited on creation.
+const MAX_PRODUCT_STOCK = 2_147_483_647;
+
+function assertProductStock(stock: number | undefined) {
+  if (stock !== undefined && (!Number.isInteger(stock) || stock < 0 || stock > MAX_PRODUCT_STOCK)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a whole stock quantity from 0 to 2,147,483,647 units." });
+  }
+}
+
 const productDimensionsSchema = z.object({
   l: z.number().positive(),
   w: z.number().positive(),
@@ -437,13 +446,14 @@ export const productRouter = router({
       subcategory: z.string().optional(),
       weight: productWeightSchema,
       dimensions: productDimensionsSchema.optional(),
-      stock: z.number().int().min(0).optional(),
+      stock: z.number().optional(),
       zone: z.string().min(1).max(100).optional(),
       isFragile: z.boolean().default(false),
       requiresSpecialPackaging: z.boolean().default(false),
       cancellationPolicy: z.any().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
+      assertProductStock(input.stock);
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
 
@@ -522,12 +532,13 @@ export const productRouter = router({
       subcategory: z.string().optional(),
       weight: productWeightSchema.optional(),
       dimensions: productDimensionsSchema.nullable().optional(),
-      stock: z.number().int().min(0).optional(),
+      stock: z.number().optional(),
       isFragile: z.boolean().optional(),
       requiresSpecialPackaging: z.boolean().optional(),
       cancellationPolicy: z.any().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
+      assertProductStock(input.stock);
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
 

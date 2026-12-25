@@ -13,6 +13,23 @@ const context = { user: null, req: { headers: {} }, res: {} } as TrpcContext;
 const products = productRouter.createCaller(context);
 const stores = storeRouter.createCaller(context);
 
+it.each([-1, 1.5, 2_147_483_648])("rejects stock %s before catalogue writes", async stock => {
+  const merchant = productRouter.createCaller({
+    ...context,
+    user: { id: 11, role: "user", dropiRole: "merchant", channel: "C1", isActive: true } as TrpcContext["user"],
+  });
+  const error = {
+    code: "BAD_REQUEST",
+    message: "Enter a whole stock quantity from 0 to 2,147,483,647 units.",
+  };
+  getDb.mockClear();
+  await expect(merchant.create({
+    name: "Synthetic catalogue product", category: "Other", currency: "EUR", price: 10, weight: 150, stock,
+  })).rejects.toMatchObject(error);
+  await expect(merchant.update({ productId: 7, stock })).rejects.toMatchObject(error);
+  expect(getDb).not.toHaveBeenCalled();
+});
+
 it("distinguishes a failed product catalogue read from a confirmed empty result", async () => {
   const input = { zone: "Synthetic catalogue zone" };
   getDb.mockResolvedValueOnce(null);

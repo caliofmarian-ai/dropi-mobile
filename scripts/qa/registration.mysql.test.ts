@@ -626,14 +626,28 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await db.update(products).set({ status: "draft" }).where(eq(products.id, newestDraftId));
 
   const exactFit = { l: 30, w: 30, h: 30 };
+  const stockCorrection = {
+    data: { code: "BAD_REQUEST" },
+    message: "Enter a whole stock quantity from 0 to 2,147,483,647 units.",
+  };
+  await expect(outsider.api.product.create.mutate({
+    ...catalogueItem, stock: 2_147_483_648,
+  })).rejects.toMatchObject(stockCorrection);
   const sizedDraft = await outsider.api.product.create.mutate({
-    ...catalogueItem, currency: "PHP", weight: 2000, dimensions: exactFit,
+    ...catalogueItem, currency: "PHP", weight: 2000, dimensions: exactFit, stock: 2_147_483_647,
   });
   const readSizedDraft = () => outsider.api.product.getOwnedById.query({ id: sizedDraft.productId });
   await expect(readSizedDraft()).resolves.toMatchObject({
-    weight: "2000.00", dimensions: exactFit, deliveryModes: ["terrestrial", "drone", "multimodal"],
+    stock: 2_147_483_647, weight: "2000.00", dimensions: exactFit, deliveryModes: ["terrestrial", "drone", "multimodal"],
     deliveryBadges: expect.arrayContaining([expect.objectContaining({ mode: "drone", isEligible: true })]),
   });
+  await expect(outsider.api.product.update.mutate({
+    productId: sizedDraft.productId, stock: 2_147_483_648,
+  })).rejects.toMatchObject(stockCorrection);
+  await expect(readSizedDraft()).resolves.toMatchObject({ stock: 2_147_483_647 });
+  await expect(outsider.api.product.update.mutate({ productId: sizedDraft.productId, stock: 0 }))
+    .resolves.toEqual({ success: true });
+  await expect(readSizedDraft()).resolves.toMatchObject({ stock: 0 });
   await expect(outsider.api.product.update.mutate({
     productId: sizedDraft.productId, dimensions: { ...exactFit, h: 0 },
   })).rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
