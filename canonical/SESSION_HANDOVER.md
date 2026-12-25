@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Confirm a saved address removal after an interrupted response (#362)
+
+In **Profile → Saved addresses**, retrying a removal returns the current address book if the selected address is already absent. A saved address whose label, street or GPS point has changed still needs a fresh review before removal. The isolated HTTP test discards the original response, saves a different address under the same label, then checks that two retries preserve the replacement. This server update uses the retained Android APK. Physical acceptance remains pending.
+
 ## 2026-12-25 — Keep referenced private parcel submission in the personal session (#362)
 
 In **Shop → P2P → Private parcel**, submitting with a receipt reference now uses the same personal account condition as recovering the receipt, for both typed addresses and captured locations. A delegated session cannot create a referenced submission. The isolated HTTP fixture verifies the typed-address denial and an unchanged creation audit. Personal submission, interrupted-response recovery and retries remain covered. This server change reaches the existing Android APK. Physical acceptance remains pending.

@@ -778,7 +778,8 @@ export const dropiAuthRouter = router({
         const selected = and(owned, eq(savedAccountAddresses.id, input.id));
         if (input.expectedAddress) {
           const [original] = await tx.select(savedAddressFields).from(savedAccountAddresses).where(selected).limit(1);
-          requireUnchangedSavedAddress(original && savedAddressForClient(original), input.expectedAddress);
+          // A prior removal can have committed before its response reached the app.
+          if (original) requireUnchangedSavedAddress(savedAddressForClient(original), input.expectedAddress);
         }
         await tx.delete(savedAccountAddresses).where(selected);
       } else {
