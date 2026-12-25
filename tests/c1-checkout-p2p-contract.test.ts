@@ -359,6 +359,16 @@ test("the public card and safety panel retain the selected offer reference durin
   assert.match(panel, /\) : offer \? \([\s\S]*?Food declarations[\s\S]*?<CommunityFoodAcknowledgement[\s\S]*?listingId=\{offer\.id\}/);
 });
 
+test("food acknowledgement recovery waits for a confirmed receipt result before allowing another save", () => {
+  const panel = source("components/community-food-acknowledgement.tsx");
+  assert.match(panel, /const checking = !receiptQuery\.isPaused && \(\s*reconciling \|\| receiptQuery\.isFetching \|\| \(!receiptQuery\.isError && !receiptQuery\.isFetchedAfterMount\)/);
+  assert.match(panel, /const hasReceiptResult = receiptQuery\.isSuccess && receiptQuery\.isFetchedAfterMount && receiptQuery\.data !== undefined/);
+  assert.match(panel, /const canSave = checked && !busy && !checking && !unavailable && !uncertain && !needsRecheck && receiptQuery\.data === null/);
+  assert.match(panel, /await receiptQuery\.refetch\(\{ cancelRefetch: false \}\);[\s\S]*?if \(!isCurrent\(\)\) return;\s*if \(result\.isSuccess && result\.data !== undefined\)/);
+  assert.match(panel, /\) : checking \? \([\s\S]*?Checking your saved acknowledgement…[\s\S]*?\) : unavailable \|\| uncertain \? \([\s\S]*?Waiting for a connection[\s\S]*?Check saved acknowledgement/);
+  assert.match(panel, /setUncertain\(true\);\s*await checkSavedAcknowledgement\(\);/);
+});
+
 test("Marketplace hides saved photos while the selected offer is being checked", () => {
   const file = source("app/(tabs)/marketplace.tsx");
   assert.match(file, /communityOffers\.map[\s\S]*?View offer details/);
