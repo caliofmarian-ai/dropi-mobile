@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Keep referenced private parcel submission in the personal session (#362)
+
+In **Shop → P2P → Private parcel**, submitting with a receipt reference now uses the same personal account condition as recovering the receipt, for both typed addresses and captured locations. A delegated session cannot create a referenced submission. The isolated HTTP fixture verifies the typed-address denial and an unchanged creation audit. Personal submission, interrupted-response recovery and retries remain covered. This server change reaches the existing Android APK. Physical acceptance remains pending.
+
 ## 2026-12-25 — Keep governed test mission alerts with their assigned tester (#103)
 
 When a governed Owner QA mission moves to READY, **Delivery Partner → Notifications** uses the recorded tester restriction already enforced by **Mission Radar**. The restriction applies even before a courier is assigned. Ordinary unassigned Marketplace orders still notify eligible couriers. The isolated HTTP/MySQL regression checks both inbox audiences, mocked push requests and the governed mission's Radar visibility with two eligible couriers. Physical validation remains pending.
