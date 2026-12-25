@@ -396,28 +396,29 @@ async function createPrivateParcel(ctx: TrpcContext, input: z.infer<typeof priva
       channel: users.channel,
       zone: users.zone,
     }).from(users).where(eq(users.id, actor.id)).for("update");
-    if (!owner?.isActive || owner.dropiRole !== "customer" || owner.channel !== "C1"
-      || (owner.zone && !sameMarketplaceZone(owner.zone, zone))) {
-      throw new TRPCError({
-        code: "FORBIDDEN",
-        message: "Private parcels require an active Marketplace customer account in its operating zone.",
-      });
+    if (!owner?.isActive || owner.dropiRole !== "customer" || owner.channel !== "C1") {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Private parcels require an active Marketplace customer account." });
     }
-    // Concurrent attempts for this owner check for a saved parcel under the same lock.
+    const inOperatingZone = !owner.zone || sameMarketplaceZone(owner.zone, zone);
+    // A matching saved draft is a receipt read. The current zone still gates new requests.
     if (attemptId) {
       const [saved] = await tx.select().from(p2pParcelRequests)
         .where(and(eq(p2pParcelRequests.ownerId, actor.id), eq(p2pParcelRequests.requestUid, requestUid))).limit(1);
       if (saved) {
         const samePoint = (stored: typeof saved.pickupLocation, requested: typeof input.pickupLocation) =>
           stored?.latitude === requested?.latitude && stored?.longitude === requested?.longitude;
-        if (saved.pickupAddress !== input.pickupAddress || saved.deliveryAddress !== input.deliveryAddress
-          || !samePoint(saved.pickupLocation, input.pickupLocation) || !samePoint(saved.deliveryLocation, input.deliveryLocation)
-          || saved.packageDescription !== input.packageDescription || saved.weightGrams !== input.weightGrams
-          || !sameMarketplaceZone(saved.zone, zone)) {
+        const sameDraft = saved.pickupAddress === input.pickupAddress && saved.deliveryAddress === input.deliveryAddress
+          && samePoint(saved.pickupLocation, input.pickupLocation) && samePoint(saved.deliveryLocation, input.deliveryLocation)
+          && saved.packageDescription === input.packageDescription && saved.weightGrams === input.weightGrams
+          && sameMarketplaceZone(saved.zone, zone);
+        if (sameDraft) return { requestId: saved.id, requestUid, status: saved.status };
+        if (inOperatingZone) {
           throw new TRPCError({ code: "CONFLICT", message: "This request reference belongs to a different parcel draft." });
         }
-        return { requestId: saved.id, requestUid, status: saved.status };
       }
+    }
+    if (!inOperatingZone) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Private parcels require an active Marketplace customer account in its operating zone." });
     }
     const [inserted] = await tx.insert(p2pParcelRequests).values({
       requestUid,
