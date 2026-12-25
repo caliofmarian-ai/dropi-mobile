@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Recheck owned product details in the merchant catalogue (#71)
+
+In **Merchant order queue → Manage store → Manage Products → Product details**, opening the detail or returning to it rechecks the signed-in merchant's product. An interrupted or paused read shows **Retry product**. A confirmed missing product shows **Product Not Found**. The detail waits for the current result before displaying moderation status and editing controls. On the next grouped APK, use an existing C1 merchant QA account and an isolated product to verify re-entry, a failed read and retry, and confirmed absence. An unsaved correction remains tied to the same merchant, product and editable status. No listing mutation is needed. Physical Android acceptance is pending.
+
 ## 2026-12-25 — Recover temporary ADB disconnects in Android 16 APK checks (#275)
 
 The Android 16 emulator lost its ADB transport at `adb root` before installation in runs [51681157976](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/51681157976/job/159756660111) and [51704556089](https://github.com/caliofmarian-ai/dropi-mobile/actions/runs/51704556089/job/159833741737). The existing 16 KiB check now retries the daemon mode change up to three times, verifies the shell UID after reconnect, and checks both compatibility properties after returning to the normal shell. It stops before installation if any of these checks cannot be verified. The PR validation reuses the retained owner APK. Physical Android acceptance is separate.

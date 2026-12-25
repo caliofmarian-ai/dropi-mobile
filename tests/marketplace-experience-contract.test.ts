@@ -78,6 +78,15 @@ test("recent products use the current account and each product’s stored curren
   assert.match(merchantDashboard, /Recent Products/);
 });
 
+test("merchant product detail separates interrupted reads from confirmed absence", () => {
+  const detail = readFileSync("app/merchant/product/[id].tsx", "utf8");
+  assert.match(detail, /getOwnedById\.useQuery\(\s*\{ id: productId, viewerId \},\s*\{ enabled: canReadProduct, refetchOnMount: "always", staleTime: 0, retry: false \}/);
+  assert.match(detail, /useFocusEffect\(useCallback\(\(\) => \{\s*if \(canReadProduct\) refreshProduct\(\);/);
+  assert.match(detail, /useRefreshOnForeground\(canReadProduct, refreshProduct\)/);
+  assert.match(detail, /if \(loading \|\| checking\)[\s\S]*?Checking product[\s\S]*?if \(productQuery\.isError \|\| productQuery\.isPaused \|\| product === undefined\)[\s\S]*?Retry product[\s\S]*?if \(product === null\)[\s\S]*?Product Not Found/);
+  assert.match(detail, /const editing = parcelEdit && parcelEdit\.status === editableStatus && parcelEdit\.viewerId === viewerId/);
+});
+
 test("merchant dashboard rechecks store access before showing current catalogue or setup", () => {
   assert.match(merchantDashboard, /useFocusEffect\(useCallback\(\(\) => \{\s*if \(canReadStore\) refreshStore\(\);/);
   assert.match(merchantDashboard, /useRefreshOnForeground\(canReadStore, refreshStore\)/);
