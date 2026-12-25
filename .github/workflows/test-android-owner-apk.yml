@@ -173,14 +173,33 @@ jobs:
           fi
           if [[ "$ANDROID_RUNTIME" == 'android-16-16k' ]]; then
             test "$page_size" = '16384'
-            adb root
-            timeout 30s adb wait-for-device
+            set_adbd_mode() {
+              local mode="$1" expected_uid="$2" attempt uid
+              for attempt in 1 2 3; do
+                if timeout 20s adb wait-for-device; then
+                  if ! timeout 10s adb "$mode"; then
+                    echo "::warning::adb $mode interrupted on attempt $attempt. Checking emulator state after reconnect."
+                  fi
+                  if timeout 20s adb wait-for-device &&
+                     uid=$(timeout 10s adb shell id -u | tr -d '\r') &&
+                     [[ "$uid" == "$expected_uid" ]]; then
+                    return 0
+                  fi
+                fi
+                if [[ "$attempt" != 3 ]]; then
+                  sleep 1
+                fi
+              done
+              echo "::error::Could not confirm emulator shell UID $expected_uid after adb $mode."
+              return 1
+            }
+
+            set_adbd_mode root 0
             adb shell setprop bionic.linker.16kb.app_compat.enabled false
             adb shell setprop pm.16kb.app_compat.disabled true
+            set_adbd_mode unroot 2000
             test "$(adb shell getprop bionic.linker.16kb.app_compat.enabled | tr -d '\r')" = 'false'
             test "$(adb shell getprop pm.16kb.app_compat.disabled | tr -d '\r')" = 'true'
-            adb unroot
-            timeout 30s adb wait-for-device
           fi
           device_abis=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
           printf '%s\n' "$device_abis" > evidence/device-abis.txt
