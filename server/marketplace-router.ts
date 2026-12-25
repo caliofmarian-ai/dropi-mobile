@@ -821,6 +821,12 @@ export const productRouter = router({
         if (!product) {
           throw new TRPCError({ code: "NOT_FOUND", message: "Product not found in your store." });
         }
+        if (product.status === "suspended") {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "This product is already unavailable because its listing is suspended.",
+          });
+        }
         if (product.status === "draft" && !product.isActive) return { success: true };
 
         await tx.update(products).set({
