@@ -56,6 +56,7 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
   const addressesReady = addresses.isSuccess && !addresses.isFetching && !unavailable;
   const matches = addressesReady
     ? filterSavedParcelAddresses(addresses.data, query) : [];
+  const showManualEntry = !addresses.isFetching && (unavailable || (addressesReady && matches.length === 0));
   const selected = selection && matches.find((item) => item.id === selection.id && sameSavedAddressSnapshot(item, selection));
   const selectionChanged = !!selection && addressesReady && !selected;
   // Keep the search mounted across refetches so Android retains the typed text and focus.
@@ -150,23 +151,9 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
             </TouchableOpacity>
           )}
           {unavailable ? !addresses.isFetching && (
-            <View>
-              <Text accessibilityLiveRegion="polite" className="text-muted">
-                Saved addresses could not be loaded.
-              </Text>
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityState={{ disabled }}
-                disabled={disabled}
-                className={ACTION_STYLE}
-                onPress={() => {
-                  close();
-                  onEnterManually();
-                }}
-              >
-                <Text className="text-primary font-semibold">Edit {endpoint} address manually</Text>
-              </TouchableOpacity>
-            </View>
+            <Text accessibilityLiveRegion="polite" className="text-muted">
+              Saved addresses could not be loaded.
+            </Text>
           ) : addresses.isPending || addresses.isFetching ? (
             <ActivityIndicator accessibilityLabel="Loading saved addresses" />
           ) : addresses.data.length === 0 ? (
@@ -240,6 +227,20 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
                 </View>
               ) : null}
             </>
+          )}
+          {showManualEntry && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ disabled }}
+              disabled={disabled}
+              className={ACTION_STYLE}
+              onPress={() => {
+                close();
+                onEnterManually();
+              }}
+            >
+              <Text className="text-primary font-semibold">Edit {endpoint} address manually</Text>
+            </TouchableOpacity>
           )}
         </View>
       )}

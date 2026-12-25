@@ -1068,12 +1068,14 @@ test("private parcel keeps GPS feedback on the affected endpoint", () => {
   assert.match(screen, /setParcelAddresses\(null\);\s*setLocationFeedback\(\{\}\);/);
 });
 
-test("a failed saved address read can return to editing the same parcel endpoint", () => {
+test("empty and unavailable saved addresses can return to editing the same parcel endpoint", () => {
   const picker = source("components/parcel-saved-address-picker.tsx");
   const parcel = source("app/p2p.tsx");
-  const fallback = picker.slice(picker.indexOf("{unavailable ?"), picker.indexOf(") : addresses.isPending"));
-  assert.match(fallback, /^\{unavailable \? !addresses\.isFetching && \(/);
-  assert.match(fallback, /accessibilityLiveRegion="polite"[\s\S]*?Saved addresses could not be loaded\./);
+  assert.match(picker, /\{unavailable \? !addresses\.isFetching && \([\s\S]*?accessibilityLiveRegion="polite"[\s\S]*?Saved addresses could not be loaded\./);
+  assert.match(picker, /const showManualEntry = !addresses\.isFetching && \(unavailable \|\| \(addressesReady && matches\.length === 0\)\)/);
+  assert.match(picker, /addresses\.data\.length === 0 \? \([\s\S]*?Add an address in Profile/);
+  assert.match(picker, /matches\.length === 0 && \([\s\S]*?No matching saved addresses[\s\S]*?Clear search/);
+  const fallback = picker.slice(picker.indexOf("{showManualEntry && ("));
   assert.match(fallback, /disabled=\{disabled\}[\s\S]*?close\(\);\s*onEnterManually\(\);[\s\S]*?Edit \{endpoint\} address manually/);
   assert.doesNotMatch(fallback, /onUse\(|apply\(/);
   assert.match(parcel, /accessibilityLabel="Pickup address" ref=\{pickupAddressInput\}[\s\S]*?endpoint="pickup"[\s\S]*?onEnterManually=\{\(\) => pickupAddressInput\.current\?\.focus\(\)\}/);
