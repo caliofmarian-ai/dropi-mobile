@@ -92,7 +92,8 @@ it.each([true, false])("registers and verifies a customer when first delivery su
   const displayCurrency = firstDeliverySucceeds ? "PHP" : undefined;
   const register = client().dropiAuth.register;
   const details = { name: "QA customer", email, password, dropiRole: "customer", channel: "C1", displayCurrency } as const;
-  const expectedZone = firstDeliverySucceeds ? "Synthetic Zone A" : null;
+  const parcelZone = "Isolated parcel location QA";
+  const expectedZone = firstDeliverySucceeds ? parcelZone : null;
   if (firstDeliverySucceeds) {
     await expect(register.mutate({ ...details, zone: "Z".repeat(101) })).rejects.toMatchObject({
       data: { code: "BAD_REQUEST" },
@@ -103,7 +104,7 @@ it.each([true, false])("registers and verifies a customer when first delivery su
     expect(await database.select({ id: users.id }).from(users).where(eq(users.email, email))).toEqual([]);
   }
   const registration = await register.mutate({
-    ...details, zone: firstDeliverySucceeds ? "  Synthetic   Zone A  " : undefined,
+    ...details, zone: firstDeliverySucceeds ? "  Isolated   parcel location QA  " : undefined,
   });
   expect(registration.token).toBeTruthy();
   expect(registration.emailVerificationSent).toBe(firstDeliverySucceeds);
@@ -206,7 +207,7 @@ it.each([true, false])("registers and verifies a customer when first delivery su
       pickupAddress: "Synthetic pickup address",
       deliveryAddress: "Synthetic delivery address",
       packageDescription: "Synthetic parcel",
-      zone: "Isolated parcel location QA",
+      zone: parcelZone,
       weightGrams: 250,
     };
     const pickupLocation = { latitude: 0, longitude: 123.123456 };
