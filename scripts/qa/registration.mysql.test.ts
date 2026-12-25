@@ -3116,6 +3116,15 @@ it("keeps account profiles consistent in the directory and when switching sessio
     await store.update(users).set({ zone: parcel.zone }).where(eq(users.id, customer.id));
     await expect(direct.p2p.createPrivateParcelWithReference.mutate(differentZoneAttempt))
       .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+
+    await store.update(users).set({ zone: differentZoneAttempt.zone }).where(eq(users.id, customer.id));
+    await expect(submitParcel()).resolves.toEqual(saved);
+    await expect(direct.p2p.createPrivateParcelWithReference.mutate({ ...parcelAttempt, attemptId: randomUUID() }))
+      .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+    await expect(direct.p2p.createPrivateParcel.mutate(parcel))
+      .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+    await expect(direct.p2p.createPrivateParcelWithReference.mutate(differentZoneAttempt))
+      .rejects.toMatchObject({ data: { code: "CONFLICT" } });
   } finally {
     await store.update(users).set({ zone: customerSnapshot?.zone ?? null }).where(eq(users.id, customer.id));
   }

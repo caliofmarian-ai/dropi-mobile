@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-25 — Recover a saved parcel retry after an operating-zone change (#362)
+
+In **Shop → P2P → Private parcel**, retrying the same saved draft can return the original reference even if the personal account now has a different operating zone. New requests still require the current zone. A changed draft cannot reuse the reference. The isolated HTTP test discards the first response, changes the account zone and verifies the retry without a new request or creation audit. The retained Android APK uses this endpoint. Physical acceptance remains pending.
+
 ## 2026-12-25 — Store the registration operating zone in Marketplace format (#362)
 
 On Android **Create Account → C1 Operating Zone**, the server uses the same whitespace normalization and 100-character limit as Marketplace. A zone above the limit gets a corrective message before an account or verification email is created. The isolated HTTP test checks the invalid submission, normalized zone on registration and sign-in, and omitted-zone compatibility. The retained APK uses this registration endpoint. Physical acceptance remains pending.
