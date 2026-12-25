@@ -1939,6 +1939,46 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(readPortfolio()).resolves.toMatchObject({ completedOrderTotals: totals });
   await expect(owner.api.store.portfolioSummary.query()).resolves.toMatchObject({ completedOrderTotals: totals });
 
+  const [portfolioProduct] = await db.insert(products).values({
+    storeId: baselinePortfolio!.store.id, name: "Synthetic last item", price: "3.00", weight: "300.00",
+    category: "Other", zone, status: "approved", isActive: true, stock: 1,
+  }).$returningId();
+  const beforeSale = await readPortfolio();
+  const saleUid = randomUUID();
+  const preparePortfolioSelect = MySqlSelectBase.prototype.prepare;
+  let saleCommitted = false;
+  const commitSaleBeforeStockRead = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
+    const prepared: ReturnType<typeof preparePortfolioSelect> = Reflect.apply(preparePortfolioSelect, this, []);
+    if (this.toSQL().sql.includes(" from `products` where `products`.`storeId`")) {
+      const execute = prepared.execute.bind(prepared);
+      vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
+        await db.transaction(async (tx) => {
+          await tx.update(products).set({ stock: 0 }).where(eq(products.id, portfolioProduct.id));
+          await tx.insert(orders).values({ ...portfolioOrder, orderUid: saleUid, status: "initiated" });
+        });
+        saleCommitted = true;
+        return execute(values);
+      });
+    }
+    return prepared;
+  });
+  try {
+    try {
+      await expect(readPortfolio()).resolves.toEqual(beforeSale);
+      expect(saleCommitted).toBe(true);
+    } finally {
+      commitSaleBeforeStockRead.mockRestore();
+    }
+    await expect(readPortfolio()).resolves.toMatchObject({
+      products: { outOfStock: beforeSale!.products.outOfStock + 1 },
+      orders: { new: beforeSale!.orders.new + 1 },
+      completedOrderTotals: totals,
+    });
+  } finally {
+    await db.delete(orders).where(eq(orders.orderUid, saleUid));
+    await db.delete(products).where(eq(products.id, portfolioProduct.id));
+  }
+
   // The earlier C2 checks are complete. Reuse this disposable identity for the C1 analyst read.
   await db.update(users).set({ dropiRole: "analyst", channel: "C1" }).where(eq(users.id, crossChannel.id));
   const analystEmail = (await getUserById(crossChannel.id))!.email;

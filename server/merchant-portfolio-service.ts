@@ -105,29 +105,32 @@ export async function getMerchantPortfolioSummary(ownerId: number) {
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");
 
-  const [store] = await db.select().from(stores).where(eq(stores.ownerId, ownerId)).limit(1);
-  if (!store) return null;
+  const snapshot = await db.transaction(async (tx) => {
+    const [store] = await tx.select({
+      id: stores.id,
+      name: stores.name,
+      zone: stores.zone,
+      category: stores.category,
+      status: stores.status,
+      type: stores.type,
+      trustScore: stores.trustScore,
+      totalReviews: stores.totalReviews,
+    }).from(stores).where(eq(stores.ownerId, ownerId)).limit(1);
+    if (!store) return null;
 
-  const [productRows, orderRows] = await Promise.all([
-    db.select({ status: products.status, isActive: products.isActive, stock: products.stock })
+    const productRows = await tx.select({ status: products.status, isActive: products.isActive, stock: products.stock })
       .from(products)
-      .where(eq(products.storeId, store.id)),
-    db.select({ status: orders.status, totalAmount: orders.totalAmount, items: orders.items })
+      .where(eq(products.storeId, store.id));
+    const orderRows = await tx.select({ status: orders.status, totalAmount: orders.totalAmount, items: orders.items })
       .from(orders)
-      .where(eq(orders.merchantId, ownerId)),
-  ]);
+      .where(eq(orders.merchantId, ownerId));
+    return { store, productRows, orderRows };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+  if (!snapshot) return null;
 
+  const { store, productRows, orderRows } = snapshot;
   return {
-    store: {
-      id: store.id,
-      name: store.name,
-      zone: store.zone,
-      category: store.category,
-      status: store.status,
-      type: store.type,
-      trustScore: store.trustScore,
-      totalReviews: store.totalReviews,
-    },
+    store,
     ...buildMerchantPortfolioSummary({ products: productRows, orders: orderRows }),
   };
 }
