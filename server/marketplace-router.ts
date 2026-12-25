@@ -27,10 +27,12 @@ import { buildAuditAttribution } from "./audit-policy";
 import {
   MARKETPLACE_CATEGORY_POLICIES,
   MARKETPLACE_DRONE_PARCEL_LIMITS,
+  MARKETPLACE_PRODUCT_STOCK_ERROR,
   MARKETPLACE_MAX_IMAGE_BYTES,
   MARKETPLACE_REVIEWABLE_PRODUCT_STATUSES,
   isMarketplaceReviewableProductStatus,
   getMarketplaceDroneParcelFit,
+  isStorableMarketplaceProductStock,
   isStorableMarketplaceWeight,
   normalizeMarketplaceCategory,
   normalizeMarketplaceZone,
@@ -114,12 +116,9 @@ const productPriceSchema = z.number()
 const productWeightSchema = z.number()
   .refine(isStorableMarketplaceWeight, "Enter a positive weight below 1,000,000 grams.");
 
-// products.stock is a signed MySQL INT. An omitted stock remains unlimited on creation.
-const MAX_PRODUCT_STOCK = 2_147_483_647;
-
 function assertProductStock(stock: number | undefined) {
-  if (stock !== undefined && (!Number.isInteger(stock) || stock < 0 || stock > MAX_PRODUCT_STOCK)) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a whole stock quantity from 0 to 2,147,483,647 units." });
+  if (stock !== undefined && !isStorableMarketplaceProductStock(stock)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: MARKETPLACE_PRODUCT_STOCK_ERROR });
   }
 }
 

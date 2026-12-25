@@ -78,6 +78,14 @@ test("the current merchant form requires a currency and submits the parsed amoun
 });
 
 
+test("the product form validates the original stock text before both save actions", () => {
+  assert.match(productNew, /const stockQuantity = parseMarketplaceProductStock\(stock\)/);
+  assert.match(productNew, /if \(stockQuantity === null\) \{\s*Alert\.alert\("Invalid stock", MARKETPLACE_PRODUCT_STOCK_ERROR\);\s*return;\s*\}[\s\S]*?createMutation\.mutateAsync\([\s\S]*?stock: stockQuantity,/);
+  assert.match(productNew, /onPress=\{\(\) => handleSubmit\(true\)\}/);
+  assert.match(productNew, /onPress=\{\(\) => handleSubmit\(false\)\}/);
+  assert.doesNotMatch(productNew, /parseInt\(stock\)/);
+});
+
 test("moving a store to another zone forces approved listings back through review", () => {
   assert.match(marketplaceRouter, /updateData\.zone && !sameMarketplaceZone\(updateData\.zone, store\.zone\)/);
   assert.match(marketplaceRouter, /status: "pending_review", isActive: false/);

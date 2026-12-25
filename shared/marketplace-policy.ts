@@ -15,6 +15,24 @@ export const MARKETPLACE_CATEGORY_POLICIES = [
 // Catalogue package screen only. The order and its operational assignment are evaluated separately.
 export const MARKETPLACE_DRONE_PARCEL_LIMITS = { weightGrams: 2000, sideCm: 30 } as const;
 
+// products.stock is a signed MySQL INT.
+const MAX_PRODUCT_STOCK = 2_147_483_647;
+export const MARKETPLACE_PRODUCT_STOCK_ERROR = "Enter a whole stock quantity from 0 to 2,147,483,647 units.";
+
+export function isStorableMarketplaceProductStock(stock: number): boolean {
+  return Number.isInteger(stock) && stock >= 0 && stock <= MAX_PRODUCT_STOCK;
+}
+
+/** Undefined omits stock, while null marks supplied text that cannot be saved. */
+export function parseMarketplaceProductStock(input: string): number | undefined | null {
+  const text = input.trim();
+  if (!text) return undefined;
+  if (!/^\d+$/.test(text)) return null;
+
+  const stock = Number(text);
+  return isStorableMarketplaceProductStock(stock) ? stock : null;
+}
+
 export function getMarketplaceDeliveryAddressError(address: string): string | null {
   const length = address.trim().length;
   if (length < 3) return "Enter the delivery address before placing the order.";
