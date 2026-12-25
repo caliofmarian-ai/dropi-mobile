@@ -2984,12 +2984,27 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .toEqual([{ label: movedAddress.label, address: updatedAddress, location }]);
   const [removable] = (await direct.dropiAuth.changeSavedAddress.mutate({ ...saveAddress, label: "Alternate" }))
     .filter(({ label }) => label === "Alternate");
-  expect(await direct.dropiAuth.changeSavedAddress.mutate({
-    ...targetScope, action: "remove", id: removable.id, expectedAddress: removable,
-  })).toEqual([movedAddress]);
+  const removeAddress = { ...targetScope, action: "remove", id: removable.id, expectedAddress: removable } as const;
+  const lostRemovalReply = client(freshLogin.token, async (input, init) => {
+    const response = await fetch(input, init);
+    expect(response.status).toBe(200);
+    await response.arrayBuffer();
+    throw new Error("Synthetic saved address removal response interrupted");
+  });
+  await expect(lostRemovalReply.dropiAuth.changeSavedAddress.mutate(removeAddress))
+    .rejects.toThrow("Synthetic saved address removal response interrupted");
+  const [replacementAddress] = (await direct.dropiAuth.changeSavedAddress.mutate({
+    ...saveAddress, label: removable.label, address: "Synthetic replacement address",
+  })).filter(({ label }) => label === removable.label);
+  expect(replacementAddress.id).not.toBe(removable.id);
+  const removalRetries = await Promise.all([
+    direct.dropiAuth.changeSavedAddress.mutate(removeAddress),
+    direct.dropiAuth.changeSavedAddress.mutate(removeAddress),
+  ]);
+  expect(removalRetries).toEqual([[replacementAddress, movedAddress], [replacementAddress, movedAddress]]);
   await expect(direct.dropiAuth.changeSavedAddress.mutate({
-    ...targetScope, action: "remove", id: removable.id, expectedAddress: removable,
-  })).rejects.toMatchObject({ data: { code: "PRECONDITION_FAILED" } });
+    ...targetScope, action: "remove", id: replacementAddress.id, expectedAddress: replacementAddress,
+  })).resolves.toEqual([movedAddress]);
   await expect(direct.dropiAuth.changeSavedAddress.mutate({
     ...saveAddress, id: removable.id, label: removable.label, expectedAddress: removable,
   })).rejects.toMatchObject({ data: { code: "PRECONDITION_FAILED" } });
