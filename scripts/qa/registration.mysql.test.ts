@@ -2921,6 +2921,9 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
   await expect(direct.dropiAuth.changeSavedAddress.mutate({ ...saveAddress, capturedLocation: null }))
     .rejects.toMatchObject({ data: { code: "CONFLICT" } });
+  await expect(direct.dropiAuth.changeSavedAddress.mutate(saveAddress))
+    .rejects.toMatchObject({ data: { code: "CONFLICT" } });
+  await expect(direct.dropiAuth.savedAddresses.query(targetScope)).resolves.toEqual([bookAddress]);
   await expect(direct.dropiAuth.changeSavedAddress.mutate({ ...saveAddress, label: "test ADDRESS", address: "Other synthetic lane" }))
     .rejects.toMatchObject({ data: { code: "CONFLICT" } });
   const updateAddress = { ...saveAddress, id: bookAddress.id, label: "Renamed address" };
@@ -2997,8 +3000,11 @@ it("keeps account profiles consistent in the directory and when switching sessio
   expect(savedAddressBook).toEqual([movedAddress]);
   expect(JSON.parse((await direct.privacy.subjectExport.query()).content).savedAddresses)
     .toEqual([{ label: movedAddress.label, address: updatedAddress, location }]);
-  const [removable] = (await direct.dropiAuth.changeSavedAddress.mutate({ ...saveAddress, label: "Alternate" }))
-    .filter(({ label }) => label === "Alternate");
+  const saveWithoutPoint = { ...saveAddress, label: "Alternate" };
+  const withoutPoint = await direct.dropiAuth.changeSavedAddress.mutate(saveWithoutPoint);
+  const [removable] = withoutPoint.filter(({ label }) => label === "Alternate");
+  expect(removable.location).toBeNull();
+  await expect(direct.dropiAuth.changeSavedAddress.mutate(saveWithoutPoint)).resolves.toEqual(withoutPoint);
   const removeAddress = { ...targetScope, action: "remove", id: removable.id, expectedAddress: removable } as const;
   const lostRemovalReply = client(freshLogin.token, async (input, init) => {
     const response = await fetch(input, init);
