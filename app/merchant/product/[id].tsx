@@ -3,13 +3,15 @@
  * 
  * Shows listing details and allows the owner to prepare or correct a product before review.
  */
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Text, View, TouchableOpacity, ScrollView, ActivityIndicator, Alert, TextInput } from "react-native";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useRouter, useLocalSearchParams } from "expo-router";
 import { MarketplaceProductPhoto } from "@/components/marketplace-product-photo";
+import { MarketplaceReadError } from "@/components/marketplace-read-error";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { managedProductPhotoSource } from "@/lib/marketplace-product-photo-source";
 import { ScreenContainer } from "@/components/screen-container";
+import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
 import { useDropiAuth } from "@/lib/auth-context";
@@ -60,9 +62,10 @@ type ParcelEdit = {
 export default function MerchantProductDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { user, token, isCurrentSession } = useDropiAuth();
+  const { user, loading, token, isCurrentSession } = useDropiAuth();
   const productId = Number(id);
   const viewerId = user?.id;
+  const canReadProduct = !loading && viewerId !== undefined && Number.isSafeInteger(productId) && productId > 0;
   const [deleting, setDeleting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submissionInFlight = useRef(false);
@@ -74,45 +77,67 @@ export default function MerchantProductDetailScreen() {
   const utils = trpc.useUtils();
   const productQuery = trpc.product.getOwnedById.useQuery(
     { id: productId, viewerId },
-    { enabled: viewerId !== undefined && Number.isSafeInteger(productId) && productId > 0 },
+    { enabled: canReadProduct, refetchOnMount: "always", staleTime: 0, retry: false },
   );
+  const { refetch: refetchProduct } = productQuery;
+  const refreshProduct = useCallback(() => {
+    void refetchProduct({ cancelRefetch: false });
+  }, [refetchProduct]);
+  useFocusEffect(useCallback(() => {
+    if (canReadProduct) refreshProduct();
+  }, [canReadProduct, productId, refreshProduct, viewerId]));
+  useRefreshOnForeground(canReadProduct, refreshProduct);
   const submitMutation = trpc.product.submitForReview.useMutation();
   const removeMutation = trpc.product.remove.useMutation();
   const updateMutation = trpc.product.update.useMutation();
   const draftPhotoMutation = trpc.product.saveDraftPhoto.useMutation();
 
-  const product = viewerId === undefined ? undefined : productQuery.data;
+  const product = canReadProduct && productQuery.isSuccess ? productQuery.data : undefined;
+  const checking = canReadProduct && !productQuery.isPaused && (productQuery.isFetching || !productQuery.isFetchedAfterMount);
+  const back = (
+    <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center" onPress={() => safeGoBack(router)}>
+      <Text className="text-primary font-medium">Go Back</Text>
+    </TouchableOpacity>
+  );
 
-  if (productQuery.isLoading) {
+  if (loading || checking) {
     return (
-      <ScreenContainer className="items-center justify-center">
-        <ActivityIndicator size="large" />
+      <ScreenContainer className="items-center justify-center gap-3 px-6">
+        <ActivityIndicator size="large" accessibilityLabel="Checking product" />
+        {back}
       </ScreenContainer>
     );
   }
 
-  if (productQuery.isError) {
+  if (!canReadProduct) {
     return (
-      <ScreenContainer className="items-center justify-center px-6">
-        <Text className="text-lg font-semibold text-foreground">Product status unavailable</Text>
-        <TouchableOpacity className="mt-4" onPress={() => void productQuery.refetch()}>
-          <Text className="text-primary font-medium">Retry</Text>
-        </TouchableOpacity>
-        <TouchableOpacity className="mt-4" onPress={() => safeGoBack(router)}>
-          <Text className="text-primary font-medium">Go Back</Text>
-        </TouchableOpacity>
+      <ScreenContainer className="items-center justify-center gap-3 px-6">
+        <Text className="text-muted">{viewerId === undefined ? "Sign in to view this product." : "Invalid product reference."}</Text>
+        {back}
       </ScreenContainer>
     );
   }
 
-  if (!product) {
+  if (productQuery.isError || productQuery.isPaused || product === undefined) {
+    return (
+      <ScreenContainer className="justify-center gap-3 px-6">
+        <MarketplaceReadError
+          message="Product status unavailable"
+          retryLabel="Retry product"
+          retrying={productQuery.isFetching}
+          onRetry={refreshProduct}
+        />
+        {back}
+      </ScreenContainer>
+    );
+  }
+
+  if (product === null) {
     return (
       <ScreenContainer className="items-center justify-center px-6">
         <Text style={{ fontSize: 48, marginBottom: 12 }}>🔍</Text>
         <Text className="text-lg font-semibold text-foreground">Product Not Found</Text>
-        <TouchableOpacity className="mt-4" onPress={() => safeGoBack(router)}>
-          <Text className="text-primary font-medium">Go Back</Text>
-        </TouchableOpacity>
+        {back}
       </ScreenContainer>
     );
   }
