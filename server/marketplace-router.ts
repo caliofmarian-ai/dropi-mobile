@@ -89,6 +89,17 @@ const publicProductListing = {
   updatedAt: products.updatedAt,
 };
 
+const publicProductReview = {
+  id: productReviews.id,
+  productId: productReviews.productId,
+  storeId: productReviews.storeId,
+  overallRating: productReviews.overallRating,
+  qualityRating: productReviews.qualityRating,
+  comment: productReviews.comment,
+  isVerifiedPurchase: productReviews.isVerifiedPurchase,
+  createdAt: productReviews.createdAt,
+};
+
 const MARKETPLACE_CATEGORY_LABELS = MARKETPLACE_CATEGORY_POLICIES.map((policy) => policy.label);
 
 const commercialListingWhere = and(
@@ -922,7 +933,8 @@ export const productRouter = router({
         if (!product) return null;
 
         const badges = await tx.select().from(deliveryBadges).where(eq(deliveryBadges.productId, input.id));
-        const reviews = await tx.select().from(productReviews).where(eq(productReviews.productId, input.id)).orderBy(desc(productReviews.createdAt)).limit(10);
+        const reviews = await tx.select(publicProductReview).from(productReviews).where(eq(productReviews.productId, input.id))
+          .orderBy(desc(productReviews.createdAt)).limit(10);
         return { ...product, deliveryBadges: badges, reviews };
       }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
@@ -1207,7 +1219,7 @@ export const reviewRouter = router({
       const db = await getDb();
       if (!db) return { reviews: [], total: 0 };
 
-      const results = await db.select().from(productReviews)
+      const results = await db.select(publicProductReview).from(productReviews)
         .where(eq(productReviews.productId, input.productId))
         .orderBy(desc(productReviews.createdAt))
         .limit(input.limit).offset(input.offset);
