@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Keep the B2B store label consistent in Active Deliveries (#396)
+
+In **Delivery Partner → Active Deliveries**, the assigned B2B list and mission detail each read the mission with its recorded store name in one statement. The same display rule trims the name and uses the store number when it is unavailable. The saved mission status, stops and transport rules remain authoritative. The installed owner APK reads these fields directly. The isolated HTTP fixture covers a renamed and blank store name. Physical Android acceptance is pending under #396.
+
 ## 2026-12-26 — Read Marketplace READY cards and merchant names together (#425)
 
 In **Delivery Partner → Mission Radar → Available Marketplace missions**, the order and its merchant display name come from one database statement. A blank or absent merchant name keeps the merchant-number label. The READY and courier assignment filters, order and transport evidence use the existing rules. The isolated checks cover the read shape, merchant rename and the fallback label using the existing fixture. The installed owner APK uses this read directly. Authenticated physical acceptance remains open in #425.

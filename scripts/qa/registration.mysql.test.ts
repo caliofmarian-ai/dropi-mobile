@@ -364,9 +364,24 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   }).$returningId();
   const missionList = () => courier.api.operations.myPilotMissions.query({ viewerId: courier.id });
   const missionDetails = () => courier.api.operations.myPilotMissionById.query({ id: mission.id, viewerId: courier.id });
-  const savedStops = { id: mission.id, pickupZone: "Synthetic B2B pickup", deliveryZone: "Synthetic B2B destination" };
+  const savedStops = {
+    id: mission.id, pickupZone: "Synthetic B2B pickup", deliveryZone: "Synthetic B2B destination",
+    merchantName: "Synthetic B2B store",
+  };
   await expect(missionList()).resolves.toMatchObject({ missions: [savedStops] });
   await expect(missionDetails()).resolves.toMatchObject(savedStops);
+  try {
+    await db.update(stores).set({ name: "  Renamed synthetic B2B store  " }).where(eq(stores.id, store.id));
+    const renamed = { ...savedStops, merchantName: "Renamed synthetic B2B store" };
+    await expect(missionList()).resolves.toMatchObject({ missions: [renamed] });
+    await expect(missionDetails()).resolves.toMatchObject(renamed);
+    await db.update(stores).set({ name: " " }).where(eq(stores.id, store.id));
+    const unnamed = { ...savedStops, merchantName: `Store #${store.id}` };
+    await expect(missionList()).resolves.toMatchObject({ missions: [unnamed] });
+    await expect(missionDetails()).resolves.toMatchObject(unnamed);
+  } finally {
+    await db.update(stores).set({ name: savedStops.merchantName }).where(eq(stores.id, store.id));
+  }
 
   await db.update(b2bDeliveries).set({ deliveryAddress: " \t " }).where(eq(b2bDeliveries.id, mission.id));
   const missingDestination = { ...savedStops, deliveryZone: "" };

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, not, or, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, lt, not, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { b2bDeliveries, deliveries, orders, stores, users } from "../drizzle/schema";
@@ -49,6 +49,26 @@ function readB2bMissionTransport(recordedDeliveryMode: (typeof b2bDeliveries.$in
     deliveryMode: recordedDeliveryMode === "drone" ? ("drone" as const) : null,
     // The B2B delivery row stores a pilot and a mode, but no concrete vehicle assignment.
     vehicleType: null as MobileVehicleType,
+  };
+}
+
+function toB2bPilotMission(row: typeof b2bDeliveries.$inferSelect & { storeName: string | null }) {
+  const status = row.status === "pending"
+    ? "available"
+    : isB2bDeliveryInProgress(row.status) ? "in_progress" : "accepted";
+
+  return {
+    id: row.id,
+    orderId: row.id,
+    pickupZone: row.pickupAddress?.trim() ?? "",
+    deliveryZone: row.deliveryAddress?.trim() ?? "",
+    packageWeight: row.packageWeight ? row.packageWeight / 1000 : 0,
+    distance: 0,
+    estimatedTime: 0,
+    merchantName: row.storeName?.trim() || `Store #${row.storeId}`,
+    status,
+    recordedDeliveryStatus: row.status,
+    ...readB2bMissionTransport(row.deliveryMode),
   };
 }
 
@@ -611,8 +631,9 @@ export const operationsRouter = router({
       if (!isAdmin && user.dropiRole !== "delivery_partner") return { missions: [] };
 
       const rows = await db
-        .select()
+        .select({ ...getTableColumns(b2bDeliveries), storeName: stores.name })
         .from(b2bDeliveries)
+        .leftJoin(stores, eq(b2bDeliveries.storeId, stores.id))
         .where(
           and(
             inArray(b2bDeliveries.status, ["assigned", ...B2B_IN_PROGRESS_STATUSES]),
@@ -622,36 +643,7 @@ export const operationsRouter = router({
         .orderBy(desc(b2bDeliveries.updatedAt), desc(b2bDeliveries.id))
         .limit(100);
 
-      if (rows.length === 0) return { missions: [] };
-
-      const storeIds = [...new Set(rows.map((row) => row.storeId))];
-      const storeRows = await db.select().from(stores).where(inArray(stores.id, storeIds));
-      const storeNameById = new Map(storeRows.map((store) => [store.id, store.name]));
-
-      return {
-        missions: rows.map((row) => {
-          const status =
-            row.status === "pending"
-              ? "available"
-              : isB2bDeliveryInProgress(row.status)
-                ? "in_progress"
-                : "accepted";
-
-          return {
-            id: row.id,
-            orderId: row.id,
-            pickupZone: row.pickupAddress?.trim() ?? "",
-            deliveryZone: row.deliveryAddress?.trim() ?? "",
-            packageWeight: row.packageWeight ? row.packageWeight / 1000 : 0,
-            distance: 0,
-            estimatedTime: 0,
-            merchantName: storeNameById.get(row.storeId) || `Store #${row.storeId}`,
-            status,
-            recordedDeliveryStatus: row.status,
-            ...readB2bMissionTransport(row.deliveryMode),
-          };
-        }),
-      };
+      return { missions: rows.map(toB2bPilotMission) };
     }),
 
   myPilotMissionById: protectedProcedure
@@ -665,34 +657,14 @@ export const operationsRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Mission data unavailable" });
 
-      const rows = await db.select().from(b2bDeliveries).where(eq(b2bDeliveries.id, input.id)).limit(1);
-      if (rows.length === 0) return null;
-      const row = rows[0];
+      const [row] = await db.select({ ...getTableColumns(b2bDeliveries), storeName: stores.name })
+        .from(b2bDeliveries)
+        .leftJoin(stores, eq(b2bDeliveries.storeId, stores.id))
+        .where(eq(b2bDeliveries.id, input.id))
+        .limit(1);
 
-      if (!isAdmin && row.assignedPilotId !== user.id) return null;
-
-      const storeRows = await db.select().from(stores).where(eq(stores.id, row.storeId)).limit(1);
-
-      const status =
-        row.status === "pending"
-          ? "available"
-          : isB2bDeliveryInProgress(row.status)
-            ? "in_progress"
-            : "accepted";
-
-      return {
-        id: row.id,
-        orderId: row.id,
-        pickupZone: row.pickupAddress?.trim() ?? "",
-        deliveryZone: row.deliveryAddress?.trim() ?? "",
-        packageWeight: row.packageWeight ? row.packageWeight / 1000 : 0,
-        distance: 0,
-        estimatedTime: 0,
-        merchantName: storeRows[0]?.name || `Store #${row.storeId}`,
-        status,
-        recordedDeliveryStatus: row.status,
-        ...readB2bMissionTransport(row.deliveryMode),
-      };
+      if (!row || (!isAdmin && row.assignedPilotId !== user.id)) return null;
+      return toB2bPilotMission(row);
     }),
 
   myPilotMissionHistory: protectedProcedure
