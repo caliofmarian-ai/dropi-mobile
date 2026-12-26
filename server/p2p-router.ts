@@ -161,14 +161,17 @@ function requirePersonalP2pSubmissionViewer(ctx: TrpcContext, viewerId: number) 
   }
 }
 
-function currentPersonalP2pAccount(ownerId: number) {
+function currentP2pAccount(ownerId: number) {
   return and(
     eq(users.id, ownerId),
     eq(users.isActive, true),
-    eq(users.isAIAgent, false),
     eq(users.channel, "C1"),
     eq(users.dropiRole, "customer"),
   );
+}
+
+function currentPersonalP2pAccount(ownerId: number) {
+  return and(currentP2pAccount(ownerId), eq(users.isAIAgent, false));
 }
 
 function requireCommunityOfferAttempt(ctx: TrpcContext, viewerId: number, attemptId: string) {
@@ -516,7 +519,7 @@ export const p2pRouter = router({
       }
       const rows = await db.select({ offer: getTableColumns(p2pCommunityListings) }).from(users)
         .leftJoin(p2pCommunityListings, eq(p2pCommunityListings.ownerId, users.id))
-        .where(and(eq(users.id, actor.id), eq(users.isActive, true), eq(users.channel, "C1"), eq(users.dropiRole, "customer")))
+        .where(currentP2pAccount(actor.id))
         .orderBy(desc(p2pCommunityListings.createdAt), desc(p2pCommunityListings.id));
       if (rows.length === 0) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Offer history requires an active Channel 1 customer account." });
@@ -699,17 +702,19 @@ export const p2pRouter = router({
       }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Private parcels unavailable" });
-      const parcels = await db.select().from(p2pParcelRequests)
-        .where(eq(p2pParcelRequests.ownerId, actor.id))
+      const rows = await db.select({ parcel: getTableColumns(p2pParcelRequests), isAIAgent: users.isAIAgent }).from(users)
+        .leftJoin(p2pParcelRequests, eq(p2pParcelRequests.ownerId, users.id))
+        .where(currentP2pAccount(actor.id))
         .orderBy(desc(p2pParcelRequests.createdAt), desc(p2pParcelRequests.id));
-      if (!input?.includeLocations || !hasPersonalParcelSession(ctx)) {
-        return parcels.map((parcel) => ({ ...parcel, pickupLocation: null, deliveryLocation: null }));
+      if (rows.length === 0) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Private parcel history requires an active Channel 1 customer account." });
       }
-      return parcels.map((parcel) => ({
+      const includeLocations = input?.includeLocations && !rows[0].isAIAgent && hasPersonalParcelSession(ctx);
+      return rows.flatMap(({ parcel }) => parcel ? [{
         ...parcel,
-        pickupLocation: privateParcelLocationSchema.safeParse(parcel.pickupLocation).data ?? null,
-        deliveryLocation: privateParcelLocationSchema.safeParse(parcel.deliveryLocation).data ?? null,
-      }));
+        pickupLocation: includeLocations ? privateParcelLocationSchema.safeParse(parcel.pickupLocation).data ?? null : null,
+        deliveryLocation: includeLocations ? privateParcelLocationSchema.safeParse(parcel.deliveryLocation).data ?? null : null,
+      }] : []);
     }),
 
   cancelPrivateParcel: protectedProcedure
