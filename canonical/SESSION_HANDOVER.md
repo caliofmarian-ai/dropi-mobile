@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Keep Marketplace Live Tracking on the current participant role (#396)
+
+In **Marketplace → Order details → Open live tracking**, Marketplace position subscriptions use the same C1 participant roles as the delivery-stops read. A customer's account must be the buyer, a merchant's account must be the seller, and a delivery partner must still be assigned as the courier. The check applies when opening the stream and when it is revalidated. If the role no longer matches, the retained Android app shows its existing access-unavailable state. Tests cover matching participants, swapped participant roles and a courier in another channel using isolated records. Physical acceptance and fixed map points remain pending.
+
 ## 2026-12-26 — Check the Marketplace vehicle and assignment together for live tracking (#425)
 
 For a Marketplace order in progress, **Position Broadcasting** resolves the signed-in delivery partner's order and its latest recorded leg in one server read. If the latest leg belongs to another partner, the vehicle remains unavailable. An older matching leg cannot supply it. The existing permission, verification and start rules still apply. The isolated MySQL fixture checks the single query, the assigned courier, a different courier and a newer unmatching leg. This server update uses the retained Android APK. Physical acceptance remains pending under #425.
