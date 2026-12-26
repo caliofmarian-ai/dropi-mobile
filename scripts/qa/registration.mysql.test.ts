@@ -3320,8 +3320,16 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(client().p2p.myPrivateParcelReceipt.query(parcelReceiptInput))
     .rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
+  const currencyBefore = await direct.dropiAuth.currencyPreference.query(targetScope);
+  const updatedCurrency = currencyBefore.displayCurrency === "PHP" ? "EUR" : "PHP";
+  await expect(direct.dropiAuth.setCurrencyPreference.mutate({ ...targetScope, displayCurrency: updatedCurrency }))
+    .resolves.toEqual({ displayCurrency: updatedCurrency });
+  await expect(staleCaller.dropiAuth.currencyPreference(targetScope)).resolves.toEqual({ displayCurrency: updatedCurrency });
   await store.update(users).set({ isAIAgent: true }).where(eq(users.id, customer.id));
   try {
+    await expect(staleCaller.dropiAuth.currencyPreference(targetScope)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(staleCaller.dropiAuth.setCurrencyPreference({ ...targetScope, displayCurrency: currencyBefore.displayCurrency }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(staleCaller.dropiAuth.savedAddresses(targetScope)).rejects.toMatchObject({
       code: "FORBIDDEN", message: "Saved addresses require your own active account session.",
     });
@@ -3340,6 +3348,9 @@ it("keeps account profiles consistent in the directory and when switching sessio
     requestId: recordedParcel.id, requestUid: recordedParcel.requestUid, status: "initiated",
   });
   await expect(direct.dropiAuth.savedAddresses.query(targetScope)).resolves.toEqual(savedAddressBook);
+  await expect(direct.dropiAuth.currencyPreference.query(targetScope)).resolves.toEqual({ displayCurrency: updatedCurrency });
+  await expect(direct.dropiAuth.setCurrencyPreference.mutate({ ...targetScope, displayCurrency: currencyBefore.displayCurrency }))
+    .resolves.toEqual(currencyBefore);
   const [saved, concurrentReceipt] = await Promise.all([submitParcel(), submitParcel()]);
   expect(saved).toEqual({ requestId: recordedParcel.id, requestUid: recordedParcel.requestUid, status: "initiated" });
   expect(concurrentReceipt).toEqual(saved);

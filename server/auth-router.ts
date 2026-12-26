@@ -149,6 +149,10 @@ function requireSavedAddressOwner(ctx: TrpcContext, expectedUserId: number) {
   return user.id;
 }
 
+function personalAccountFilter(ownerId: number) {
+  return and(eq(users.id, ownerId), eq(users.isActive, true), eq(users.isAIAgent, false));
+}
+
 const savedAddressFields = {
   id: savedAccountAddresses.id,
   label: savedAccountAddresses.label,
@@ -166,7 +170,7 @@ async function readSavedAddresses(
 ) {
   const rows = await database.select({ savedAddress: savedAddressFields }).from(users)
     .leftJoin(savedAccountAddresses, eq(savedAccountAddresses.ownerId, users.id))
-    .where(and(eq(users.id, ownerId), eq(users.isActive, true), eq(users.isAIAgent, false)))
+    .where(personalAccountFilter(ownerId))
     .orderBy(savedAccountAddresses.label, savedAccountAddresses.id);
   if (rows.length === 0) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Saved addresses require your own active account session." });
@@ -175,12 +179,23 @@ async function readSavedAddresses(
 }
 
 function requirePersonalCurrencySettings(ctx: TrpcContext, expectedUserId: number) {
-  const { user, session } = ctx;
-  if (!user || user.id !== expectedUserId || user.isAIAgent ||
-      !session || session.userId !== user.id || session.isPhantom) {
+  const user = ctx.user;
+  if (!user || user.id !== expectedUserId || !hasPersonalParcelSession(ctx)) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Currency settings require your own account session" });
   }
-  return user;
+  return user.id;
+}
+
+async function readCurrencyPreference(
+  database: Pick<NonNullable<Awaited<ReturnType<typeof db.getDb>>>, "select">,
+  ownerId: number,
+) {
+  const [saved] = await database.select({ displayCurrency: users.displayCurrency }).from(users)
+    .where(personalAccountFilter(ownerId)).limit(1);
+  if (!saved) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Currency settings require your own active account session." });
+  }
+  return saved;
 }
 
 // ===== VALIDATION SCHEMAS =====
@@ -854,26 +869,24 @@ export const dropiAuthRouter = router({
     });
   }),
 
-  currencyPreference: protectedProcedure.input(preferenceScope).query(({ input, ctx }) => {
-    const user = requirePersonalCurrencySettings(ctx, input.expectedUserId);
-    return { displayCurrency: user.displayCurrency };
+  currencyPreference: protectedProcedure.input(preferenceScope).query(async ({ input, ctx }) => {
+    const ownerId = requirePersonalCurrencySettings(ctx, input.expectedUserId);
+    const database = await db.getDb();
+    if (!database) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Display currency is unavailable." });
+    return readCurrencyPreference(database, ownerId);
   }),
 
   setCurrencyPreference: protectedProcedure.input(preferenceScope.extend({
     displayCurrency: fiatCurrency.nullable(),
   })).mutation(async ({ input, ctx }) => {
-    const user = requirePersonalCurrencySettings(ctx, input.expectedUserId);
+    const ownerId = requirePersonalCurrencySettings(ctx, input.expectedUserId);
     const database = await db.getDb();
     if (!database) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
 
-    const activeAccount = and(eq(users.id, user.id), eq(users.isActive, true));
     return database.transaction(async (tx) => {
       // Keep the account row locked through confirmation, including when a second session saves.
-      await tx.update(users).set({ displayCurrency: input.displayCurrency }).where(activeAccount);
-      const [saved] = await tx.select({ displayCurrency: users.displayCurrency }).from(users)
-        .where(activeAccount).limit(1);
-      if (!saved) throw new TRPCError({ code: "NOT_FOUND", message: "Account is unavailable" });
-      return saved;
+      await tx.update(users).set({ displayCurrency: input.displayCurrency }).where(personalAccountFilter(ownerId));
+      return readCurrencyPreference(tx, ownerId);
     });
   }),
 
