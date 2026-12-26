@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Keep B2B Live Tracking on the current participant role (#396)
+
+In **B2B Orders → Open live tracking** and the assigned mission's **Open live tracking**, position viewing requires a C1 merchant who owns the store or a C1 delivery partner assigned to the mission. The server checks the current role on connection and when it revalidates the subscription. The existing Android client displays its access-unavailable state if eligibility is lost. The isolated MySQL scenario checks reassignment, a changed role and an assignment in another channel. Physical acceptance and fixed map points remain pending.
+
 ## 2026-12-26 — Keep Marketplace Live Tracking on the current participant role (#396)
 
 In **Marketplace → Order details → Open live tracking**, Marketplace position subscriptions use the same C1 participant roles as the delivery-stops read. A customer's account must be the buyer, a merchant's account must be the seller, and a delivery partner must still be assigned as the courier. The check applies when opening the stream and when it is revalidated. If the role no longer matches, the retained Android app shows its existing access-unavailable state. Tests cover matching participants, swapped participant roles and a courier in another channel using isolated records. Physical acceptance and fixed map points remain pending.

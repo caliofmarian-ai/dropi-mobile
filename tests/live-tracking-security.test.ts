@@ -174,23 +174,24 @@ describe("live-tracking subscriber ownership", () => {
     }
   });
 
-  it("allows a B2B store owner to subscribe to their delivery", async () => {
-    const currentUser = user({ id: 22, dropiRole: "merchant" });
-    const resource: TrackingResource = {
-      target: "b2b",
-      id: 51,
-      storeOwnerId: 22,
-      assignedPilotId: 30,
-      status: "in_transit",
-    };
-    const deps = dependencies(currentUser, resource);
-
-    const result = await authorizeTrackingSession(
-      { token: "valid-token", target: "b2b", resourceId: 51, mode: "subscriber" },
-      deps,
-    );
-
-    expect(result.target).toBe("b2b");
+  it.each([
+    { id: 22, dropiRole: "merchant", channel: "C1", allowed: true },
+    { id: 30, dropiRole: "delivery_partner", channel: "C1", allowed: true },
+    { id: 22, dropiRole: "delivery_partner", channel: "C1", allowed: false },
+    { id: 30, dropiRole: "merchant", channel: "C1", allowed: false },
+    { id: 22, dropiRole: "merchant", channel: "C2", allowed: false },
+    { id: 30, dropiRole: "delivery_partner", channel: "C2", allowed: false },
+    { id: 99, dropiRole: "system_administrator", channel: "ADMIN", allowed: true },
+  ] as const)("checks the B2B participant slot for account $id with $channel/$dropiRole", async ({ allowed, ...account }) => {
+    const deps = dependencies(user(account), {
+      target: "b2b", id: 51, storeOwnerId: 22, assignedPilotId: 30, status: "in_transit",
+    });
+    const subscription = authorizeTrackingSession({ token: "valid-token", target: "b2b", resourceId: 51, mode: "subscriber" }, deps);
+    if (allowed) {
+      await expect(subscription).resolves.toMatchObject({ target: "b2b", resourceId: 51, mode: "subscriber" });
+    } else {
+      await expect(subscription).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
     expect(deps.loadResource).toHaveBeenCalledWith("b2b", 51);
   });
 

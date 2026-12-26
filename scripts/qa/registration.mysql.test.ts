@@ -468,6 +468,15 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const b2bOwnerViewer = await subscribe(owner.token, "b2b", mission.id);
   await expect(isTrackingSubscriberCurrent(b2bCourierViewer)).resolves.toBe(true);
   await expect(isB2bBroadcastCurrent(mission.id, courier.id)).resolves.toBe(true);
+  try {
+    await db.update(users).set({ dropiRole: "merchant" }).where(eq(users.id, courier.id));
+    await expect(read(courier)).resolves.toBeNull();
+    await expect(subscribe(courier.token, "b2b", mission.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(isTrackingSubscriberCurrent(b2bCourierViewer)).resolves.toBe(false);
+  } finally {
+    await db.update(users).set({ dropiRole: "delivery_partner" }).where(eq(users.id, courier.id));
+  }
+  await expect(isTrackingSubscriberCurrent(b2bCourierViewer)).resolves.toBe(true);
 
   const [marketplaceOrder] = await db.insert(orders).values({
     orderUid: randomUUID(), customerId: admin.id, merchantId: owner.id, pilotId: courier.id,
@@ -2092,6 +2101,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await db.update(b2bDeliveries).set({ assignedPilotId: crossChannel.id, deliveryAddress: " " })
     .where(eq(b2bDeliveries.id, mission.id));
   await expect(read(crossChannel)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(subscribe(crossChannel.token, "b2b", mission.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
   await expect(read(courier)).resolves.toBeNull();
   await expect(read(owner)).resolves.toEqual({ ...expected, destination: null });
   await expect(isTrackingSubscriberCurrent(b2bCourierViewer)).resolves.toBe(false);
