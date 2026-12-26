@@ -34,6 +34,7 @@ import {
   isTrackingSubscriberCurrent,
   loadMarketplacePilotVehicle,
 } from "../../server/live-tracking-access";
+import { canPilotKeepBroadcasting } from "../../server/pilot-operational-verification";
 import { appRouter, type AppRouter } from "../../server/routers";
 import { registerDropiMediaRoutes } from "../../server/dropi-media";
 
@@ -1787,6 +1788,14 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     } finally {
       inspectVehicleRead.mockRestore();
     }
+    await expect(canPilotKeepBroadcasting(courier.id)).resolves.toBe(true);
+    try {
+      await db.update(users).set({ dropiRole: "merchant" }).where(eq(users.id, courier.id));
+      await expect(loadMarketplacePilotVehicle(readyOrderId, courier.id)).resolves.toBe("drone");
+      await expect(canPilotKeepBroadcasting(courier.id)).resolves.toBe(false);
+    } finally {
+      await db.update(users).set({ dropiRole: "delivery_partner" }).where(eq(users.id, courier.id));
+    }
     const unmatchedLegUid = randomUUID();
     await db.insert(deliveries).values({
       deliveryUid: unmatchedLegUid, orderId: readyOrderId, pilotId: crossChannel.id,
@@ -1817,9 +1826,11 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await db.update(verifications).set({ expiryDate: new Date(Date.now() - 86_400_000) }).where(licence);
   try {
     await expect(startDelivery()).rejects.toThrow("Transition in_execution → in_execution is not allowed.");
+    await expect(canPilotKeepBroadcasting(courier.id)).resolves.toBe(false);
   } finally {
     await db.update(verifications).set({ expiryDate: courierLicenceExpiry }).where(licence);
   }
+  await expect(canPilotKeepBroadcasting(courier.id)).resolves.toBe(true);
   await expect(readAssignedCard()).resolves.toMatchObject({ status: "in_execution" });
   const startAudit = (await readReadyTimeline()).events.filter(({ action, details }) =>
     action === "order.status_transition" && details && typeof details === "object" &&

@@ -1,7 +1,7 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { pilotProfiles, users, verifications } from "../drizzle/schema";
 import { getDb } from "./db";
-import { hasCurrentOperationalPilotVerification } from "./user-verification-policy";
+import { DELIVERY_PARTNER_ROLE, hasCurrentOperationalPilotVerification } from "./user-verification-policy";
 
 export type OperationalPilotVerificationRefresh = {
   refreshed: boolean;
@@ -139,4 +139,23 @@ export async function isOperationalPilotVerified(
   now: Date = new Date(),
 ): Promise<boolean> {
   return syncOperationalPilotVerification(userId, now);
+}
+
+/** Read current broadcaster eligibility without updating verification or availability. */
+export async function canPilotKeepBroadcasting(userId: number): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+
+  const evidence = await db.select({
+    documentType: verifications.documentType,
+    status: verifications.status,
+    expiryDate: verifications.expiryDate,
+  }).from(users)
+    .innerJoin(verifications, eq(verifications.userId, users.id))
+    .where(and(
+      eq(users.id, userId),
+      eq(users.isActive, true),
+      eq(users.dropiRole, DELIVERY_PARTNER_ROLE),
+    ));
+  return hasCurrentOperationalPilotVerification(evidence);
 }
