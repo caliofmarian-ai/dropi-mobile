@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Recheck the personal account before changing a saved address (#362)
+
+In **Profile → Saved addresses**, the server confirms the account is still active and personal at the same database lock that protects saving and removing addresses. If the account changes while the request is in flight, it returns the existing failure path before changing the address. The isolated MySQL scenario changes the account after request admission and verifies the reviewed address stays intact. The saved-address picker can continue using that address once the personal account is available. Authenticated physical Android acceptance remains pending.
+
 ## 2026-12-26 — Recheck Marketplace position broadcasting eligibility (#425)
 
 In **Position Broadcasting** for an active Marketplace order, the periodic server check now requires an active delivery partner with current reviewed licence evidence as well as the existing recorded vehicle assignment. If eligibility is lost, the server ends transmission and the existing Android screen displays the reason. The check reads persisted evidence without updating the account or availability. Isolated MySQL covers a changed role while the vehicle remains assigned, licence expiry and restored eligibility. The socket regression covers closure after eligibility loss. Authenticated physical acceptance remains pending.
