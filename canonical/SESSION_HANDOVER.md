@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Show unavailable Marketplace order details consistently (#103)
+
+In customer and merchant **Order details**, an order outside the current account’s read scope shows **Order not found**, the same result as a missing order. The timeline and trace return the same not-found error for both outcomes. Service failures still use the existing retry feedback. The existing owner APK already handles the missing-order response. Isolated HTTP/MySQL coverage compares a different account’s order with an absent order and checks authorized reads. Physical Android acceptance is pending under #103.
+
 ## 2026-12-26 — Keep the B2B store label visible in Mission History (#103)
 
 In **Delivery Partner → History → Mission History**, the completed B2B mission and its store label are read together. History uses the same store-name rule as Active Deliveries and displays the store number when the name is blank or missing. Completion evidence and the date-and-ID cursor remain authoritative. The installed owner APK renders the result. Physical Android acceptance is pending under #103.

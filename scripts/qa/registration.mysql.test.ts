@@ -537,7 +537,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(owner.api.operations.myOrderById.query({ viewerId: owner.id, id: extraDeliveries[0].id }))
     .resolves.toMatchObject({ status: "accepted", merchantId: owner.id });
   await expect(owner.api.operations.myOrderById.query({ viewerId: owner.id, id: foreignDelivery.id }))
-    .rejects.toThrow("Order not accessible for current user");
+    .resolves.toBeNull();
   await expect(courier.api.operations.myOrders.query({ viewerId: courier.id, view: "merchant_delivery" }))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(owner.api.operations.myOrders.query({ viewerId: outsider.id, view: "merchant_delivery" }))
@@ -1562,7 +1562,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(buyer.api.operations.myOrderById.query({ viewerId: buyer.id, id: readyOrderId }))
     .resolves.toMatchObject({ id: readyOrderId, status: "ready" });
   await expect(courier.api.operations.myOrderById.query({ viewerId: courier.id, id: readyOrderId }))
-    .rejects.toThrow("Order not accessible for current user");
+    .resolves.toBeNull();
   await expect(readyCard()).resolves.toMatchObject({ id: readyOrderId, orderUid: readyOrderUid, status: "ready" });
   const participants = await db.select({ id: users.id, name: users.name }).from(users)
     .where(inArray(users.id, [owner.id, courier.id]));
@@ -1915,14 +1915,20 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const [unrelatedOrder] = await db.insert(orders).values({
     orderUid: randomUUID(), createdAt: historyTime, customerId: admin.id, merchantId: crossChannel.id, status: "completed",
   }).$returningId();
-  await expect(owner.api.operations.myOrderTimeline.query({ viewerId: owner.id, orderId: unrelatedOrder.id }))
-    .rejects.toThrow("Order timeline not accessible for current user");
+  const missingOrderId = 2_147_483_647;
+  const unavailableOrder = { message: "Order not found", data: { code: "NOT_FOUND", httpStatus: 404 } };
+  for (const orderId of [unrelatedOrder.id, missingOrderId]) {
+    await expect(owner.api.operations.myOrderById.query({ viewerId: owner.id, id: orderId }))
+      .resolves.toBeNull();
+    await expect(owner.api.operations.myOrderTimeline.query({ viewerId: owner.id, orderId }))
+      .rejects.toMatchObject(unavailableOrder);
+    await expect(owner.api.operations.myOrderTrace.query({ viewerId: owner.id, orderId }))
+      .rejects.toMatchObject(unavailableOrder);
+  }
   for (const [id, status] of [[readyOrderId, "completed"], [tiedHistory[1].id, "cancelled"]] as const) {
     await expect(owner.api.operations.myOrderById.query({ viewerId: owner.id, id }))
       .resolves.toMatchObject({ id, status, merchantId: owner.id });
   }
-  await expect(owner.api.operations.myOrderById.query({ viewerId: owner.id, id: unrelatedOrder.id }))
-    .rejects.toThrow("Order not accessible for current user");
   const expectedFirstPage = [readyOrderId, ...tiedHistory.slice(2).reverse().map(({ id }) => id)];
   const firstPages = await Promise.all([readHistory(buyer), readHistory(owner)]);
   for (const page of firstPages) {
