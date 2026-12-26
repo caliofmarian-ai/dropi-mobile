@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Check the current seller when reading Community Offer history (#364)
+
+In **Shop → P2P → My community offers**, the server checks the current account and its offers in the same read. When the account is inactive or its role or channel changes, Android can show the existing history-unavailable message. An eligible account with no offers still sees an empty history. The isolated MySQL scenario covers empty history, three eligibility changes with an older session snapshot, and restoration of the same ordered history. The retained Android APK supports the response. Physical acceptance remains pending.
+
 ## 2026-12-26 — Read the latest personal display currency (#362)
 
 In **Profile → Display currency**, reloading shows the preference currently saved for the active personal account. A session admitted before account eligibility changes cannot read or change the preference after access is lost. After eligibility is restored, the last saved value is available again. Isolated MySQL covers an older session snapshot, denied read and save, and successful readback and save after restoration. The retained Android APK supports the response. Physical acceptance and reference FX remain open.

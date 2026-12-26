@@ -30,6 +30,8 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   const phantom = p2pRouter.createCaller({
     ...personalContext, session: { ...personalContext.session!, isPhantom: true, phantomAdminId: ownerId },
   });
+  const readHistory = () => caller.myCommunityOffers({ viewerId: ownerId });
+  await expect(readHistory()).resolves.toEqual([]);
   const expiresAt = new Date(Date.now() + 3_600_000);
   const [first, second] = await db.insert(p2pCommunityListings).values([
     { ownerId, zone, title: "Existing approved fixture", offerType: "donation", status: "approved", category: "Other", expiresAt },
@@ -204,7 +206,18 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
     await db.update(users).set({ isAIAgent: false }).where(eq(users.id, ownerId));
   }
   await expect(readReceipt()).resolves.toEqual({ ...receipt, status: "closed" });
-  await db.update(users).set({ isActive: false }).where(eq(users.id, ownerId));
+  const existingHistory = await readHistory();
+  expect(existingHistory[0]).toMatchObject({ id: listingId, status: "closed" });
+  const ownerFilter = eq(users.id, ownerId);
+  const forbidden = { code: "FORBIDDEN" };
+  await db.update(users).set({ dropiRole: "merchant" }).where(ownerFilter);
+  await expect(readHistory()).rejects.toMatchObject(forbidden);
+  await db.update(users).set({ dropiRole: "customer", channel: "C2" }).where(ownerFilter);
+  await expect(readHistory()).rejects.toMatchObject(forbidden);
+  await db.update(users).set({ channel: "C1", isActive: false }).where(ownerFilter);
+  await expect(readHistory()).rejects.toMatchObject(forbidden);
   await expect(caller.createCommunityOffer({ ...draft, title: "Inactive seller draft", images: [...draft.images] }))
-    .rejects.toMatchObject({ code: "FORBIDDEN" });
+    .rejects.toMatchObject(forbidden);
+  await db.update(users).set({ isActive: true }).where(ownerFilter);
+  await expect(readHistory()).resolves.toEqual(existingHistory);
 });

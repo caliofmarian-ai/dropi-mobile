@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, gt, inArray, lte, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, gt, inArray, lte, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { p2pCommunityListings, p2pListingMedia, p2pParcelRequests } from "../drizzle/p2p-schema";
 import {
@@ -514,9 +514,14 @@ export const p2pRouter = router({
       if (!db) {
         throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Offer history is unavailable." });
       }
-      return db.select().from(p2pCommunityListings)
-        .where(eq(p2pCommunityListings.ownerId, actor.id))
+      const rows = await db.select({ offer: getTableColumns(p2pCommunityListings) }).from(users)
+        .leftJoin(p2pCommunityListings, eq(p2pCommunityListings.ownerId, users.id))
+        .where(and(eq(users.id, actor.id), eq(users.isActive, true), eq(users.channel, "C1"), eq(users.dropiRole, "customer")))
         .orderBy(desc(p2pCommunityListings.createdAt), desc(p2pCommunityListings.id));
+      if (rows.length === 0) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Offer history requires an active Channel 1 customer account." });
+      }
+      return rows.flatMap(({ offer }) => offer ? [offer] : []);
     }),
 
   closeCommunityOffer: protectedProcedure
