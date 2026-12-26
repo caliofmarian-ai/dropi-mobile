@@ -239,7 +239,7 @@ export async function getOperationalTrace(
   channel: TraceChannel,
   targetType: TraceTargetType,
   targetId: number,
-  database?: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  database?: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
 ) {
   const db = database ?? await getDb();
   if (!db) return { events: [], telemetry: [], proofs: [] };

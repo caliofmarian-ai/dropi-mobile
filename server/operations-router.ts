@@ -300,13 +300,19 @@ export const operationsRouter = router({
       assertOrderReadViewer(input.viewerId, ctx.user!.id);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Operational evidence unavailable" });
-      const rows = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
-      const order = rows[0];
-      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
-      const user = ctx.user as any;
-      const authorized = order.customerId === user.id || order.merchantId === user.id || order.pilotId === user.id || user.role === "admin" || user.dropiRole === "system_administrator" || user.dropiRole === "audit_manager";
-      if (!authorized) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
-      const trace = await getOperationalTrace("C1", "order", order.id, db);
+      const trace = await db.transaction(async (tx) => {
+        const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
+        if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
+        const user = ctx.user!;
+        const authorized = order.customerId === user.id
+          || order.merchantId === user.id
+          || order.pilotId === user.id
+          || user.role === "admin"
+          || user.dropiRole === "system_administrator"
+          || user.dropiRole === "audit_manager";
+        if (!authorized) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
+        return getOperationalTrace("C1", "order", order.id, tx);
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
       return {
         events: trace.events.map((event) => ({ ...event, occurredAt: event.occurredAt.toISOString(), createdAt: event.createdAt.toISOString() })),
         telemetry: trace.telemetry.map((sample) => ({

@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Read Marketplace delivery proof and receipt together (#103)
+
+In customer **Order details → Proof of delivery**, an evidence refresh reads order access, the delivery proof and its recipient confirmation from one committed database snapshot. If another authorized session confirms receipt during the read, the next refresh displays **Recipient confirmation recorded**. The existing receipt action and read scopes still apply. The isolated HTTP/MySQL fixture commits the receipt between proof and attestation reads, verifies the first read and refresh, and checks that concurrent receipt retries create one confirmation. This server change reaches the retained Android APK. Physical Android acceptance is pending under #103.
+
 ## 2026-12-26 — Show unavailable Marketplace order details consistently (#103)
 
 In customer and merchant **Order details**, an order outside the current account’s read scope shows **Order not found**, the same result as a missing order. The timeline and trace return the same not-found error for both outcomes. Service failures still use the existing retry feedback. The existing owner APK already handles the missing-order response. Isolated HTTP/MySQL coverage compares a different account’s order with an absent order and checks authorized reads. Physical Android acceptance is pending under #103.
