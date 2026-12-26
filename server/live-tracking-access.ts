@@ -1,11 +1,11 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { Session, User } from "../drizzle/schema";
-import { b2bDeliveries, orders, sessions, stores, users } from "../drizzle/schema";
+import { b2bDeliveries, deliveries, orders, sessions, stores, users } from "../drizzle/schema";
 import { isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
 import * as db from "./db";
 import { isOperationalPilotVerified } from "./pilot-operational-verification";
 import { sdk, type SessionPayload } from "./_core/sdk";
-import { loadLatestCourierDeliveries, readCourierTransport } from "./marketplace-courier-transport";
+import { readCourierTransport } from "./marketplace-courier-transport";
 
 export type TrackingTarget = "order" | "b2b";
 export type TrackingMode = "pilot" | "subscriber";
@@ -106,15 +106,24 @@ export async function loadMarketplacePilotVehicle(orderId: number, pilotId: numb
   const database = await db.getDb();
   if (!database) return null;
 
-  const [order] = await database.select().from(orders).where(and(
+  const [assignment] = await database.select({
+    id: orders.id,
+    orderUid: orders.orderUid,
+    items: orders.items,
+    pilotId: orders.pilotId,
+    status: orders.status,
+    delivery: {
+      orderId: deliveries.orderId,
+      pilotId: deliveries.pilotId,
+      droneId: deliveries.droneId,
+      status: deliveries.status,
+    },
+  }).from(orders).leftJoin(deliveries, eq(deliveries.orderId, orders.id)).where(and(
     eq(orders.id, orderId),
     eq(orders.pilotId, pilotId),
     eq(orders.status, "in_execution"),
-  )).limit(1);
-  if (!order) return null;
-
-  const latestDeliveries = await loadLatestCourierDeliveries(database, [orderId]);
-  return readCourierTransport(order, latestDeliveries.get(orderId))?.vehicleType ?? null;
+  )).orderBy(desc(deliveries.updatedAt), desc(deliveries.id)).limit(1);
+  return assignment ? readCourierTransport(assignment, assignment.delivery ?? undefined)?.vehicleType ?? null : null;
 }
 
 const DEFAULT_DEPENDENCIES: AccessDependencies = {
