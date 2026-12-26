@@ -827,20 +827,24 @@ export const p2pRouter = router({
 
           // Keep the published gallery and its attachments stable until the
           // approval and its audit commit together.
-          const photoIds = publicCommunityOfferPhotoUris(listing.imageUrls, "")
-            .map((path) => path.slice("/api/p2p-media/".length));
-          const photos = photoIds.length > 0
-            ? await tx.select({
-                byteLength: p2pListingMedia.byteLength,
-                dataBase64: p2pListingMedia.dataBase64,
-              }).from(p2pListingMedia).where(and(
-                eq(p2pListingMedia.listingId, listing.id),
-                eq(p2pListingMedia.ownerId, listing.ownerId),
-                inArray(p2pListingMedia.mediaUid, photoIds),
-                gt(p2pListingMedia.byteLength, 0),
-                lte(p2pListingMedia.byteLength, MARKETPLACE_MAX_IMAGE_BYTES),
-              )).for("update")
-            : [];
+          const photoPaths = publicCommunityOfferPhotoUris(listing.imageUrls, "");
+          if (photoPaths.length === 0 || photoPaths.length !== listing.imageUrls?.length) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "The photo gallery has duplicate or unsupported entries. Ask the seller to submit the offer again with its original photos.",
+            });
+          }
+          const photoIds = photoPaths.map((path) => path.slice("/api/p2p-media/".length));
+          const photos = await tx.select({
+            byteLength: p2pListingMedia.byteLength,
+            dataBase64: p2pListingMedia.dataBase64,
+          }).from(p2pListingMedia).where(and(
+            eq(p2pListingMedia.listingId, listing.id),
+            eq(p2pListingMedia.ownerId, listing.ownerId),
+            inArray(p2pListingMedia.mediaUid, photoIds),
+            gt(p2pListingMedia.byteLength, 0),
+            lte(p2pListingMedia.byteLength, MARKETPLACE_MAX_IMAGE_BYTES),
+          )).for("update");
           if (photos.length === 0 || photos.length !== photoIds.length) {
             throw new TRPCError({
               code: "BAD_REQUEST",
