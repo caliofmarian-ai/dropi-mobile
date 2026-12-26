@@ -332,7 +332,7 @@ export function initLiveTracking(): WebSocketServer {
           const canBroadcast = await isB2bBroadcastCurrent(authorization.resourceId, authorization.pilotId);
           if (ws.readyState !== WebSocket.OPEN) return;
           if (!canBroadcast) {
-            closeWithPolicyError(ws, "FORBIDDEN", "Live broadcasting requires an in-progress delivery assigned to you.");
+            closeWithPolicyError(ws, "FORBIDDEN", "Live broadcasting requires an eligible delivery partner assigned to an in-progress delivery.");
             return;
           }
         }

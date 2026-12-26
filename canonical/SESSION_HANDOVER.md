@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Recheck B2B position broadcasting eligibility (#396)
+
+In **Active Deliveries → B2B Logistics → Open mission → Broadcast Position**, the server checks the current delivery partner role, the recorded assignment, the mission status and the reviewed licence evidence together during its existing connection check. If eligibility is lost, the server ends the transmission and the existing Android screen displays the reason. The check reads current evidence without updating the account or availability. Isolated tests cover expiry, a changed role, reassignment, mission closure and WebSocket shutdown. Physical Android acceptance remains pending.
+
 ## 2026-12-26 — Keep B2B Live Tracking on the current participant role (#396)
 
 In **B2B Orders → Open live tracking** and the assigned mission's **Open live tracking**, position viewing requires a C1 merchant who owns the store or a C1 delivery partner assigned to the mission. The server checks the current role on connection and when it revalidates the subscription. The existing Android client displays its access-unavailable state if eligibility is lost. The isolated MySQL scenario checks reassignment, a changed role and an assignment in another channel. Physical acceptance and fixed map points remain pending.
