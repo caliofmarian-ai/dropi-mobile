@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Check current administrator access when deciding Community Offers (#364)
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, the server checks the current administrator under a shared account lock before recording or acknowledging an approval or rejection. Readback after an interrupted response also requires current administrator access. The isolated MySQL scenario verifies pending offers and their audit stay intact when access is revoked, confirmations are unavailable after role loss, and restoring access recovers the original confirmations. The retained Android APK supports the server response. Physical acceptance remains pending.
+
 ## 2026-12-26 — Check current administrator access when opening the Community Offer queue (#364)
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, the pending queue checks current administrator access in the same read as the offer dossiers. The existing screen can show its unavailable state when access has been lost. The system administrator and platform owner paths continue to use the same role rules. The isolated MySQL scenario verifies deactivation, role and channel changes, and restoration of the same queue order. Physical acceptance remains pending.

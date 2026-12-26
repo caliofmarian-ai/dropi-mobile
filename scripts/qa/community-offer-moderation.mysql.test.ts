@@ -69,6 +69,20 @@ it("requires the offer photos and records each moderation decision together with
     eq(auditLogs.resourceType, "p2p_community_offer"),
     eq(auditLogs.userId, reviewer.id),
   ));
+  const reviewerFilter = eq(users.id, reviewer.id);
+  const rejectionConfirmation = () => caller.myCommunityOfferRejection({ viewerId: reviewer.id, listingId: source.id });
+  const denied = { code: "FORBIDDEN" };
+  await db.update(users).set({ isActive: false }).where(reviewerFilter);
+  try {
+    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject(denied);
+    await expect(caller.moderateCommunityOffer(reject)).rejects.toMatchObject(denied);
+    await expect(readDecisionAudits()).resolves.toEqual([]);
+    const pending = await db.select({ status: p2pCommunityListings.status }).from(p2pCommunityListings)
+      .where(and(eq(p2pCommunityListings.ownerId, seller.id), eq(p2pCommunityListings.status, "pending_review")));
+    expect(pending).toHaveLength(2);
+  } finally {
+    await db.update(users).set({ isActive: true }).where(reviewerFilter);
+  }
   for (const note of [undefined, "  \t\n  "]) {
     const { note: _, ...decision } = reject;
     await expect(caller.moderateCommunityOffer(note === undefined ? decision : { ...decision, note })).rejects.toMatchObject({
@@ -324,6 +338,20 @@ it("requires the offer photos and records each moderation decision together with
     expect.objectContaining({ action: "p2p.community_offer.rejected", resourceId: String(source.id), channel: "C1",
       details: { note: "No photo.", policyVersion: MARKETPLACE_LISTING_POLICY_VERSION } }),
   ]));
+  expect(await readDecisionAudits()).toHaveLength(2);
+  const savedRejectionConfirmation = { rejectedAt: savedRejection[0].reviewedAt, reason: "No photo." };
+  await expect(rejectionConfirmation()).resolves.toEqual(savedRejectionConfirmation);
+  await db.update(users).set({ role: "user", dropiRole: "customer", channel: "C1" }).where(reviewerFilter);
+  try {
+    await expect(confirmation()).rejects.toMatchObject(denied);
+    await expect(rejectionConfirmation()).rejects.toMatchObject(denied);
+    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject(denied);
+    await expect(caller.moderateCommunityOffer(reject)).rejects.toMatchObject(denied);
+  } finally {
+    await db.update(users).set({ role: "admin", dropiRole: "system_administrator", channel: "ADMIN" }).where(reviewerFilter);
+  }
+  await expect(confirmation()).resolves.toEqual(storedApproval);
+  await expect(rejectionConfirmation()).resolves.toEqual(savedRejectionConfirmation);
   expect(await readDecisionAudits()).toHaveLength(2);
 }, 20_000);
 
