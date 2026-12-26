@@ -490,7 +490,13 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await db.update(orders).set({ merchantId: courier.id, pilotId: owner.id }).where(eq(orders.id, marketplaceOrder.id));
   await expect(readMarketplace(owner)).resolves.toBeNull();
   await expect(readMarketplace(courier)).resolves.toBeNull();
-  await db.update(orders).set({ merchantId: owner.id }).where(eq(orders.id, marketplaceOrder.id));
+  await expect(isTrackingSubscriberCurrent(marketplaceViewer)).resolves.toBe(false);
+  await expect(subscribe(owner.token, "order", marketplaceOrder.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(subscribe(courier.token, "order", marketplaceOrder.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+  await db.update(orders).set({ merchantId: owner.id, pilotId: crossChannel.id }).where(eq(orders.id, marketplaceOrder.id));
+  await expect(subscribe(crossChannel.token, "order", marketplaceOrder.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(subscribe(owner.token, "order", marketplaceOrder.id)).resolves.toMatchObject({ mode: "subscriber" });
   await expect(isTrackingSubscriberCurrent(marketplaceViewer)).resolves.toBe(false);
 
   const newOrder = { customerId: admin.id, merchantId: owner.id };

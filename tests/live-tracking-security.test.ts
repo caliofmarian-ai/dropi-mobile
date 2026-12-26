@@ -155,6 +155,25 @@ describe("live-tracking subscriber ownership", () => {
     expect(deps.loadResource).toHaveBeenCalledWith("order", 51);
   });
 
+  it.each([
+    { id: 20, dropiRole: "merchant", channel: "C1", allowed: true },
+    { id: 30, dropiRole: "delivery_partner", channel: "C1", allowed: true },
+    { id: 20, dropiRole: "delivery_partner", channel: "C1", allowed: false },
+    { id: 30, dropiRole: "merchant", channel: "C1", allowed: false },
+    { id: 10, dropiRole: "merchant", channel: "C1", allowed: false },
+    { id: 30, dropiRole: "delivery_partner", channel: "C2", allowed: false },
+  ] as const)("checks the Marketplace participant slot for account $id with $channel/$dropiRole", async ({ allowed, ...account }) => {
+    const deps = dependencies(user(account), {
+      target: "order", id: 51, customerId: 10, merchantId: 20, assignedPilotId: 30,
+    });
+    const subscription = authorizeTrackingSession({ token: "valid-token", target: "order", resourceId: 51, mode: "subscriber" }, deps);
+    if (allowed) {
+      await expect(subscription).resolves.toMatchObject({ resourceId: 51, mode: "subscriber" });
+    } else {
+      await expect(subscription).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+  });
+
   it("allows a B2B store owner to subscribe to their delivery", async () => {
     const currentUser = user({ id: 22, dropiRole: "merchant" });
     const resource: TrackingResource = {

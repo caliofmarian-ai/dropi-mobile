@@ -144,10 +144,10 @@ function canSubscribe(user: User, resource: TrackingResource): boolean {
   if (isAdmin(user)) return true;
 
   if (resource.target === "order") {
-    return (
-      resource.customerId === user.id ||
-      resource.merchantId === user.id ||
-      resource.assignedPilotId === user.id
+    return user.channel === "C1" && (
+      (user.dropiRole === "customer" && resource.customerId === user.id) ||
+      (user.dropiRole === "merchant" && resource.merchantId === user.id) ||
+      (user.dropiRole === "delivery_partner" && resource.assignedPilotId === user.id)
     );
   }
 
