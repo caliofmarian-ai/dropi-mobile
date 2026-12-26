@@ -23,6 +23,14 @@ function missionReader(id = 11) {
   });
 }
 
+function joinedMissions(rows: readonly object[]) {
+  const limit = vi.fn(async (_count: number) => rows);
+  const where = vi.fn((_condition: SQL) => ({ limit, orderBy: () => ({ limit }) }));
+  const leftJoin = vi.fn((_table: typeof stores, _condition: SQL) => ({ where }));
+  const select = vi.fn(() => ({ from: () => ({ leftJoin }) }));
+  return { select, leftJoin, where, limit };
+}
+
 describe("B2B tracking context", () => {
   function trackingReader(role: "merchant" | "delivery_partner", sessionUser = 11) {
     return operationsRouter.createCaller({
@@ -94,21 +102,9 @@ describe("B2B delivery mode display", () => {
     ["picked_up", "in_progress", "drone", "any"],
     ["in_transit", "in_progress", null, "any"],
   ] as const)("returns persisted %s and matching transport from the list and details", async (status, legacyStatus, deliveryMode, preferredMode) => {
-    const row = { id: 7, storeId: 3, assignedPilotId: 11, status, deliveryMode, preferredMode };
-    const store = { id: 3, name: "QA store" };
-    getDb.mockResolvedValue({
-      select: () => ({
-        from: (table: object) => ({
-          where: () => {
-            if (table === b2bDeliveries) {
-              return { orderBy: () => ({ limit: async () => [row] }), limit: async () => [row] };
-            }
-            if (table === stores) return Object.assign(Promise.resolve([store]), { limit: async () => [store] });
-            throw new Error("Unexpected mission read");
-          },
-        }),
-      }),
-    });
+    const row = { id: 7, storeId: 3, assignedPilotId: 11, status, deliveryMode, preferredMode, storeName: "  QA store  " };
+    const db = joinedMissions([row]);
+    getDb.mockResolvedValue(db);
     const api = missionReader();
     const expected = {
       status: legacyStatus,
@@ -116,9 +112,27 @@ describe("B2B delivery mode display", () => {
       recordedDeliveryMode: deliveryMode,
       deliveryMode: deliveryMode === "drone" ? "drone" : null,
       vehicleType: null,
+      merchantName: "QA store",
     };
     expect(await api.myPilotMissions({ viewerId: 11 })).toMatchObject({ missions: [expected] });
     expect(await api.myPilotMissionById({ id: 7, viewerId: 11 })).toMatchObject(expected);
+    expect(db.select).toHaveBeenCalledTimes(2);
+    expect(db.leftJoin).toHaveBeenCalledTimes(2);
+    const dialect = new MySqlDialect();
+    for (const [table, condition] of db.leftJoin.mock.calls) {
+      expect(table).toBe(stores);
+      expect(dialect.sqlToQuery(condition).sql).toBe("`b2bDeliveries`.`storeId` = `stores`.`id`");
+    }
+    expect(dialect.sqlToQuery(db.where.mock.calls[0][0]).sql).toContain("`b2bDeliveries`.`assignedPilotId` = ?");
+    expect(db.limit.mock.calls).toEqual([[100], [1]]);
+  });
+
+  it.each([null, " "])("shows the recorded store number in both views when the name is %j", async (storeName) => {
+    const row = { id: 7, storeId: 3, assignedPilotId: 11, status: "assigned", storeName };
+    getDb.mockResolvedValue(joinedMissions([row]));
+    const api = missionReader();
+    await expect(api.myPilotMissions()).resolves.toMatchObject({ missions: [{ merchantName: "Store #3" }] });
+    await expect(api.myPilotMissionById({ id: 7 })).resolves.toMatchObject({ merchantName: "Store #3" });
   });
 
   it("uses the recorded delivery step for the active-list status and keeps pending offers out", () => {
@@ -134,13 +148,7 @@ describe("B2B delivery mode display", () => {
     { deliveryMode: "drone", preferredMode: "any" },
   ])("returns $deliveryMode without a vehicle assignment for an eligible B2B reader", async ({ deliveryMode, preferredMode }) => {
     const row = { id: 7, storeId: 3, assignedPilotId: 11, status: "assigned", deliveryMode, preferredMode };
-    getDb.mockResolvedValue({
-      select: () => ({
-        from: (table: object) => ({
-          where: () => ({ limit: async () => table === b2bDeliveries ? [row] : [{ name: "QA store" }] }),
-        }),
-      }),
-    });
+    getDb.mockResolvedValue(joinedMissions([{ ...row, storeName: "QA store" }]));
     expect(await missionReader().myPilotMissionById({ id: 7 })).toMatchObject({
       recordedDeliveryMode: deliveryMode,
       deliveryMode: deliveryMode === "drone" ? "drone" : null,
@@ -159,7 +167,7 @@ describe("B2B delivery mode display", () => {
     };
     getDb.mockResolvedValueOnce({
       transaction: (read: (tx: typeof emptyDb) => unknown) => read(emptyDb),
-    }).mockResolvedValueOnce(emptyDb);
+    }).mockResolvedValueOnce(joinedMissions([]));
     await expect(api.myMarketplacePilotOrders()).resolves.toEqual({ orders: [] });
     await expect(api.myPilotMissions()).resolves.toEqual({ missions: [] });
   });
@@ -187,9 +195,7 @@ describe("B2B delivery mode display", () => {
     getDb.mockResolvedValueOnce(null);
     await expect(missionReader().myPilotMissionById({ id: 7 })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
 
-    getDb.mockResolvedValueOnce({
-      select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
-    });
+    getDb.mockResolvedValueOnce(joinedMissions([]));
     await expect(missionReader().myPilotMissionById({ id: 7 })).resolves.toBeNull();
   });
 
@@ -200,13 +206,7 @@ describe("B2B delivery mode display", () => {
     ["failed", "accepted", "Failed"],
   ] as const)("preserves recorded %s for mission details alongside the legacy category", async (status, legacyStatus, label) => {
     const row = { id: 7, storeId: 3, assignedPilotId: 11, status, deliveryMode: "terrestrial" };
-    getDb.mockResolvedValueOnce({
-      select: () => ({
-        from: (table: object) => ({
-          where: () => ({ limit: async () => table === b2bDeliveries ? [row] : [{ name: "QA store" }] }),
-        }),
-      }),
-    });
+    getDb.mockResolvedValueOnce(joinedMissions([{ ...row, storeName: "QA store" }]));
     const mission = await missionReader().myPilotMissionById({ id: 7 });
     expect(mission).toMatchObject({ status: legacyStatus, recordedDeliveryStatus: status, vehicleType: null });
     expect(b2bDeliveryStatusLabel(mission?.recordedDeliveryStatus)).toBe(label);
@@ -219,17 +219,13 @@ describe("B2B delivery mode display", () => {
       .rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(getDb).not.toHaveBeenCalled();
 
-    getDb.mockResolvedValueOnce({
-      select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
-    });
+    getDb.mockResolvedValueOnce(joinedMissions([]));
     await expect(missionReader(11).myPilotMissionById({ id: 7, viewerId: 11 })).resolves.toBeNull();
     expect(getDb).toHaveBeenCalledOnce();
   });
 
   it.each([null, 11])("returns no mission details unless the courier has the recorded assignment (%s)", async (assignedPilotId) => {
-    getDb.mockResolvedValueOnce({
-      select: () => ({ from: () => ({ where: () => ({ limit: async () => [{ assignedPilotId }] }) }) }),
-    });
+    getDb.mockResolvedValueOnce(joinedMissions([{ assignedPilotId }]));
     await expect(missionReader(12).myPilotMissionById({ id: 7 })).resolves.toBeNull();
   });
 
