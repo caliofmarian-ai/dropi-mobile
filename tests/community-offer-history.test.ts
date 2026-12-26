@@ -47,15 +47,20 @@ describe("Community Offer history", () => {
   });
 
   it("uses the authenticated owner filter for both current and legacy clients", async () => {
-    const where = vi.fn((_condition: SQL) => ({ orderBy: async () => [] }));
-    db.getDb.mockResolvedValueOnce({ select: () => ({ from: () => ({ where }) }) });
-    db.getDb.mockResolvedValueOnce({ select: () => ({ from: () => ({ where }) }) });
+    const where = vi.fn((_condition: SQL) => ({ orderBy: async () => [{ offer: null }] }));
+    const leftJoin = vi.fn((_table: unknown, _condition: SQL) => ({ where }));
+    const database = { select: () => ({ from: () => ({ leftJoin }) }) };
+    db.getDb.mockResolvedValueOnce(database).mockResolvedValueOnce(database);
     await expect(api.myCommunityOffers({ viewerId: 11 })).resolves.toEqual([]);
     await expect(api.myCommunityOffers()).resolves.toEqual([]);
+    const dialect = new MySqlDialect();
+    for (const [, condition] of leftJoin.mock.calls) {
+      expect(dialect.sqlToQuery(condition).sql).toBe("`p2pCommunityListings`.`ownerId` = `users`.`id`");
+    }
     for (const [condition] of where.mock.calls) {
-      expect(new MySqlDialect().sqlToQuery(condition)).toMatchObject({
-        sql: expect.stringContaining("`ownerId` = ?"),
-        params: [11],
+      expect(dialect.sqlToQuery(condition)).toMatchObject({
+        sql: "(`users`.`id` = ? and `users`.`isActive` = ? and `users`.`channel` = ? and `users`.`dropiRole` = ?)",
+        params: [11, true, "C1", "customer"],
       });
     }
     expect(where).toHaveBeenCalledTimes(2);
