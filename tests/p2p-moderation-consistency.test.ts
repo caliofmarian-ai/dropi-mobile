@@ -87,11 +87,16 @@ describe("Community Offer moderation consistency", () => {
       .rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(dbMock.getDb).not.toHaveBeenCalled();
 
-    dbMock.getDb.mockResolvedValue({
-      select: () => ({ from: () => ({ where: () => ({ orderBy: async () => [listing] }) }) }),
-    });
+    const orderBy = vi.fn().mockResolvedValue([{ offer: listing }]);
+    const where = () => ({ orderBy });
+    const leftJoin = () => ({ where });
+    dbMock.getDb.mockResolvedValue({ select: () => ({ from: () => ({ leftJoin }) }) });
     await expect(moderator(1).pendingCommunityOffers({ viewerId: 1 })).resolves.toEqual([listing]);
     await expect(moderator(1).pendingCommunityOffers()).resolves.toEqual([listing]);
+    orderBy.mockResolvedValueOnce([{ offer: null }]);
+    await expect(moderator(1).pendingCommunityOffers()).resolves.toEqual([]);
+    orderBy.mockResolvedValueOnce([]);
+    await expect(moderator(1).pendingCommunityOffers()).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
   it("blocks approval of incomplete stored declarations before writing or auditing a decision", async () => {
