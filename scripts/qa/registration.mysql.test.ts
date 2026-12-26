@@ -1820,11 +1820,33 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     .toEqual([buyer.id, owner.id].sort((a, b) => a - b));
   await expect(startDelivery()).rejects.toThrow("Transition completed → in_execution is not allowed.");
   const confirm = () => buyer.api.operations.confirmOrderReceipt.mutate({ orderId: readyOrderId, proofId });
-  expect(await Promise.all([confirm(), confirm()])).toEqual(expect.arrayContaining([
-    { confirmed: true, alreadyConfirmed: false },
-    { confirmed: true, alreadyConfirmed: true },
-  ]));
-  const buyerTrace = await buyer.api.operations.myOrderTrace.query({ viewerId: buyer.id, orderId: readyOrderId });
+  const readBuyerTrace = () => buyer.api.operations.myOrderTrace.query({ viewerId: buyer.id, orderId: readyOrderId });
+  let confirmationInserted = false;
+  const beforeAttestationsRead = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
+    const prepared: ReturnType<typeof prepareSelect> = Reflect.apply(prepareSelect, this, []);
+    if (!confirmationInserted && this.toSQL().sql.includes(' from `deliveryProofAttestations` where')) {
+      const execute = prepared.execute.bind(prepared);
+      vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
+        confirmationInserted = true;
+        expect(await Promise.all([confirm(), confirm()])).toEqual(expect.arrayContaining([
+          { confirmed: true, alreadyConfirmed: false },
+          { confirmed: true, alreadyConfirmed: true },
+        ]));
+        return execute(values);
+      });
+    }
+    return prepared;
+  });
+  try {
+    const beforeConfirmation = await readBuyerTrace();
+    expect(confirmationInserted).toBe(true);
+    expect(beforeConfirmation.proofs[0]).toMatchObject({
+      id: proofId, attestations: [expect.objectContaining({ attestationKind: "recorded_by", signerUserId: courier.id })],
+    });
+  } finally {
+    beforeAttestationsRead.mockRestore();
+  }
+  const buyerTrace = await readBuyerTrace();
   expect(buyerTrace.proofs).toEqual([expect.objectContaining({
     id: proofId, recipientUserId: buyer.id, receptionMethod: "personal_handover",
     attestations: expect.arrayContaining([
