@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Keep the latest Marketplace evidence stable within the same second (#103)
+
+In customer **Order details → Latest verified position**, when saved samples share a timestamp, the latest saved sample at that timestamp is shown consistently. The existing operational trace sorts each evidence list by recorded time and uses the persisted record ID to break ties. A late write with an older timestamp stays earlier in the list. This also keeps same-time proof, custody and attestation rows in a stable order. Isolated HTTP/MySQL verifies two tied samples and a late older sample in the existing completed-order scenario. The retained Android APK already renders the last sample. Physical acceptance remains pending under #103.
+
 ## 2026-12-26 — Read Marketplace delivery proof and receipt together (#103)
 
 In customer **Order details → Proof of delivery**, an evidence refresh reads order access, the delivery proof and its recipient confirmation from one committed database snapshot. If another authorized session confirms receipt during the read, the next refresh displays **Recipient confirmation recorded**. The existing receipt action and read scopes still apply. The isolated HTTP/MySQL fixture commits the receipt between proof and attestation reads, verifies the first read and refresh, and checks that concurrent receipt retries create one confirmation. This server change reaches the retained Android APK. Physical Android acceptance is pending under #103.

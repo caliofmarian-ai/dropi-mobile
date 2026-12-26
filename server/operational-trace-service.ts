@@ -248,17 +248,17 @@ export async function getOperationalTrace(
       .select()
       .from(operationalEvidenceEvents)
       .where(and(eq(operationalEvidenceEvents.channel, channel), eq(operationalEvidenceEvents.targetType, targetType), eq(operationalEvidenceEvents.targetId, targetId)))
-      .orderBy(asc(operationalEvidenceEvents.occurredAt)),
+      .orderBy(asc(operationalEvidenceEvents.occurredAt), asc(operationalEvidenceEvents.id)),
     db
       .select()
       .from(flightTelemetrySamples)
       .where(and(eq(flightTelemetrySamples.channel, channel), eq(flightTelemetrySamples.targetType, targetType), eq(flightTelemetrySamples.targetId, targetId)))
-      .orderBy(asc(flightTelemetrySamples.recordedAt)),
+      .orderBy(asc(flightTelemetrySamples.recordedAt), asc(flightTelemetrySamples.id)),
     db
       .select()
       .from(deliveryProofs)
       .where(and(eq(deliveryProofs.channel, channel), eq(deliveryProofs.targetType, targetType), eq(deliveryProofs.targetId, targetId)))
-      .orderBy(asc(deliveryProofs.completedAt)),
+      .orderBy(asc(deliveryProofs.completedAt), asc(deliveryProofs.id)),
   ]);
   const proofIds = proofs.map((proof) => proof.id);
   const attestations = proofIds.length === 0
@@ -267,7 +267,7 @@ export async function getOperationalTrace(
         .select()
         .from(deliveryProofAttestations)
         .where(inArray(deliveryProofAttestations.proofId, proofIds))
-        .orderBy(asc(deliveryProofAttestations.attestedAt));
+        .orderBy(asc(deliveryProofAttestations.attestedAt), asc(deliveryProofAttestations.id));
   const byProof = new Map<number, typeof attestations>();
   for (const attestation of attestations) {
     const list = byProof.get(attestation.proofId) ?? [];

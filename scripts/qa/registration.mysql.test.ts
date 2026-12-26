@@ -24,6 +24,7 @@ import { notifyOwner } from "../../server/_core/notification";
 import { hashOneTimeCode } from "../../server/account-lifecycle";
 import { createUser, getDb, getUserById } from "../../server/db";
 import { createBulkNotifications, createInAppNotification } from "../../server/create-notification";
+import { recordTelemetrySample } from "../../server/operational-trace-service";
 import { sendVerificationPush } from "../../server/preference-aware-push";
 import { getPushProviderStatus, sendPushToUser } from "../../server/push-notifications";
 import {
@@ -1846,7 +1847,21 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   } finally {
     beforeAttestationsRead.mockRestore();
   }
+  const sampleTime = new Date("2026-01-15T12:00:00Z");
+  const saveSample = (latitude: number, recordedAt: Date) => recordTelemetrySample({
+    channel: "C1", targetType: "order", targetId: readyOrderId,
+    pilotUserId: courier.id, vehicleType: "drone", latitude, longitude: 0,
+    speed: 0, heading: 0, recordedAt,
+  });
+  await saveSample(0.031, sampleTime);
+  await saveSample(0.032, sampleTime);
+  await saveSample(0.030, new Date(sampleTime.getTime() - 1_000));
   const buyerTrace = await readBuyerTrace();
+  expect(buyerTrace.telemetry.map(({ latitude, recordedAt }) => [latitude, recordedAt])).toEqual([
+    [0.030, "2026-01-15T11:59:59.000Z"],
+    [0.031, "2026-01-15T12:00:00.000Z"],
+    [0.032, "2026-01-15T12:00:00.000Z"],
+  ]);
   expect(buyerTrace.proofs).toEqual([expect.objectContaining({
     id: proofId, recipientUserId: buyer.id, receptionMethod: "personal_handover",
     attestations: expect.arrayContaining([

@@ -14,6 +14,18 @@ test("migration and schema persist independent telemetry, custody, proof and att
   assert.match(source("drizzle/meta/_journal.json"), /0017_operational_evidence_chain/);
 });
 
+test("trace orders same-time records by their persisted IDs", () => {
+  const trace = source("server/operational-trace-service.ts").split("export async function getOperationalTrace")[1];
+  for (const [table, time] of [
+    ["operationalEvidenceEvents", "occurredAt"],
+    ["flightTelemetrySamples", "recordedAt"],
+    ["deliveryProofs", "completedAt"],
+    ["deliveryProofAttestations", "attestedAt"],
+  ]) {
+    assert.ok(trace.includes(`.orderBy(asc(${table}.${time}), asc(${table}.id))`), table);
+  }
+});
+
 test("C1 completion is proof-backed and pickup/fallback/completion enter operational evidence", () => {
   const service = source("server/order-management-service.ts");
   assert.match(service, /Proof of delivery is required before an order can be completed/);
