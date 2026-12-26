@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Keep the B2B store label visible in Mission History (#103)
+
+In **Delivery Partner → History → Mission History**, the completed B2B mission and its store label are read together. History uses the same store-name rule as Active Deliveries and displays the store number when the name is blank or missing. Completion evidence and the date-and-ID cursor remain authoritative. The installed owner APK renders the result. Physical Android acceptance is pending under #103.
+
 ## 2026-12-26 — Keep the B2B store label consistent in Active Deliveries (#396)
 
 In **Delivery Partner → Active Deliveries**, the assigned B2B list and mission detail each read the mission with its recorded store name in one statement. The same display rule trims the name and uses the store number when it is unavailable. The saved mission status, stops and transport rules remain authoritative. The installed owner APK reads these fields directly. The isolated HTTP fixture covers a renamed and blank store name. Physical Android acceptance is pending under #396.
