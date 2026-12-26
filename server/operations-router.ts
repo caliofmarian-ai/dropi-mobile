@@ -197,8 +197,8 @@ export const operationsRouter = router({
       assertOrderReadViewer(input?.viewerId, ctx.user!.id);
       const rows = await listReadyMarketplaceOrders(ctx.user!);
       return {
-        orders: rows.map(({ order, merchantName }) => toMarketplacePilotCard(
-          order, merchantName?.trim() || `Merchant #${order.merchantId}`, readCourierTransport(order),
+        orders: rows.map((row) => toMarketplacePilotCard(
+          row, row.merchantName?.trim() || `Merchant #${row.merchantId}`, readCourierTransport(row),
         )),
       };
     }),

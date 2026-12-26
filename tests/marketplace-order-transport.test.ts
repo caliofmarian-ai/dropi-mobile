@@ -326,8 +326,8 @@ describe("Marketplace order transport authority", () => {
     const assignedOrder = { id: 7, orderUid: "ORDER-7", status: "ready", merchantId: 12, pilotId: 21, items: null };
     const openOrder = { ...assignedOrder, id: 6, orderUid: "ORDER-6", merchantId: 14, pilotId: null };
     const limit = vi.fn(async (_count: number) => [
-      { order: assignedOrder, merchantName: " Test merchant " },
-      { order: openOrder, merchantName: null },
+      { ...assignedOrder, merchantName: " Test merchant " },
+      { ...openOrder, merchantName: null },
     ]);
     const orderBy = vi.fn((_timestamp: SQL, _id: SQL) => ({ limit }));
     const where = vi.fn((_condition: SQL) => ({ orderBy }));
