@@ -50,7 +50,6 @@ export default function ProfileScreen() {
   const { user, token, logout, isDemo, isPhantom } = useDropiAuth();
   const router = useRouter();
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [photoLoading, setPhotoLoading] = useState(false);
 
   const handleLogout = () => {
@@ -74,7 +73,7 @@ export default function ProfileScreen() {
   const roleConfig = getRoleConfig(user.dropiRole);
   const channelInfo = CHANNEL_INFO[user.channel];
   const roleColor = channelInfo?.color || "#0066FF";
-  const currentPhoto = photoUrl || user.profilePhotoUrl;
+  const currentPhoto = user.profilePhotoUrl;
   const currentPhotoUri = resolveDropiMediaUrl(currentPhoto);
 
   return (
@@ -280,9 +279,8 @@ export default function ProfileScreen() {
       <ProfilePhotoModal
         visible={photoModalVisible}
         onClose={() => setPhotoModalVisible(false)}
-        onPhotoUploaded={(url) => {
-          setPhotoLoading(Boolean(url));
-          setPhotoUrl(url || null);
+        onPhotoConfirmed={(url) => {
+          if (url !== currentPhoto) setPhotoLoading(Boolean(url));
         }}
         currentPhotoUrl={currentPhotoUri}
       />

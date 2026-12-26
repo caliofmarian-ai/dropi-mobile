@@ -875,7 +875,7 @@ export const dropiAuthRouter = router({
     const updateData: Record<string, any> = {};
     if (input.name) updateData.name = input.name;
     if (input.zone !== undefined) updateData.zone = input.zone;
-    if (input.profilePhotoUrl !== undefined) updateData.profilePhotoUrl = input.profilePhotoUrl;
+    if (input.profilePhotoUrl !== undefined) updateData.profilePhotoUrl = input.profilePhotoUrl || null;
     if (Object.keys(updateData).length > 0) {
       await db2.update(users).set(updateData).where(eq(users.id, ctx.user!.id));
     }

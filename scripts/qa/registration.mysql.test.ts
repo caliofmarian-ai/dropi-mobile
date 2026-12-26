@@ -121,9 +121,17 @@ it.each([true, false])("registers and verifies a customer when first delivery su
     .toEqual({ displayCurrency: "EUR" });
   expectAccountProfile(await account.auth.me.query(), email);
   expect(await client().auth.me.query()).toBeNull();
+  const profilePhotoUrl = "/api/media/profile-photos/isolated-registration-fixture.png";
+  await expect(account.dropiAuth.updateProfile.mutate({ profilePhotoUrl })).resolves.toMatchObject({ profilePhotoUrl });
   const updated = await account.dropiAuth.updateProfile.mutate({ name: "Updated QA customer" });
   expectAccountProfile(updated, email);
-  expect(updated?.name).toBe("Updated QA customer");
+  expect(updated).toMatchObject({ name: "Updated QA customer", profilePhotoUrl });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await expect(account.dropiAuth.updateProfile.mutate({ profilePhotoUrl: "" })).resolves.toMatchObject({
+      name: "Updated QA customer", profilePhotoUrl: null,
+    });
+  }
+  await expect(account.dropiAuth.me.query()).resolves.toMatchObject({ profilePhotoUrl: null });
   if (!firstDeliverySucceeds) {
     expect((await getUserById(registration.user!.id))?.emailVerifyToken).toBeNull();
     await account.dropiAuth.logout.mutate();
@@ -148,6 +156,7 @@ it.each([true, false])("registers and verifies a customer when first delivery su
   expect((await account.dropiAuth.resendVerificationCode.mutate()).alreadyVerified).toBe(true);
   await account.dropiAuth.logout.mutate();
   const login = await client().dropiAuth.login.mutate({ identifier: email, password });
+  expect(login.user?.profilePhotoUrl).toBeNull();
   expectAccountProfile(login.user, email);
   expect(login.user?.id).toBe(registration.user!.id);
   expect(login.user?.zone).toBe(expectedZone);

@@ -45,4 +45,14 @@ describe("PROFILE-377 cropper integration", () => {
     expect(profile).toContain("<ActivityIndicator");
     expect(profile).toContain("setPhotoLoading(Boolean(url))");
   });
+
+  it("uses the current session's saved photo after confirmed removal", () => {
+    const profile = source("app/(tabs)/profile.tsx");
+    const modal = source("components/profile-photo-modal.tsx");
+    const auth = source("lib/auth-context.tsx");
+
+    expect(profile).toContain("const currentPhoto = user.profilePhotoUrl;");
+    expect(modal).toMatch(/if \(profilePhotoUrl !== null && profilePhotoUrl !== ""\) \{[\s\S]*?throw new Error\([\s\S]*?await confirmPhoto\(null\)/);
+    expect(auth).toMatch(/const recordProfilePhoto = useCallback\([\s\S]*?if \(!isCurrentSession\(expectedToken\)\) return false;[\s\S]*?AsyncStorage\.mergeItem\(STORAGE_KEY, JSON\.stringify\(\{ profilePhotoUrl \}\)\)/);
+  });
 });

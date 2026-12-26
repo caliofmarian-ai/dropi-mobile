@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Keep the confirmed profile photo across app restarts (#103)
+
+In **Profile → Remove Current Photo**, the app waits for the account service to confirm that the profile image reference has been cleared. The active account and its saved Android session then show the initials. Uploads also update this session from the confirmed response. Stored media is covered by the account erasure process. The isolated registration regression covers omission, clearing, retry and later sign-in. Standalone APK and physical Android acceptance are pending.
+
 ## 2026-12-25 — Check the saved GPS point when retrying a new address (#362)
 
 In **Profile → Saved addresses**, retrying a new address confirms the existing entry only when its label, street and GPS point match the submitted draft. If a matching label already has a point and the new draft does not, the existing label conflict is shown and the saved point remains intact. Identical retries with or without a point still work. Isolated HTTP/MySQL verifies both retry cases and verifies the unchanged saved address on conflict. The retained Android APK displays the result. Physical acceptance remains pending.
