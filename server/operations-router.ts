@@ -279,7 +279,7 @@ export const operationsRouter = router({
         order.pilotId === user.id ||
         user.role === "admin" ||
         user.dropiRole === "system_administrator";
-      if (!authorized) throw new Error("Order timeline not accessible for current user");
+      if (!authorized) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
 
       const events = await getMarketplaceOrderTimeline(order.id, db);
       return {
@@ -305,7 +305,7 @@ export const operationsRouter = router({
       if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
       const user = ctx.user as any;
       const authorized = order.customerId === user.id || order.merchantId === user.id || order.pilotId === user.id || user.role === "admin" || user.dropiRole === "system_administrator" || user.dropiRole === "audit_manager";
-      if (!authorized) throw new Error("Operational trace not accessible for current user");
+      if (!authorized) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
       const trace = await getOperationalTrace("C1", "order", order.id, db);
       return {
         events: trace.events.map((event) => ({ ...event, occurredAt: event.occurredAt.toISOString(), createdAt: event.createdAt.toISOString() })),
@@ -494,9 +494,7 @@ export const operationsRouter = router({
           user.role === "admin" ||
           user.dropiRole === "system_administrator";
 
-        if (!isOwner) {
-          throw new Error("Order not accessible for current user");
-        }
+        if (!isOwner) return null;
 
         const partyIds = [orderRow.merchantId];
         if (orderRow.pilotId != null) partyIds.push(orderRow.pilotId);

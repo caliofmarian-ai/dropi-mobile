@@ -224,9 +224,9 @@ describe("Marketplace order transport authority", () => {
     }
   });
 
-  it("keeps transport evidence inside the existing order access boundary", async () => {
+  it("returns the existing missing-order result outside the viewer’s order access boundary", async () => {
     useOrder("completed", "DRONE-7");
-    await expect(caller(99).myOrderById({ id: 7 })).rejects.toThrow("Order not accessible for current user");
+    await expect(caller(99).myOrderById({ id: 7 })).resolves.toBeNull();
   });
 
   it("checks order read account scope before loading any record", async () => {
@@ -384,12 +384,13 @@ describe("Marketplace order transport authority", () => {
     const api = caller();
     await expect(api.myOrderTimeline({ orderId: 7 })).resolves.toEqual({ events: [] });
     await expect(api.myOrderTrace({ orderId: 7 })).resolves.toEqual({ events: [], telemetry: [], proofs: [] });
-    await expect(caller(99).myOrderTimeline({ orderId: 7 })).rejects.toThrow("Order timeline not accessible");
-    await expect(caller(99).myOrderTrace({ orderId: 7 })).rejects.toThrow("Operational trace not accessible");
+    const unavailableOrder = { code: "NOT_FOUND", message: "Order not found" };
+    await expect(caller(99).myOrderTimeline({ orderId: 7 })).rejects.toMatchObject(unavailableOrder);
+    await expect(caller(99).myOrderTrace({ orderId: 7 })).rejects.toMatchObject(unavailableOrder);
 
     useOrder(null);
-    await expect(api.myOrderTimeline({ orderId: 7 })).rejects.toMatchObject({ code: "NOT_FOUND" });
-    await expect(api.myOrderTrace({ orderId: 7 })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.myOrderTimeline({ orderId: 7 })).rejects.toMatchObject(unavailableOrder);
+    await expect(api.myOrderTrace({ orderId: 7 })).rejects.toMatchObject(unavailableOrder);
   });
 
   it("shows loading and retry feedback separately from empty evidence in customer order details", () => {
