@@ -279,6 +279,9 @@ export default function ProfileScreen() {
       <ProfilePhotoModal
         visible={photoModalVisible}
         onClose={() => setPhotoModalVisible(false)}
+        onPhotoConfirmed={(url) => {
+          if (url !== currentPhoto) setPhotoLoading(Boolean(url));
+        }}
         currentPhotoUrl={currentPhotoUri}
       />
     </ScreenContainer>

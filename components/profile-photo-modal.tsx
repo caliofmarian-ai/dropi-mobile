@@ -35,6 +35,7 @@ async function apiCall(path: string, input: any, token: string | null) {
 interface ProfilePhotoModalProps {
   visible: boolean;
   onClose: () => void;
+  onPhotoConfirmed: (url: string | null) => void;
   currentPhotoUrl?: string | null;
 }
 
@@ -43,6 +44,7 @@ type ModalStep = "select" | "crop" | "uploading";
 export function ProfilePhotoModal({
   visible,
   onClose,
+  onPhotoConfirmed,
   currentPhotoUrl,
 }: ProfilePhotoModalProps) {
   const colors = useColors();
@@ -55,6 +57,12 @@ export function ProfilePhotoModal({
     type: string;
   } | null>(null);
   const [uploading, setUploading] = useState(false);
+
+  const confirmPhoto = async (url: string | null) => {
+    if (!isCurrentSession(token)) return false;
+    onPhotoConfirmed(url);
+    return recordProfilePhoto(url, token);
+  };
 
   const handlePickFromGallery = async () => {
     if (Platform.OS === "web") {
@@ -175,7 +183,7 @@ export function ProfilePhotoModal({
       }, token);
 
       if (!result?.success || !result.url) throw new Error("The new photo could not be confirmed.");
-      if (await recordProfilePhoto(result.url, token)) {
+      if (await confirmPhoto(result.url)) {
         Alert.alert("Success", "Profile photo updated!");
         handleClose();
       }
@@ -202,7 +210,7 @@ export function ProfilePhotoModal({
             if (profilePhotoUrl !== null && profilePhotoUrl !== "") {
               throw new Error("Photo removal could not be confirmed.");
             }
-            if (await recordProfilePhoto(null, token)) handleClose();
+            if (await confirmPhoto(null)) handleClose();
           } catch (err: any) {
             Alert.alert("Error", err.message || "Failed to remove photo");
           } finally {
