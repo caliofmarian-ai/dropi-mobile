@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Check the current account when reading saved addresses (#362)
+
+In **Profile → Saved addresses** and the saved-address picker in **Shop → P2P → Private parcel**, the server checks the current active personal account in the same read as its addresses. If account access changes after the request begins, the existing unavailable state appears without returning private addresses or GPS points. An eligible empty book still returns an empty list. Isolated MySQL covers an account change, restored access, and stable ordering after a save retry. The retained Android APK supports the response. Physical acceptance remains pending.
+
 ## 2026-12-26 — Check the current account before confirming a private parcel (#362)
 
 In **Shop → P2P → Private parcel → Check parcel submission**, the receipt read uses the current active personal C1 customer. The existing account lock also rechecks personal eligibility before accepting a referenced retry or a parcel with a GPS point. An eligible customer can recover the same reference after a lost response. Isolated MySQL covers an account change after admission, denial of lookup and writes, and recovery after restoring eligibility with one original parcel and audit. The retained Android APK supports the response. Physical acceptance remains pending.

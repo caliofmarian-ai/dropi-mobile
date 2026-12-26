@@ -3199,7 +3199,7 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const listOrderClauses: string[] = [];
   const inspectAddressOrder = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
     const sql = this.toSQL().sql;
-    if (sql.includes(" from `savedAccountAddresses` where") && sql.includes(" order by ")) {
+    if (sql.includes(" left join `savedAccountAddresses` ") && sql.includes(" order by ")) {
       listOrderClauses.push(sql.split(" order by ")[1]);
     }
     return Reflect.apply(prepareAddressSelect, this, []);
@@ -3322,6 +3322,9 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
   await store.update(users).set({ isAIAgent: true }).where(eq(users.id, customer.id));
   try {
+    await expect(staleCaller.dropiAuth.savedAddresses(targetScope)).rejects.toMatchObject({
+      code: "FORBIDDEN", message: "Saved addresses require your own active account session.",
+    });
     await expect(staleCaller.p2p.myPrivateParcelReceipt(parcelReceiptInput))
       .rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(staleCaller.p2p.createPrivateParcelWithReference(parcelAttempt))
@@ -3336,6 +3339,7 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(readParcelReceipt()).resolves.toEqual({
     requestId: recordedParcel.id, requestUid: recordedParcel.requestUid, status: "initiated",
   });
+  await expect(direct.dropiAuth.savedAddresses.query(targetScope)).resolves.toEqual(savedAddressBook);
   const [saved, concurrentReceipt] = await Promise.all([submitParcel(), submitParcel()]);
   expect(saved).toEqual({ requestId: recordedParcel.id, requestUid: recordedParcel.requestUid, status: "initiated" });
   expect(concurrentReceipt).toEqual(saved);
