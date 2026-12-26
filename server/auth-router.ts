@@ -164,10 +164,14 @@ async function readSavedAddresses(
   database: Pick<NonNullable<Awaited<ReturnType<typeof db.getDb>>>, "select">,
   ownerId: number,
 ) {
-  const addresses = await database.select(savedAddressFields).from(savedAccountAddresses)
-    .where(eq(savedAccountAddresses.ownerId, ownerId))
+  const rows = await database.select({ savedAddress: savedAddressFields }).from(users)
+    .leftJoin(savedAccountAddresses, eq(savedAccountAddresses.ownerId, users.id))
+    .where(and(eq(users.id, ownerId), eq(users.isActive, true), eq(users.isAIAgent, false)))
     .orderBy(savedAccountAddresses.label, savedAccountAddresses.id);
-  return addresses.map(savedAddressForClient);
+  if (rows.length === 0) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Saved addresses require your own active account session." });
+  }
+  return rows.flatMap(({ savedAddress }) => savedAddress ? [savedAddressForClient(savedAddress)] : []);
 }
 
 function requirePersonalCurrencySettings(ctx: TrpcContext, expectedUserId: number) {
