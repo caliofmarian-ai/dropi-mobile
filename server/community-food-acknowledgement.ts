@@ -90,10 +90,11 @@ function requireBuyer(user: Buyer | null | undefined, target: CommunityFoodAckno
   }
 }
 
-function requirePersonalSession(session: AcknowledgementSession, buyerId: number): void {
-  if (!session || session.isPhantom !== false || session.phantomAdminId !== null || session.userId !== buyerId
-    || !Number.isFinite(new Date(session.expiresAt).getTime()) || new Date(session.expiresAt).getTime() <= Date.now()) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "The customer must acknowledge food declarations from their own active account session." });
+function requirePersonalSession(session: AcknowledgementSession, buyer: Buyer): void {
+  const expiry = session ? new Date(session.expiresAt).getTime() : NaN;
+  if (buyer.isAIAgent || !session || session.isPhantom !== false || session.phantomAdminId !== null
+    || session.userId !== buyer.id || !Number.isFinite(expiry) || expiry <= Date.now()) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Food acknowledgements require your own active account session." });
   }
 }
 
@@ -126,10 +127,12 @@ function receiptFilter(buyerId: number, target: CommunityFoodAcknowledgementTarg
 }
 
 /** Recovery reads report a saved receipt even if the offer has since closed or expired. */
-export async function readCommunityFoodAcknowledgement(db: Database, user: Buyer | null, target: CommunityFoodAcknowledgementTarget): Promise<CommunityFoodAcknowledgementReceipt | null> {
+export async function readCommunityFoodAcknowledgement(db: Database, user: Buyer | null, session: AcknowledgementSession, target: CommunityFoodAcknowledgementTarget): Promise<CommunityFoodAcknowledgementReceipt | null> {
   requireBuyer(user, target);
+  requirePersonalSession(session, user);
   const [buyer] = await db.select(buyerColumns).from(users).where(eq(users.id, user.id)).limit(1);
   requireBuyer(buyer, target);
+  requirePersonalSession(session, buyer);
   const [saved] = await db.select().from(p2pFoodAcknowledgements).where(receiptFilter(buyer.id, target)).limit(1);
   // MySQL's default text collation can ignore case; policy/revision identity is exact.
   if (!saved || saved.policyVersion !== target.policyVersion || saved.disclosureRevision !== target.disclosureRevision
@@ -139,10 +142,7 @@ export async function readCommunityFoodAcknowledgement(db: Database, user: Buyer
 
 export async function saveCommunityFoodAcknowledgement(db: Database, user: Buyer | null, session: AcknowledgementSession, target: CommunityFoodAcknowledgementTarget): Promise<CommunityFoodAcknowledgementReceipt> {
   requireBuyer(user, target);
-  requirePersonalSession(session, user.id);
-  if (user.isAIAgent) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "The customer must acknowledge food declarations from their own account session." });
-  }
+  requirePersonalSession(session, user);
   if (target.policyVersion !== COMMUNITY_FOOD_ACKNOWLEDGEMENT_POLICY_VERSION) {
     throw new TRPCError({ code: "CONFLICT", message: "The acknowledgement wording changed. Reopen the food declarations before continuing." });
   }
@@ -153,10 +153,7 @@ export async function saveCommunityFoodAcknowledgement(db: Database, user: Buyer
     // have been authenticated before an account change completed.
     const [buyer] = await tx.select(buyerColumns).from(users).where(eq(users.id, user.id)).limit(1).for("update");
     requireBuyer(buyer, target);
-    requirePersonalSession(session, buyer.id);
-    if (buyer.isAIAgent) {
-      throw new TRPCError({ code: "FORBIDDEN", message: "An AI account cannot record that a customer read food declarations." });
-    }
+    requirePersonalSession(session, buyer);
     const [listing] = await tx.select().from(p2pCommunityListings).where(eq(p2pCommunityListings.id, target.listingId)).limit(1).for("update");
     if (!listing || !sameMarketplaceZone(listing.zone, target.zone)) {
       throw new TRPCError({ code: "NOT_FOUND", message: "This community offer is unavailable in your operating zone." });

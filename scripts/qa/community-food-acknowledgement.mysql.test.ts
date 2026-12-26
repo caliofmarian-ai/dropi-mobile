@@ -13,8 +13,8 @@ import { MARKETPLACE_LISTING_POLICY_VERSION } from "../../shared/marketplace-pol
 beforeAll(() => {
   const database = new URL(process.env.DATABASE_URL || "");
   expect(database.hostname).toBe("127.0.0.1");
-  expect(database.port).toBe("33437");
-  expect(database.pathname).toBe("/dropi_food_ack_qa");
+  expect(["/dropi_food_ack_qa", "/dropi_privacy_qa"]).toContain(database.pathname);
+  if (database.pathname === "/dropi_food_ack_qa") expect(database.port).toBe("33437");
 });
 
 async function fixture() {
@@ -52,8 +52,8 @@ async function fixture() {
     expiresAt: new Date(Date.now() + 3_600_000),
   }).$returningId();
 
-  function caller(user = buyer) {
-    const session = { userId: user.id, isPhantom: false, phantomAdminId: null, expiresAt: new Date(Date.now() + 3_600_000) };
+  function caller(user = buyer, delegatedBy: number | null = null) {
+    const session = { userId: user.id, isPhantom: delegatedBy !== null, phantomAdminId: delegatedBy, expiresAt: new Date(Date.now() + 3_600_000) };
     return p2pRouter.createCaller({ user, session, req: { headers: {}, ip: "127.0.0.1" }, res: {} } as TrpcContext);
   }
   const api = caller();
@@ -98,6 +98,12 @@ it("keeps receipts private and recovers a saved response after withdrawal withou
   expect(await f.caller(f.otherBuyer).myCommunityFoodAcknowledgement(otherTarget)).toBeNull();
   await expect(f.caller(f.otherBuyer).myCommunityFoodAcknowledgement(f.target)).rejects.toMatchObject({ code: "FORBIDDEN" });
   await f.db.update(p2pCommunityListings).set({ status: "closed" }).where(eq(p2pCommunityListings.id, f.target.listingId));
+  expect(await f.api.myCommunityFoodAcknowledgement(f.target)).toEqual(saved);
+  await expect(f.caller(f.buyer, f.otherBuyer.id).myCommunityFoodAcknowledgement(f.target))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
+  await f.db.update(users).set({ isAIAgent: true }).where(eq(users.id, f.buyer.id));
+  await expect(f.api.myCommunityFoodAcknowledgement(f.target)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await f.db.update(users).set({ isAIAgent: false }).where(eq(users.id, f.buyer.id));
   expect(await f.api.myCommunityFoodAcknowledgement(f.target)).toEqual(saved);
   await expect(f.caller(f.otherBuyer).acknowledgeCommunityFood({ ...otherTarget, acknowledged: true })).rejects.toMatchObject({ code: "CONFLICT" });
 });
