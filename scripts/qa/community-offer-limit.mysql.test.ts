@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { p2pCommunityListings, p2pListingMedia } from "../../drizzle/p2p-schema";
 import { auditLogs, users } from "../../drizzle/schema";
 import type { TrpcContext } from "../../server/_core/context";
@@ -125,6 +125,21 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
     },
   });
 
+  const startTransaction = db.transaction.bind(db);
+  const changeBeforeLock = vi.spyOn(db, "transaction").mockImplementationOnce(async (callback, config) => {
+    await db.update(users).set({ isAIAgent: true }).where(eq(users.id, ownerId));
+    return startTransaction(callback, config);
+  });
+  try {
+    await expect(submitWithReceipt()).rejects.toMatchObject({
+      code: "FORBIDDEN", message: "Submission checks require your own active Channel 1 customer account.",
+    });
+  } finally {
+    changeBeforeLock.mockRestore();
+    await db.update(users).set({ isAIAgent: false }).where(eq(users.id, ownerId));
+  }
+  await expect(readReceipt()).resolves.toBeNull();
+
   const closeOffer = () => caller.closeCommunityOffer({ listingId: first.id, viewerId: ownerId });
   const readPublicOffer = () => caller.publicCommunityOffers({ zone, listingId: first.id });
   const closeAudit = () => db.select().from(auditLogs).where(and(
@@ -180,6 +195,15 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   await caller.closeCommunityOffer({ listingId, viewerId: ownerId });
   await expect(readReceipt()).resolves.toEqual({ ...receipt, status: "closed" });
   await expect(submitWithReceipt()).resolves.toEqual({ ...receipt, status: "closed", recovered: true });
+
+  await db.update(users).set({ isAIAgent: true }).where(eq(users.id, ownerId));
+  try {
+    await expect(readReceipt()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(submitWithReceipt()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  } finally {
+    await db.update(users).set({ isAIAgent: false }).where(eq(users.id, ownerId));
+  }
+  await expect(readReceipt()).resolves.toEqual({ ...receipt, status: "closed" });
   await db.update(users).set({ isActive: false }).where(eq(users.id, ownerId));
   await expect(caller.createCommunityOffer({ ...draft, title: "Inactive seller draft", images: [...draft.images] }))
     .rejects.toMatchObject({ code: "FORBIDDEN" });

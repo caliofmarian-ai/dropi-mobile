@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Check the current seller before recovering a Community Offer (#364)
+
+In **Shop → P2P → My community offers → Check previous submission**, the receipt read and submission retry verify that the account is still an active personal C1 customer. The server checks eligibility again under the existing account lock before writing a referenced listing. A denied recovery returns no saved reference. An eligible seller can still recover the original price, currency and status after the offer closes. Isolated MySQL covers a changed account, a denied recovery and a successful retry after personal access is restored. The retained Android APK displays the result. Physical acceptance remains pending.
+
 ## 2026-12-26 — Check the full Community Offer photo gallery at approval (#364)
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, every gallery entry must be a distinct DROPi photo attached to that offer. Approval shows a correction if a legacy external link or duplicate entry would otherwise be omitted from the public gallery. The offer stays pending and no approval decision is recorded. Isolated MySQL verifies the mixed and duplicate galleries, no public listing or approval audit, and approval with a valid gallery. The existing Android client displays the correction. Authenticated physical acceptance remains pending.
