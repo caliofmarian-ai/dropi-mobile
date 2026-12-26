@@ -101,6 +101,22 @@ it("requires the offer photos and records each moderation decision together with
   await db.update(p2pCommunityListings).set({ fixedPrice: "12.35", currency: "EUR" })
     .where(eq(p2pCommunityListings.id, candidate.id));
 
+  const candidatePhotoPath = p2pMediaPath(photoId);
+  try {
+    for (const imageUrls of [["https://legacy.example/item.jpg", candidatePhotoPath], [candidatePhotoPath, candidatePhotoPath]]) {
+      await db.update(p2pCommunityListings).set({ imageUrls }).where(eq(p2pCommunityListings.id, candidate.id));
+      await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: expect.stringContaining("photo gallery has duplicate or unsupported entries"),
+      });
+    }
+    await expect(confirmation()).resolves.toBeNull();
+    expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+    expect(await readDecisionAudits()).toHaveLength(0);
+  } finally {
+    await db.update(p2pCommunityListings).set({ imageUrls: [candidatePhotoPath] }).where(eq(p2pCommunityListings.id, candidate.id));
+  }
+
   const validLength = Buffer.from(dataBase64, "base64").length;
   const unreadable = Buffer.from("Not a photo");
   try {

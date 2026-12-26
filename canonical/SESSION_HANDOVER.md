@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Check the full Community Offer photo gallery at approval (#364)
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, every gallery entry must be a distinct DROPi photo attached to that offer. Approval shows a correction if a legacy external link or duplicate entry would otherwise be omitted from the public gallery. The offer stays pending and no approval decision is recorded. Isolated MySQL verifies the mixed and duplicate galleries, no public listing or approval audit, and approval with a valid gallery. The existing Android client displays the correction. Authenticated physical acceptance remains pending.
+
 ## 2026-12-26 — Recheck the personal account before changing a saved address (#362)
 
 In **Profile → Saved addresses**, the server confirms the account is still active and personal at the same database lock that protects saving and removing addresses. If the account changes while the request is in flight, it returns the existing failure path before changing the address. The isolated MySQL scenario changes the account after request admission and verifies the reviewed address stays intact. The saved-address picker can continue using that address once the personal account is available. Authenticated physical Android acceptance remains pending.

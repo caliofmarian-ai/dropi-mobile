@@ -120,7 +120,21 @@ describe("Community Offer moderation consistency", () => {
   });
 
   it.each([
-    { imageUrls: ["https://legacy.example/item.jpg"], photoCount: 0 },
+    { imageUrls: ["https://legacy.example/item.jpg"] },
+    { imageUrls: ["https://legacy.example/item.jpg", photoPath] },
+    { imageUrls: [photoPath, photoPath] },
+  ])("blocks approval of a gallery with unsupported or duplicate photos (%j)", async ({ imageUrls }) => {
+    const where = mockListingStore({ ...listing, imageUrls }, 1);
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("photo gallery has duplicate or unsupported entries"),
+    });
+    expect(where.photoFilter).not.toHaveBeenCalled();
+    expect(where).not.toHaveBeenCalled();
+    expect(where.insert).not.toHaveBeenCalled();
+  });
+
+  it.each([
     { imageUrls: [photoPath], photoCount: 0 },
     { imageUrls: [photoPath, "/api/p2p-media/8c30d9aa-6e26-49d5-9696-3ba645535e9e"], photoCount: 1 },
   ])("blocks approval when the public photo list lacks its stored evidence (%j)", async ({ imageUrls, photoCount }) => {
