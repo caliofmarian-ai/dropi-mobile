@@ -32,6 +32,7 @@ import {
   isB2bBroadcastCurrent,
   isTrackingSessionCurrent,
   isTrackingSubscriberCurrent,
+  loadMarketplacePilotVehicle,
 } from "../../server/live-tracking-access";
 import { appRouter, type AppRouter } from "../../server/routers";
 import { registerDropiMediaRoutes } from "../../server/dropi-media";
@@ -1745,6 +1746,31 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     });
     await expect(buyer.api.operations.myMarketplacePilotOrders.query({ viewerId: buyer.id }))
       .resolves.toEqual({ orders: [] });
+
+    const vehicleReads: string[] = [];
+    const inspectVehicleRead = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
+      const query = this.toSQL().sql;
+      if (query.includes(" from `orders`") || query.includes(" from `deliveries`")) vehicleReads.push(query);
+      return Reflect.apply(prepareSelect, this, []);
+    });
+    try {
+      await expect(loadMarketplacePilotVehicle(readyOrderId, courier.id)).resolves.toBe("drone");
+      expect(vehicleReads).toHaveLength(1);
+      expect(vehicleReads[0]).toContain("left join `deliveries` on `deliveries`.`orderId` = `orders`.`id`");
+      await expect(loadMarketplacePilotVehicle(readyOrderId, crossChannel.id)).resolves.toBeNull();
+    } finally {
+      inspectVehicleRead.mockRestore();
+    }
+    const unmatchedLegUid = randomUUID();
+    await db.insert(deliveries).values({
+      deliveryUid: unmatchedLegUid, orderId: readyOrderId, pilotId: crossChannel.id,
+      droneId: "Synthetic mismatched aircraft", status: "in_flight", updatedAt: new Date("2030-01-01T00:00:00Z"),
+    });
+    try {
+      await expect(loadMarketplacePilotVehicle(readyOrderId, courier.id)).resolves.toBeNull();
+    } finally {
+      await db.delete(deliveries).where(eq(deliveries.deliveryUid, unmatchedLegUid));
+    }
   } finally {
     await db.update(orders).set({ status: "accepted" }).where(eq(orders.id, readyOrderId));
     await db.delete(deliveries).where(eq(deliveries.deliveryUid, assignedLegUid));

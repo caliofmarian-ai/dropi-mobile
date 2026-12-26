@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Check the Marketplace vehicle and assignment together for live tracking (#425)
+
+For a Marketplace order in progress, **Position Broadcasting** resolves the signed-in delivery partner's order and its latest recorded leg in one server read. If the latest leg belongs to another partner, the vehicle remains unavailable. An older matching leg cannot supply it. The existing permission, verification and start rules still apply. The isolated MySQL fixture checks the single query, the assigned courier, a different courier and a newer unmatching leg. This server update uses the retained Android APK. Physical acceptance remains pending under #425.
+
 ## 2026-12-26 — Keep Community Offer food receipts in the buyer's personal session (#364)
 
 In **Marketplace → Community offers → View offer details → Food declarations**, the saved acknowledgement uses the existing personal-session rule when checked or recovered. The active buyer can recover the same receipt after an interrupted response. A delegated or AI session receives the existing account-unavailable feedback and no receipt. Recovery still honors the exact disclosure revision and operating zone. Isolated MySQL verifies the saved receipt after the listing closes, rejection for delegated and persisted AI identities, and successful personal readback. The retained Android APK handles the response. Physical acceptance remains pending under #364.
