@@ -351,6 +351,9 @@ it.each([false, new Error("Assignment lookup failed")])(
       expect(assignmentCheck.mock.calls).toEqual([[7, 9], [7, 9]]);
       expect(pilot.messages.at(-1)).toMatchObject({
         type: "error", code: assignment instanceof Error ? "SESSION_CHECK_UNAVAILABLE" : "FORBIDDEN",
+        message: assignment instanceof Error
+          ? "Live tracking could not recheck access. Retry tracking."
+          : "Live broadcasting requires an eligible delivery partner assigned to an in-progress delivery.",
       });
       expect(pilot.readyState).toBe(WebSocket.CLOSED);
       expect(viewer.messages.at(-1)).toMatchObject({ type: "pilot_disconnected", target: "b2b", deliveryId: 7 });

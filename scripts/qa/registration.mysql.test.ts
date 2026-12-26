@@ -467,12 +467,30 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const b2bCourierViewer = await subscribe(courier.token, "b2b", mission.id);
   const b2bOwnerViewer = await subscribe(owner.token, "b2b", mission.id);
   await expect(isTrackingSubscriberCurrent(b2bCourierViewer)).resolves.toBe(true);
-  await expect(isB2bBroadcastCurrent(mission.id, courier.id)).resolves.toBe(true);
+  const canKeepBroadcasting = () => isB2bBroadcastCurrent(mission.id, courier.id);
+  await expect(canKeepBroadcasting()).resolves.toBe(false);
+  // Seed reviewed synthetic evidence only in the disposable database. HTTP
+  // requests still resolve the courier's eligibility through the normal gate.
+  const courierLicenceExpiry = new Date(Date.now() + 86_400_000);
+  const [{ id: courierLicenceId }] = await db.insert(verifications).values({
+    userId: courier.id, documentType: "driving_license", status: "approved",
+    reviewedBy: admin.id, reviewedAt: new Date(), expiryDate: courierLicenceExpiry,
+  }).$returningId();
+  await expect(canKeepBroadcasting()).resolves.toBe(true);
+  try {
+    await db.update(verifications).set({ expiryDate: new Date(Date.now() - 86_400_000) })
+      .where(eq(verifications.id, courierLicenceId));
+    await expect(canKeepBroadcasting()).resolves.toBe(false);
+  } finally {
+    await db.update(verifications).set({ expiryDate: courierLicenceExpiry }).where(eq(verifications.id, courierLicenceId));
+  }
+  await expect(canKeepBroadcasting()).resolves.toBe(true);
   try {
     await db.update(users).set({ dropiRole: "merchant" }).where(eq(users.id, courier.id));
     await expect(read(courier)).resolves.toBeNull();
     await expect(subscribe(courier.token, "b2b", mission.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(isTrackingSubscriberCurrent(b2bCourierViewer)).resolves.toBe(false);
+    await expect(canKeepBroadcasting()).resolves.toBe(false);
   } finally {
     await db.update(users).set({ dropiRole: "delivery_partner" }).where(eq(users.id, courier.id));
   }
@@ -1487,13 +1505,6 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     eq(inAppNotifications.userId, buyer.id),
     eq(inAppNotifications.body, `${readyOrderUid}: preparing → ready.`),
   ));
-  // Seed reviewed synthetic evidence only in the disposable database. HTTP
-  // requests still resolve the courier's eligibility through the normal gate.
-  const courierLicenceExpiry = new Date(Date.now() + 86_400_000);
-  const [{ id: courierLicenceId }] = await db.insert(verifications).values({
-    userId: courier.id, documentType: "driving_license", status: "approved",
-    reviewedBy: admin.id, reviewedAt: new Date(), expiryDate: courierLicenceExpiry,
-  }).$returningId();
   await db.insert(pilotProfiles).values({ userId: courier.id, isAvailable: true });
   const readyCard = async () => {
     const result = await courier.api.operations.availableMarketplaceOrders.query({ viewerId: courier.id });

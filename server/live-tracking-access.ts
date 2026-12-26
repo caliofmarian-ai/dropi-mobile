@@ -1,11 +1,12 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Session, User } from "../drizzle/schema";
-import { b2bDeliveries, deliveries, orders, sessions, stores, users } from "../drizzle/schema";
-import { isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
+import { b2bDeliveries, deliveries, orders, sessions, stores, users, verifications } from "../drizzle/schema";
+import { B2B_IN_PROGRESS_STATUSES, isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
 import * as db from "./db";
 import { isOperationalPilotVerified } from "./pilot-operational-verification";
 import { sdk, type SessionPayload } from "./_core/sdk";
 import { readCourierTransport } from "./marketplace-courier-transport";
+import { DELIVERY_PARTNER_ROLE, hasCurrentOperationalPilotVerification } from "./user-verification-policy";
 
 export type TrackingTarget = "order" | "b2b";
 export type TrackingMode = "pilot" | "subscriber";
@@ -169,8 +170,25 @@ export async function isTrackingSubscriberCurrent(
 }
 
 export async function isB2bBroadcastCurrent(deliveryId: number, pilotId: number): Promise<boolean> {
-  const resource = await loadTrackingResource("b2b", deliveryId);
-  return resource?.target === "b2b" && resource.assignedPilotId === pilotId && isB2bDeliveryInProgress(resource.status);
+  const database = await db.getDb();
+  if (!database) return false;
+
+  const evidence = await database.select({
+    documentType: verifications.documentType,
+    status: verifications.status,
+    expiryDate: verifications.expiryDate,
+  }).from(b2bDeliveries)
+    .innerJoin(stores, eq(stores.id, b2bDeliveries.storeId))
+    .innerJoin(users, eq(users.id, b2bDeliveries.assignedPilotId))
+    .innerJoin(verifications, eq(verifications.userId, users.id))
+    .where(and(
+      eq(b2bDeliveries.id, deliveryId),
+      inArray(b2bDeliveries.status, [...B2B_IN_PROGRESS_STATUSES]),
+      eq(users.id, pilotId),
+      eq(users.isActive, true),
+      eq(users.dropiRole, DELIVERY_PARTNER_ROLE),
+    ));
+  return hasCurrentOperationalPilotVerification(evidence);
 }
 
 function assertPilotAccess(
