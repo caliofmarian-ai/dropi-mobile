@@ -11,6 +11,7 @@ import {
   type TrackingAuthorization,
 } from "../server/live-tracking-access";
 import { recordTelemetrySample } from "../server/operational-trace-service";
+import { canPilotKeepBroadcasting } from "../server/pilot-operational-verification";
 
 vi.mock("../server/live-tracking-access", () => ({
   authorizeTrackingSession: vi.fn(async (request: Parameters<typeof authorizeTrackingSession>[0]) => ({
@@ -23,6 +24,9 @@ vi.mock("../server/live-tracking-access", () => ({
   isTrackingSessionCurrent: vi.fn(),
   isTrackingSubscriberCurrent: vi.fn(async () => true),
   loadMarketplacePilotVehicle: vi.fn(),
+}));
+vi.mock("../server/pilot-operational-verification", () => ({
+  canPilotKeepBroadcasting: vi.fn(async () => true),
 }));
 vi.mock("../server/operational-trace-service", () => ({
   recordTelemetrySample: vi.fn(),
@@ -55,6 +59,7 @@ const sockets: TrackingSocket[] = [];
 afterEach(() => {
   for (const socket of sockets.splice(0)) socket.close();
   vi.mocked(recordTelemetrySample).mockReset();
+  vi.mocked(canPilotKeepBroadcasting).mockReset().mockResolvedValue(true);
   vi.mocked(isB2bBroadcastCurrent).mockReset().mockResolvedValue(true);
   vi.mocked(isTrackingSessionCurrent).mockReset();
   vi.mocked(isTrackingSubscriberCurrent).mockReset().mockResolvedValue(true);
@@ -275,13 +280,16 @@ it.each([
   }
 });
 
-it.each([null, "drone", new Error("Assignment lookup failed")] as const)(
-  "stops a Marketplace broadcast when its recorded vehicle is no longer current (%s)",
+it.each([null, "drone", "ineligible", new Error("Assignment lookup failed")] as const)(
+  "stops a Marketplace broadcast when its current eligibility or vehicle cannot be confirmed (%s)",
   async (vehicle) => {
     vi.useFakeTimers();
     vi.mocked(isTrackingSessionCurrent).mockResolvedValue(true);
     if (vehicle instanceof Error) {
       vi.mocked(loadMarketplacePilotVehicle).mockRejectedValueOnce(vehicle);
+    } else if (vehicle === "ineligible") {
+      vi.mocked(canPilotKeepBroadcasting).mockResolvedValueOnce(false);
+      vi.mocked(loadMarketplacePilotVehicle).mockResolvedValueOnce("van");
     } else {
       vi.mocked(loadMarketplacePilotVehicle).mockResolvedValueOnce(vehicle);
     }
@@ -303,7 +311,9 @@ it.each([null, "drone", new Error("Assignment lookup failed")] as const)(
       await vi.advanceTimersByTimeAsync(30_000);
       expect(loadMarketplacePilotVehicle).toHaveBeenCalledOnce();
       expect(loadMarketplacePilotVehicle).toHaveBeenCalledWith(7, 9);
-      expect(pilot.messages.at(-1)).toMatchObject({ type: "error", code: "VEHICLE_ASSIGNMENT_UNAVAILABLE" });
+      expect(pilot.messages.at(-1)).toMatchObject({
+        type: "error", code: vehicle === "ineligible" ? "FORBIDDEN" : "VEHICLE_ASSIGNMENT_UNAVAILABLE",
+      });
       expect(pilot.readyState).toBe(WebSocket.CLOSED);
       expect(viewer.messages.at(-1)).toMatchObject({ type: "pilot_disconnected", target: "order", deliveryId: 7 });
 

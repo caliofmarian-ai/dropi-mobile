@@ -22,6 +22,7 @@ import {
   type TrackingTarget,
 } from "./live-tracking-access";
 import { recordTelemetrySample } from "./operational-trace-service";
+import { canPilotKeepBroadcasting } from "./pilot-operational-verification";
 import { traceChannelForTarget } from "../shared/operational-trace-policy";
 
 interface PositionUpdate {
@@ -316,9 +317,15 @@ export function initLiveTracking(): WebSocketServer {
           }
         }
         if (authorization.target === "order" && authorization.pilotId !== null) {
-          const currentVehicle = await loadMarketplacePilotVehicle(authorization.resourceId, authorization.pilotId)
-            .catch(() => null);
+          const [currentVehicle, eligible] = await Promise.all([
+            loadMarketplacePilotVehicle(authorization.resourceId, authorization.pilotId).catch(() => null),
+            canPilotKeepBroadcasting(authorization.pilotId),
+          ]);
           if (ws.readyState !== WebSocket.OPEN) return;
+          if (!eligible) {
+            closeWithPolicyError(ws, "FORBIDDEN", "Live broadcasting requires an eligible delivery partner with current licence verification.");
+            return;
+          }
           if (!currentVehicle || currentVehicle !== authorization.marketplaceVehicleType) {
             closeWithPolicyError(
               ws,
