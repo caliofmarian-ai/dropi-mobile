@@ -52,6 +52,10 @@ function readB2bMissionTransport(recordedDeliveryMode: (typeof b2bDeliveries.$in
   };
 }
 
+function b2bStoreLabel(storeId: number, storeName: string | null) {
+  return storeName?.trim() || `Store #${storeId}`;
+}
+
 function toB2bPilotMission(row: typeof b2bDeliveries.$inferSelect & { storeName: string | null }) {
   const status = row.status === "pending"
     ? "available"
@@ -65,7 +69,7 @@ function toB2bPilotMission(row: typeof b2bDeliveries.$inferSelect & { storeName:
     packageWeight: row.packageWeight ? row.packageWeight / 1000 : 0,
     distance: 0,
     estimatedTime: 0,
-    merchantName: row.storeName?.trim() || `Store #${row.storeId}`,
+    merchantName: b2bStoreLabel(row.storeId, row.storeName),
     status,
     recordedDeliveryStatus: row.status,
     ...readB2bMissionTransport(row.deliveryMode),
@@ -693,8 +697,9 @@ export const operationsRouter = router({
 
       // Installed Android clients label every row in this feed as Completed.
       const rows = await db
-        .select()
+        .select({ ...getTableColumns(b2bDeliveries), storeName: stores.name })
         .from(b2bDeliveries)
+        .leftJoin(stores, eq(b2bDeliveries.storeId, stores.id))
         .where(and(eq(b2bDeliveries.assignedPilotId, user.id), eq(b2bDeliveries.status, "delivered"), beforeCursor))
         .orderBy(desc(recordedAt), desc(b2bDeliveries.id))
         .limit(pageSize + 1);
@@ -706,10 +711,6 @@ export const operationsRouter = router({
       const nextCursor = rows.length > pageSize
         ? { recordedAt: last.actualDeliveryAt ?? last.updatedAt, id: last.id }
         : undefined;
-      const storeIds = [...new Set(missionRows.map((row) => row.storeId))];
-      const storeRows = await db.select().from(stores).where(inArray(stores.id, storeIds));
-      const storeNameById = new Map(storeRows.map((store) => [store.id, store.name]));
-
       return {
         ...(nextCursor ? { nextCursor } : {}),
         missions: missionRows.map((row) => {
@@ -718,7 +719,7 @@ export const operationsRouter = router({
             ? row.actualDeliveryAt.getTime() - row.actualPickupAt.getTime() : 0;
           return {
             id: row.id,
-            merchantName: storeNameById.get(row.storeId) || `Store #${row.storeId}`,
+            merchantName: b2bStoreLabel(row.storeId, row.storeName),
             pickupZone: row.pickupAddress,
             deliveryZone: row.deliveryAddress,
             recordedDeliveryMode,

@@ -2078,7 +2078,8 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
       createdAt: early, ...scenario,
     })),
   ).$returningId();
-  const history = await courier.api.operations.myPilotMissionHistory.query({ viewerId: courier.id });
+  const missionHistory = () => courier.api.operations.myPilotMissionHistory.query({ viewerId: courier.id });
+  const history = await missionHistory();
   await expect(courier.api.operations.myPilotMissionHistory.query()).resolves.toEqual(history);
   await expect(courier.api.operations.myPilotMissionHistory.query({ viewerId: owner.id }))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
@@ -2089,6 +2090,19 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     { id: mission.id, status: "delivered", date: actualDeliveryAt.toISOString(), completedAt: actualDeliveryAt.toISOString(), time: "90 min" },
     { id: legacyDelivered.id, status: "delivered", date: newer.toISOString(), completedAt: null, time: "—" },
   ]);
+  expect(history.missions.map(({ merchantName }) => merchantName)).toEqual(Array(3).fill("Synthetic B2B store"));
+  try {
+    await db.update(stores).set({ name: "  Renamed synthetic history store  " }).where(eq(stores.id, store.id));
+    const renamed = await missionHistory();
+    expect(renamed.missions).toEqual(history.missions.map((row) => ({
+      ...row, merchantName: "Renamed synthetic history store",
+    })));
+    await db.update(stores).set({ name: " " }).where(eq(stores.id, store.id));
+    const unnamed = await missionHistory();
+    expect(unnamed.missions).toEqual(history.missions.map((row) => ({ ...row, merchantName: `Store #${store.id}` })));
+  } finally {
+    await db.update(stores).set({ name: "Synthetic B2B store" }).where(eq(stores.id, store.id));
+  }
   const readPortfolio = () => owner.api.store.portfolioSummary.query({ viewerId: owner.id });
   const baselinePortfolio = await readPortfolio();
   expect(baselinePortfolio?.completedOrderTotals.byCurrency).toEqual([{ totalCurrency: "RON", totalAmount: 17.5 }]);

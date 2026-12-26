@@ -103,6 +103,7 @@ describe("Courier completed mission history", () => {
     const rows = Array.from({ length: 101 }, (_, index) => ({
       id: 101 - index,
       storeId: 7,
+      storeName: index === 1 ? " " : index === 100 ? null : "  Synthetic store  ",
       status: "delivered",
       pickupAddress: "Synthetic pickup",
       deliveryAddress: "Synthetic destination",
@@ -115,24 +116,27 @@ describe("Courier completed mission history", () => {
       .mockResolvedValueOnce(rows.slice(100));
     const orderBy = vi.fn((_date: SQL, _id: SQL) => ({ limit }));
     const where = vi.fn((_scope: SQL) => ({ orderBy }));
-    getDb.mockResolvedValue({
-      select: () => ({ from: (table: typeof b2bDeliveries | typeof stores) =>
-        table === b2bDeliveries ? { where } : { where: async () => [{ id: 7, name: "Synthetic store" }] },
-      }),
-    });
+    const leftJoin = vi.fn((_table: typeof stores, _condition: SQL) => ({ where }));
+    const select = vi.fn(() => ({ from: () => ({ leftJoin }) }));
+    getDb.mockResolvedValue({ select });
 
     const api = caller(21, "delivery_partner");
     const first = await api.myPilotMissionHistory({ viewerId: 21 });
     expect(first.missions).toHaveLength(100);
     expect(first.missions[0]).toMatchObject({ id: 101, merchantName: "Synthetic store" });
+    expect(first.missions[1]).toMatchObject({ id: 100, merchantName: "Store #7" });
     expect(first.missions[99]).toMatchObject({ id: 2, completedAt: null, date: recordedAt.toISOString() });
     expect(first.nextCursor).toEqual({ recordedAt, id: 2 });
     const second = await api.myPilotMissionHistory({ viewerId: 21, cursor: first.nextCursor });
-    expect(second.missions.map((row) => row.id)).toEqual([1]);
+    expect(second.missions).toEqual([expect.objectContaining({ id: 1, merchantName: "Store #7" })]);
     expect(second.nextCursor).toBeUndefined();
     expect(limit.mock.calls).toEqual([[101], [101]]);
 
     const dialect = new MySqlDialect();
+    expect(select).toHaveBeenCalledTimes(2);
+    expect(leftJoin).toHaveBeenCalledTimes(2);
+    expect(leftJoin.mock.calls[0][0]).toBe(stores);
+    expect(dialect.sqlToQuery(leftJoin.mock.calls[0][1]).sql).toBe("`b2bDeliveries`.`storeId` = `stores`.`id`");
     const scope = dialect.sqlToQuery(where.mock.calls[1][0]);
     expect(scope.sql).toContain("`b2bDeliveries`.`assignedPilotId` = ? and `b2bDeliveries`.`status` = ?");
     expect(scope.sql).toContain("coalesce(`b2bDeliveries`.`actualDeliveryAt`, `b2bDeliveries`.`updatedAt`) < ?");
