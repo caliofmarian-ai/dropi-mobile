@@ -160,6 +160,16 @@ function savedAddressForClient(row: SavedAddressSnapshot & { id: string }) {
   return { ...row, location: privateParcelLocationSchema.safeParse(row.location).data ?? null };
 }
 
+async function readSavedAddresses(
+  database: Pick<NonNullable<Awaited<ReturnType<typeof db.getDb>>>, "select">,
+  ownerId: number,
+) {
+  const addresses = await database.select(savedAddressFields).from(savedAccountAddresses)
+    .where(eq(savedAccountAddresses.ownerId, ownerId))
+    .orderBy(savedAccountAddresses.label, savedAccountAddresses.id);
+  return addresses.map(savedAddressForClient);
+}
+
 function requirePersonalCurrencySettings(ctx: TrpcContext, expectedUserId: number) {
   const { user, session } = ctx;
   if (!user || user.id !== expectedUserId || user.isAIAgent ||
@@ -772,9 +782,7 @@ export const dropiAuthRouter = router({
     const ownerId = requireSavedAddressOwner(ctx, input.expectedUserId);
     const database = await db.getDb();
     if (!database) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Saved addresses are unavailable." });
-    const addresses = await database.select(savedAddressFields).from(savedAccountAddresses)
-      .where(eq(savedAccountAddresses.ownerId, ownerId)).orderBy(savedAccountAddresses.label);
-    return addresses.map(savedAddressForClient);
+    return readSavedAddresses(database, ownerId);
   }),
 
   changeSavedAddress: protectedProcedure.input(preferenceScope.and(addressChangeSchema)).mutation(async ({ input, ctx }) => {
@@ -796,9 +804,7 @@ export const dropiAuthRouter = router({
         }
         await tx.delete(savedAccountAddresses).where(selected);
       } else {
-        const rows = await tx.select(savedAddressFields).from(savedAccountAddresses)
-          .where(owned).orderBy(savedAccountAddresses.label);
-        const addresses = rows.map(savedAddressForClient);
+        const addresses = await readSavedAddresses(tx, ownerId);
         const original = addresses.find(({ id }) => id === input.id);
         // A retry derives the requested point from the same address the user edited.
         const previous = input.expectedAddress ?? original;
@@ -817,7 +823,7 @@ export const dropiAuthRouter = router({
         const duplicate = addresses.find(({ label, id }) => id !== input.id && label.toLowerCase() === input.label.toLowerCase());
         if (duplicate) {
           if (!input.id && sameSavedAddressSnapshot(duplicate, desired)) {
-            return addresses.sort((a, b) => a.label.localeCompare(b.label));
+            return addresses;
           }
           throw new TRPCError({ code: "CONFLICT", message: "Use a different label for this address." });
         }
@@ -837,8 +843,7 @@ export const dropiAuthRouter = router({
           });
         }
       }
-      const addresses = await tx.select(savedAddressFields).from(savedAccountAddresses).where(owned).orderBy(savedAccountAddresses.label);
-      return addresses.map(savedAddressForClient);
+      return readSavedAddresses(tx, ownerId);
     });
   }),
 

@@ -3096,10 +3096,40 @@ it("keeps account profiles consistent in the directory and when switching sessio
   expect(JSON.parse((await direct.privacy.subjectExport.query()).content).savedAddresses)
     .toEqual([{ label: movedAddress.label, address: updatedAddress, location }]);
   const saveWithoutPoint = { ...saveAddress, label: "Alternate" };
-  const withoutPoint = await direct.dropiAuth.changeSavedAddress.mutate(saveWithoutPoint);
+  const lostSaveReply = client(freshLogin.token, async (input, init) => {
+    const response = await fetch(input, init);
+    expect(response.status).toBe(200);
+    await response.arrayBuffer();
+    throw new Error("Synthetic saved address creation response interrupted");
+  });
+  await expect(lostSaveReply.dropiAuth.changeSavedAddress.mutate(saveWithoutPoint))
+    .rejects.toThrow("Synthetic saved address creation response interrupted");
+  const accentedDraft = { ...saveAddress, label: "Álternate", address: "Synthetic lane 11" };
+  const afterAccentedSave = await direct.dropiAuth.changeSavedAddress.mutate(accentedDraft);
+  const accentedAddress = afterAccentedSave.find(({ label }) => label === accentedDraft.label);
+  expect(afterAccentedSave).toHaveLength(3);
+  expect(accentedAddress).toBeDefined();
+  const prepareAddressSelect = MySqlSelectBase.prototype.prepare;
+  const listOrderClauses: string[] = [];
+  const inspectAddressOrder = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
+    const sql = this.toSQL().sql;
+    if (sql.includes(" from `savedAccountAddresses` where") && sql.includes(" order by ")) {
+      listOrderClauses.push(sql.split(" order by ")[1]);
+    }
+    return Reflect.apply(prepareAddressSelect, this, []);
+  });
+  try {
+    await expect(direct.dropiAuth.savedAddresses.query(targetScope)).resolves.toEqual(afterAccentedSave);
+    await expect(direct.dropiAuth.changeSavedAddress.mutate(saveWithoutPoint)).resolves.toEqual(afterAccentedSave);
+    expect(listOrderClauses).toEqual(Array(2).fill("`savedAccountAddresses`.`label`, `savedAccountAddresses`.`id`"));
+  } finally {
+    inspectAddressOrder.mockRestore();
+  }
+  const withoutPoint = await direct.dropiAuth.changeSavedAddress.mutate({
+    ...targetScope, action: "remove", id: accentedAddress!.id, expectedAddress: accentedAddress!,
+  });
   const [removable] = withoutPoint.filter(({ label }) => label === "Alternate");
   expect(removable.location).toBeNull();
-  await expect(direct.dropiAuth.changeSavedAddress.mutate(saveWithoutPoint)).resolves.toEqual(withoutPoint);
   const removeAddress = { ...targetScope, action: "remove", id: removable.id, expectedAddress: removable } as const;
   const lostRemovalReply = client(freshLogin.token, async (input, init) => {
     const response = await fetch(input, init);

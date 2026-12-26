@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Keep saved addresses in place after a save retry (#362)
+
+In **Profile → Saved addresses** and the saved-address picker in **Shop → P2P → Private parcel**, a refresh and an unchanged save retry use the same list order. The server orders by the saved label and uses the address ID when labels compare equally in the database. An exact retry after an interrupted save confirms the existing entry in that order. The isolated HTTP/MySQL fixture compares the refresh and retry with an accented label in the book. The retained Android APK displays the server order. Physical acceptance remains pending under #362.
+
 ## 2026-12-26 — Keep the latest Marketplace evidence stable within the same second (#103)
 
 In customer **Order details → Latest verified position**, when saved samples share a timestamp, the latest saved sample at that timestamp is shown consistently. The existing operational trace sorts each evidence list by recorded time and uses the persisted record ID to break ties. A late write with an older timestamp stays earlier in the list. This also keeps same-time proof, custody and attestation rows in a stable order. Isolated HTTP/MySQL verifies two tied samples and a late older sample in the existing completed-order scenario. The retained Android APK already renders the last sample. Physical acceptance remains pending under #103.
