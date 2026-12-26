@@ -3312,6 +3312,24 @@ it("keeps account profiles consistent in the directory and when switching sessio
   });
   expect(historyAfterInterruptedReply).toHaveLength(1);
   const [recordedParcel] = historyAfterInterruptedReply;
+  const parcelHistoryInput = { viewerId: customer.id, includeLocations: true };
+  await expect(staleCaller.p2p.myPrivateParcels(parcelHistoryInput)).resolves.toEqual(historyAfterInterruptedReply);
+  const currentOwner = eq(users.id, customer.id);
+  try {
+    await store.update(users).set({ isAIAgent: true }).where(currentOwner);
+    await expect(staleCaller.p2p.myPrivateParcels(parcelHistoryInput)).resolves.toEqual([
+      { ...recordedParcel, pickupLocation: null, deliveryLocation: null },
+    ]);
+    await store.update(users).set({ isAIAgent: false, dropiRole: "merchant" }).where(currentOwner);
+    await expect(staleCaller.p2p.myPrivateParcels(parcelHistoryInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await store.update(users).set({ dropiRole: "customer", channel: "C2" }).where(currentOwner);
+    await expect(staleCaller.p2p.myPrivateParcels(parcelHistoryInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await store.update(users).set({ channel: "C1", isActive: false }).where(currentOwner);
+    await expect(staleCaller.p2p.myPrivateParcels(parcelHistoryInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  } finally {
+    await store.update(users).set({ isAIAgent: false, dropiRole: "customer", channel: "C1", isActive: true }).where(currentOwner);
+  }
+  await expect(staleCaller.p2p.myPrivateParcels(parcelHistoryInput)).resolves.toEqual(historyAfterInterruptedReply);
   expect(await readParcelReceipt()).toEqual({
     requestId: recordedParcel.id, requestUid: recordedParcel.requestUid, status: "initiated",
   });

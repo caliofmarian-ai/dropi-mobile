@@ -45,19 +45,22 @@ describe("Private parcel history", () => {
   });
 
   it("queries by the authenticated owner for both keyed and legacy reads", async () => {
-    const orderBy = vi.fn(async (_date: SQL, _id: SQL) => []);
+    const orderBy = vi.fn(async (_date: SQL, _id: SQL) => [{ parcel: null, isAIAgent: false }]);
     const where = vi.fn((_condition: SQL) => ({ orderBy }));
-    db.getDb.mockResolvedValue({ select: () => ({ from: () => ({ where }) }) });
+    const leftJoin = vi.fn((_table: unknown, _condition: SQL) => ({ where }));
+    db.getDb.mockResolvedValue({ select: () => ({ from: () => ({ leftJoin }) }) });
 
     await expect(customer(11).myPrivateParcels({ viewerId: 11 })).resolves.toEqual([]);
     await expect(customer(12).myPrivateParcels({ viewerId: 12 })).resolves.toEqual([]);
     await expect(customer(11).myPrivateParcels()).resolves.toEqual([]);
     expect(where.mock.calls.map(([condition]) => new MySqlDialect().sqlToQuery(condition))).toEqual(
       [11, 12, 11].map((id) => expect.objectContaining({
-        sql: expect.stringContaining("`ownerId` = ?"),
-        params: [id],
+        sql: "(`users`.`id` = ? and `users`.`isActive` = ? and `users`.`channel` = ? and `users`.`dropiRole` = ?)",
+        params: [id, true, "C1", "customer"],
       })),
     );
+    expect(leftJoin.mock.calls.map(([, condition]) => new MySqlDialect().sqlToQuery(condition).sql))
+      .toEqual(Array(3).fill("`p2pParcelRequests`.`ownerId` = `users`.`id`"));
     expect(orderBy.mock.calls.map((columns) => columns.map((column) => new MySqlDialect().sqlToQuery(column).sql)))
       .toEqual(Array.from({ length: 3 }, () => ["`p2pParcelRequests`.`createdAt` desc", "`p2pParcelRequests`.`id` desc"]));
   });

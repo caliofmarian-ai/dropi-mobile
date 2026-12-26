@@ -686,7 +686,8 @@ test("private parcel addresses are disclosed only in the owner's parcel history"
   const discovery = router.split("publicCommunityOffers:")[1].split("createPrivateParcel:")[0];
 
   assert.match(history, /protectedProcedure\s*\.input\(z.object\(\{ viewerId:[\s\S]*?\.optional\(\)\)\s*\.query/);
-  assert.match(history, /eq\(p2pParcelRequests.ownerId, actor.id\)/);
+  assert.match(history, /eq\(p2pParcelRequests.ownerId, users.id\)/);
+  assert.match(history, /\.where\(currentP2pAccount\(actor.id\)\)/);
   assert.doesNotMatch(discovery, /pickupAddress|deliveryAddress|pickupLocation|deliveryLocation|p2pParcelRequests/);
   assert.match(screen, /filter\(\(parcel\) => parcel.ownerId === user\?\.id\)/);
   assert.match(screen, /expanded && \([\s\S]*?\{parcel.pickupAddress\}[\s\S]*?\{parcel.deliveryAddress\}/);

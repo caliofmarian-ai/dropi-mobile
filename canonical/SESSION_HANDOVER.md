@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Check the current account when reading private parcel history (#362)
+
+In **Shop → P2P → My private parcels**, the server checks current active C1 customer eligibility in the same read as the parcels. GPS points require the personal session and a current human account. Eligible legacy and delegated reads retain the existing history without GPS points. The existing Android screen shows an unavailable state if access is lost. The isolated MySQL scenario checks an older session after a role, channel, active status or human-account change, and verifies that restoration returns the same saved history. Physical acceptance remains pending.
+
 ## 2026-12-26 — Check the current seller when reading Community Offer history (#364)
 
 In **Shop → P2P → My community offers**, the server checks the current account and its offers in the same read. When the account is inactive or its role or channel changes, Android can show the existing history-unavailable message. An eligible account with no offers still sees an empty history. The isolated MySQL scenario covers empty history, three eligibility changes with an older session snapshot, and restoration of the same ordered history. The retained Android APK supports the response. Physical acceptance remains pending.
