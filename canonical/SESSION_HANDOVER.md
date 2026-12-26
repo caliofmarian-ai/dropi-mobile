@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Check the current account before confirming a private parcel (#362)
+
+In **Shop → P2P → Private parcel → Check parcel submission**, the receipt read uses the current active personal C1 customer. The existing account lock also rechecks personal eligibility before accepting a referenced retry or a parcel with a GPS point. An eligible customer can recover the same reference after a lost response. Isolated MySQL covers an account change after admission, denial of lookup and writes, and recovery after restoring eligibility with one original parcel and audit. The retained Android APK supports the response. Physical acceptance remains pending.
+
 ## 2026-12-26 — Check the current seller before recovering a Community Offer (#364)
 
 In **Shop → P2P → My community offers → Check previous submission**, the receipt read and submission retry verify that the account is still an active personal C1 customer. The server checks eligibility again under the existing account lock before writing a referenced listing. A denied recovery returns no saved reference. An eligible seller can still recover the original price, currency and status after the offer closes. Isolated MySQL covers a changed account, a denied recovery and a successful retry after personal access is restored. The retained Android APK displays the result. Physical acceptance remains pending.

@@ -3320,6 +3320,22 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(client().p2p.myPrivateParcelReceipt.query(parcelReceiptInput))
     .rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
+  await store.update(users).set({ isAIAgent: true }).where(eq(users.id, customer.id));
+  try {
+    await expect(staleCaller.p2p.myPrivateParcelReceipt(parcelReceiptInput))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(staleCaller.p2p.createPrivateParcelWithReference(parcelAttempt))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(staleCaller.p2p.createPrivateParcelWithReference({ ...parcelAttempt, attemptId: randomUUID() }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(staleCaller.p2p.createPrivateParcel(parcel))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+  } finally {
+    await store.update(users).set({ isAIAgent: false }).where(eq(users.id, customer.id));
+  }
+  await expect(readParcelReceipt()).resolves.toEqual({
+    requestId: recordedParcel.id, requestUid: recordedParcel.requestUid, status: "initiated",
+  });
   const [saved, concurrentReceipt] = await Promise.all([submitParcel(), submitParcel()]);
   expect(saved).toEqual({ requestId: recordedParcel.id, requestUid: recordedParcel.requestUid, status: "initiated" });
   expect(concurrentReceipt).toEqual(saved);
