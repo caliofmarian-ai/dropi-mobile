@@ -12,15 +12,12 @@ import {
 } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { getApiBaseUrl } from "@/constants/oauth";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useDropiAuth } from "@/lib/auth-context";
 import { ImageCropper } from "./image-cropper";
 
-const TOKEN_KEY = "@dropi_token";
-
-async function apiCall(path: string, input: any) {
+async function apiCall(path: string, input: any, token: string | null) {
   const base = getApiBaseUrl();
   const url = `${base}/api/trpc/${path}`;
-  const token = await AsyncStorage.getItem(TOKEN_KEY);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
@@ -38,7 +35,6 @@ async function apiCall(path: string, input: any) {
 interface ProfilePhotoModalProps {
   visible: boolean;
   onClose: () => void;
-  onPhotoUploaded: (url: string) => void;
   currentPhotoUrl?: string | null;
 }
 
@@ -47,10 +43,10 @@ type ModalStep = "select" | "crop" | "uploading";
 export function ProfilePhotoModal({
   visible,
   onClose,
-  onPhotoUploaded,
   currentPhotoUrl,
 }: ProfilePhotoModalProps) {
   const colors = useColors();
+  const { token, isCurrentSession, recordProfilePhoto } = useDropiAuth();
   const [step, setStep] = useState<ModalStep>("select");
   const [rawImageUri, setRawImageUri] = useState<string | null>(null);
   const [croppedImage, setCroppedImage] = useState<{
@@ -171,14 +167,15 @@ export function ProfilePhotoModal({
         });
       }
 
+      if (!isCurrentSession(token)) throw new Error("Sign in to update your profile photo.");
       const result = await apiCall("dropiAuth.uploadProfilePhoto", {
         fileBase64: base64,
         contentType: croppedImage.type,
         fileName: croppedImage.name,
-      });
+      }, token);
 
-      if (result.success && result.url) {
-        onPhotoUploaded(result.url);
+      if (!result?.success || !result.url) throw new Error("The new photo could not be confirmed.");
+      if (await recordProfilePhoto(result.url, token)) {
         Alert.alert("Success", "Profile photo updated!");
         handleClose();
       }
@@ -191,18 +188,25 @@ export function ProfilePhotoModal({
   };
 
   const handleRemovePhoto = async () => {
-    Alert.alert("Remove Photo", "Are you sure you want to remove your profile photo?", [
+    Alert.alert("Remove Photo", "Remove this photo from your profile?", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Remove",
         style: "destructive",
         onPress: async () => {
+          setUploading(true);
           try {
-            await apiCall("dropiAuth.updateProfile", { profilePhotoUrl: "" });
-            onPhotoUploaded("");
-            handleClose();
+            if (!isCurrentSession(token)) throw new Error("Sign in to remove your profile photo.");
+            const profile = await apiCall("dropiAuth.updateProfile", { profilePhotoUrl: "" }, token);
+            const profilePhotoUrl = profile?.profilePhotoUrl;
+            if (profilePhotoUrl !== null && profilePhotoUrl !== "") {
+              throw new Error("Photo removal could not be confirmed.");
+            }
+            if (await recordProfilePhoto(null, token)) handleClose();
           } catch (err: any) {
             Alert.alert("Error", err.message || "Failed to remove photo");
+          } finally {
+            setUploading(false);
           }
         },
       },
@@ -323,8 +327,10 @@ export function ProfilePhotoModal({
 
                 {/* Remove photo (shown when user has existing photo and no new crop) */}
                 {currentPhotoUrl && !croppedImage && (
-                  <TouchableOpacity onPress={handleRemovePhoto} className="py-3 items-center">
-                    <Text className="text-error text-sm font-medium">Remove Current Photo</Text>
+                  <TouchableOpacity onPress={handleRemovePhoto} disabled={uploading} className="py-3 items-center">
+                    <Text className="text-error text-sm font-medium">
+                      {uploading ? "Removing photo…" : "Remove Current Photo"}
+                    </Text>
                   </TouchableOpacity>
                 )}
               </View>

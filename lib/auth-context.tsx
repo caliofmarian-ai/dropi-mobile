@@ -25,6 +25,7 @@ interface AuthContextType {
   recordVerificationEmailDelivery: (expectedToken: string | null, sent: boolean | undefined) => void;
   isCurrentSession: (expectedToken: string | null) => boolean;
   markEmailVerified: (userId: number, expectedToken: string | null) => void;
+  recordProfilePhoto: (profilePhotoUrl: string | null, expectedToken: string | null) => Promise<boolean>;
   switchRole: (role: DropiRole, channel: Channel) => Promise<void>;
   enterDemoMode: (email: string) => Promise<void>;
   enterPhantomSession: (targetUserId: number) => Promise<AuthActionResult>;
@@ -139,6 +140,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!isCurrentSession(expectedToken)) return;
     setUser((current) => current?.id === userId && !current.emailVerified
       ? { ...current, emailVerified: true } : current);
+  }, [isCurrentSession]);
+
+  const recordProfilePhoto = useCallback(async (profilePhotoUrl: string | null, expectedToken: string | null) => {
+    if (!isCurrentSession(expectedToken)) return false;
+    setUser((current) => current && isCurrentSession(expectedToken) ? { ...current, profilePhotoUrl } : current);
+    await AsyncStorage.mergeItem(STORAGE_KEY, JSON.stringify({ profilePhotoUrl }));
+    return isCurrentSession(expectedToken);
   }, [isCurrentSession]);
 
   const applyAuthenticatedSession = useCallback(async (
@@ -396,6 +404,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       verificationEmailSent,
       recordVerificationEmailDelivery,
       markEmailVerified,
+      recordProfilePhoto,
       switchRole,
       enterDemoMode,
       enterPhantomSession,
