@@ -195,18 +195,10 @@ export const operationsRouter = router({
     .input(orderReadViewer.optional())
     .query(async ({ ctx, input }) => {
       assertOrderReadViewer(input?.viewerId, ctx.user!.id);
-      const user = ctx.user as any;
-      const rows = await listReadyMarketplaceOrders(user);
-      if (rows.length === 0) return { orders: [] };
-
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace missions unavailable" });
-      const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
-      const merchantNames = await readMarketplacePartyNames(db, merchantIds);
-
+      const rows = await listReadyMarketplaceOrders(ctx.user!);
       return {
         orders: rows.map((row) => toMarketplacePilotCard(
-          row, merchantNames.get(row.merchantId) ?? `Merchant #${row.merchantId}`, readCourierTransport(row),
+          row, row.merchantName?.trim() || `Merchant #${row.merchantId}`, readCourierTransport(row),
         )),
       };
     }),

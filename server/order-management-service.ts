@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   auditLogs,
   orders,
@@ -676,7 +676,10 @@ export async function listReadyMarketplaceOrders(actor: MarketplaceOrderActor) {
   ];
   if (actor.zone) filters.push(eq(orders.zone, actor.zone));
 
-  const rows = await db.select().from(orders).where(and(...filters))
+  const rows = await db.select({ ...getTableColumns(orders), merchantName: users.name })
+    .from(orders)
+    .leftJoin(users, eq(orders.merchantId, users.id))
+    .where(and(...filters))
     .orderBy(desc(orders.createdAt), desc(orders.id)).limit(100);
   return rows.filter((row) => canActorSeeOwnerQaMission(row.items, actor.id));
 }

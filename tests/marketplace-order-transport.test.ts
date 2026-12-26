@@ -316,16 +316,42 @@ describe("Marketplace order transport authority", () => {
     getDb.mockResolvedValue(null);
     await expect(api.availableMarketplaceOrders(viewer)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
 
-    useOrder(null);
+    const orderBy = () => ({ limit: async () => [] });
+    const leftJoin = () => ({ where: () => ({ orderBy }) });
+    getDb.mockResolvedValue({ select: () => ({ from: () => ({ leftJoin }) }) });
     await expect(api.availableMarketplaceOrders(viewer)).resolves.toEqual({ orders: [] });
+  });
 
-    useOrder("ready");
-    const readyDb = await getDb();
-    getDb.mockResolvedValueOnce(readyDb).mockResolvedValueOnce(null);
-    await expect(api.availableMarketplaceOrders(viewer)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
-    await expect(api.availableMarketplaceOrders(viewer)).resolves.toMatchObject({
-      orders: [{ id: 7, merchantName: "Test merchant" }],
-    });
+  it("reads READY mission cards and their merchant labels in one statement", async () => {
+    const assignedOrder = { id: 7, orderUid: "ORDER-7", status: "ready", merchantId: 12, pilotId: 21, items: null };
+    const openOrder = { ...assignedOrder, id: 6, orderUid: "ORDER-6", merchantId: 14, pilotId: null };
+    const limit = vi.fn(async (_count: number) => [
+      { ...assignedOrder, merchantName: " Test merchant " },
+      { ...openOrder, merchantName: null },
+    ]);
+    const orderBy = vi.fn((_timestamp: SQL, _id: SQL) => ({ limit }));
+    const where = vi.fn((_condition: SQL) => ({ orderBy }));
+    const leftJoin = vi.fn((_table: typeof users, _condition: SQL) => ({ where }));
+    const select = vi.fn(() => ({ from: () => ({ leftJoin }) }));
+    getDb.mockClear().mockResolvedValueOnce({ select }).mockResolvedValue(null);
+
+    await expect(caller(21, "delivery_partner").availableMarketplaceOrders({ viewerId: 21 }))
+      .resolves.toMatchObject({ orders: [
+        { id: 7, merchantName: "Test merchant", vehicleType: null },
+        { id: 6, merchantName: "Merchant #14", vehicleType: null },
+      ] });
+
+    const dialect = new MySqlDialect();
+    expect(getDb).toHaveBeenCalledTimes(1);
+    expect(select).toHaveBeenCalledTimes(1);
+    expect(leftJoin.mock.calls[0][0]).toBe(users);
+    expect(dialect.sqlToQuery(leftJoin.mock.calls[0][1]).sql).toBe("`orders`.`merchantId` = `users`.`id`");
+    const filter = dialect.sqlToQuery(where.mock.calls[0][0]);
+    expect(filter.params).toEqual(["ready", 21]);
+    expect(filter.sql).toContain("(`orders`.`pilotId` is null or `orders`.`pilotId` = ?)");
+    expect(orderBy.mock.calls[0].map((column) => dialect.sqlToQuery(column).sql))
+      .toEqual(["`orders`.`createdAt` desc", "`orders`.`id` desc"]);
+    expect(limit).toHaveBeenCalledWith(100);
   });
 
   it("keeps Mission Radar counts, empty states and retries tied to each feed", () => {
