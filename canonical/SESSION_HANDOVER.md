@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Read the latest personal display currency (#362)
+
+In **Profile → Display currency**, reloading shows the preference currently saved for the active personal account. A session admitted before account eligibility changes cannot read or change the preference after access is lost. After eligibility is restored, the last saved value is available again. Isolated MySQL covers an older session snapshot, denied read and save, and successful readback and save after restoration. The retained Android APK supports the response. Physical acceptance and reference FX remain open.
+
 ## 2026-12-26 — Check the current account when reading saved addresses (#362)
 
 In **Profile → Saved addresses** and the saved-address picker in **Shop → P2P → Private parcel**, the server checks the current active personal account in the same read as its addresses. If account access changes after the request begins, the existing unavailable state appears without returning private addresses or GPS points. An eligible empty book still returns an empty list. Isolated MySQL covers an account change, restored access, and stable ordering after a save retry. The retained Android APK supports the response. Physical acceptance remains pending.
