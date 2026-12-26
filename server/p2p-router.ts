@@ -174,6 +174,15 @@ function currentPersonalP2pAccount(ownerId: number) {
   return and(currentP2pAccount(ownerId), eq(users.isAIAgent, false));
 }
 
+function currentCommunityOfferReviewer(reviewerId: number) {
+  // Match the system administrator node and platform owner override in adminProcedure.
+  return and(
+    eq(users.id, reviewerId),
+    eq(users.isActive, true),
+    or(eq(users.role, "admin"), and(eq(users.dropiRole, "system_administrator"), eq(users.channel, "ADMIN"))),
+  );
+}
+
 function requireCommunityOfferAttempt(ctx: TrpcContext, viewerId: number, attemptId: string) {
   requirePersonalP2pSubmissionViewer(ctx, viewerId);
   return createHash("sha256").update(`dropi:community-offer:v1:${viewerId}:${attemptId}`).digest("hex");
@@ -774,14 +783,9 @@ export const p2pRouter = router({
       }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Moderation queue unavailable" });
-      // Match the system administrator node and platform owner override in adminProcedure.
       const rows = await db.select({ offer: getTableColumns(p2pCommunityListings) }).from(users)
         .leftJoin(p2pCommunityListings, eq(p2pCommunityListings.status, "pending_review"))
-        .where(and(
-          eq(users.id, reviewerId),
-          eq(users.isActive, true),
-          or(eq(users.role, "admin"), and(eq(users.dropiRole, "system_administrator"), eq(users.channel, "ADMIN"))),
-        ))
+        .where(currentCommunityOfferReviewer(reviewerId))
         .orderBy(
           sql`CASE WHEN ${p2pCommunityListings.expiresAt} > CURRENT_TIMESTAMP THEN 0 ELSE 1 END`,
           p2pCommunityListings.createdAt,
@@ -801,14 +805,17 @@ export const p2pRouter = router({
       }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Approval confirmation is unavailable." });
-      const [approval] = await db.select({ approvedAt: p2pCommunityListings.moderatedAt }).from(p2pCommunityListings)
-        .where(and(
+      const [approval] = await db.select({ approvedAt: p2pCommunityListings.moderatedAt }).from(users)
+        .leftJoin(p2pCommunityListings, and(
           eq(p2pCommunityListings.id, input.listingId),
           eq(p2pCommunityListings.status, "approved"),
           eq(p2pCommunityListings.moderatedBy, input.viewerId),
           gt(p2pCommunityListings.expiresAt, new Date()),
-        )).limit(1);
-      return approval?.approvedAt ? { approvedAt: approval.approvedAt } : null;
+        )).where(currentCommunityOfferReviewer(input.viewerId)).limit(1);
+      if (!approval) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Confirming a decision requires current administrator access." });
+      }
+      return approval.approvedAt ? { approvedAt: approval.approvedAt } : null;
     }),
 
   myCommunityOfferRejection: adminProcedure
@@ -822,12 +829,15 @@ export const p2pRouter = router({
       const [rejection] = await db.select({
         rejectedAt: p2pCommunityListings.moderatedAt,
         reason: p2pCommunityListings.moderationNote,
-      }).from(p2pCommunityListings).where(and(
+      }).from(users).leftJoin(p2pCommunityListings, and(
         eq(p2pCommunityListings.id, input.listingId),
         eq(p2pCommunityListings.status, "rejected"),
         eq(p2pCommunityListings.moderatedBy, input.viewerId),
-      )).limit(1);
-      return rejection?.rejectedAt && rejection.reason ? rejection : null;
+      )).where(currentCommunityOfferReviewer(input.viewerId)).limit(1);
+      if (!rejection) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Confirming a decision requires current administrator access." });
+      }
+      return rejection.rejectedAt && rejection.reason ? rejection : null;
     }),
 
   moderateCommunityOffer: adminProcedure
@@ -844,12 +854,15 @@ export const p2pRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const status = input.action === "approve" ? "approved" : "rejected";
-      const reviewerId = Number(ctx.user?.id);
+      const reviewerId = ctx.user!.id;
       const note = (input.action === "reject" ? input.note?.trim() : input.note) || null;
-      const isAIAction = Boolean(ctx.user?.isAIAgent);
-      const userRole = ctx.user?.dropiRole || "customer";
 
       return db.transaction(async (tx) => {
+        const [reviewer] = await tx.select({ dropiRole: users.dropiRole, isAIAgent: users.isAIAgent }).from(users)
+          .where(currentCommunityOfferReviewer(reviewerId)).for("share");
+        if (!reviewer) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Recording a decision requires current administrator access." });
+        }
         const [listing] = await tx.select().from(p2pCommunityListings)
           .where(eq(p2pCommunityListings.id, input.listingId)).for("update");
         if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
@@ -935,14 +948,14 @@ export const p2pRouter = router({
           await tx.insert(auditLogs).values({
             ...buildAuditAttribution("C1", ctx.session),
             userId: reviewerId,
-            userRole,
+            userRole: reviewer.dropiRole,
             action: `p2p.community_offer.${status}`,
             resourceType: "p2p_community_offer",
             resourceId: String(listing.id),
             details: { note, policyVersion: listing.policyVersion || "legacy-missing" },
             severity: input.action === "reject" ? "warning" : "info",
             retentionClass: "operational",
-            isAIAction,
+            isAIAction: reviewer.isAIAgent,
           });
         } catch (cause) {
           throw new TRPCError({

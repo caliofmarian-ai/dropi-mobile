@@ -2,7 +2,7 @@ import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { SQL } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { p2pListingMedia } from "../drizzle/p2p-schema";
-import { auditLogs } from "../drizzle/schema";
+import { auditLogs, users } from "../drizzle/schema";
 import { COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH, MARKETPLACE_MAX_IMAGE_BYTES } from "../shared/marketplace-policy";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
@@ -61,6 +61,7 @@ function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSaf
   const auditValues = vi.fn().mockResolvedValue(undefined);
   const approvalRead = vi.fn(async () => [{ id: row.id }]);
   const listingLock = vi.fn(async (_mode: string) => [row]);
+  const reviewerLock = vi.fn(async (_mode: string) => [{ dropiRole: "system_administrator", isAIAgent: false }]);
   const photoLock = vi.fn(async (_mode: string) => Array.from({ length: photoCount }, () => ({ byteLength, dataBase64 })));
   const photoFilter = vi.fn((_condition: SQL) => ({ for: photoLock }));
   const tx = {
@@ -68,14 +69,15 @@ function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSaf
     insert: vi.fn(() => ({ values: auditValues })),
     select: () => ({
       from: (table: unknown) => ({
-        where: table === p2pListingMedia ? photoFilter : () => ({ for: listingLock, limit: approvalRead }),
+        where: table === p2pListingMedia ? photoFilter
+          : () => ({ for: table === users ? reviewerLock : listingLock, limit: approvalRead }),
       }),
     }),
   };
   dbMock.getDb.mockResolvedValue({
     transaction: (callback: (connection: typeof tx) => unknown) => callback(tx),
   });
-  return Object.assign(where, { set, listingLock, photoFilter, photoLock, auditValues, approvalRead, insert: tx.insert });
+  return Object.assign(where, { set, listingLock, reviewerLock, photoFilter, photoLock, auditValues, approvalRead, insert: tx.insert });
 }
 
 describe("Community Offer moderation consistency", () => {
@@ -235,11 +237,13 @@ describe("Community Offer moderation consistency", () => {
     const rejectedAt = new Date("2026-01-03T11:00:00Z");
     const limit = vi.fn()
       .mockResolvedValueOnce([{ rejectedAt, reason: "Missing item photo" }])
-      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ rejectedAt: null, reason: null }])
       .mockResolvedValueOnce([{ rejectedAt: null, reason: "Missing item photo" }])
-      .mockResolvedValueOnce([{ rejectedAt, reason: null }]);
-    const where = vi.fn((_condition: SQL) => ({ limit }));
-    const db = { select: () => ({ from: () => ({ where }) }), update: vi.fn(), insert: vi.fn() };
+      .mockResolvedValueOnce([{ rejectedAt, reason: null }])
+      .mockResolvedValueOnce([]);
+    const where = () => ({ limit });
+    const leftJoin = vi.fn((_table: unknown, _condition: SQL | undefined) => ({ where }));
+    const db = { select: () => ({ from: () => ({ leftJoin }) }), update: vi.fn(), insert: vi.fn() };
     dbMock.getDb.mockResolvedValue(db);
 
     await expect(moderator(1).myCommunityOfferRejection(input))
@@ -247,16 +251,28 @@ describe("Community Offer moderation consistency", () => {
     await expect(moderator(1).myCommunityOfferRejection(input)).resolves.toBeNull();
     await expect(moderator(1).myCommunityOfferRejection(input)).resolves.toBeNull();
     await expect(moderator(1).myCommunityOfferRejection(input)).resolves.toBeNull();
+    await expect(moderator(1).myCommunityOfferRejection(input)).rejects.toMatchObject({ code: "FORBIDDEN" });
 
-    expect(where).toHaveBeenCalledTimes(4);
-    for (const [condition] of where.mock.calls) {
-      const query = new MySqlDialect().sqlToQuery(condition);
+    expect(leftJoin).toHaveBeenCalledTimes(5);
+    for (const [, condition] of leftJoin.mock.calls) {
+      const query = new MySqlDialect().sqlToQuery(condition!);
       expect(query.sql).toMatch(/`id` = \?[\s\S]*`status` = \?[\s\S]*`moderatedBy` = \?/);
       expect(query.params).toEqual([11, "rejected", 1]);
     }
     expect(db.update).not.toHaveBeenCalled();
     expect(db.insert).not.toHaveBeenCalled();
     expect(dbMock.createAuditLog).not.toHaveBeenCalled();
+  });
+
+  it("checks current administrator access before locking the offer or recording its decision", async () => {
+    const store = mockListingStore();
+    store.reviewerLock.mockResolvedValueOnce([]);
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(store.reviewerLock).toHaveBeenCalledWith("share");
+    expect(store.listingLock).not.toHaveBeenCalled();
+    expect(store).not.toHaveBeenCalled();
+    expect(store.insert).not.toHaveBeenCalled();
   });
 
   it("fails the approval when the final read reports that the listing expired", async () => {
