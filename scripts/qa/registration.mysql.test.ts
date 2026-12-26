@@ -1973,6 +1973,20 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     .query({ viewerId: courier.id })).orders.map(({ id }) => id);
   const expectedReadyRadarIds = [sameSecondReady.id, secondOrderId, earlierReady.id];
   await expect(readyRadarIds()).resolves.toEqual([reservedReady.id, ...expectedReadyRadarIds]);
+  const [{ name: originalRadarMerchant }] = await db.select({ name: users.name }).from(users).where(eq(users.id, owner.id));
+  try {
+    await db.update(users).set({ name: "  Synthetic radar merchant  " }).where(eq(users.id, owner.id));
+    const renamed = await courier.api.operations.availableMarketplaceOrders.query({ viewerId: courier.id });
+    expect(renamed.orders.map(({ id }) => id)).toEqual([reservedReady.id, ...expectedReadyRadarIds]);
+    expect(renamed.orders.every(({ merchantName }) => merchantName === "Synthetic radar merchant")).toBe(true);
+
+    await db.update(users).set({ name: " " }).where(eq(users.id, owner.id));
+    const unnamed = await courier.api.operations.availableMarketplaceOrders.query({ viewerId: courier.id });
+    expect(unnamed.orders).toHaveLength(4);
+    expect(unnamed.orders.every(({ merchantName }) => merchantName === `Merchant #${owner.id}`)).toBe(true);
+  } finally {
+    await db.update(users).set({ name: originalRadarMerchant }).where(eq(users.id, owner.id));
+  }
   await db.update(orders).set({ pilotId: crossChannel.id }).where(eq(orders.id, reservedReady.id));
   await expect(readyRadarIds()).resolves.toEqual(expectedReadyRadarIds);
   await expect(readyRadarIds()).resolves.toEqual(expectedReadyRadarIds);

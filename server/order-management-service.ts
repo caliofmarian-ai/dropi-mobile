@@ -676,7 +676,10 @@ export async function listReadyMarketplaceOrders(actor: MarketplaceOrderActor) {
   ];
   if (actor.zone) filters.push(eq(orders.zone, actor.zone));
 
-  const rows = await db.select().from(orders).where(and(...filters))
+  const rows = await db.select({ order: orders, merchantName: users.name })
+    .from(orders)
+    .leftJoin(users, eq(orders.merchantId, users.id))
+    .where(and(...filters))
     .orderBy(desc(orders.createdAt), desc(orders.id)).limit(100);
-  return rows.filter((row) => canActorSeeOwnerQaMission(row.items, actor.id));
+  return rows.filter(({ order }) => canActorSeeOwnerQaMission(order.items, actor.id));
 }
