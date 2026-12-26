@@ -213,7 +213,7 @@ export async function saveCommunityFoodAcknowledgement(db: Database, user: Buyer
     if (!stillAvailable || listing.expiresAt <= new Date()) {
       throw new TRPCError({ code: "CONFLICT", message: "This offer expired while saving. The acknowledgement was not recorded." });
     }
-    requirePersonalSession(session, buyer.id);
+    requirePersonalSession(session, buyer);
     return receipt({ id: inserted.id, listingId: listing.id, disclosureRevision: disclosure.revision, policyVersion: target.policyVersion, acknowledgedAt });
   });
 }
