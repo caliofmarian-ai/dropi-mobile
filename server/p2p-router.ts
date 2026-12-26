@@ -161,6 +161,16 @@ function requirePersonalP2pSubmissionViewer(ctx: TrpcContext, viewerId: number) 
   }
 }
 
+function currentPersonalP2pAccount(ownerId: number) {
+  return and(
+    eq(users.id, ownerId),
+    eq(users.isActive, true),
+    eq(users.isAIAgent, false),
+    eq(users.channel, "C1"),
+    eq(users.dropiRole, "customer"),
+  );
+}
+
 function requireCommunityOfferAttempt(ctx: TrpcContext, viewerId: number, attemptId: string) {
   requirePersonalP2pSubmissionViewer(ctx, viewerId);
   return createHash("sha256").update(`dropi:community-offer:v1:${viewerId}:${attemptId}`).digest("hex");
@@ -187,13 +197,7 @@ async function findCommunityOfferSubmission(
     // IDs and attempt fingerprints use byte equality across database collations.
     sql`cast(${auditLogs.resourceId} as binary) = cast(${p2pCommunityListings.id} as binary)`,
     eq(p2pCommunityListings.ownerId, users.id),
-  )).where(and(
-    eq(users.id, ownerId),
-    eq(users.isActive, true),
-    eq(users.isAIAgent, false),
-    eq(users.channel, "C1"),
-    eq(users.dropiRole, "customer"),
-  )).orderBy(desc(p2pCommunityListings.id)).limit(1);
+  )).where(currentPersonalP2pAccount(ownerId)).orderBy(desc(p2pCommunityListings.id)).limit(1);
   if (!account) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Submission checks require your own active Channel 1 customer account." });
   }
@@ -390,9 +394,10 @@ async function createPrivateParcel(ctx: TrpcContext, input: z.infer<typeof priva
   if (input.viewerId !== undefined && input.viewerId !== actor.id) {
     throw new TRPCError({ code: "FORBIDDEN", message: "The parcel draft belongs to a different account." });
   }
+  const includesLocations = Boolean(input.pickupLocation || input.deliveryLocation);
   if (attemptId) {
     requirePersonalP2pSubmissionViewer(ctx, actor.id);
-  } else if ((input.pickupLocation || input.deliveryLocation) &&
+  } else if (includesLocations &&
              (input.viewerId !== actor.id || !hasPersonalParcelSession(ctx))) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Parcel locations require your own account session." });
   }
@@ -407,12 +412,16 @@ async function createPrivateParcel(ctx: TrpcContext, input: z.infer<typeof priva
   return db.transaction(async (tx) => {
     const [owner] = await tx.select({
       isActive: users.isActive,
+      isAIAgent: users.isAIAgent,
       dropiRole: users.dropiRole,
       channel: users.channel,
       zone: users.zone,
     }).from(users).where(eq(users.id, actor.id)).for("update");
     if (!owner?.isActive || owner.dropiRole !== "customer" || owner.channel !== "C1") {
       throw new TRPCError({ code: "FORBIDDEN", message: "Private parcels require an active Marketplace customer account." });
+    }
+    if (owner.isAIAgent && (attemptId || includesLocations)) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Private parcel submissions require your own account session." });
     }
     const inOperatingZone = !owner.zone || sameMarketplaceZone(owner.zone, zone);
     // A matching saved draft is a receipt read. The current zone still gates new requests.
@@ -659,15 +668,20 @@ export const p2pRouter = router({
       requirePersonalP2pSubmissionViewer(ctx, input.viewerId);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Private parcel receipt unavailable" });
-      const [receipt] = await db.select({
-        requestId: p2pParcelRequests.id,
-        requestUid: p2pParcelRequests.requestUid,
-        status: p2pParcelRequests.status,
-      }).from(p2pParcelRequests).where(and(
-        eq(p2pParcelRequests.ownerId, input.viewerId),
+      const [account] = await db.select({
+        receipt: {
+          requestId: p2pParcelRequests.id,
+          requestUid: p2pParcelRequests.requestUid,
+          status: p2pParcelRequests.status,
+        },
+      }).from(users).leftJoin(p2pParcelRequests, and(
+        eq(p2pParcelRequests.ownerId, users.id),
         eq(p2pParcelRequests.requestUid, privateParcelRequestUid(input.viewerId, input.attemptId)),
-      )).limit(1);
-      return receipt ?? null;
+      )).where(currentPersonalP2pAccount(input.viewerId)).limit(1);
+      if (!account) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Private parcel receipt requires your own active Channel 1 customer account." });
+      }
+      return account.receipt;
     }),
 
   myPrivateParcels: protectedProcedure
