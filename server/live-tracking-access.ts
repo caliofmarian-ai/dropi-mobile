@@ -142,16 +142,20 @@ function isAdmin(user: User): boolean {
 
 function canSubscribe(user: User, resource: TrackingResource): boolean {
   if (isAdmin(user)) return true;
+  if (user.channel !== "C1") return false;
 
   if (resource.target === "order") {
-    return user.channel === "C1" && (
+    return (
       (user.dropiRole === "customer" && resource.customerId === user.id) ||
       (user.dropiRole === "merchant" && resource.merchantId === user.id) ||
       (user.dropiRole === "delivery_partner" && resource.assignedPilotId === user.id)
     );
   }
 
-  return resource.storeOwnerId === user.id || resource.assignedPilotId === user.id;
+  return (
+    (user.dropiRole === "merchant" && resource.storeOwnerId === user.id) ||
+    (user.dropiRole === "delivery_partner" && resource.assignedPilotId === user.id)
+  );
 }
 
 export async function isTrackingSubscriberCurrent(
