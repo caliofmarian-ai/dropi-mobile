@@ -560,7 +560,7 @@ export const p2pRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Food acknowledgements are unavailable." });
-      return readCommunityFoodAcknowledgement(db, ctx.user, input);
+      return readCommunityFoodAcknowledgement(db, ctx.user, ctx.session, input);
     }),
 
   publicCommunityOffers: publicProcedure

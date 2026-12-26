@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Keep Community Offer food receipts in the buyer's personal session (#364)
+
+In **Marketplace → Community offers → View offer details → Food declarations**, the saved acknowledgement uses the existing personal-session rule when checked or recovered. The active buyer can recover the same receipt after an interrupted response. A delegated or AI session receives the existing account-unavailable feedback and no receipt. Recovery still honors the exact disclosure revision and operating zone. Isolated MySQL verifies the saved receipt after the listing closes, rejection for delegated and persisted AI identities, and successful personal readback. The retained Android APK handles the response. Physical acceptance remains pending under #364.
+
 ## 2026-12-26 — Keep saved addresses in place after a save retry (#362)
 
 In **Profile → Saved addresses** and the saved-address picker in **Shop → P2P → Private parcel**, a refresh and an unchanged save retry use the same list order. The server orders by the saved label and uses the address ID when labels compare equally in the database. An exact retry after an interrupted save confirms the existing entry in that order. The isolated HTTP/MySQL fixture compares the refresh and retry with an accented label in the book. The retained Android APK displays the server order. Physical acceptance remains pending under #362.

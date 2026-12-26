@@ -120,6 +120,22 @@ describe("community food acknowledgement routes", () => {
     expect(db.transaction).not.toHaveBeenCalled();
   });
 
+  it("keeps a personal receipt unavailable to delegated, expired, missing or AI sessions", async () => {
+    const select = vi.fn();
+    dbMock.getDb.mockResolvedValue({ select });
+    const direct = { userId: 1, isPhantom: false, phantomAdminId: null, expiresAt: new Date("2100-01-01T00:00:00Z") };
+    for (const session of [
+      null,
+      { ...direct, isPhantom: true, phantomAdminId: 2 },
+      { ...direct, userId: 2 },
+      { ...direct, expiresAt: new Date("2020-01-01T00:00:00Z") },
+    ]) {
+      await expect(caller({}, session).myCommunityFoodAcknowledgement(target)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+    await expect(caller({ isAIAgent: true }, direct).myCommunityFoodAcknowledgement(target)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(select).not.toHaveBeenCalled();
+  });
+
   it("rejects outdated acknowledgement wording before a transaction", async () => {
     await expect(caller().acknowledgeCommunityFood({ ...target, policyVersion: "older-policy", acknowledged: true })).rejects.toMatchObject({ code: "CONFLICT" });
     const db = await dbMock.getDb();
