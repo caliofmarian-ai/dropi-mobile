@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-26 — Check current administrator access when opening the Community Offer queue (#364)
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, the pending queue checks current administrator access in the same read as the offer dossiers. The existing screen can show its unavailable state when access has been lost. The system administrator and platform owner paths continue to use the same role rules. The isolated MySQL scenario verifies deactivation, role and channel changes, and restoration of the same queue order. Physical acceptance remains pending.
+
 ## 2026-12-26 — Check the current account when reading private parcel history (#362)
 
 In **Shop → P2P → My private parcels**, the server checks current active C1 customer eligibility in the same read as the parcels. GPS points require the personal session and a current human account. Eligible legacy and delegated reads retain the existing history without GPS points. The existing Android screen shows an unavailable state if access is lost. The isolated MySQL scenario checks an older session after a role, channel, active status or human-account change, and verifies that restoration returns the same saved history. Physical acceptance remains pending.

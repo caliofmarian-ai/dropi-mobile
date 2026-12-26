@@ -768,18 +768,29 @@ export const p2pRouter = router({
   pendingCommunityOffers: adminProcedure
     .input(z.object({ viewerId: z.number().int().positive() }).optional())
     .query(async ({ ctx, input }) => {
-      if (input && input.viewerId !== ctx.user?.id) {
+      const reviewerId = ctx.user!.id;
+      if (input && input.viewerId !== reviewerId) {
         throw new TRPCError({ code: "FORBIDDEN", message: "The moderation queue belongs to the current session." });
       }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Moderation queue unavailable" });
-      return db.select().from(p2pCommunityListings)
-        .where(eq(p2pCommunityListings.status, "pending_review"))
+      // Match the system administrator node and platform owner override in adminProcedure.
+      const rows = await db.select({ offer: getTableColumns(p2pCommunityListings) }).from(users)
+        .leftJoin(p2pCommunityListings, eq(p2pCommunityListings.status, "pending_review"))
+        .where(and(
+          eq(users.id, reviewerId),
+          eq(users.isActive, true),
+          or(eq(users.role, "admin"), and(eq(users.dropiRole, "system_administrator"), eq(users.channel, "ADMIN"))),
+        ))
         .orderBy(
           sql`CASE WHEN ${p2pCommunityListings.expiresAt} > CURRENT_TIMESTAMP THEN 0 ELSE 1 END`,
           p2pCommunityListings.createdAt,
           p2pCommunityListings.id,
         );
+      if (rows.length === 0) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "The moderation queue requires current administrator access." });
+      }
+      return rows.flatMap(({ offer }) => offer ? [offer] : []);
     }),
 
   myCommunityOfferApproval: adminProcedure

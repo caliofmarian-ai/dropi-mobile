@@ -379,7 +379,25 @@ it("keeps offer ordering stable and places expired moderation entries last", asy
   ]);
   const readQueue = async () => (await reviewerCaller.pendingCommunityOffers({ viewerId: reviewer.id }))
     .filter(({ ownerId }) => ownerId === seller.id).map(({ id }) => id);
-  expect(await readQueue()).toEqual([oldestPending.id, firstPending.id, secondPending.id, expiredPending.id]);
+  const pendingOrder = [oldestPending.id, firstPending.id, secondPending.id, expiredPending.id];
+  expect(await readQueue()).toEqual(pendingOrder);
+  const reviewerFilter = eq(users.id, reviewer.id);
+  try {
+    await db.update(users).set({ isActive: false }).where(reviewerFilter);
+    await expect(readQueue()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await db.update(users).set({ role: "user", isActive: true }).where(reviewerFilter);
+    await expect(readQueue()).resolves.toEqual(pendingOrder);
+    await db.update(users).set({ channel: "C1" }).where(reviewerFilter);
+    await expect(readQueue()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await db.update(users).set({ dropiRole: "customer", channel: "C1" }).where(reviewerFilter);
+    await expect(readQueue()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await db.update(users).set({ role: "admin" }).where(reviewerFilter);
+    await expect(readQueue()).resolves.toEqual(pendingOrder);
+  } finally {
+    await db.update(users).set({ role: "admin", dropiRole: "system_administrator", channel: "ADMIN", isActive: true })
+      .where(reviewerFilter);
+  }
+  await expect(readQueue()).resolves.toEqual(pendingOrder);
 
   await db.update(p2pCommunityListings).set({ expiresAt: earlier }).where(eq(p2pCommunityListings.id, oldestPending.id));
   expect(await readQueue()).toEqual([firstPending.id, secondPending.id, oldestPending.id, expiredPending.id]);
