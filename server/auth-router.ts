@@ -791,8 +791,11 @@ export const dropiAuthRouter = router({
     if (!database) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Saved addresses are unavailable." });
     return database.transaction(async (tx) => {
       // The quota check, duplicate check and erasure all serialize on the account row.
-      const [owner] = await tx.select({ isActive: users.isActive }).from(users).where(eq(users.id, ownerId)).for("update");
-      if (!owner?.isActive) throw new TRPCError({ code: "FORBIDDEN", message: "The account is unavailable." });
+      const [owner] = await tx.select({ isActive: users.isActive, isAIAgent: users.isAIAgent })
+        .from(users).where(eq(users.id, ownerId)).for("update");
+      if (!owner?.isActive || owner.isAIAgent) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Saved addresses require your own active account session." });
+      }
 
       const owned = eq(savedAccountAddresses.ownerId, ownerId);
       if (input.action === "remove") {

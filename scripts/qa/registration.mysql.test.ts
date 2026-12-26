@@ -3087,6 +3087,29 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .rejects.toMatchObject({ data: { code: "CONFLICT" } });
   const updateAddress = { ...saveAddress, id: bookAddress.id, label: "Renamed address" };
   const expectedAddress = { label: bookAddress.label, address: bookAddress.address, location: bookAddress.location };
+  const prepareAddressSelect = MySqlSelectBase.prototype.prepare;
+  const convertBeforeAddressLock = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
+    const prepared: ReturnType<typeof prepareAddressSelect> = Reflect.apply(prepareAddressSelect, this, []);
+    const query = this.toSQL().sql;
+    if (query.includes(" from `users` where `users`.`id` = ") && query.endsWith(" for update")) {
+      const execute = prepared.execute.bind(prepared);
+      vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
+        await store.update(users).set({ isAIAgent: true }).where(eq(users.id, customer.id));
+        return execute(values);
+      });
+    }
+    return prepared;
+  });
+  try {
+    await expect(direct.dropiAuth.changeSavedAddress.mutate({ ...updateAddress, expectedAddress }))
+      .rejects.toMatchObject({ data: { code: "FORBIDDEN" }, message: "Saved addresses require your own active account session." });
+    const [persisted] = await store.select({ isAIAgent: users.isAIAgent }).from(users).where(eq(users.id, customer.id));
+    expect(persisted.isAIAgent).toBe(true);
+  } finally {
+    convertBeforeAddressLock.mockRestore();
+    await store.update(users).set({ isAIAgent: false }).where(eq(users.id, customer.id));
+  }
+  await expect(direct.dropiAuth.savedAddresses.query(targetScope)).resolves.toEqual([bookAddress]);
   const updateReplies = await Promise.allSettled([
     direct.dropiAuth.changeSavedAddress.mutate({ ...updateAddress, expectedAddress }),
     direct.dropiAuth.changeSavedAddress.mutate({ ...updateAddress, expectedAddress, label: "Other saved label" }),
@@ -3173,7 +3196,6 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const accentedAddress = afterAccentedSave.find(({ label }) => label === accentedDraft.label);
   expect(afterAccentedSave).toHaveLength(3);
   expect(accentedAddress).toBeDefined();
-  const prepareAddressSelect = MySqlSelectBase.prototype.prepare;
   const listOrderClauses: string[] = [];
   const inspectAddressOrder = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
     const sql = this.toSQL().sql;
