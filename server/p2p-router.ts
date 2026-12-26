@@ -171,23 +171,34 @@ async function findCommunityOfferSubmission(
   ownerId: number,
   attemptHash: string,
 ): Promise<CommunityOfferConfirmation | null> {
-  const [offer] = await db.select({
-    listingId: p2pCommunityListings.id,
-    status: p2pCommunityListings.status,
-    amount: p2pCommunityListings.fixedPrice,
-    currency: p2pCommunityListings.currency,
-  }).from(auditLogs).innerJoin(p2pCommunityListings, and(
-    // IDs and attempt fingerprints use byte equality across database collations.
-    sql`cast(${auditLogs.resourceId} as binary) = cast(${p2pCommunityListings.id} as binary)`,
-    eq(p2pCommunityListings.ownerId, ownerId),
-  )).where(and(
-    eq(auditLogs.userId, ownerId),
+  const [account] = await db.select({
+    offer: {
+      listingId: p2pCommunityListings.id,
+      status: p2pCommunityListings.status,
+      amount: p2pCommunityListings.fixedPrice,
+      currency: p2pCommunityListings.currency,
+    },
+  }).from(users).leftJoin(auditLogs, and(
+    eq(auditLogs.userId, users.id),
     eq(auditLogs.action, "p2p.community_offer.created"),
     eq(auditLogs.resourceType, "p2p_community_offer"),
     sql`cast(JSON_UNQUOTE(JSON_EXTRACT(${auditLogs.details}, '$.attemptHash')) as binary) = cast(${attemptHash} as binary)`,
-  )).limit(1);
-  if (!offer) return null;
-  const { listingId, status, amount, currency } = offer;
+  )).leftJoin(p2pCommunityListings, and(
+    // IDs and attempt fingerprints use byte equality across database collations.
+    sql`cast(${auditLogs.resourceId} as binary) = cast(${p2pCommunityListings.id} as binary)`,
+    eq(p2pCommunityListings.ownerId, users.id),
+  )).where(and(
+    eq(users.id, ownerId),
+    eq(users.isActive, true),
+    eq(users.isAIAgent, false),
+    eq(users.channel, "C1"),
+    eq(users.dropiRole, "customer"),
+  )).orderBy(desc(p2pCommunityListings.id)).limit(1);
+  if (!account) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Submission checks require your own active Channel 1 customer account." });
+  }
+  if (!account.offer) return null;
+  const { listingId, status, amount, currency } = account.offer;
   return { listingId, status, ...(amount !== null ? { savedPrice: { amount, currency } } : {}) };
 }
 
@@ -251,6 +262,7 @@ async function createCommunityOffer(
     // Serialize submissions and erasure for this account before reading the active set.
     const [owner] = await tx.select({
       isActive: users.isActive,
+      isAIAgent: users.isAIAgent,
       dropiRole: users.dropiRole,
       channel: users.channel,
       zone: users.zone,
@@ -261,6 +273,9 @@ async function createCommunityOffer(
     }
 
     if (attemptHash) {
+      if (owner.isAIAgent) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Submission checks require your own active Channel 1 customer account." });
+      }
       const saved = await findCommunityOfferSubmission(tx, actor.id, attemptHash);
       if (saved) return { ...saved, recovered: true };
     }
