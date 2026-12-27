@@ -2416,6 +2416,9 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   );
   await expect(owner.api.notifications.getPreferences.query(ownerViewer)).resolves.toEqual(originalOwnerPrefs);
 
+  const [unreadAfterMarkAll] = await db.insert(inAppNotifications)
+    .values({ ...notice, userId: courier.id }).$returningId();
+  const savedInbox = await listOwnNotices();
   const savedCourierPreferences = await courierInbox.getPreferences.query(courierViewer);
   const courierBeforeDeactivation = await getUserById(courier.id);
   expect(courierBeforeDeactivation?.isActive).toBe(true);
@@ -2425,14 +2428,28 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const courierAccount = eq(users.id, courier.id);
   await db.update(users).set({ isActive: false }).where(courierAccount);
   try {
-    await expect(admittedCourier.notifications.getPreferences(courierViewer))
-      .rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(admittedCourier.notifications.getPreferences())
-      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    const denied = { code: "FORBIDDEN" };
+    await Promise.all([
+      expect(admittedCourier.notifications.getPreferences(courierViewer)).rejects.toMatchObject(denied),
+      expect(admittedCourier.notifications.getPreferences()).rejects.toMatchObject(denied),
+      expect(admittedCourier.notifications.getNotifications(courierViewer)).rejects.toMatchObject(denied),
+      expect(admittedCourier.notifications.getNotifications({ offset: 100 })).rejects.toMatchObject(denied),
+      expect(admittedCourier.notifications.getUnreadCount(courierViewer)).rejects.toMatchObject(denied),
+      expect(admittedCourier.notifications.getUnreadCount()).rejects.toMatchObject(denied),
+      expect(admittedCourier.notifications.markAsRead({ ...courierViewer, notificationId: unreadAfterMarkAll.id }))
+        .rejects.toMatchObject(denied),
+      expect(admittedCourier.notifications.markAllAsRead()).rejects.toMatchObject(denied),
+    ]);
   } finally {
     await db.update(users).set({ isActive: true }).where(courierAccount);
   }
   await expect(admittedCourier.notifications.getPreferences(courierViewer)).resolves.toEqual(savedCourierPreferences);
+
+  await expect(listOwnNotices()).resolves.toEqual(savedInbox);
+  await expect(admittedCourier.notifications.getUnreadCount(courierViewer)).resolves.toEqual({ count: 1 });
+  await expect(admittedCourier.notifications.getNotifications({ ...courierViewer, offset: 100 }))
+    .resolves.toEqual({ notifications: [], hasMore: false, nextCursor: undefined });
+  await db.delete(inAppNotifications).where(eq(inAppNotifications.id, unreadAfterMarkAll.id));
 
   const singleTitle = "Synthetic notice for disabled in-app missions";
   const bulkTitle = "Synthetic mission notice for two inboxes";
