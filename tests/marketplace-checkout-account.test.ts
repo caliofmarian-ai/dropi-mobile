@@ -6,7 +6,7 @@ const { getDb } = vi.hoisted(() => ({ getDb: vi.fn() }));
 vi.mock("../server/db", () => ({ getDb }));
 
 const checkout = {
-  actor: { id: 11, dropiRole: "customer", isActive: true },
+  actor: { id: 11, dropiRole: "customer", isActive: true, channel: "C1" as const },
   storeId: 7,
   items: [{ productId: 8, quantity: 1 }],
   deliveryAddress: "Synthetic delivery address",
@@ -19,7 +19,8 @@ describe("Marketplace checkout account eligibility", () => {
 
   it.each([
     { actor: { id: 11, dropiRole: "merchant", isActive: true }, message: "Only customer accounts" },
-    { actor: { id: 11, dropiRole: "customer", isActive: false }, message: "Inactive accounts" },
+    { actor: { ...checkout.actor, isActive: false }, message: "Inactive accounts" },
+    { actor: { ...checkout.actor, channel: "C2" as const }, message: "C1 customer account" },
   ])("returns an explicit denial from the account context ($message)", async ({ actor, message }) => {
     await expect(createMarketplaceOrder({ ...checkout, actor })).rejects.toMatchObject({
       code: "FORBIDDEN", message: expect.stringContaining(message),
@@ -32,6 +33,8 @@ describe("Marketplace checkout account eligibility", () => {
     { attempt: attemptId, current: { dropiRole: "merchant", isActive: true }, message: "Only customer accounts" },
     { attempt: undefined, current: { dropiRole: "customer", isActive: false }, message: "Inactive accounts" },
     { attempt: attemptId, current: { dropiRole: "customer", isActive: false }, message: "Inactive accounts" },
+    { attempt: undefined, current: { ...checkout.actor, channel: "C2" }, message: "C1 customer account" },
+    { attempt: attemptId, current: { ...checkout.actor, channel: "C2" }, message: "C1 customer account" },
   ])("stops at the current locked account before reads or writes ($attempt / $message)", async ({ attempt, current, message }) => {
     const lock = vi.fn(async () => [current]);
     const from = vi.fn(() => ({ where: () => ({ for: lock }) }));
@@ -62,7 +65,7 @@ describe("Marketplace checkout account eligibility", () => {
   });
 
   it.each(["  ABC  ", `  ${"A".repeat(1000)}  `])("accepts a trimmed boundary address", async (deliveryAddress) => {
-    const customer = vi.fn(async () => [{ dropiRole: "customer", isActive: true }]);
+    const customer = vi.fn(async () => [checkout.actor]);
     const store = vi.fn(async () => []);
     const select = vi.fn()
       .mockReturnValueOnce({ from: () => ({ where: () => ({ for: customer }) }) })

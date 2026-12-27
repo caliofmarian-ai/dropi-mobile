@@ -3436,6 +3436,13 @@ it("keeps account profiles consistent in the directory and when switching sessio
     await expect(admittedCheckout.myMarketplaceCheckoutReceipt(attemptScope)).rejects.toMatchObject({ code: "FORBIDDEN" });
     await store.update(users).set({ dropiRole: "customer", channel: "C2" }).where(checkoutAccount);
     await expect(admittedCheckout.myMarketplaceCheckoutReceipt(attemptScope)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const { checkoutAttempt, ...legacyAttempt } = attempt;
+    await expect(admittedCheckout.placeOrder(legacyAttempt)).rejects.toMatchObject({
+      code: "FORBIDDEN", message: "Marketplace orders require a C1 customer account.",
+    });
+    await expect(admittedCheckout.placeOrderWithRecovery({ ...legacyAttempt, checkoutAttempt })).rejects.toMatchObject({
+      code: "FORBIDDEN", message: "Marketplace orders require a C1 customer account.",
+    });
   } finally {
     await store.update(users).set({
       isActive: checkoutViewer.isActive, dropiRole: checkoutViewer.dropiRole, channel: checkoutViewer.channel,
