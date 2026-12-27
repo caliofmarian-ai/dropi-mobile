@@ -169,9 +169,9 @@ function normalizeStoreOperatingZone(value: string) {
 export const storeRouter = router({
   // Real merchant portfolio summary across the complete catalog and order lifecycle.
   portfolioSummary: protectedProcedure.input(z.object({ viewerId: z.number().int().positive() }).optional()).query(async ({ ctx, input }) => {
-    const user = ctx.user as any;
+    const user = ctx.user!;
     if (user.dropiRole !== "merchant" || !user.isActive) {
-      throw new Error("Merchant account required");
+      throw new TRPCError({ code: "FORBIDDEN", message: "Store statistics require an active merchant account." });
     }
     if (input && input.viewerId !== user.id) {
       throw new TRPCError({ code: "FORBIDDEN", message: "Portfolio does not match the current account" });
