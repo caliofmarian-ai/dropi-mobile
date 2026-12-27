@@ -3,7 +3,7 @@
  * Handles push token registration, in-app notifications, and user notification preferences.
  */
 import { z } from "zod";
-import { eq, and, asc, count, desc, lt, or } from "drizzle-orm";
+import { eq, and, asc, count, desc, getTableColumns, lt, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, adminProcedure } from "./_core/trpc";
 import { getDb } from "./db";
@@ -196,13 +196,15 @@ export const notificationRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notification preferences unavailable." });
 
-      const prefs = await db.select()
-        .from(notificationPreferences)
-        .where(eq(notificationPreferences.userId, userId))
+      const [current] = await db.select({ preferences: getTableColumns(notificationPreferences) }).from(users)
+        .leftJoin(notificationPreferences, eq(notificationPreferences.userId, users.id))
+        .where(and(eq(users.id, userId), eq(users.isActive, true)))
         .orderBy(asc(notificationPreferences.id))
         .limit(1);
 
-      if (prefs.length === 0) {
+      if (!current) throw new TRPCError({ code: "FORBIDDEN", message: "The account is unavailable." });
+      const p = current.preferences;
+      if (!p) {
         // Return defaults
         return {
           pushVerification: true,
@@ -220,7 +222,6 @@ export const notificationRouter = router({
         };
       }
 
-      const p = prefs[0];
       return {
         pushVerification: p.pushVerification,
         pushMissions: p.pushMissions,

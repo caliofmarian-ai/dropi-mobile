@@ -2416,6 +2416,24 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   );
   await expect(owner.api.notifications.getPreferences.query(ownerViewer)).resolves.toEqual(originalOwnerPrefs);
 
+  const savedCourierPreferences = await courierInbox.getPreferences.query(courierViewer);
+  const courierBeforeDeactivation = await getUserById(courier.id);
+  expect(courierBeforeDeactivation?.isActive).toBe(true);
+  const admittedCourier = appRouter.createCaller({
+    user: courierBeforeDeactivation, session: null, req: { headers: {} }, res: {},
+  } as TrpcContext);
+  const courierAccount = eq(users.id, courier.id);
+  await db.update(users).set({ isActive: false }).where(courierAccount);
+  try {
+    await expect(admittedCourier.notifications.getPreferences(courierViewer))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admittedCourier.notifications.getPreferences())
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+  } finally {
+    await db.update(users).set({ isActive: true }).where(courierAccount);
+  }
+  await expect(admittedCourier.notifications.getPreferences(courierViewer)).resolves.toEqual(savedCourierPreferences);
+
   const singleTitle = "Synthetic notice for disabled in-app missions";
   const bulkTitle = "Synthetic mission notice for two inboxes";
   const securityTitle = "Synthetic security notice";
