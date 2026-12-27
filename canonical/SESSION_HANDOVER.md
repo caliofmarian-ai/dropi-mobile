@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-27 — Check current account access for store reviews (#71)
+
+In **Merchant order queue → Manage store → Customer Reviews**, the review page and rating totals share one committed database snapshot with the active account and owned store. A previously admitted session cannot reload the page after deactivation. Eligible accounts without a store keep the empty result. Isolated HTTP/MySQL verifies access loss and restores the original review page, counts and rating summary after reactivation. The retained Android APK supports the response. Physical acceptance remains pending.
+
 ## 2026-12-27 — Check current merchant access for dashboard statistics (#71)
 
 In **Merchant order queue → Manage store**, the dashboard checks account activation and the merchant role in the same committed database snapshot as the store, stock and order totals. If access has been lost, the statistics read fails and the existing screen offers **Retry statistics**. The isolated HTTP/MySQL fixture verifies deactivation, role loss and restoration of the same statistics. The retained Android APK supports the response. Physical acceptance remains pending.

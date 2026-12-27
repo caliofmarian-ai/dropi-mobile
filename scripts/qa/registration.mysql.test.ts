@@ -700,6 +700,23 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   });
   await expect(owner.api.review.myStoreReviews.query({ viewerId: outsider.id }))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  const savedReviewPage = await reviewPage(0);
+  const reviewOwnerScope = eq(users.id, outsider.id);
+  const admittedReviewOwner = appRouter.createCaller({
+    user: await getUserById(outsider.id), session: null, req: { headers: {} }, res: {},
+  } as TrpcContext);
+  await db.update(users).set({ isActive: false }).where(reviewOwnerScope);
+  try {
+    await expect(admittedReviewOwner.review.myStoreReviews({ viewerId: outsider.id, limit: 1 }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admittedReviewOwner.review.myStoreReviews({ limit: 1 }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+  } finally {
+    await db.update(users).set({ isActive: true }).where(reviewOwnerScope);
+  }
+  await expect(reviewPage(0)).resolves.toEqual(savedReviewPage);
+  await expect(courier.api.review.myStoreReviews.query({ viewerId: courier.id }))
+    .resolves.toEqual({ reviews: [], total: 0, summary: { averageRating: null, ratedTotal: 0, ratingCounts: [] } });
   await db.delete(productReviews).where(inArray(productReviews.id, [firstFeedback.id, secondFeedback.id, otherStoreFeedback.id]));
 
   for (const invalid of [{ currency: "BTC" }, { currency: "PHP", price: 250.755 }, { currency: "PHP", price: 100_000_000 }]) {
