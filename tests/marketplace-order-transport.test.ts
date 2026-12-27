@@ -70,7 +70,14 @@ describe("Marketplace tracking context", () => {
     }));
     const where = vi.fn((_condition: SQL) => ({ orderBy }));
     const leftJoin = vi.fn((_table: typeof deliveries, _condition: SQL) => ({ where }));
-    getDb.mockResolvedValueOnce({ select: () => ({ from: () => ({ leftJoin }) }) });
+    const tx = {
+      select: () => ({
+        from: (table: object) => table === users
+          ? { where: () => ({ limit: async () => [{ id: 11 }] }) }
+          : { leftJoin },
+      }),
+    };
+    getDb.mockResolvedValueOnce({ transaction: (read: (connection: typeof tx) => unknown) => read(tx) });
 
     await expect(trackingReader(role).myMarketplaceTrackingStops({ orderId: 7, viewerId: 11 })).resolves.toEqual({
       pickup: "Synthetic depot", destination: null, recordedDeliveryMode, recordedVehicleType,

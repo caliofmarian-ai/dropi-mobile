@@ -53,6 +53,22 @@ function readB2bMissionTransport(recordedDeliveryMode: (typeof b2bDeliveries.$in
   };
 }
 
+async function requireCurrentTrackingParticipant(
+  db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
+  viewer: Pick<typeof users.$inferSelect, "id" | "dropiRole">,
+) {
+  const [account] = await db.select({ id: users.id }).from(users).where(and(
+    eq(users.id, viewer.id),
+    eq(users.isActive, true),
+    eq(users.isAIAgent, false),
+    eq(users.channel, "C1"),
+    eq(users.dropiRole, viewer.dropiRole),
+  )).limit(1);
+  if (!account) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "The current account cannot read delivery stops." });
+  }
+}
+
 function isB2bMissionAdmin(viewer: Pick<typeof users.$inferSelect, "role" | "dropiRole">) {
   return viewer.role === "admin" || viewer.dropiRole === "system_administrator";
 }
@@ -596,23 +612,26 @@ export const operationsRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Delivery stops unavailable" });
 
-      const [stops] = await db.select({
-        id: orders.id,
-        status: orders.status,
-        pilotId: orders.pilotId,
-        pickup: orders.pickupAddress,
-        destination: orders.deliveryAddress,
-        delivery: {
-          orderId: deliveries.orderId,
-          pilotId: deliveries.pilotId,
-          droneId: deliveries.droneId,
-          status: deliveries.status,
-        },
-      }).from(orders).leftJoin(deliveries, eq(deliveries.orderId, orders.id)).where(and(
-        eq(orders.id, input.orderId),
-        eq(orders.status, "in_execution"),
-        eq(participantColumn[role], viewer.id),
-      )).orderBy(desc(deliveries.updatedAt), desc(deliveries.id)).limit(1);
+      const [stops] = await db.transaction(async (tx) => {
+        await requireCurrentTrackingParticipant(tx, viewer);
+        return tx.select({
+          id: orders.id,
+          status: orders.status,
+          pilotId: orders.pilotId,
+          pickup: orders.pickupAddress,
+          destination: orders.deliveryAddress,
+          delivery: {
+            orderId: deliveries.orderId,
+            pilotId: deliveries.pilotId,
+            droneId: deliveries.droneId,
+            status: deliveries.status,
+          },
+        }).from(orders).leftJoin(deliveries, eq(deliveries.orderId, orders.id)).where(and(
+          eq(orders.id, input.orderId),
+          eq(orders.status, "in_execution"),
+          eq(participantColumn[role], viewer.id),
+        )).orderBy(desc(deliveries.updatedAt), desc(deliveries.id)).limit(1);
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
 
       if (!stops) return null;
       const assignment = readMarketplaceTransportAssignment(stops, stops.delivery ?? undefined);
@@ -642,15 +661,18 @@ export const operationsRouter = router({
       const participant = viewer.dropiRole === "merchant"
         ? eq(stores.ownerId, viewer.id)
         : eq(b2bDeliveries.assignedPilotId, viewer.id);
-      const [stops] = await db.select({
-        pickup: b2bDeliveries.pickupAddress,
-        destination: b2bDeliveries.deliveryAddress,
-        recordedDeliveryMode: b2bDeliveries.deliveryMode,
-      }).from(b2bDeliveries).innerJoin(stores, eq(stores.id, b2bDeliveries.storeId)).where(and(
-        eq(b2bDeliveries.id, input.deliveryId),
-        inArray(b2bDeliveries.status, B2B_IN_PROGRESS_STATUSES),
-        participant,
-      )).limit(1);
+      const [stops] = await db.transaction(async (tx) => {
+        await requireCurrentTrackingParticipant(tx, viewer);
+        return tx.select({
+          pickup: b2bDeliveries.pickupAddress,
+          destination: b2bDeliveries.deliveryAddress,
+          recordedDeliveryMode: b2bDeliveries.deliveryMode,
+        }).from(b2bDeliveries).innerJoin(stores, eq(stores.id, b2bDeliveries.storeId)).where(and(
+          eq(b2bDeliveries.id, input.deliveryId),
+          inArray(b2bDeliveries.status, B2B_IN_PROGRESS_STATUSES),
+          participant,
+        )).limit(1);
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
 
       if (!stops) return null;
       const { recordedDeliveryMode, vehicleType } = readB2bMissionTransport(stops.recordedDeliveryMode);

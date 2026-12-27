@@ -591,6 +591,35 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(readMarketplace(owner)).resolves.toEqual(expectedMarketplace);
   await expect(readMarketplace(courier)).resolves.toEqual(expectedMarketplace);
   await expect(readMarketplace(outsider)).resolves.toBeNull();
+
+  const stopsOwner = (await getUserById(owner.id))!;
+  const stopsSession = await sdk.getPersistedSessionForToken(owner.token);
+  const admittedStops = appRouter.createCaller({
+    user: stopsOwner, session: stopsSession, req: { headers: {} }, res: {},
+  } as TrpcContext).operations;
+  const readAdmittedB2bStops = () => admittedStops.myB2bTrackingStops(scope(owner.id));
+  const readAdmittedMarketplaceStops = () => admittedStops.myMarketplaceTrackingStops({
+    orderId: marketplaceOrder.id, viewerId: owner.id,
+  });
+  const stopsAccount = eq(users.id, owner.id);
+  try {
+    for (const change of [
+      { isActive: false },
+      { isActive: true, dropiRole: "customer" },
+      { dropiRole: "merchant", channel: "C2" },
+    ] as const) {
+      await db.update(users).set(change).where(stopsAccount);
+      await expect(readAdmittedB2bStops()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(readAdmittedMarketplaceStops()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+  } finally {
+    await db.update(users).set({
+      isActive: stopsOwner.isActive, dropiRole: stopsOwner.dropiRole, channel: stopsOwner.channel,
+    }).where(stopsAccount);
+  }
+  await expect(readAdmittedB2bStops()).resolves.toEqual(expected);
+  await expect(readAdmittedMarketplaceStops()).resolves.toEqual(expectedMarketplace);
+
   const marketplaceViewer = await subscribe(courier.token, "order", marketplaceOrder.id);
   await expect(isTrackingSubscriberCurrent(marketplaceViewer)).resolves.toBe(true);
 

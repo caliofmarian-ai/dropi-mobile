@@ -3082,3 +3082,17 @@ operational permission rules are unchanged.
 The isolated MySQL scenario checks courier access withdrawal after admission,
 staff grant withdrawal and restoration of the original list and details.
 Record authorized physical acceptance separately.
+
+### 2026-12-27 — Check current viewer access when refreshing Delivery Stops (#396, #426)
+
+**Live Tracking → Delivery stops** checks the active personal C1 account
+and its current participant role inside the same read-only snapshot as the
+Marketplace or B2B stops. The authorized scope still follows the saved
+participant or store owner and active delivery status. When a refresh is
+denied, Android uses its existing unavailable state. Recorded transport
+and stored stop labels remain authoritative.
+
+The isolated MySQL scenario checks deactivation after admission, role and
+channel changes, and restoration of the same Marketplace and B2B stops.
+This slice concerns access to the existing stop text. Map data and
+authorized physical acceptance remain open.
