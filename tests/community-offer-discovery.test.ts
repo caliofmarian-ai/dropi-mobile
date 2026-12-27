@@ -56,7 +56,7 @@ describe("Public Community Offer discovery availability", () => {
     for (const [condition] of [...offersQuery.where.mock.calls, ...countQuery.where.mock.calls]) {
       const { sql, params } = new MySqlDialect().sqlToQuery(condition);
       expect(sql).toContain("`status` = ?");
-      expect(sql).toContain("`zone` = ?");
+      expect(sql).toContain("cast(lower(trim(`p2pCommunityListings`.`zone`)) as binary) = cast(lower(?) as binary)");
       expect(sql).toContain("`expiresAt` > ?");
       expect(sql).toContain("cast(lower(trim(`p2pCommunityListings`.`category`)) as binary) in");
       expect(sql).toContain("`offerType` <> ?");

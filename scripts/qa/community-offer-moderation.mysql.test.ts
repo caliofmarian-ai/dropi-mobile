@@ -457,3 +457,42 @@ it("keeps offer ordering stable and places expired moderation entries last", asy
   await expect(sellerCaller.publicCommunityOffers({ zone, listingId: second.id }))
     .resolves.toEqual({ offers: [], total: 0 });
 });
+
+it("keeps accent-distinct operating zones separate in public list totals and offer details", async () => {
+  const database = new URL(process.env.DATABASE_URL || "");
+  expect(database.hostname).toBe("127.0.0.1");
+  expect(database.pathname).toBe("/dropi_privacy_qa");
+  const db = (await getDb())!;
+  const suffix = randomUUID();
+  const zone = "QA Valea Nouă " + suffix;
+  const otherZone = "QA Valea Noua " + suffix;
+  const [seller] = await db.insert(users).values({
+    openId: "offer-zone-seller-" + suffix, dropiRole: "customer", channel: "C1", isActive: true, zone,
+  }).$returningId();
+  const offer = {
+    title: "Synthetic approved offer for zone discovery",
+    category: "Other",
+    ownerId: seller.id,
+    offerType: "donation",
+    status: "approved",
+    expiresAt: new Date(Date.now() + 3_600_000),
+  } as const;
+  const [older, newer, other] = await db.insert(p2pCommunityListings).values([
+    { ...offer, zone },
+    { ...offer, zone },
+    { ...offer, zone: otherZone },
+  ]).$returningId();
+  const caller = p2pRouter.createCaller({
+    user: null, req: { headers: {}, ip: "127.0.0.1" }, res: {},
+  } as TrpcContext);
+
+  // The newest row belongs to the other zone and must never consume a page slot.
+  await expect(caller.publicCommunityOffers({ zone: zone.toUpperCase(), limit: 1 }))
+    .resolves.toMatchObject({ offers: [{ id: newer.id, zone }], total: 2 });
+  await expect(caller.publicCommunityOffers({ zone, limit: 1, offset: 1 }))
+    .resolves.toMatchObject({ offers: [{ id: older.id, zone }], total: 2 });
+  await expect(caller.publicCommunityOffers({ zone, listingId: other.id }))
+    .resolves.toEqual({ offers: [], total: 0 });
+  await expect(caller.publicCommunityOffers({ zone: otherZone, listingId: other.id }))
+    .resolves.toMatchObject({ offers: [{ id: other.id, zone: otherZone }], total: 1 });
+});
