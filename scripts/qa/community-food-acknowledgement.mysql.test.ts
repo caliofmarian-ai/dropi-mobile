@@ -1,7 +1,8 @@
 /** Real router + migrated SQL tests. Authenticated contexts use isolated synthetic identities. */
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { beforeAll, expect, it } from "vitest";
+import { MySqlSelectBase } from "drizzle-orm/mysql-core";
+import { beforeAll, expect, it, vi } from "vitest";
 import { p2pCommunityListings, p2pFoodAcknowledgements } from "../../drizzle/p2p-schema";
 import { auditLogs, users } from "../../drizzle/schema";
 import type { TrpcContext } from "../../server/_core/context";
@@ -93,7 +94,38 @@ it("stores one receipt and one domain audit for concurrent identical acknowledge
 
 it("keeps receipts private and recovers a saved response after withdrawal without accepting a new buyer", async () => {
   const f = await fixture();
-  const saved = await f.api.acknowledgeCommunityFood({ ...f.target, acknowledged: true });
+  const recover = () => f.api.myCommunityFoodAcknowledgement(f.target);
+  const save = () => f.api.acknowledgeCommunityFood({ ...f.target, acknowledged: true });
+  const buyerAccount = eq(users.id, f.buyer.id);
+  let saved: Awaited<ReturnType<typeof save>> | undefined;
+  let committedDuringRead = false;
+  const prepareSelect = MySqlSelectBase.prototype.prepare;
+  const interleaveReceipt = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
+    const prepared: ReturnType<typeof prepareSelect> = Reflect.apply(prepareSelect, this, []);
+    if (!committedDuringRead && this.toSQL().sql.includes('from `p2pFoodAcknowledgements`')) {
+      const execute = prepared.execute.bind(prepared);
+      vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
+        committedDuringRead = true;
+        saved = await save();
+        await f.db.update(users).set({ zone: "Another zone" }).where(buyerAccount);
+        return execute(values);
+      });
+    }
+    return prepared;
+  });
+  try {
+    try {
+      // The recovery and its buyer check must see the same committed state.
+      await expect(recover()).resolves.toBeNull();
+      expect(saved).toBeDefined();
+    } finally {
+      interleaveReceipt.mockRestore();
+    }
+    await expect(recover()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  } finally {
+    await f.db.update(users).set({ zone: f.target.zone }).where(buyerAccount);
+  }
+  await expect(recover()).resolves.toEqual(saved);
   const otherTarget = { ...f.target, viewerId: f.otherBuyer.id };
   expect(await f.caller(f.otherBuyer).myCommunityFoodAcknowledgement(otherTarget)).toBeNull();
   await expect(f.caller(f.otherBuyer).myCommunityFoodAcknowledgement(f.target)).rejects.toMatchObject({ code: "FORBIDDEN" });

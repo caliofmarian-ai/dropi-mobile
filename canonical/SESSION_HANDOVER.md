@@ -3121,3 +3121,17 @@ The isolated MySQL scenario covers both checkout endpoints, receipt recovery
 and the existing stock, notification, order and audit counts. The existing
 APK shows the checkout denial and retains the cart. Authorized physical
 acceptance remains separate.
+
+### 2026-12-27 — Recover a food acknowledgement with the same account snapshot (#364)
+
+In **Marketplace → Community Offers → Food declarations**, the recovery
+check reads the current buyer eligibility and saved receipt in one
+read-only snapshot. An in-progress check cannot combine an earlier buyer
+zone with a receipt saved later. A fresh check after the zone changes
+shows the existing unavailable state. Once eligibility is restored, the
+screen can confirm the original receipt, including after offer withdrawal.
+
+The isolated MySQL scenario commits a receipt and moves the buyer while a
+recovery read is in progress. It checks the original read, refusal on
+refresh, and exact recovery after restoration. The existing APK reads
+this result. Authorized physical acceptance remains separate.

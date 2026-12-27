@@ -130,14 +130,16 @@ function receiptFilter(buyerId: number, target: CommunityFoodAcknowledgementTarg
 export async function readCommunityFoodAcknowledgement(db: Database, user: Buyer | null, session: AcknowledgementSession, target: CommunityFoodAcknowledgementTarget): Promise<CommunityFoodAcknowledgementReceipt | null> {
   requireBuyer(user, target);
   requirePersonalSession(session, user);
-  const [buyer] = await db.select(buyerColumns).from(users).where(eq(users.id, user.id)).limit(1);
-  requireBuyer(buyer, target);
-  requirePersonalSession(session, buyer);
-  const [saved] = await db.select().from(p2pFoodAcknowledgements).where(receiptFilter(buyer.id, target)).limit(1);
-  // MySQL's default text collation can ignore case; policy/revision identity is exact.
-  if (!saved || saved.policyVersion !== target.policyVersion || saved.disclosureRevision !== target.disclosureRevision
-    || !sameMarketplaceZone(saved.snapshot.zone, target.zone)) return null;
-  return receipt(saved);
+  return db.transaction(async (tx) => {
+    const [buyer] = await tx.select(buyerColumns).from(users).where(eq(users.id, user.id)).limit(1);
+    requireBuyer(buyer, target);
+    requirePersonalSession(session, buyer);
+    const [saved] = await tx.select().from(p2pFoodAcknowledgements).where(receiptFilter(buyer.id, target)).limit(1);
+    // MySQL's default text collation can ignore case; policy/revision identity is exact.
+    if (!saved || saved.policyVersion !== target.policyVersion || saved.disclosureRevision !== target.disclosureRevision
+      || !sameMarketplaceZone(saved.snapshot.zone, target.zone)) return null;
+    return receipt(saved);
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 export async function saveCommunityFoodAcknowledgement(db: Database, user: Buyer | null, session: AcknowledgementSession, target: CommunityFoodAcknowledgementTarget): Promise<CommunityFoodAcknowledgementReceipt> {
