@@ -4,6 +4,7 @@ import { savedAccountAddresses, users } from "../drizzle/schema";
 import { SAVED_ADDRESS_LABEL_MAX_LENGTH, SAVED_ADDRESS_LIMIT, SAVED_ADDRESS_MAX_LENGTH, sameSavedAddressSnapshot, type SavedAddressSnapshot } from "../shared/saved-account-address";
 import { hasPersonalParcelSession, privateParcelLocationSchema } from "./p2p-policy";
 import { FIAT_CURRENCIES } from "../shared/fiat-currency";
+import { PROFILE_LANGUAGES } from "../shared/profile-language";
 import { normalizeMarketplaceZone } from "../shared/marketplace-policy";
 import type { TrpcContext } from "./_core/context";
 import { TRPCError } from "@trpc/server";
@@ -115,6 +116,7 @@ function maskRecoveryIdentifier(identifier: string): string {
 }
 
 const fiatCurrency = z.enum(FIAT_CURRENCIES.map(({ code }) => code));
+const profileLanguage = z.enum(PROFILE_LANGUAGES);
 const preferenceScope = z.object({ expectedUserId: z.number().int().positive() });
 
 const expectedAddressSchema = z.object({
@@ -196,6 +198,25 @@ async function readCurrencyPreference(
     throw new TRPCError({ code: "FORBIDDEN", message: "Currency settings require your own active account session." });
   }
   return saved;
+}
+
+function requireProfileLanguageOwner(ctx: TrpcContext, expectedUserId: number) {
+  if (ctx.user?.id !== expectedUserId || !hasPersonalParcelSession(ctx)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Language settings require your own account session." });
+  }
+  return expectedUserId;
+}
+
+async function readProfileLanguage(
+  database: Pick<NonNullable<Awaited<ReturnType<typeof db.getDb>>>, "select">,
+  ownerId: number,
+) {
+  const [saved] = await database.select({ profileLanguage: users.profileLanguage }).from(users)
+    .where(personalAccountFilter(ownerId)).limit(1);
+  if (!saved) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Language settings require your own active account session." });
+  }
+  return { profileLanguage: profileLanguage.safeParse(saved.profileLanguage).data ?? "en" };
 }
 
 // ===== VALIDATION SCHEMAS =====
@@ -887,6 +908,25 @@ export const dropiAuthRouter = router({
       // Keep the account row locked through confirmation, including when a second session saves.
       await tx.update(users).set({ displayCurrency: input.displayCurrency }).where(personalAccountFilter(ownerId));
       return readCurrencyPreference(tx, ownerId);
+    });
+  }),
+
+  profileLanguage: protectedProcedure.input(preferenceScope).query(async ({ input, ctx }) => {
+    const ownerId = requireProfileLanguageOwner(ctx, input.expectedUserId);
+    const database = await db.getDb();
+    if (!database) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Profile language is unavailable." });
+    return readProfileLanguage(database, ownerId);
+  }),
+
+  setProfileLanguage: protectedProcedure.input(preferenceScope.extend({
+    profileLanguage,
+  })).mutation(async ({ input, ctx }) => {
+    const ownerId = requireProfileLanguageOwner(ctx, input.expectedUserId);
+    const database = await db.getDb();
+    if (!database) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Profile language is unavailable." });
+    return database.transaction(async (tx) => {
+      await tx.update(users).set({ profileLanguage: input.profileLanguage }).where(personalAccountFilter(ownerId));
+      return readProfileLanguage(tx, ownerId);
     });
   }),
 

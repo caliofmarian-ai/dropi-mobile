@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-27 — Save the language of Profile in the signed-in account (#169)
+
+In **Profile → Profile language**, a personal account can select English, Romanian or Tagalog. The confirmed account preference is loaded again on sign-in, with English used for accounts that have not chosen a language. This slice translates the main Profile labels and sign-out confirmation. The nested settings, role descriptions and other screens still use their existing copy. The preference is included in subject export and cleared on account erasure. Full app localization and authorized physical Android acceptance remain open.
+
 ## 2026-12-26 — Check current administrator access when deciding Community Offers (#364)
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, the server checks the current administrator under a shared account lock before recording or acknowledging an approval or rejection. Readback after an interrupted response also requires current administrator access. The isolated MySQL scenario verifies pending offers and their audit stay intact when access is revoked, confirmations are unavailable after role loss, and restoring access recovers the original confirmations. The retained Android APK supports the server response. Physical acceptance remains pending.

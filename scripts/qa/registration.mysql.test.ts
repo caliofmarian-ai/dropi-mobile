@@ -117,6 +117,15 @@ it.each([true, false])("registers and verifies a customer when first delivery su
   let account = client(registration.token!);
   expectAccountProfile(await account.dropiAuth.me.query(), email);
   const scope = { expectedUserId: registration.user!.id };
+  if (firstDeliverySucceeds) {
+    await expect(account.dropiAuth.profileLanguage.query(scope)).resolves.toEqual({ profileLanguage: "en" });
+    await expect(account.dropiAuth.setProfileLanguage.mutate({ ...scope, profileLanguage: "de" as "en" }))
+      .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
+    await expect(account.dropiAuth.setProfileLanguage.mutate({ ...scope, expectedUserId: scope.expectedUserId + 1, profileLanguage: "ro" }))
+      .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+    await expect(account.dropiAuth.setProfileLanguage.mutate({ ...scope, profileLanguage: "ro" }))
+      .resolves.toEqual({ profileLanguage: "ro" });
+  }
   expect(await account.dropiAuth.currencyPreference.query(scope)).toEqual({ displayCurrency: displayCurrency ?? null });
   await expect(account.dropiAuth.setCurrencyPreference.mutate({ ...scope, displayCurrency: "BTC" as "PHP" }))
     .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
@@ -165,6 +174,12 @@ it.each([true, false])("registers and verifies a customer when first delivery su
   expect(login.user?.zone).toBe(expectedZone);
   expect((await client(login.token).dropiAuth.me.query())?.emailVerified).toBeTruthy();
   const reopened = client(login.token);
+  if (firstDeliverySucceeds) {
+    await expect(reopened.dropiAuth.profileLanguage.query(scope)).resolves.toEqual({ profileLanguage: "ro" });
+    await expect(reopened.dropiAuth.setProfileLanguage.mutate({ ...scope, profileLanguage: "tl" }))
+      .resolves.toEqual({ profileLanguage: "tl" });
+    expect(JSON.parse((await reopened.privacy.subjectExport.query()).content).identity.profileLanguage).toBe("tl");
+  }
   expect(await reopened.dropiAuth.currencyPreference.query(scope)).toEqual({ displayCurrency: "EUR" });
   expect(await reopened.dropiAuth.setCurrencyPreference.mutate({ ...scope, displayCurrency: null }))
     .toEqual({ displayCurrency: null });
@@ -3416,6 +3431,9 @@ it("keeps account profiles consistent in the directory and when switching sessio
   expectAccountProfile(viewing.user, email);
   expect(viewing.user).toMatchObject({ id: customer.id, dropiRole: "customer", channel: "C1" });
   const phantom = client(viewing.token);
+  await expect(phantom.dropiAuth.profileLanguage.query(targetScope)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(phantom.dropiAuth.setProfileLanguage.mutate({ ...targetScope, profileLanguage: "tl" }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(phantom.operations.myMarketplaceCheckoutReceipt.query(attemptScope))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(phantom.operations.myMarketplaceTrackingStops.query(trackingScope))
@@ -3484,6 +3502,9 @@ it("keeps account profiles consistent in the directory and when switching sessio
   ]);
   expect(await readParcelCreationAudit()).toHaveLength(1);
   expect(await readCancellationAudit()).toHaveLength(1);
+  await expect(direct.dropiAuth.setProfileLanguage.mutate({ ...targetScope, profileLanguage: "ro" }))
+    .resolves.toEqual({ profileLanguage: "ro" });
   await direct.privacy.eraseAccount.mutate({ confirm: "ERASE_MY_DROPI_ACCOUNT", currentPassword: password });
+  expect((await getUserById(customer.id))?.profileLanguage).toBeNull();
   expect(await store.select().from(savedAccountAddresses).where(eq(savedAccountAddresses.ownerId, customer.id))).toEqual([]);
 });

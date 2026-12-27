@@ -441,6 +441,7 @@ export async function executePrivacyErasure(input: {
       lockedUntil: null,
       profilePhotoUrl: null,
       displayCurrency: null,
+      profileLanguage: null,
     }).where(eq(users.id, input.userId));
 
     await tx.insert(privacyRightsRequests).values({
