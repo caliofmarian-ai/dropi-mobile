@@ -709,7 +709,7 @@ export const operationsRouter = router({
       const pageSize = 100;
       const recordedAt = sql`coalesce(${b2bDeliveries.actualDeliveryAt}, ${b2bDeliveries.updatedAt})`;
       const cursor = input?.cursor;
-      let beforeCursor;
+      let beforeCursor: ReturnType<typeof or>;
       if (cursor) {
         const cursorDate = sql.param(cursor.recordedAt, b2bDeliveries.updatedAt);
         beforeCursor = or(
@@ -718,14 +718,24 @@ export const operationsRouter = router({
         );
       }
 
-      // Installed Android clients label every row in this feed as Completed.
-      const rows = await db
-        .select({ ...getTableColumns(b2bDeliveries), storeName: stores.name })
-        .from(b2bDeliveries)
-        .leftJoin(stores, eq(b2bDeliveries.storeId, stores.id))
-        .where(and(eq(b2bDeliveries.assignedPilotId, user.id), eq(b2bDeliveries.status, "delivered"), beforeCursor))
-        .orderBy(desc(recordedAt), desc(b2bDeliveries.id))
-        .limit(pageSize + 1);
+      const rows = await db.transaction(async (tx) => {
+        const [courier] = await tx.select({ id: users.id }).from(users).where(and(
+          eq(users.id, user.id),
+          eq(users.isActive, true),
+          eq(users.dropiRole, "delivery_partner"),
+        )).limit(1);
+        if (!courier) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "The current account cannot open B2B mission history." });
+        }
+
+        // Installed Android clients label every row in this feed as Completed.
+        return tx.select({ ...getTableColumns(b2bDeliveries), storeName: stores.name })
+          .from(b2bDeliveries)
+          .leftJoin(stores, eq(b2bDeliveries.storeId, stores.id))
+          .where(and(eq(b2bDeliveries.assignedPilotId, user.id), eq(b2bDeliveries.status, "delivered"), beforeCursor))
+          .orderBy(desc(recordedAt), desc(b2bDeliveries.id))
+          .limit(pageSize + 1);
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
 
       if (rows.length === 0) return { missions: [] };
 

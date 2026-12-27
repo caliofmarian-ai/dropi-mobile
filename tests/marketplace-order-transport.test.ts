@@ -117,8 +117,13 @@ describe("Courier completed mission history", () => {
     const orderBy = vi.fn((_date: SQL, _id: SQL) => ({ limit }));
     const where = vi.fn((_scope: SQL) => ({ orderBy }));
     const leftJoin = vi.fn((_table: typeof stores, _condition: SQL) => ({ where }));
-    const select = vi.fn(() => ({ from: () => ({ leftJoin }) }));
-    getDb.mockResolvedValue({ select });
+    const select = vi.fn(() => ({
+      from: (table: object) => table === users
+        ? { where: () => ({ limit: async () => [{ id: 21 }] }) }
+        : { leftJoin },
+    }));
+    const tx = { select };
+    getDb.mockResolvedValue({ transaction: (read: (connection: typeof tx) => unknown) => read(tx) });
 
     const api = caller(21, "delivery_partner");
     const first = await api.myPilotMissionHistory({ viewerId: 21 });
@@ -133,7 +138,7 @@ describe("Courier completed mission history", () => {
     expect(limit.mock.calls).toEqual([[101], [101]]);
 
     const dialect = new MySqlDialect();
-    expect(select).toHaveBeenCalledTimes(2);
+    expect(select).toHaveBeenCalledTimes(4);
     expect(leftJoin).toHaveBeenCalledTimes(2);
     expect(leftJoin.mock.calls[0][0]).toBe(stores);
     expect(dialect.sqlToQuery(leftJoin.mock.calls[0][1]).sql).toBe("`b2bDeliveries`.`storeId` = `stores`.`id`");

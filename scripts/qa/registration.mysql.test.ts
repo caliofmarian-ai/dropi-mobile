@@ -2448,6 +2448,31 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     { id: legacyDelivered.id, status: "delivered", date: newer.toISOString(), completedAt: null, time: "—" },
   ]);
   expect(history.missions.map(({ merchantName }) => merchantName)).toEqual(Array(3).fill("Synthetic B2B store"));
+
+  const historyCourier = (await getUserById(courier.id))!;
+  const admittedHistory = appRouter.createCaller({
+    user: historyCourier, session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).operations;
+  const historyAccount = eq(users.id, courier.id);
+  const historyScope = { viewerId: courier.id };
+  const olderMissionScope = {
+    ...historyScope, cursor: { recordedAt: actualDeliveryAt, id: deliveredSameSecond.id },
+  };
+  try {
+    await db.update(users).set({ isActive: false }).where(historyAccount);
+    await expect(admittedHistory.myPilotMissionHistory()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admittedHistory.myPilotMissionHistory(olderMissionScope)).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    await db.update(users).set({ isActive: true, dropiRole: "customer" }).where(historyAccount);
+    await expect(admittedHistory.myPilotMissionHistory(historyScope)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  } finally {
+    await db.update(users).set({
+      isActive: historyCourier.isActive, dropiRole: historyCourier.dropiRole,
+    }).where(historyAccount);
+  }
+  await expect(missionHistory()).resolves.toEqual(history);
+  await expect(courier.api.operations.myPilotMissionHistory.query(olderMissionScope))
+    .resolves.toEqual({ missions: history.missions.slice(1) });
   try {
     await db.update(stores).set({ name: "  Renamed synthetic history store  " }).where(eq(stores.id, store.id));
     const renamed = await missionHistory();

@@ -3056,3 +3056,16 @@ and restoration without new orders, stock changes, notifications or audit
 events from the receipt read. The existing Android client keeps the cart
 and checkout attempt when the check is denied. Record the authenticated
 physical Android result separately.
+
+### 2026-12-27 — Check current courier access in completed B2B Mission History (#103)
+
+**Delivery Partner → History → Mission History** reads the courier's current
+active status and delivery-partner role in the same read-only snapshot as
+the completed missions and store labels. A denied refresh hides saved rows
+through the existing Android error state. The saved assignment, date and
+ID cursor, and displayed completion evidence still govern the results.
+
+The isolated MySQL scenario checks deactivation after admission, refusal of
+an older-page request, role withdrawal and restoration of the original
+history. The existing APK reads this feed. Record authorized physical
+acceptance separately.
