@@ -664,22 +664,40 @@ export async function getMarketplaceOrderTimeline(orderId: number, db: Pick<NonN
     .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id));
 }
 
+export async function readCurrentMarketplaceCourier(
+  db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
+  courierId: number,
+) {
+  const [courier] = await db.select({ zone: users.zone }).from(users).where(and(
+    eq(users.id, courierId),
+    eq(users.dropiRole, "delivery_partner"),
+    eq(users.isActive, true),
+    eq(users.isVerified, true),
+  )).limit(1);
+  if (!courier) throw new TRPCError({ code: "FORBIDDEN", message: "The current account cannot open Marketplace deliveries." });
+  return courier;
+}
+
 export async function listReadyMarketplaceOrders(actor: MarketplaceOrderActor) {
   if (actor.dropiRole !== "delivery_partner" || !actor.isVerified || !actor.isActive) return [];
 
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace missions unavailable" });
-  // Match the existing READY → ACCEPTED assignment check before applying the page limit.
-  const filters = [
-    eq(orders.status, "ready"),
-    or(isNull(orders.pilotId), eq(orders.pilotId, actor.id)),
-  ];
-  if (actor.zone) filters.push(eq(orders.zone, actor.zone));
 
-  const rows = await db.select({ ...getTableColumns(orders), merchantName: users.name })
-    .from(orders)
-    .leftJoin(users, eq(orders.merchantId, users.id))
-    .where(and(...filters))
-    .orderBy(desc(orders.createdAt), desc(orders.id)).limit(100);
+  const rows = await db.transaction(async (tx) => {
+    const courier = await readCurrentMarketplaceCourier(tx, actor.id);
+    // Match the existing READY → ACCEPTED assignment check before applying the page limit.
+    const filters = [
+      eq(orders.status, "ready"),
+      or(isNull(orders.pilotId), eq(orders.pilotId, actor.id)),
+    ];
+    if (courier.zone) filters.push(eq(orders.zone, courier.zone));
+
+    return tx.select({ ...getTableColumns(orders), merchantName: users.name })
+      .from(orders)
+      .leftJoin(users, eq(orders.merchantId, users.id))
+      .where(and(...filters))
+      .orderBy(desc(orders.createdAt), desc(orders.id)).limit(100);
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
   return rows.filter((row) => canActorSeeOwnerQaMission(row.items, actor.id));
 }

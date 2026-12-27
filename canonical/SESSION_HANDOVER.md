@@ -3028,3 +3028,17 @@ exact restoration of the details, timeline and evidence, and the difference
 between an audit role and a former staff role. The existing Android screens
 refresh their queries on foreground and expose an unavailable state if a
 refresh is denied. Record authorized physical acceptance separately.
+
+### 2026-12-27 — Marketplace Mission Radar courier access (#103)
+
+The Marketplace availability and assigned-delivery feeds now recheck the
+courier's active, verified delivery-partner status in the same read-only
+snapshot as the cards. The READY search uses the current saved zone.
+Established Marketplace assignments continue to follow the saved courier ID
+when the courier changes zones. Existing write, tracking and operational
+authorization gates remain in force.
+
+The isolated MySQL scenario covers a zone change, deactivation, verification
+withdrawal, role loss and restoration. The existing Android **Mission Radar**
+and **Active Deliveries** read these server feeds. Record authorized physical
+acceptance separately.
