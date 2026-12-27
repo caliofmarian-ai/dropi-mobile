@@ -138,6 +138,34 @@ it.each([true, false])("registers and verifies a customer when first delivery su
   const updated = await account.dropiAuth.updateProfile.mutate({ name: "Updated QA customer" });
   expectAccountProfile(updated, email);
   expect(updated).toMatchObject({ name: "Updated QA customer", profilePhotoUrl });
+  if (firstDeliverySucceeds) {
+    const database = (await getDb())!;
+    const customer = await getUserById(scope.expectedUserId);
+    expect(customer?.isActive).toBe(true);
+    const admitted = appRouter.createCaller({
+      user: customer, session: null, req: { headers: {} }, res: {},
+    } as TrpcContext);
+    const owner = eq(users.id, scope.expectedUserId);
+    await database.update(users).set({ isActive: false }).where(owner);
+    try {
+      await expect(admitted.dropiAuth.updateProfile({ profilePhotoUrl: "" }))
+        .rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(admitted.dropiAuth.updateProfile({}))
+        .rejects.toMatchObject({ code: "FORBIDDEN" });
+    } finally {
+      await database.update(users).set({ isActive: true }).where(owner);
+    }
+    await expect(account.dropiAuth.me.query()).resolves.toMatchObject({
+      name: "Updated QA customer", profilePhotoUrl,
+    });
+    const otherPhoto = "/api/media/profile-photos/isolated-second-fixture.png";
+    const [removed, replaced] = await Promise.all([
+      account.dropiAuth.updateProfile.mutate({ profilePhotoUrl: "" }),
+      account.dropiAuth.updateProfile.mutate({ profilePhotoUrl: otherPhoto }),
+    ]);
+    expect(removed.profilePhotoUrl).toBeNull();
+    expect(replaced.profilePhotoUrl).toBe(otherPhoto);
+  }
   for (let attempt = 0; attempt < 2; attempt++) {
     await expect(account.dropiAuth.updateProfile.mutate({ profilePhotoUrl: "" })).resolves.toMatchObject({
       name: "Updated QA customer", profilePhotoUrl: null,

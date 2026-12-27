@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-27 — Confirm the saved profile change from the same transaction (#103)
+
+In **Profile → Remove Current Photo**, the account service confirms the removal from the same transaction that saves it. When another session also edits the profile, each response reflects its own saved state. A previously admitted session cannot change the profile after account deactivation. The existing Android client uses the confirmed profile response. The isolated HTTP/MySQL regression covers removal and replacement in parallel, a denial after deactivation and a successful retry. Physical acceptance remains pending.
+
 ## 2026-12-27 — Check the current account when opening Notifications (#103)
 
 The **Notifications** tab and standalone inbox use current account eligibility for message pages, the unread count, and both read-status actions. If the account was deactivated after request admission, an inbox refresh shows the existing unavailable state. The read-status actions hold the account row while updating its messages. Existing ordering, paging and retries are preserved. The isolated MySQL scenario covers a previously admitted caller, an empty page and the same unread message after access is restored. The retained Android APK supports the server response. Physical acceptance remains pending.

@@ -935,17 +935,23 @@ export const dropiAuthRouter = router({
     zone: z.string().optional(),
     profilePhotoUrl: z.string().optional(),
   })).mutation(async ({ input, ctx }) => {
-    const db2 = await db.getDb();
-    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
-    const updateData: Record<string, any> = {};
-    if (input.name) updateData.name = input.name;
-    if (input.zone !== undefined) updateData.zone = input.zone;
-    if (input.profilePhotoUrl !== undefined) updateData.profilePhotoUrl = input.profilePhotoUrl || null;
-    if (Object.keys(updateData).length > 0) {
-      await db2.update(users).set(updateData).where(eq(users.id, ctx.user!.id));
-    }
-    const updated = await db.getUserById(ctx.user!.id);
-    return updated && accountProfile(updated);
+    const database = await db.getDb();
+    if (!database) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Profile settings are unavailable." });
+    const owner = and(eq(users.id, ctx.user!.id), eq(users.isActive, true));
+    const changes: Partial<Pick<typeof users.$inferInsert, "name" | "zone" | "profilePhotoUrl">> = {};
+    if (input.name) changes.name = input.name;
+    if (input.zone !== undefined) changes.zone = input.zone;
+    if (input.profilePhotoUrl !== undefined) changes.profilePhotoUrl = input.profilePhotoUrl || null;
+
+    return database.transaction(async (tx) => {
+      // Read back the state committed by this change before another session can update it.
+      if (Object.keys(changes).length > 0) {
+        await tx.update(users).set(changes).where(owner);
+      }
+      const [updated] = await tx.select().from(users).where(owner).limit(1);
+      if (!updated) throw new TRPCError({ code: "FORBIDDEN", message: "The account is unavailable." });
+      return accountProfile(updated);
+    });
   }),
 
   uploadProfilePhoto: protectedProcedure.input(z.object({
