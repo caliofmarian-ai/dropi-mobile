@@ -80,8 +80,20 @@ export async function readMarketplaceCheckoutReceipt(customerId: number, attempt
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Checkout receipt unavailable" });
 
-  const orderId = await findMarketplaceCheckoutOrderId(db, customerId, marketplaceCheckoutOrderUid(customerId, attemptId));
-  return orderId === null ? null : { orderId };
+  return db.transaction(async (tx) => {
+    const [customer] = await tx.select({ id: users.id }).from(users).where(and(
+      eq(users.id, customerId),
+      eq(users.isActive, true),
+      eq(users.dropiRole, "customer"),
+      eq(users.channel, "C1"),
+    )).limit(1);
+    if (!customer) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Checkout receipts require an active Marketplace customer account." });
+    }
+
+    const orderId = await findMarketplaceCheckoutOrderId(tx, customerId, marketplaceCheckoutOrderUid(customerId, attemptId));
+    return orderId === null ? null : { orderId };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 function assertMarketplaceCheckoutCustomer(actor: Pick<OrderActor, "dropiRole" | "isActive"> | undefined) {
