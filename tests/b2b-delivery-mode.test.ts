@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { SQL } from "drizzle-orm";
-import { b2bDeliveries, stores } from "../drizzle/schema";
+import { b2bDeliveries, stores, users } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
 import { operationsRouter } from "../server/operations-router";
 import { b2bDeliveryModeLabel } from "../shared/b2b-delivery-mode";
@@ -163,7 +163,11 @@ describe("B2B delivery mode display", () => {
     await expect(api.myPilotMissions()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
 
     const emptyDb = {
-      select: () => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [] }) }) }) }),
+      select: () => ({
+        from: (table: object) => table === users
+          ? { where: () => ({ limit: async () => [{ zone: null }] }) }
+          : { where: () => ({ orderBy: () => ({ limit: async () => [] }) }) },
+      }),
     };
     getDb.mockResolvedValueOnce({
       transaction: (read: (tx: typeof emptyDb) => unknown) => read(emptyDb),
@@ -184,6 +188,7 @@ describe("B2B delivery mode display", () => {
   it("reports a failed Marketplace assignment enrichment as unavailable", async () => {
     const tx = {
       select: vi.fn()
+        .mockReturnValueOnce({ from: () => ({ where: () => ({ limit: async () => [{ zone: null }] }) }) })
         .mockReturnValueOnce({ from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [{ merchantId: 3 }] }) }) }) })
         .mockImplementationOnce(() => { throw new Error("Assignment lookup failed"); }),
     };

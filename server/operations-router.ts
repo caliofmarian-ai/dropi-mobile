@@ -9,6 +9,7 @@ import {
   createMarketplaceOrder,
   getMarketplaceOrderTimeline,
   listReadyMarketplaceOrders,
+  readCurrentMarketplaceCourier,
   readMarketplaceCheckoutReceipt,
   transitionMarketplaceOrder,
 } from "./order-management-service";
@@ -259,6 +260,7 @@ export const operationsRouter = router({
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace deliveries unavailable" });
 
       const snapshot = await db.transaction(async (tx) => {
+        await readCurrentMarketplaceCourier(tx, user.id);
         const rows = await tx.select().from(orders).where(and(
           eq(orders.pilotId, user.id),
           inArray(orders.status, ["accepted", "in_execution", "fallback"]),

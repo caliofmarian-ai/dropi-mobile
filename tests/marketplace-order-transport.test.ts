@@ -322,7 +322,14 @@ describe("Marketplace order transport authority", () => {
 
     const orderBy = () => ({ limit: async () => [] });
     const leftJoin = () => ({ where: () => ({ orderBy }) });
-    getDb.mockResolvedValue({ select: () => ({ from: () => ({ leftJoin }) }) });
+    const tx = {
+      select: () => ({
+        from: (table: object) => table === users
+          ? { where: () => ({ limit: async () => [{ zone: null }] }) }
+          : { leftJoin },
+      }),
+    };
+    getDb.mockResolvedValue({ transaction: (read: (connection: typeof tx) => unknown) => read(tx) });
     await expect(api.availableMarketplaceOrders(viewer)).resolves.toEqual({ orders: [] });
   });
 
@@ -336,8 +343,14 @@ describe("Marketplace order transport authority", () => {
     const orderBy = vi.fn((_timestamp: SQL, _id: SQL) => ({ limit }));
     const where = vi.fn((_condition: SQL) => ({ orderBy }));
     const leftJoin = vi.fn((_table: typeof users, _condition: SQL) => ({ where }));
-    const select = vi.fn(() => ({ from: () => ({ leftJoin }) }));
-    getDb.mockClear().mockResolvedValueOnce({ select }).mockResolvedValue(null);
+    const select = vi.fn(() => ({
+      from: (table: object) => table === users
+        ? { where: () => ({ limit: async () => [{ zone: "Synthetic current zone" }] }) }
+        : { leftJoin },
+    }));
+    const tx = { select };
+    getDb.mockClear().mockResolvedValueOnce({ transaction: (read: (connection: typeof tx) => unknown) => read(tx) })
+      .mockResolvedValue(null);
 
     await expect(caller(21, "delivery_partner").availableMarketplaceOrders({ viewerId: 21 }))
       .resolves.toMatchObject({ orders: [
@@ -347,11 +360,11 @@ describe("Marketplace order transport authority", () => {
 
     const dialect = new MySqlDialect();
     expect(getDb).toHaveBeenCalledTimes(1);
-    expect(select).toHaveBeenCalledTimes(1);
+    expect(select).toHaveBeenCalledTimes(2);
     expect(leftJoin.mock.calls[0][0]).toBe(users);
     expect(dialect.sqlToQuery(leftJoin.mock.calls[0][1]).sql).toBe("`orders`.`merchantId` = `users`.`id`");
     const filter = dialect.sqlToQuery(where.mock.calls[0][0]);
-    expect(filter.params).toEqual(["ready", 21]);
+    expect(filter.params).toEqual(["ready", 21, "Synthetic current zone"]);
     expect(filter.sql).toContain("(`orders`.`pilotId` is null or `orders`.`pilotId` = ?)");
     expect(orderBy.mock.calls[0].map((column) => dialect.sqlToQuery(column).sql))
       .toEqual(["`orders`.`createdAt` desc", "`orders`.`id` desc"]);

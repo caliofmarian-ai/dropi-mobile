@@ -2338,6 +2338,38 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await db.update(orders).set({ updatedAt: new Date("2026-01-03T12:00:00Z") }).where(eq(orders.id, firstAssigned.id));
   await expect(assignedRadarIds()).resolves.toEqual([firstAssigned.id, secondAssigned.id]);
 
+  const radarInput = { viewerId: courier.id };
+  const radarCourier = (await getUserById(courier.id))!;
+  const radar = appRouter.createCaller({
+    user: radarCourier, session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).operations;
+  const radarViewer = eq(users.id, courier.id);
+  try {
+    await db.update(users).set({ zone: "Synthetic new radar zone" }).where(radarViewer);
+    await expect(radar.availableMarketplaceOrders(radarInput)).resolves.toEqual({ orders: [] });
+    const stillAssigned = await radar.myMarketplacePilotOrders(radarInput);
+    expect(stillAssigned.orders.map(({ id }) => id)).toEqual([firstAssigned.id, secondAssigned.id]);
+    await db.update(users).set({ zone: radarCourier.zone }).where(radarViewer);
+
+    for (const [change, restore] of [
+      [{ isActive: false }, { isActive: true }],
+      [{ isVerified: false }, { isVerified: true }],
+      [{ dropiRole: "customer" }, { dropiRole: "delivery_partner" }],
+    ] as const) {
+      await db.update(users).set(change).where(radarViewer);
+      await expect(radar.availableMarketplaceOrders(radarInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(radar.myMarketplacePilotOrders(radarInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await db.update(users).set(restore).where(radarViewer);
+    }
+  } finally {
+    await db.update(users).set({
+      zone: radarCourier.zone, isActive: radarCourier.isActive,
+      isVerified: radarCourier.isVerified, dropiRole: radarCourier.dropiRole,
+    }).where(radarViewer);
+  }
+  await expect(readyRadarIds()).resolves.toEqual(expectedReadyRadarIds);
+  await expect(assignedRadarIds()).resolves.toEqual([firstAssigned.id, secondAssigned.id]);
+
   await db.update(b2bDeliveries).set({ assignedPilotId: crossChannel.id, deliveryAddress: " " })
     .where(eq(b2bDeliveries.id, mission.id));
   await expect(read(crossChannel)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
