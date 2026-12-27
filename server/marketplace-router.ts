@@ -441,13 +441,13 @@ export const storeRouter = router({
 });
 
 // ===== PRODUCT ROUTER =====
-type OwnedCatalogueReader = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">;
+type OwnedStoreReader = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">;
 
-async function readOwnedCatalogueStoreId(db: OwnedCatalogueReader, ownerId: number) {
+async function readActiveOwnerStoreId(db: OwnedStoreReader, ownerId: number) {
   const [owner] = await db.select({ storeId: stores.id }).from(users)
     .leftJoin(stores, eq(stores.ownerId, users.id))
     .where(and(eq(users.id, ownerId), eq(users.isActive, true))).limit(1);
-  if (!owner) throw new TRPCError({ code: "FORBIDDEN", message: "An active account is required to open this catalogue." });
+  if (!owner) throw new TRPCError({ code: "FORBIDDEN", message: "An active account is required to open this store." });
   return owner.storeId;
 }
 
@@ -923,7 +923,7 @@ export const productRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable." });
 
       return db.transaction(async (tx) => {
-        const storeId = await readOwnedCatalogueStoreId(tx, user.id);
+        const storeId = await readActiveOwnerStoreId(tx, user.id);
         if (storeId === null) return { products: [], total: 0 };
 
         const where = and(
@@ -949,7 +949,7 @@ export const productRouter = router({
         throw new TRPCError({ code: "FORBIDDEN", message: "This product view belongs to another account." });
       }
       return db.transaction(async (tx) => {
-        const storeId = await readOwnedCatalogueStoreId(tx, user.id);
+        const storeId = await readActiveOwnerStoreId(tx, user.id);
         if (storeId === null) return null;
         const [product] = await tx.select().from(products)
           .where(and(eq(products.id, input.id), eq(products.storeId, storeId))).limit(1);
@@ -1300,11 +1300,11 @@ export const reviewRouter = router({
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Store reviews could not be loaded." });
 
       return db.transaction(async (tx) => {
-        const [store] = await tx.select({ id: stores.id }).from(stores).where(eq(stores.ownerId, user.id)).limit(1);
-        if (!store) {
+        const storeId = await readActiveOwnerStoreId(tx, user.id);
+        if (storeId === null) {
           return { reviews: [], total: 0, summary: { averageRating: null, ratedTotal: 0, ratingCounts: [] } };
         }
-        const where = eq(productReviews.storeId, store.id);
+        const where = eq(productReviews.storeId, storeId);
         const reviews = await tx.select().from(productReviews).where(where)
           .orderBy(...recentProductReviewOrder)
           .limit(input.limit).offset(input.offset);
