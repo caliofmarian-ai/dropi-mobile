@@ -3013,3 +3013,18 @@ On 2026-12-02 a local rehearsal confirmed that #510 conflicts with both #517
 and #519 in `app/p2p.tsx`. Follow the overlapping-PR instructions in Deployment
 after #510 lands. The PR #512 checkpoint records the tested revisions and
 local results. Rebuild the evidence from the updated PR heads before promotion.
+
+### 2026-12-27 — Marketplace order details and evidence access (#103)
+
+The customer and merchant order details, timeline and operational evidence now
+read the viewer’s active status and any staff privileges inside the same
+repeatable-read transaction as the order and its data. Order participation
+still follows the saved customer, merchant and courier IDs. The audit role
+retains access to operational evidence and the existing participant rules
+govern its access to ordinary order details and the timeline.
+
+The isolated MySQL scenario checks an admitted request after buyer deactivation,
+exact restoration of the details, timeline and evidence, and the difference
+between an audit role and a former staff role. The existing Android screens
+refresh their queries on foreground and expose an unavailable state if a
+refresh is denied. Record authorized physical acceptance separately.

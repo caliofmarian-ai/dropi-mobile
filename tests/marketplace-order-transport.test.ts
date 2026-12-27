@@ -31,7 +31,7 @@ function useOrder(
 ) {
   const rowsByTable = new Map<object, object[]>([
     [orders, status ? [{ id: 7, orderUid: "ORDER-7", status, customerId: 11, merchantId: 12, pilotId: orderPilotId, createdAt: new Date(0) }] : []],
-    [users, [{ id: 12, name: "Test merchant" }]],
+    [users, [{ id: 12, name: "Test merchant", role: "user", dropiRole: "merchant" }]],
     [deliveries, droneId === undefined ? [] : [{ orderId: 7, droneId, status: deliveryStatus, pilotId: deliveryPilotId }]],
   ]);
   const db = {

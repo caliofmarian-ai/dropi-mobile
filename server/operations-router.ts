@@ -115,6 +115,27 @@ async function readMarketplacePartyNames(db: Pick<NonNullable<Awaited<ReturnType
   return new Map(people.map(({ id, name }) => [id, name?.trim() || null]));
 }
 
+async function readMarketplaceOrderViewer(
+  db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
+  viewerId: number,
+) {
+  const [viewer] = await db.select({ role: users.role, dropiRole: users.dropiRole }).from(users)
+    .where(and(eq(users.id, viewerId), eq(users.isActive, true))).limit(1);
+  if (!viewer) throw new TRPCError({ code: "FORBIDDEN", message: "The current account cannot open Marketplace orders." });
+  return { ...viewer, id: viewerId };
+}
+
+function canReadMarketplaceOrder(
+  order: Pick<typeof orders.$inferSelect, "customerId" | "merchantId" | "pilotId">,
+  viewer: Awaited<ReturnType<typeof readMarketplaceOrderViewer>>,
+) {
+  return order.customerId === viewer.id
+    || order.merchantId === viewer.id
+    || order.pilotId === viewer.id
+    || viewer.role === "admin"
+    || viewer.dropiRole === "system_administrator";
+}
+
 function toMarketplacePilotCard(
   row: typeof orders.$inferSelect,
   merchantName: string,
@@ -269,6 +290,7 @@ export const operationsRouter = router({
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Order history unavailable" });
 
       const events = await db.transaction(async (tx) => {
+        const viewer = await readMarketplaceOrderViewer(tx, ctx.user!.id);
         const [order] = await tx.select({
           id: orders.id,
           customerId: orders.customerId,
@@ -277,13 +299,9 @@ export const operationsRouter = router({
         }).from(orders).where(eq(orders.id, input.orderId)).limit(1);
         if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
 
-        const user = ctx.user!;
-        const authorized = order.customerId === user.id
-          || order.merchantId === user.id
-          || order.pilotId === user.id
-          || user.role === "admin"
-          || user.dropiRole === "system_administrator";
-        if (!authorized) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
+        if (!canReadMarketplaceOrder(order, viewer)) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
+        }
 
         return getMarketplaceOrderTimeline(order.id, tx);
       }, { isolationLevel: "repeatable read", accessMode: "read only" });
@@ -306,16 +324,12 @@ export const operationsRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Operational evidence unavailable" });
       const trace = await db.transaction(async (tx) => {
+        const viewer = await readMarketplaceOrderViewer(tx, ctx.user!.id);
         const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
         if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
-        const user = ctx.user!;
-        const authorized = order.customerId === user.id
-          || order.merchantId === user.id
-          || order.pilotId === user.id
-          || user.role === "admin"
-          || user.dropiRole === "system_administrator"
-          || user.dropiRole === "audit_manager";
-        if (!authorized) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
+        if (!canReadMarketplaceOrder(order, viewer) && viewer.dropiRole !== "audit_manager") {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
+        }
         return getOperationalTrace("C1", "order", order.id, tx);
       }, { isolationLevel: "repeatable read", accessMode: "read only" });
       return {
@@ -499,18 +513,11 @@ export const operationsRouter = router({
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Order details unavailable" });
 
       const snapshot = await db.transaction(async (tx) => {
+        const viewer = await readMarketplaceOrderViewer(tx, ctx.user!.id);
         const [orderRow] = await tx.select().from(orders).where(eq(orders.id, input.id)).limit(1);
         if (!orderRow) return null;
 
-        const user = ctx.user!;
-        const isOwner =
-          orderRow.customerId === user.id ||
-          orderRow.merchantId === user.id ||
-          orderRow.pilotId === user.id ||
-          user.role === "admin" ||
-          user.dropiRole === "system_administrator";
-
-        if (!isOwner) return null;
+        if (!canReadMarketplaceOrder(orderRow, viewer)) return null;
 
         const partyIds = [orderRow.merchantId];
         if (orderRow.pilotId != null) partyIds.push(orderRow.pilotId);
