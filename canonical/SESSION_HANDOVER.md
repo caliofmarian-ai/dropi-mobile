@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-27 — Check current account access in the merchant catalogue (#71)
+
+In **Merchant order queue → Manage store → Manage Products**, the saved product list and details read account activation, store ownership and catalogue data from the same committed database snapshot. A previously admitted session cannot reload the catalogue after deactivation. Eligible accounts without a store keep the empty result. The isolated HTTP/MySQL fixture verifies the denied reads and recovery of the original page and details after restoration. The retained Android APK supports the response. Physical acceptance remains pending.
+
 ## 2026-12-27 — Check current account access in Store Setup (#71)
 
 In **Merchant order queue → Manage store → Store Setup**, a previously admitted request checks whether the account is still active before reading an owned store or saving changes. The existing screen offers retry if the store cannot be loaded. A denied save leaves the saved address, operating zone and catalogue unchanged. The isolated HTTP/MySQL fixture covers access loss, restoration with the original store, and the next valid edit. The retained Android APK supports the response. Physical acceptance remains pending.
