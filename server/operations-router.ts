@@ -392,14 +392,15 @@ export const operationsRouter = router({
       const user = ctx.user!;
       assertOrderReadViewer(input?.viewerId, user.id);
       const view = input?.view;
-      if ((view === "merchant_queue" || view === "merchant_delivery") && user.dropiRole !== "merchant") {
+      const role = user.dropiRole;
+      if ((view === "merchant_queue" || view === "merchant_delivery") && role !== "merchant") {
         throw new TRPCError({ code: "FORBIDDEN", message: "Order queue requires a merchant account" });
       }
 
       let roleFilter;
-      if (user.dropiRole === "customer") {
+      if (role === "customer") {
         roleFilter = eq(orders.customerId, user.id);
-      } else if (user.dropiRole === "merchant") {
+      } else if (role === "merchant") {
         roleFilter = eq(orders.merchantId, user.id);
       } else {
         return { orders: [] };
@@ -427,6 +428,10 @@ export const operationsRouter = router({
         and(eq(orders.createdAt, cursor.createdAt), lt(orders.id, cursor.id)),
       ) : undefined;
       const snapshot = await db.transaction(async (tx) => {
+        const [viewer] = await tx.select({ id: users.id }).from(users)
+          .where(and(eq(users.id, user.id), eq(users.isActive, true), eq(users.dropiRole, role))).limit(1);
+        if (!viewer) throw new TRPCError({ code: "FORBIDDEN", message: "The current account cannot open this Marketplace order list." });
+
         const rows = await tx.select().from(orders)
           .where(and(...filters, beforeCursor))
           .orderBy(desc(orders.createdAt), desc(orders.id))
