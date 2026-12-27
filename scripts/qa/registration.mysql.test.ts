@@ -1463,6 +1463,23 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const updateStore = outsider.api.store.update.mutate;
   const readStore = () => outsider.api.store.getMyStore.query();
   const readPublicStore = () => client().store.getById.query({ zone, id: currencyStore.id });
+  const storeBeforeDeactivation = await readStore();
+  const admittedStoreOwner = appRouter.createCaller({
+    user: await getUserById(outsider.id), session: null, req: { headers: {} }, res: {},
+  } as TrpcContext);
+  const marketplaceOwner = eq(users.id, outsider.id);
+  await db.update(users).set({ isActive: false }).where(marketplaceOwner);
+  try {
+    await expect(admittedStoreOwner.store.getMyStore({ viewerId: outsider.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admittedStoreOwner.store.getMyStore()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admittedStoreOwner.store.update({
+      zone: newStoreZone, physicalAddress: "Uncommitted synthetic pickup",
+    })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  } finally {
+    await db.update(users).set({ isActive: true }).where(marketplaceOwner);
+  }
+  await expect(readStore()).resolves.toEqual(storeBeforeDeactivation);
+  await expect(readRelocationProduct(legacy.productId)).resolves.toEqual(draftBeforeMove);
   await expect(updateStore({ physicalAddress: "  Synthetic pickup lane 7  ", contactPhone: "  0000000000  " }))
     .resolves.toEqual({ success: true });
   await expect(readStore()).resolves.toMatchObject({ physicalAddress: "Synthetic pickup lane 7", contactPhone: "0000000000" });

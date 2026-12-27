@@ -17,7 +17,7 @@ import { isMarketplaceProductPhotoPath, marketplaceProductPhotoKey, marketplaceP
 import { renderMarketplacePhoto } from "./marketplace-photo";
 import { prepareDropiMediaRow } from "./storage";
 import { auditLogs, stores, products, productReviews, sellerBadges, deliveryBadges, storeAnalytics, orders, users } from "../drizzle/schema";
-import { eq, and, desc, sql, like, or, gt, gte, lte, isNull, inArray, exists } from "drizzle-orm";
+import { eq, and, desc, getTableColumns, sql, like, or, gt, gte, lte, isNull, inArray, exists } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import crypto from "crypto";
@@ -275,6 +275,11 @@ export const storeRouter = router({
 
       try {
         await db.transaction(async (tx) => {
+          // Keep the account active through the store and catalogue writes.
+          const [owner] = await tx.select({ id: users.id }).from(users)
+            .where(and(eq(users.id, ownerId), eq(users.isActive, true))).for("share");
+          if (!owner) throw new TRPCError({ code: "FORBIDDEN", message: "An active account is required to edit this store." });
+
           const [store] = await tx.select({ id: stores.id, zone: stores.zone }).from(stores)
             .where(eq(stores.ownerId, ownerId)).limit(1).for("update");
           if (!store) throw new TRPCError({ code: "NOT_FOUND", message: "Store not found." });
@@ -313,8 +318,11 @@ export const storeRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Your store could not be loaded." });
 
-      const [store] = await db.select().from(stores).where(eq(stores.ownerId, ownerId)).limit(1);
-      return store ?? null;
+      const [owner] = await db.select({ store: getTableColumns(stores) }).from(users)
+        .leftJoin(stores, eq(stores.ownerId, users.id))
+        .where(and(eq(users.id, ownerId), eq(users.isActive, true))).limit(1);
+      if (!owner) throw new TRPCError({ code: "FORBIDDEN", message: "An active account is required to open this store." });
+      return owner.store;
     }),
 
   // Get store by ID (public marketplace view — active and zone-scoped only)

@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-27 — Check current account access in Store Setup (#71)
+
+In **Merchant order queue → Manage store → Store Setup**, a previously admitted request checks whether the account is still active before reading an owned store or saving changes. The existing screen offers retry if the store cannot be loaded. A denied save leaves the saved address, operating zone and catalogue unchanged. The isolated HTTP/MySQL fixture covers access loss, restoration with the original store, and the next valid edit. The retained Android APK supports the response. Physical acceptance remains pending.
+
 ## 2026-12-27 — Read Marketplace order activity with its participant scope (#103)
 
 Customer and merchant **Order details** use an activity read that checks the order participants and reads its events from one committed database snapshot. If the assignment changes during the read, the response contains the events visible with the earlier assignment. A refresh checks the new assignment. The isolated HTTP/MySQL scenario commits an assignment correction and audit event between the two reads. It checks the previous courier's in-flight response, the denied refresh and the merchant's updated activity. The retained Android APK supports the response. Physical acceptance remains pending.
