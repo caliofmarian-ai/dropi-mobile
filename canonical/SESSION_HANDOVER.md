@@ -3108,3 +3108,16 @@ refresh and offers a retry. Store ownership still scopes the results.
 The isolated MySQL scenario checks deactivation, role withdrawal, store
 reassignment and restoration of the same filtered page. The existing APK
 supports the server change. Record authorized physical acceptance separately.
+
+### 2026-12-27 — Preserve the current C1 customer boundary through checkout (#103)
+
+**Marketplace → Cart → Place order** uses the saved channel from the locked
+account row, along with current activation and role. An account moved from
+C1 after request admission cannot place a new order or recover an earlier
+result via the submit path. The already saved order can be recovered after
+C1 eligibility returns.
+
+The isolated MySQL scenario covers both checkout endpoints, receipt recovery
+and the existing stock, notification, order and audit counts. The existing
+APK shows the checkout denial and retains the cart. Authorized physical
+acceptance remains separate.

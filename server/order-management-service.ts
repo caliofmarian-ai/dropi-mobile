@@ -96,12 +96,15 @@ export async function readMarketplaceCheckoutReceipt(customerId: number, attempt
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
-function assertMarketplaceCheckoutCustomer(actor: Pick<OrderActor, "dropiRole" | "isActive"> | undefined) {
+function assertMarketplaceCheckoutCustomer(actor: Pick<MarketplaceOrderActor, "dropiRole" | "isActive" | "channel"> | undefined) {
   if (!actor?.isActive) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Inactive accounts cannot place Marketplace orders." });
   }
   if (actor.dropiRole !== "customer") {
     throw new TRPCError({ code: "FORBIDDEN", message: "Only customer accounts can place Marketplace orders." });
+  }
+  if (actor.channel !== "C1") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Marketplace orders require a C1 customer account." });
   }
 }
 
@@ -159,8 +162,9 @@ export async function createMarketplaceOrder(input: {
   const result = await db.transaction(async (tx) => {
     // Recheck the current customer and serialize retries before the first
     // snapshot read. This also covers clients without a recovery reference.
-    const [customer] = await tx.select({ isActive: users.isActive, dropiRole: users.dropiRole }).from(users)
-      .where(eq(users.id, input.actor.id)).for("update");
+    const [customer] = await tx.select({
+      isActive: users.isActive, dropiRole: users.dropiRole, channel: users.channel,
+    }).from(users).where(eq(users.id, input.actor.id)).for("update");
     assertMarketplaceCheckoutCustomer(customer);
 
     if (checkoutFingerprint) {
