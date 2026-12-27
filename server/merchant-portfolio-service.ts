@@ -30,13 +30,16 @@ export function buildMerchantPortfolioSummary(input: {
     outOfStock: 0,
   };
 
+  let needsAttention = 0;
   for (const product of input.products) {
     if (product.status === "approved" && product.isActive) productCounts.live++;
     if (product.status === "pending_review") productCounts.pendingReview++;
     if (product.status === "draft") productCounts.drafts++;
     if (product.status === "rejected") productCounts.rejected++;
     if (product.status === "suspended") productCounts.suspended++;
-    if (product.stock !== null && product.stock <= 0) productCounts.outOfStock++;
+    const outOfStock = product.stock !== null && product.stock <= 0;
+    if (outOfStock) productCounts.outOfStock++;
+    if (outOfStock || product.status === "rejected" || product.status === "suspended") needsAttention++;
   }
 
   const orderCounts = {
@@ -96,7 +99,7 @@ export function buildMerchantPortfolioSummary(input: {
     },
     listingQuality: {
       approvalRate,
-      needsAttention: productCounts.rejected + productCounts.suspended + productCounts.outOfStock,
+      needsAttention,
     },
   };
 }

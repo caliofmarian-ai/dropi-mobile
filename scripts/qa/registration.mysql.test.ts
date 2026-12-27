@@ -2407,6 +2407,16 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
       orders: { new: beforeSale!.orders.new + 1 },
       completedOrderTotals: totals,
     });
+    await db.update(products).set({ status: "suspended", isActive: false }).where(eq(products.id, portfolioProduct.id));
+    await expect(readPortfolio()).resolves.toMatchObject({
+      products: {
+        outOfStock: beforeSale!.products.outOfStock + 1,
+        suspended: beforeSale!.products.suspended + 1,
+      },
+      listingQuality: { needsAttention: beforeSale!.listingQuality.needsAttention + 1 },
+      orders: { new: beforeSale!.orders.new + 1 },
+      completedOrderTotals: totals,
+    });
   } finally {
     await db.delete(orders).where(eq(orders.orderUid, saleUid));
     await db.delete(products).where(eq(products.id, portfolioProduct.id));

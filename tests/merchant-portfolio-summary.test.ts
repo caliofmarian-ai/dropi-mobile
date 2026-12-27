@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildMerchantPortfolioSummary } from "../server/merchant-portfolio-service";
 
-test("portfolio summary counts the complete product set instead of a recent-page sample", () => {
+test("portfolio summary counts each product needing attention once", () => {
   const summary = buildMerchantPortfolioSummary({
     products: [
       { status: "approved", isActive: true, stock: 4 },
       { status: "approved", isActive: true, stock: 0 },
       { status: "pending_review", isActive: false, stock: 5 },
       { status: "draft", isActive: false, stock: null },
-      { status: "rejected", isActive: false, stock: 1 },
-      { status: "suspended", isActive: false, stock: 3 },
+      { status: "rejected", isActive: false, stock: 0 },
+      { status: "suspended", isActive: false, stock: 0 },
     ],
     orders: [],
   });
@@ -22,7 +22,7 @@ test("portfolio summary counts the complete product set instead of a recent-page
     drafts: 1,
     rejected: 1,
     suspended: 1,
-    outOfStock: 1,
+    outOfStock: 3,
   });
   assert.equal(summary.listingQuality.needsAttention, 3);
 });

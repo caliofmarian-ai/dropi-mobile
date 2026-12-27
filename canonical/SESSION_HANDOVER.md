@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-27 — Count distinct products in Needs Attention (#71)
+
+In **Merchant order queue → Manage store**, **Needs Attention** counts each product once when it is rejected, suspended or out of stock. The separate moderation and stock counts still show each applicable condition. Isolated HTTP/MySQL verifies that a sold-out product still contributes one to **Needs Attention** after suspension while both underlying counters include it. The retained Android APK displays the corrected total. Physical acceptance remains pending.
+
 ## 2026-12-27 — Check current account access in the merchant catalogue (#71)
 
 In **Merchant order queue → Manage store → Manage Products**, the saved product list and details read account activation, store ownership and catalogue data from the same committed database snapshot. A previously admitted session cannot reload the catalogue after deactivation. Eligible accounts without a store keep the empty result. The isolated HTTP/MySQL fixture verifies the denied reads and recovery of the original page and details after restoration. The retained Android APK supports the response. Physical acceptance remains pending.
