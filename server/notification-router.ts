@@ -20,6 +20,15 @@ function assertNotificationViewer(viewerId: number | undefined, userId: number) 
   }
 }
 
+type NotificationReader = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">;
+
+async function requireActiveNotificationAccount(db: NotificationReader, userId: number, lock = false) {
+  const account = db.select({ isActive: users.isActive })
+    .from(users).where(eq(users.id, userId));
+  const [owner] = await (lock ? account.for("update") : account);
+  if (!owner?.isActive) throw new TRPCError({ code: "FORBIDDEN", message: "The account is unavailable." });
+}
+
 export const notificationRouter = router({
   // ============================================================
   // PUSH TOKEN MANAGEMENT
@@ -104,12 +113,15 @@ export const notificationRouter = router({
         lt(inAppNotifications.createdAt, cursor.createdAt),
         and(eq(inAppNotifications.createdAt, cursor.createdAt), lt(inAppNotifications.id, cursor.id)),
       ) : undefined;
-      const rows = await db.select()
-        .from(inAppNotifications)
-        .where(and(eq(inAppNotifications.userId, userId), beforeCursor))
-        .orderBy(desc(inAppNotifications.createdAt), desc(inAppNotifications.id))
-        .limit(limit + 1)
-        .offset(cursor ? 0 : (input?.offset ?? 0));
+      const rows = await db.transaction(async (tx) => {
+        await requireActiveNotificationAccount(tx, userId);
+        return tx.select()
+          .from(inAppNotifications)
+          .where(and(eq(inAppNotifications.userId, userId), beforeCursor))
+          .orderBy(desc(inAppNotifications.createdAt), desc(inAppNotifications.id))
+          .limit(limit + 1)
+          .offset(cursor ? 0 : (input?.offset ?? 0));
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
       const hasMore = rows.length > limit;
       const notifications = rows.slice(0, limit);
       const last = notifications[notifications.length - 1];
@@ -126,14 +138,17 @@ export const notificationRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notifications unavailable." });
 
-      const [unread] = await db.select({ count: count() })
-        .from(inAppNotifications)
-        .where(and(
-          eq(inAppNotifications.userId, userId),
-          eq(inAppNotifications.isRead, false)
-        ));
+      const [unread] = await db.select({ count: count(inAppNotifications.id) })
+        .from(users)
+        .leftJoin(inAppNotifications, and(
+          eq(inAppNotifications.userId, users.id),
+          eq(inAppNotifications.isRead, false),
+        ))
+        .where(and(eq(users.id, userId), eq(users.isActive, true)))
+        .groupBy(users.id);
 
-      return { count: unread?.count ?? 0 };
+      if (!unread) throw new TRPCError({ code: "FORBIDDEN", message: "The account is unavailable." });
+      return unread;
     }),
 
   /** Mark a single notification as read */
@@ -145,21 +160,24 @@ export const notificationRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notifications unavailable." });
 
-      const ownedMessage = and(
-        eq(inAppNotifications.id, input.notificationId),
-        eq(inAppNotifications.userId, userId),
-      );
-      const [write] = await db.update(inAppNotifications)
-        .set({ isRead: true })
-        .where(and(ownedMessage, eq(inAppNotifications.isRead, false)));
+      await db.transaction(async (tx) => {
+        await requireActiveNotificationAccount(tx, userId, true);
+        const ownedMessage = and(
+          eq(inAppNotifications.id, input.notificationId),
+          eq(inAppNotifications.userId, userId),
+        );
+        const [write] = await tx.update(inAppNotifications)
+          .set({ isRead: true })
+          .where(and(ownedMessage, eq(inAppNotifications.isRead, false)));
 
-      if (write.affectedRows === 0) {
-        // A retry can find the owner's message already read. A missing row
-        // has the same result regardless of why it is absent from this inbox.
-        const [existing] = await db.select({ id: inAppNotifications.id })
-          .from(inAppNotifications).where(ownedMessage).limit(1);
-        if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "This notification is no longer available." });
-      }
+        if (write.affectedRows === 0) {
+          // A retry can find the owner's message already read. A missing row
+          // has the same result regardless of why it is absent from this inbox.
+          const [existing] = await tx.select({ id: inAppNotifications.id })
+            .from(inAppNotifications).where(ownedMessage).limit(1);
+          if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "This notification is no longer available." });
+        }
+      });
 
       return { success: true };
     }),
@@ -173,12 +191,15 @@ export const notificationRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Notifications unavailable." });
 
-      await db.update(inAppNotifications)
-        .set({ isRead: true })
-        .where(and(
-          eq(inAppNotifications.userId, userId),
-          eq(inAppNotifications.isRead, false)
-        ));
+      await db.transaction(async (tx) => {
+        await requireActiveNotificationAccount(tx, userId, true);
+        await tx.update(inAppNotifications)
+          .set({ isRead: true })
+          .where(and(
+            eq(inAppNotifications.userId, userId),
+            eq(inAppNotifications.isRead, false)
+          ));
+      });
 
       return { success: true };
     }),
@@ -264,9 +285,7 @@ export const notificationRouter = router({
 
       await db.transaction(async (tx) => {
         // First saves and account erasure both serialize on the account row.
-        const [owner] = await tx.select({ isActive: users.isActive })
-          .from(users).where(eq(users.id, userId)).for("update");
-        if (!owner?.isActive) throw new TRPCError({ code: "FORBIDDEN", message: "The account is unavailable." });
+        await requireActiveNotificationAccount(tx, userId, true);
 
         const owned = eq(notificationPreferences.userId, userId);
         const [existing] = await tx.select({ id: notificationPreferences.id })
