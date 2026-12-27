@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-27 — Check the current account when reading notification preferences (#103)
+
+In **Profile → Notification preferences**, the read checks current account activation together with the saved switches. The existing screen shows its unavailable state when an account was deactivated after request admission. An active account without saved settings receives the usual defaults. Isolated MySQL verifies the saved settings before and after restoring eligibility, including the legacy request without a viewer key. The retained Android APK supports the server response. Physical acceptance remains pending.
+
 ## 2026-12-27 — Save the language of Profile in the signed-in account (#169)
 
 In **Profile → Profile language**, a personal account can select English, Romanian or Tagalog. The confirmed account preference is loaded again on sign-in, with English used for accounts that have not chosen a language. This slice translates the main Profile labels and sign-out confirmation. The nested settings, role descriptions and other screens still use their existing copy. The preference is included in subject export and cleared on account erasure. Full app localization and authorized physical Android acceptance remain open.
