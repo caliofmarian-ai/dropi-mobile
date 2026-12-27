@@ -3069,3 +3069,16 @@ The isolated MySQL scenario checks deactivation after admission, refusal of
 an older-page request, role withdrawal and restoration of the original
 history. The existing APK reads this feed. Record authorized physical
 acceptance separately.
+
+### 2026-12-27 — Check current viewer access in Active B2B Deliveries (#103)
+
+**Delivery Partner → Active Deliveries → Open mission** reads the account and
+the saved B2B mission data in one read-only snapshot. An inactive account
+or withdrawn role is refused. Mission details still require the recorded
+assignment or current staff authority. The installed Android screens use
+their existing unavailable and retry states. Status, store labels and
+operational permission rules are unchanged.
+
+The isolated MySQL scenario checks courier access withdrawal after admission,
+staff grant withdrawal and restoration of the original list and details.
+Record authorized physical acceptance separately.
