@@ -443,6 +443,42 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(missionList()).resolves.toMatchObject({ missions: [savedStops] });
   await expect(missionDetails()).resolves.toMatchObject(savedStops);
 
+  const courierBeforeActiveRead = (await getUserById(courier.id))!;
+  const adminBeforeActiveRead = (await getUserById(admin.id))!;
+  const admittedMissionReader = (user: typeof courierBeforeActiveRead) => appRouter.createCaller({
+    user, session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).operations;
+  const courierReads = admittedMissionReader(courierBeforeActiveRead);
+  const adminReads = admittedMissionReader(adminBeforeActiveRead);
+  const courierMissionScope = { id: mission.id, viewerId: courier.id };
+  const adminMissionScope = { id: mission.id, viewerId: admin.id };
+  const activeMissionList = await missionList();
+  const activeMissionDetail = await missionDetails();
+  const courierAccountForActiveRead = eq(users.id, courier.id);
+  const adminAccountForActiveRead = eq(users.id, admin.id);
+  await expect(adminReads.myPilotMissionById(adminMissionScope)).resolves.toEqual(activeMissionDetail);
+  try {
+    await db.update(users).set({ isActive: false }).where(courierAccountForActiveRead);
+    await expect(courierReads.myPilotMissions()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(courierReads.myPilotMissionById(courierMissionScope)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await db.update(users).set({ isActive: true, dropiRole: "customer" }).where(courierAccountForActiveRead);
+    await expect(courierReads.myPilotMissions({ viewerId: courier.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(courierReads.myPilotMissionById(courierMissionScope)).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    await db.update(users).set({ role: "user", dropiRole: "delivery_partner" }).where(adminAccountForActiveRead);
+    await expect(adminReads.myPilotMissionById(adminMissionScope)).resolves.toBeNull();
+  } finally {
+    await db.update(users).set({
+      isActive: courierBeforeActiveRead.isActive, dropiRole: courierBeforeActiveRead.dropiRole,
+    }).where(courierAccountForActiveRead);
+    await db.update(users).set({
+      role: adminBeforeActiveRead.role, dropiRole: adminBeforeActiveRead.dropiRole,
+    }).where(adminAccountForActiveRead);
+  }
+  await expect(missionList()).resolves.toEqual(activeMissionList);
+  await expect(missionDetails()).resolves.toEqual(activeMissionDetail);
+  await expect(adminReads.myPilotMissionById(adminMissionScope)).resolves.toEqual(activeMissionDetail);
+
   const scope = (viewerId: number) => ({ deliveryId: mission.id, viewerId });
   const read = ({ api, id }: typeof owner) => api.operations.myB2bTrackingStops.query(scope(id));
   const expected = {

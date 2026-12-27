@@ -27,8 +27,13 @@ function joinedMissions(rows: readonly object[]) {
   const limit = vi.fn(async (_count: number) => rows);
   const where = vi.fn((_condition: SQL) => ({ limit, orderBy: () => ({ limit }) }));
   const leftJoin = vi.fn((_table: typeof stores, _condition: SQL) => ({ where }));
-  const select = vi.fn(() => ({ from: () => ({ leftJoin }) }));
-  return { select, leftJoin, where, limit };
+  const select = vi.fn(() => ({
+    from: (table: object) => table === users
+      ? { where: () => ({ limit: async () => [{ role: "user", dropiRole: "delivery_partner" }] }) }
+      : { leftJoin },
+  }));
+  const db = { select, leftJoin, where, limit };
+  return { ...db, transaction: (read: (tx: typeof db) => unknown) => read(db) };
 }
 
 describe("B2B tracking context", () => {
@@ -116,7 +121,7 @@ describe("B2B delivery mode display", () => {
     };
     expect(await api.myPilotMissions({ viewerId: 11 })).toMatchObject({ missions: [expected] });
     expect(await api.myPilotMissionById({ id: 7, viewerId: 11 })).toMatchObject(expected);
-    expect(db.select).toHaveBeenCalledTimes(2);
+    expect(db.select).toHaveBeenCalledTimes(4);
     expect(db.leftJoin).toHaveBeenCalledTimes(2);
     const dialect = new MySqlDialect();
     for (const [table, condition] of db.leftJoin.mock.calls) {
@@ -229,9 +234,13 @@ describe("B2B delivery mode display", () => {
     expect(getDb).toHaveBeenCalledOnce();
   });
 
-  it.each([null, 11])("returns no mission details unless the courier has the recorded assignment (%s)", async (assignedPilotId) => {
-    getDb.mockResolvedValueOnce(joinedMissions([{ assignedPilotId }]));
+  it("filters mission details by the recorded courier assignment", async () => {
+    const db = joinedMissions([]);
+    getDb.mockResolvedValueOnce(db);
     await expect(missionReader(12).myPilotMissionById({ id: 7 })).resolves.toBeNull();
+    const scope = new MySqlDialect().sqlToQuery(db.where.mock.calls[0][0]);
+    expect(scope.sql).toContain("`b2bDeliveries`.`assignedPilotId` = ?");
+    expect(scope.params).toEqual([7, 12]);
   });
 
   it("checks fresh mission data on open and foreground return before exposing controls", () => {

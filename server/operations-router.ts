@@ -53,6 +53,22 @@ function readB2bMissionTransport(recordedDeliveryMode: (typeof b2bDeliveries.$in
   };
 }
 
+function isB2bMissionAdmin(viewer: Pick<typeof users.$inferSelect, "role" | "dropiRole">) {
+  return viewer.role === "admin" || viewer.dropiRole === "system_administrator";
+}
+
+async function readB2bMissionViewer(
+  db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
+  viewerId: number,
+) {
+  const [viewer] = await db.select({ role: users.role, dropiRole: users.dropiRole }).from(users)
+    .where(and(eq(users.id, viewerId), eq(users.isActive, true))).limit(1);
+  if (!viewer || (!isB2bMissionAdmin(viewer) && viewer.dropiRole !== "delivery_partner")) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "The current account cannot open B2B missions." });
+  }
+  return viewer;
+}
+
 function b2bStoreLabel(storeId: number, storeName: string | null) {
   return storeName?.trim() || `Store #${storeId}`;
 }
@@ -653,22 +669,21 @@ export const operationsRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "B2B missions unavailable" });
 
-      const user = ctx.user as any;
-      const isAdmin = user.role === "admin" || user.dropiRole === "system_administrator";
-      if (!isAdmin && user.dropiRole !== "delivery_partner") return { missions: [] };
+      const user = ctx.user!;
+      if (!isB2bMissionAdmin(user) && user.dropiRole !== "delivery_partner") return { missions: [] };
 
-      const rows = await db
-        .select({ ...getTableColumns(b2bDeliveries), storeName: stores.name })
-        .from(b2bDeliveries)
-        .leftJoin(stores, eq(b2bDeliveries.storeId, stores.id))
-        .where(
-          and(
+      const rows = await db.transaction(async (tx) => {
+        await readB2bMissionViewer(tx, user.id);
+        return tx.select({ ...getTableColumns(b2bDeliveries), storeName: stores.name })
+          .from(b2bDeliveries)
+          .leftJoin(stores, eq(b2bDeliveries.storeId, stores.id))
+          .where(and(
             inArray(b2bDeliveries.status, ["assigned", ...B2B_IN_PROGRESS_STATUSES]),
             eq(b2bDeliveries.assignedPilotId, user.id),
-          ),
-        )
-        .orderBy(desc(b2bDeliveries.updatedAt), desc(b2bDeliveries.id))
-        .limit(100);
+          ))
+          .orderBy(desc(b2bDeliveries.updatedAt), desc(b2bDeliveries.id))
+          .limit(100);
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
 
       return { missions: rows.map(toB2bPilotMission) };
     }),
@@ -678,19 +693,27 @@ export const operationsRouter = router({
     .query(async ({ ctx, input }) => {
       const user = ctx.user!;
       assertOrderReadViewer(input.viewerId, user.id);
-      const isAdmin = user.role === "admin" || user.dropiRole === "system_administrator";
+      const isAdmin = isB2bMissionAdmin(user);
       if (!isAdmin && user.dropiRole !== "delivery_partner") return null;
 
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Mission data unavailable" });
 
-      const [row] = await db.select({ ...getTableColumns(b2bDeliveries), storeName: stores.name })
-        .from(b2bDeliveries)
-        .leftJoin(stores, eq(b2bDeliveries.storeId, stores.id))
-        .where(eq(b2bDeliveries.id, input.id))
-        .limit(1);
+      const [row] = await db.transaction(async (tx) => {
+        const viewer = await readB2bMissionViewer(tx, user.id);
+        const canReadOtherAssignments = isAdmin && isB2bMissionAdmin(viewer);
 
-      if (!row || (!isAdmin && row.assignedPilotId !== user.id)) return null;
+        return tx.select({ ...getTableColumns(b2bDeliveries), storeName: stores.name })
+          .from(b2bDeliveries)
+          .leftJoin(stores, eq(b2bDeliveries.storeId, stores.id))
+          .where(and(
+            eq(b2bDeliveries.id, input.id),
+            canReadOtherAssignments ? undefined : eq(b2bDeliveries.assignedPilotId, user.id),
+          ))
+          .limit(1);
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
+
+      if (!row) return null;
       return toB2bPilotMission(row);
     }),
 
