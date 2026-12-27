@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-27 — Check current account access when listing Marketplace orders (#103)
+
+**History**, the customer order list and the merchant order and delivery queues now check current account activation and the relevant role in the same committed database snapshot as the orders. If access has been lost, the read returns an explicit denial. The isolated HTTP/MySQL fixture verifies deactivation, merchant-role loss and restoration of the original history. The retained Android APK supports the response. Physical acceptance remains pending.
+
 ## 2026-12-27 — Check current account access for store reviews (#71)
 
 In **Merchant order queue → Manage store → Customer Reviews**, the review page and rating totals share one committed database snapshot with the active account and owned store. A previously admitted session cannot reload the page after deactivation. Eligible accounts without a store keep the empty result. Isolated HTTP/MySQL verifies access loss and restores the original review page, counts and rating summary after reactivation. The retained Android APK supports the response. Physical acceptance remains pending.

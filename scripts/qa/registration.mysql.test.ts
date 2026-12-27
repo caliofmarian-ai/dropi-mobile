@@ -2097,6 +2097,33 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(buyer.api.operations.myOrders.query({ viewerId: buyer.id, view: "history" }))
     .resolves.toMatchObject({ orders: [expect.objectContaining({ id: readyOrderId, status: "completed" })] });
 
+  const buyerHistoryInput = { viewerId: buyer.id, view: "history" as const };
+  const ownerHistoryInput = { viewerId: owner.id, view: "history" as const };
+  const savedBuyerHistory = await buyer.api.operations.myOrders.query(buyerHistoryInput);
+  const savedOwnerHistory = await owner.api.operations.myOrders.query(ownerHistoryInput);
+  const admittedBuyerOrders = appRouter.createCaller({
+    user: await getUserById(buyer.id), session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).operations;
+  const admittedMerchantOrders = appRouter.createCaller({
+    user: await getUserById(owner.id), session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).operations;
+  try {
+    await db.update(users).set({ isActive: false }).where(eq(users.id, buyer.id));
+    await expect(admittedBuyerOrders.myOrders(buyerHistoryInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admittedBuyerOrders.myOrders()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await db.update(users).set({ dropiRole: "customer" }).where(eq(users.id, owner.id));
+    await expect(admittedMerchantOrders.myOrders(ownerHistoryInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admittedMerchantOrders.myOrders({ viewerId: owner.id, view: "merchant_queue" }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admittedMerchantOrders.myOrders({ viewerId: owner.id, view: "merchant_delivery" }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+  } finally {
+    await db.update(users).set({ isActive: true }).where(eq(users.id, buyer.id));
+    await db.update(users).set({ dropiRole: "merchant" }).where(eq(users.id, owner.id));
+  }
+  await expect(buyer.api.operations.myOrders.query(buyerHistoryInput)).resolves.toEqual(savedBuyerHistory);
+  await expect(owner.api.operations.myOrders.query(ownerHistoryInput)).resolves.toEqual(savedOwnerHistory);
+
   // These rows are strictly synthetic. A completed leg for a different courier
   // cannot supply the finished order's recorded vehicle.
   const deliveryUid = randomUUID();
