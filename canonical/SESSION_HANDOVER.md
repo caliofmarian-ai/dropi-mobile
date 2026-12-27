@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-27 — Order tied Marketplace reviews consistently (#71)
+
+In a merchant's **Product details → Recent Reviews**, reviews saved in the same second show the most recently recorded review first. Public product details and the product reviews API use the same ordering. The reviews API reads a page and its total from one database snapshot. Isolated HTTP/MySQL verifies two tied reviews, public and merchant response fields, and a change committed between the page and count. The retained Android APK displays the ordered reviews. Physical acceptance remains pending.
+
 ## 2026-12-27 — Confirm the saved profile change from the same transaction (#103)
 
 In **Profile → Remove Current Photo**, the account service confirms the removal from the same transaction that saves it. When another session also edits the profile, each response reflects its own saved state. A previously admitted session cannot change the profile after account deactivation. The existing Android client uses the confirmed profile response. The isolated HTTP/MySQL regression covers removal and replacement in parallel, a denial after deactivation and a successful retry. Physical acceptance remains pending.
