@@ -2372,6 +2372,22 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(readPortfolio()).resolves.toMatchObject({ completedOrderTotals: totals });
   await expect(owner.api.store.portfolioSummary.query()).resolves.toMatchObject({ completedOrderTotals: totals });
 
+  const currentPortfolio = await readPortfolio();
+  const admittedMerchant = appRouter.createCaller({
+    user: await getUserById(owner.id), session: null, req: { headers: {} }, res: {},
+  } as TrpcContext);
+  const portfolioOwner = eq(users.id, owner.id);
+  try {
+    await db.update(users).set({ isActive: false }).where(portfolioOwner);
+    await expect(admittedMerchant.store.portfolioSummary()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await db.update(users).set({ isActive: true, dropiRole: "customer" }).where(portfolioOwner);
+    await expect(admittedMerchant.store.portfolioSummary({ viewerId: owner.id }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+  } finally {
+    await db.update(users).set({ isActive: true, dropiRole: "merchant" }).where(portfolioOwner);
+  }
+  await expect(readPortfolio()).resolves.toEqual(currentPortfolio);
+
   const [portfolioProduct] = await db.insert(products).values({
     storeId: baselinePortfolio!.store.id, name: "Synthetic last item", price: "3.00", weight: "300.00",
     category: "Other", zone, status: "approved", isActive: true, stock: 1,

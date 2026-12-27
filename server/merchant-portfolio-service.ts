@@ -1,5 +1,6 @@
-import { eq } from "drizzle-orm";
-import { orders, products, stores } from "../drizzle/schema";
+import { and, eq } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
+import { orders, products, stores, users } from "../drizzle/schema";
 import { isStorableFixedPrice } from "../shared/fiat-currency";
 import { readMarketplaceOrderCurrency } from "../shared/marketplace-policy";
 import { getDb } from "./db";
@@ -106,19 +107,25 @@ export function buildMerchantPortfolioSummary(input: {
 
 export async function getMerchantPortfolioSummary(ownerId: number) {
   const db = await getDb();
-  if (!db) throw new Error("Database unavailable");
+  if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Store statistics could not be loaded." });
 
   const snapshot = await db.transaction(async (tx) => {
-    const [store] = await tx.select({
-      id: stores.id,
-      name: stores.name,
-      zone: stores.zone,
-      category: stores.category,
-      status: stores.status,
-      type: stores.type,
-      trustScore: stores.trustScore,
-      totalReviews: stores.totalReviews,
-    }).from(stores).where(eq(stores.ownerId, ownerId)).limit(1);
+    const [merchant] = await tx.select({
+      store: {
+        id: stores.id,
+        name: stores.name,
+        zone: stores.zone,
+        category: stores.category,
+        status: stores.status,
+        type: stores.type,
+        trustScore: stores.trustScore,
+        totalReviews: stores.totalReviews,
+      },
+    }).from(users)
+      .leftJoin(stores, eq(stores.ownerId, users.id))
+      .where(and(eq(users.id, ownerId), eq(users.isActive, true), eq(users.dropiRole, "merchant"))).limit(1);
+    if (!merchant) throw new TRPCError({ code: "FORBIDDEN", message: "Store statistics require an active merchant account." });
+    const { store } = merchant;
     if (!store) return null;
 
     const productRows = await tx.select({ status: products.status, isActive: products.isActive, stock: products.stock })
