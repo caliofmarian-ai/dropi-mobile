@@ -1413,18 +1413,49 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     comment: "Synthetic catalogue review", isVerifiedPurchase: true, createdAt: reviewTime,
   };
   const privateReviewLinks = { orderId: olderReady.id, userId: admin.id };
-  const [publicListingReview] = await db.insert(productReviews)
-    .values({ ...reviewForPublicListing, ...privateReviewLinks }).$returningId();
+  const latestReviewForPublicListing = {
+    ...reviewForPublicListing, overallRating: 4, comment: "Second synthetic catalogue review",
+  };
+  const [firstListingReview, latestListingReview] = await db.insert(productReviews).values([
+    { ...reviewForPublicListing, ...privateReviewLinks },
+    { ...latestReviewForPublicListing, ...privateReviewLinks },
+  ]).$returningId();
   try {
-    const expected = { id: publicListingReview.id, ...reviewForPublicListing };
+    const first = { id: firstListingReview.id, ...reviewForPublicListing };
+    const latest = { id: latestListingReview.id, ...latestReviewForPublicListing };
+    const listReviews = (offset: number) => client().review.getForProduct.query({
+      productId: listedProductId, limit: 1, offset,
+    });
     const detail = await client().product.getById.query({ id: listedProductId, zone });
-    expect(detail?.reviews).toEqual([expected]);
-    await expect(client().review.getForProduct.query({ productId: listedProductId }))
-      .resolves.toEqual({ reviews: [expected], total: 1 });
+    expect(detail?.reviews).toEqual([latest, first]);
+    await expect(listReviews(0)).resolves.toEqual({ reviews: [latest], total: 2 });
+    await expect(listReviews(1)).resolves.toEqual({ reviews: [first], total: 2 });
     const owned = await readRelocationProduct(listedProductId);
-    expect(owned?.reviews).toEqual([{ ...expected, ...privateReviewLinks }]);
+    expect(owned?.reviews).toEqual([{ ...latest, ...privateReviewLinks }, { ...first, ...privateReviewLinks }]);
+
+    let deleted = false;
+    const removeReviewBeforeCount = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
+      const prepared: ReturnType<typeof prepareProductSelect> = Reflect.apply(prepareProductSelect, this, []);
+      if (this.toSQL().sql.startsWith("select count(*) from `productReviews`")) {
+        const execute = prepared.execute.bind(prepared);
+        vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
+          await db.delete(productReviews).where(eq(productReviews.id, firstListingReview.id));
+          deleted = true;
+          return execute(values);
+        });
+      }
+      return prepared;
+    });
+    try {
+      await expect(listReviews(1)).resolves.toEqual({ reviews: [first], total: 2 });
+      expect(deleted).toBe(true);
+    } finally {
+      removeReviewBeforeCount.mockRestore();
+    }
+    await expect(listReviews(0)).resolves.toEqual({ reviews: [latest], total: 1 });
+    await expect(listReviews(1)).resolves.toEqual({ reviews: [], total: 1 });
   } finally {
-    await db.delete(productReviews).where(eq(productReviews.id, publicListingReview.id));
+    await db.delete(productReviews).where(inArray(productReviews.id, [firstListingReview.id, latestListingReview.id]));
   }
   const draftBeforeMove = await readRelocationProduct(legacy.productId);
   expect(draftBeforeMove).toMatchObject({ zone, status: "draft" });

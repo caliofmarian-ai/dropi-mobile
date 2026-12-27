@@ -102,6 +102,8 @@ const publicProductReview = {
   createdAt: productReviews.createdAt,
 };
 
+const recentProductReviewOrder = [desc(productReviews.createdAt), desc(productReviews.id)];
+
 const MARKETPLACE_CATEGORY_LABELS = MARKETPLACE_CATEGORY_POLICIES.map((policy) => policy.label);
 
 const commercialListingWhere = and(
@@ -937,7 +939,7 @@ export const productRouter = router({
 
         const badges = await tx.select().from(deliveryBadges).where(eq(deliveryBadges.productId, product.id));
         const reviews = await tx.select().from(productReviews).where(eq(productReviews.productId, product.id))
-          .orderBy(desc(productReviews.createdAt)).limit(10);
+          .orderBy(...recentProductReviewOrder).limit(10);
         return { ...product, deliveryBadges: badges, reviews };
       }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
@@ -969,7 +971,7 @@ export const productRouter = router({
 
         const badges = await tx.select().from(deliveryBadges).where(eq(deliveryBadges.productId, input.id));
         const reviews = await tx.select(publicProductReview).from(productReviews).where(eq(productReviews.productId, input.id))
-          .orderBy(desc(productReviews.createdAt)).limit(10);
+          .orderBy(...recentProductReviewOrder).limit(10);
         return { ...product, deliveryBadges: badges, reviews };
       }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
@@ -1254,13 +1256,14 @@ export const reviewRouter = router({
       const db = await getDb();
       if (!db) return { reviews: [], total: 0 };
 
-      const results = await db.select(publicProductReview).from(productReviews)
-        .where(eq(productReviews.productId, input.productId))
-        .orderBy(desc(productReviews.createdAt))
-        .limit(input.limit).offset(input.offset);
-      const [countResult] = await db.select({ count: sql<number>`count(*)` }).from(productReviews).where(eq(productReviews.productId, input.productId));
-
-      return { reviews: results, total: countResult?.count || 0 };
+      const where = eq(productReviews.productId, input.productId);
+      return db.transaction(async (tx) => {
+        const reviews = await tx.select(publicProductReview).from(productReviews).where(where)
+          .orderBy(...recentProductReviewOrder)
+          .limit(input.limit).offset(input.offset);
+        const [countResult] = await tx.select({ count: sql<number>`count(*)` }).from(productReviews).where(where);
+        return { reviews, total: Number(countResult?.count ?? 0) };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
 
   // Get reviews and rating totals for the signed-in store owner.
@@ -1285,7 +1288,7 @@ export const reviewRouter = router({
         }
         const where = eq(productReviews.storeId, store.id);
         const reviews = await tx.select().from(productReviews).where(where)
-          .orderBy(desc(productReviews.createdAt), desc(productReviews.id))
+          .orderBy(...recentProductReviewOrder)
           .limit(input.limit).offset(input.offset);
         const groups = await tx.select({
           rating: productReviews.overallRating, count: sql<number>`count(*)`,
