@@ -3162,3 +3162,17 @@ The isolated HTTP/MySQL scenario verifies two catalogue pages and their total,
 individual product and store reads, and legacy products whose saved zone
 differs from their store's zone. The existing Android client can use the
 server response. Authenticated physical acceptance remains pending.
+
+### 2026-12-27 — Recheck the customer before confirming Marketplace receipt (#103)
+
+In **Order details → Proof of delivery → Confirm receipt**, the server checks
+the current active C1 customer account and personal session before recording
+a recipient confirmation. The account read and completed order are locked
+through confirmation. The existing account owner can repeat the action for
+the same proof and recover the same confirmation.
+
+Isolated HTTP/MySQL verifies a delegated session and an already-admitted
+customer whose account is deactivated, changes role or changes channel. The
+original proof remains intact. Restoring customer eligibility allows the
+existing concurrent-retry scenario to record one confirmation. The installed
+APK uses the existing response. Physical Android acceptance is pending.

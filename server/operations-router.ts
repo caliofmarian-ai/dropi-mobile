@@ -398,10 +398,26 @@ export const operationsRouter = router({
   confirmOrderReceipt: protectedProcedure
     .input(z.object({ orderId: z.number().int().positive(), proofId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
+      const user = ctx.user;
+      if (!user || !hasPersonalParcelSession(ctx)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Use your own customer session to confirm receipt." });
+      }
       const db = await getDb();
-      if (!db) throw new Error("Database unavailable");
-      const user = ctx.user!;
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Receipt confirmation is unavailable." });
       return db.transaction(async (tx) => {
+        // Read current eligibility before locking the order, in the same account-first
+        // order used by account erasure. Hold both locks through confirmation.
+        const [customer] = await tx.select({ id: users.id }).from(users).where(and(
+          eq(users.id, user.id),
+          eq(users.isActive, true),
+          eq(users.isAIAgent, false),
+          eq(users.channel, "C1"),
+          eq(users.dropiRole, "customer"),
+        )).limit(1).for("share");
+        if (!customer) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Receipt confirmation requires an active Marketplace customer account." });
+        }
+
         // Keep the duplicate check and write serialized for this order.
         const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).limit(1).for("update");
         if (!order || order.customerId !== user.id || order.status !== "completed") {
@@ -423,7 +439,7 @@ export const operationsRouter = router({
         await attestDeliveryProofWithDb(tx, {
           proofId: proof.id,
           signerUserId: user.id,
-          signerRole: user.dropiRole || "customer",
+          signerRole: "customer",
           kind: "recipient_confirmed",
         });
         return { confirmed: true, alreadyConfirmed: false };

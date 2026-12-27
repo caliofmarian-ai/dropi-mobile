@@ -2138,6 +2138,29 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(startDelivery()).rejects.toThrow("Transition completed → in_execution is not allowed.");
   const confirm = () => buyer.api.operations.confirmOrderReceipt.mutate({ orderId: readyOrderId, proofId });
   const readBuyerTrace = () => buyer.api.operations.myOrderTrace.query({ viewerId: buyer.id, orderId: readyOrderId });
+  const receiptInput = { orderId: readyOrderId, proofId };
+  const receiptAccount = eq(users.id, buyer.id);
+  const receiptBuyer = await getUserById(buyer.id);
+  const receiptSession = await sdk.getPersistedSessionForToken(buyer.token);
+  if (!receiptBuyer || !receiptSession) throw new Error("Expected existing buyer session");
+  const receiptContext = { user: receiptBuyer, session: receiptSession, req: { headers: {} }, res: {} } as TrpcContext;
+  const admittedReceipt = appRouter.createCaller(receiptContext).operations;
+  const delegatedReceipt = appRouter.createCaller({
+    ...receiptContext, session: { ...receiptSession, isPhantom: true, phantomAdminId: admin.id },
+  }).operations;
+  await expect(delegatedReceipt.confirmOrderReceipt(receiptInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  try {
+    await db.update(users).set({ isActive: false }).where(receiptAccount);
+    await expect(admittedReceipt.confirmOrderReceipt(receiptInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await db.update(users).set({ isActive: true, dropiRole: "merchant" }).where(receiptAccount);
+    await expect(admittedReceipt.confirmOrderReceipt(receiptInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await db.update(users).set({ dropiRole: "customer", channel: "C2" }).where(receiptAccount);
+    await expect(admittedReceipt.confirmOrderReceipt(receiptInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  } finally {
+    await db.update(users).set({ isActive: true, dropiRole: "customer", channel: "C1" }).where(receiptAccount);
+  }
+  expect((await readBuyerTrace()).proofs[0].attestations).toHaveLength(1);
+
   let confirmationInserted = false;
   const beforeAttestationsRead = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
     const prepared: ReturnType<typeof prepareSelect> = Reflect.apply(prepareSelect, this, []);
