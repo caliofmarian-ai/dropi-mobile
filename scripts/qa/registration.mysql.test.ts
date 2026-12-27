@@ -2107,8 +2107,15 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const admittedMerchantOrders = appRouter.createCaller({
     user: await getUserById(owner.id), session: null, req: { headers: {} }, res: {},
   } as TrpcContext).operations;
+  const buyerDetailInput = { viewerId: buyer.id, id: readyOrderId };
+  const buyerEvidenceInput = { viewerId: buyer.id, orderId: readyOrderId };
+  const savedBuyerDetail = await buyer.api.operations.myOrderById.query(buyerDetailInput);
+  const savedBuyerTimeline = await buyer.api.operations.myOrderTimeline.query(buyerEvidenceInput);
   try {
     await db.update(users).set({ isActive: false }).where(eq(users.id, buyer.id));
+    await expect(admittedBuyerOrders.myOrderById(buyerDetailInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admittedBuyerOrders.myOrderTimeline(buyerEvidenceInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admittedBuyerOrders.myOrderTrace(buyerEvidenceInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(admittedBuyerOrders.myOrders(buyerHistoryInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(admittedBuyerOrders.myOrders()).rejects.toMatchObject({ code: "FORBIDDEN" });
     await db.update(users).set({ dropiRole: "customer" }).where(eq(users.id, owner.id));
@@ -2123,6 +2130,30 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   }
   await expect(buyer.api.operations.myOrders.query(buyerHistoryInput)).resolves.toEqual(savedBuyerHistory);
   await expect(owner.api.operations.myOrders.query(ownerHistoryInput)).resolves.toEqual(savedOwnerHistory);
+  await expect(buyer.api.operations.myOrderById.query(buyerDetailInput)).resolves.toEqual(savedBuyerDetail);
+  await expect(buyer.api.operations.myOrderTimeline.query(buyerEvidenceInput)).resolves.toEqual(savedBuyerTimeline);
+  await expect(readBuyerTrace()).resolves.toEqual(buyerTrace);
+
+  const staffAccount = eq(users.id, admin.id);
+  const adminUser = (await getUserById(admin.id))!;
+  const admittedAdmin = appRouter.createCaller({
+    user: adminUser, session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).operations;
+  const staffDetailInput = { viewerId: admin.id, id: readyOrderId };
+  const staffEvidenceInput = { viewerId: admin.id, orderId: readyOrderId };
+  await expect(admittedAdmin.myOrderById(staffDetailInput)).resolves.toEqual(savedBuyerDetail);
+  try {
+    await db.update(users).set({ role: "user", dropiRole: "audit_manager" }).where(staffAccount);
+    await expect(admittedAdmin.myOrderById(staffDetailInput)).resolves.toBeNull();
+    await expect(admittedAdmin.myOrderTimeline(staffEvidenceInput)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(admittedAdmin.myOrderTrace(staffEvidenceInput)).resolves.toEqual(buyerTrace);
+
+    await db.update(users).set({ dropiRole: "customer" }).where(staffAccount);
+    await expect(admittedAdmin.myOrderTrace(staffEvidenceInput)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  } finally {
+    await db.update(users).set({ role: adminUser.role, dropiRole: adminUser.dropiRole }).where(staffAccount);
+  }
+  await expect(admittedAdmin.myOrderById(staffDetailInput)).resolves.toEqual(savedBuyerDetail);
 
   // These rows are strictly synthetic. A completed leg for a different courier
   // cannot supply the finished order's recorded vehicle.
