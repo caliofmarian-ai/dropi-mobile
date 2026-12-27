@@ -441,6 +441,16 @@ export const storeRouter = router({
 });
 
 // ===== PRODUCT ROUTER =====
+type OwnedCatalogueReader = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">;
+
+async function readOwnedCatalogueStoreId(db: OwnedCatalogueReader, ownerId: number) {
+  const [owner] = await db.select({ storeId: stores.id }).from(users)
+    .leftJoin(stores, eq(stores.ownerId, users.id))
+    .where(and(eq(users.id, ownerId), eq(users.isActive, true))).limit(1);
+  if (!owner) throw new TRPCError({ code: "FORBIDDEN", message: "An active account is required to open this catalogue." });
+  return owner.storeId;
+}
+
 export const productRouter = router({
   // Create a new product (merchant only)
   create: protectedProcedure
@@ -912,15 +922,15 @@ export const productRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable." });
 
-      const [store] = await db.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
-      if (!store) return { products: [], total: 0 };
-
-      const where = and(
-        eq(products.storeId, store.id),
-        input.status ? eq(products.status, input.status) : undefined,
-        input.search ? like(products.name, `%${input.search}%`) : undefined,
-      );
       return db.transaction(async (tx) => {
+        const storeId = await readOwnedCatalogueStoreId(tx, user.id);
+        if (storeId === null) return { products: [], total: 0 };
+
+        const where = and(
+          eq(products.storeId, storeId),
+          input.status ? eq(products.status, input.status) : undefined,
+          input.search ? like(products.name, `%${input.search}%`) : undefined,
+        );
         const results = await tx.select().from(products).where(where)
           .orderBy(desc(products.updatedAt), desc(products.id)).limit(input.limit).offset(input.offset);
         const [countResult] = await tx.select({ count: sql<number>`count(*)` }).from(products).where(where);
@@ -934,15 +944,15 @@ export const productRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable." });
-      const user = ctx.user as any;
+      const user = ctx.user!;
       if (input.viewerId !== undefined && user.id !== input.viewerId) {
         throw new TRPCError({ code: "FORBIDDEN", message: "This product view belongs to another account." });
       }
       return db.transaction(async (tx) => {
-        const [store] = await tx.select({ id: stores.id }).from(stores).where(eq(stores.ownerId, user.id)).limit(1);
-        if (!store) return null;
+        const storeId = await readOwnedCatalogueStoreId(tx, user.id);
+        if (storeId === null) return null;
         const [product] = await tx.select().from(products)
-          .where(and(eq(products.id, input.id), eq(products.storeId, store.id))).limit(1);
+          .where(and(eq(products.id, input.id), eq(products.storeId, storeId))).limit(1);
         if (!product) return null;
 
         const badges = await tx.select().from(deliveryBadges).where(eq(deliveryBadges.productId, product.id));

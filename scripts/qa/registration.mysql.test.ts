@@ -1464,6 +1464,8 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const readStore = () => outsider.api.store.getMyStore.query();
   const readPublicStore = () => client().store.getById.query({ zone, id: currencyStore.id });
   const storeBeforeDeactivation = await readStore();
+  const ownedCatalogueBeforeDeactivation = await readDraftPage(0);
+  expect(ownedCatalogueBeforeDeactivation.products).toHaveLength(1);
   const admittedStoreOwner = appRouter.createCaller({
     user: await getUserById(outsider.id), session: null, req: { headers: {} }, res: {},
   } as TrpcContext);
@@ -1472,6 +1474,12 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   try {
     await expect(admittedStoreOwner.store.getMyStore({ viewerId: outsider.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(admittedStoreOwner.store.getMyStore()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const catalogueScope = { viewerId: outsider.id, limit: 1 };
+    const productScope = { viewerId: outsider.id, id: legacy.productId };
+    await expect(admittedStoreOwner.product.myProducts(catalogueScope)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admittedStoreOwner.product.myProducts({ limit: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admittedStoreOwner.product.getOwnedById(productScope)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admittedStoreOwner.product.getOwnedById({ id: legacy.productId })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(admittedStoreOwner.store.update({
       zone: newStoreZone, physicalAddress: "Uncommitted synthetic pickup",
     })).rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -1479,6 +1487,10 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     await db.update(users).set({ isActive: true }).where(marketplaceOwner);
   }
   await expect(readStore()).resolves.toEqual(storeBeforeDeactivation);
+  await expect(readDraftPage(0)).resolves.toEqual(ownedCatalogueBeforeDeactivation);
+  await expect(courier.api.product.myProducts.query({ viewerId: courier.id }))
+    .resolves.toEqual({ products: [], total: 0 });
+  await expect(courier.api.product.getOwnedById.query({ viewerId: courier.id, id: legacy.productId })).resolves.toBeNull();
   await expect(readRelocationProduct(legacy.productId)).resolves.toEqual(draftBeforeMove);
   await expect(updateStore({ physicalAddress: "  Synthetic pickup lane 7  ", contactPhone: "  0000000000  " }))
     .resolves.toEqual({ success: true });
