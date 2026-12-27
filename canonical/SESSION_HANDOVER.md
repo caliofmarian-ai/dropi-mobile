@@ -3042,3 +3042,17 @@ The isolated MySQL scenario covers a zone change, deactivation, verification
 withdrawal, role loss and restoration. The existing Android **Mission Radar**
 and **Active Deliveries** read these server feeds. Record authorized physical
 acceptance separately.
+
+### 2026-12-27 — Check current eligibility during Marketplace checkout recovery (#103)
+
+**Marketplace → Cart → Check previous order** now reads the active C1
+customer account and the saved receipt in the same read-only database
+snapshot. A request loses access if customer eligibility is withdrawn after
+session admission. Restoring eligibility confirms the same order ID.
+The existing personal session and viewer checks still apply.
+
+The isolated MySQL scenario verifies deactivation, role and channel changes,
+and restoration without new orders, stock changes, notifications or audit
+events from the receipt read. The existing Android client keeps the cart
+and checkout attempt when the check is denied. Record the authenticated
+physical Android result separately.

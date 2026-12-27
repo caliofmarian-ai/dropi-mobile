@@ -3300,6 +3300,30 @@ it("keeps account profiles consistent in the directory and when switching sessio
 
   await store.update(products).set({ stock: 0, price: "40.00" }).where(eq(products.id, checkoutProductId));
   await expect(readCheckoutReceipt()).resolves.toEqual({ orderId: savedOrderId });
+
+  const checkoutViewer = (await getUserById(customer.id))!;
+  const checkoutSession = await sdk.getPersistedSessionForToken(directLogin.token);
+  const admittedCheckout = appRouter.createCaller({
+    user: checkoutViewer, session: checkoutSession, req: { headers: {} }, res: {},
+  } as TrpcContext).operations;
+  const checkoutAccount = eq(users.id, customer.id);
+  try {
+    await store.update(users).set({ isActive: false }).where(checkoutAccount);
+    await expect(readCheckoutReceipt()).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+    await expect(admittedCheckout.myMarketplaceCheckoutReceipt(attemptScope)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admittedCheckout.myMarketplaceCheckoutReceipt({ ...attemptScope, id: randomUUID() }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    await store.update(users).set({ isActive: true, dropiRole: "merchant" }).where(checkoutAccount);
+    await expect(admittedCheckout.myMarketplaceCheckoutReceipt(attemptScope)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await store.update(users).set({ dropiRole: "customer", channel: "C2" }).where(checkoutAccount);
+    await expect(admittedCheckout.myMarketplaceCheckoutReceipt(attemptScope)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  } finally {
+    await store.update(users).set({
+      isActive: checkoutViewer.isActive, dropiRole: checkoutViewer.dropiRole, channel: checkoutViewer.channel,
+    }).where(checkoutAccount);
+  }
+  await expect(admittedCheckout.myMarketplaceCheckoutReceipt(attemptScope)).resolves.toEqual({ orderId: savedOrderId });
   await expect(readCheckoutReceipt()).resolves.toEqual({ orderId: savedOrderId });
   await expect(direct.operations.myMarketplaceCheckoutReceipt.query({ ...attemptScope, id: randomUUID() }))
     .resolves.toBeNull();
