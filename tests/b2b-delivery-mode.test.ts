@@ -54,8 +54,13 @@ describe("B2B tracking context", () => {
     const where = vi.fn((_condition: SQL) => ({
       limit: async () => [{ pickup: " Synthetic pickup ", destination: " ", recordedDeliveryMode }],
     }));
-    const select = vi.fn(() => ({ from: () => ({ innerJoin: () => ({ where }) }) }));
-    getDb.mockResolvedValueOnce({ select });
+    const select = vi.fn(() => ({
+      from: (table: object) => table === users
+        ? { where: () => ({ limit: async () => [{ id: 11 }] }) }
+        : { innerJoin: () => ({ where }) },
+    }));
+    const tx = { select };
+    getDb.mockResolvedValueOnce({ transaction: (read: (connection: typeof tx) => unknown) => read(tx) });
 
     await expect(trackingReader(role).myB2bTrackingStops({ deliveryId: 7, viewerId: 11 })).resolves.toEqual({
       pickup: "Synthetic pickup", destination: null, recordedDeliveryMode, recordedVehicleType: null,
