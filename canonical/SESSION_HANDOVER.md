@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-27 — Read Marketplace order activity with its participant scope (#103)
+
+Customer and merchant **Order details** use an activity read that checks the order participants and reads its events from one committed database snapshot. If the assignment changes during the read, the response contains the events visible with the earlier assignment. A refresh checks the new assignment. The isolated HTTP/MySQL scenario commits an assignment correction and audit event between the two reads. It checks the previous courier's in-flight response, the denied refresh and the merchant's updated activity. The retained Android APK supports the response. Physical acceptance remains pending.
+
 ## 2026-12-27 — Order tied Marketplace reviews consistently (#71)
 
 In a merchant's **Product details → Recent Reviews**, reviews saved in the same second show the most recently recorded review first. Public product details and the product reviews API use the same ordering. The reviews API reads a page and its total from one database snapshot. Isolated HTTP/MySQL verifies two tied reviews, public and merchant response fields, and a change committed between the page and count. The retained Android APK displays the ordered reviews. Physical acceptance remains pending.
