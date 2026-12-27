@@ -127,9 +127,11 @@ it("distinguishes a failed merchant store read from a confirmed first-store stat
   await expect(merchant.getMyStore({ viewerId: 11 })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
   await expect(merchant.getMyStore({ viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
 
-  const query = { from: () => query, where: () => query, limit: async () => [] };
-  getDb.mockResolvedValueOnce({ select: () => query });
+  const limit = vi.fn().mockResolvedValueOnce([{ store: null }]).mockResolvedValueOnce([]);
+  const query = { from: () => query, leftJoin: () => query, where: () => query, limit };
+  getDb.mockResolvedValueOnce({ select: () => query }).mockResolvedValueOnce({ select: () => query });
   await expect(merchant.getMyStore({ viewerId: 11 })).resolves.toBeNull();
+  await expect(merchant.getMyStore({ viewerId: 11 })).rejects.toMatchObject({ code: "FORBIDDEN" });
 });
 
 it.each([
