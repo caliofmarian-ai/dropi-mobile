@@ -1951,6 +1951,46 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     action === "order.status_transition" && details && typeof details === "object" &&
     "newStatus" in details && details.newStatus === "completed");
   expect(finishAudits).toHaveLength(1);
+  const readCourierTimeline = () =>
+    courier.api.operations.myOrderTimeline.query({ viewerId: courier.id, orderId: readyOrderId });
+  const timelineBeforeCorrection = await readCourierTimeline();
+  const timelineCorrection = eq(orders.id, readyOrderId);
+  let correctionAuditId: number | undefined;
+  const beforeTimelineRead = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
+    const prepared: ReturnType<typeof prepareSelect> = Reflect.apply(prepareSelect, this, []);
+    if (this.toSQL().sql.includes(' from `auditLogs` where') && correctionAuditId === undefined) {
+      const execute = prepared.execute.bind(prepared);
+      vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
+        correctionAuditId = await db.transaction(async (tx) => {
+          await tx.update(orders).set({ pilotId: null }).where(timelineCorrection);
+          const [event] = await tx.insert(auditLogs).values({
+            channel: "C1", userId: owner.id, userRole: "merchant",
+            resourceType: "order", resourceId: String(readyOrderId), action: "order.synthetic_assignment_correction",
+          }).$returningId();
+          return event.id;
+        });
+        return execute(values);
+      });
+    }
+    return prepared;
+  });
+  try {
+    try {
+      await expect(readCourierTimeline()).resolves.toEqual(timelineBeforeCorrection);
+      expect(correctionAuditId).toBeDefined();
+    } finally {
+      beforeTimelineRead.mockRestore();
+    }
+    await expect(readCourierTimeline()).rejects.toMatchObject({ data: { code: "NOT_FOUND" } });
+    expect((await readReadyTimeline()).events).toContainEqual(expect.objectContaining({ id: correctionAuditId }));
+  } finally {
+    if (correctionAuditId !== undefined) {
+      await db.transaction(async (tx) => {
+        await tx.update(orders).set({ pilotId: courier.id }).where(timelineCorrection);
+        await tx.delete(auditLogs).where(eq(auditLogs.id, correctionAuditId!));
+      });
+    }
+  }
   const completionNotices = await db.select({ userId: inAppNotifications.userId }).from(inAppNotifications).where(
     eq(inAppNotifications.body, `${readyOrderUid}: in execution → completed.`),
   );

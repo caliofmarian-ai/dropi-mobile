@@ -656,7 +656,7 @@ export async function transitionMarketplaceOrder(input: {
   return { previousStatus, status: input.newStatus, pilotId, readyPilotNotifications, proofId: completionProofId };
 }
 
-export async function getMarketplaceOrderTimeline(orderId: number, db: NonNullable<Awaited<ReturnType<typeof getDb>>>) {
+export async function getMarketplaceOrderTimeline(orderId: number, db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">) {
   return db
     .select()
     .from(auditLogs)
