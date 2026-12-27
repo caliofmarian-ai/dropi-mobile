@@ -618,7 +618,9 @@ export const p2pRouter = router({
       const asOf = new Date();
       const where = and(
         eq(p2pCommunityListings.status, "approved"),
-        eq(p2pCommunityListings.zone, zone),
+        // MySQL's default collation can match different accented zone names.
+        // Match case-insensitively while preserving the zone's spelling.
+        sql`cast(lower(trim(${p2pCommunityListings.zone})) as binary) = cast(lower(${zone}) as binary)`,
         gt(p2pCommunityListings.expiresAt, asOf),
         communityOfferCategoryEligible,
         // The DECIMAL column already enforces precision. Match the fixed-price

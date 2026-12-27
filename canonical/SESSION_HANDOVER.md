@@ -3135,3 +3135,16 @@ The isolated MySQL scenario commits a receipt and moves the buyer while a
 recovery read is in progress. It checks the original read, refusal on
 refresh, and exact recovery after restoration. The existing APK reads
 this result. Authorized physical acceptance remains separate.
+
+### 2026-12-27 — Match Community Offers to the exact zone spelling (#364)
+
+In **Marketplace → Community Offers**, the list, total and **View offer details**
+use the same zone comparison. Case differences still match. An approved offer
+from a zone with different diacritics cannot occupy a page slot, inflate the
+total or open under the current zone. The public listing fields and approval,
+expiry, category and price checks retain the existing contract. The existing
+Android screen uses this server response.
+
+The isolated MySQL scenario seeds two differently spelled QA zones and checks
+both pages and the direct detail read. Physical acceptance uses existing test
+accounts and authorized offers. The wider #364 acceptance remains open.
