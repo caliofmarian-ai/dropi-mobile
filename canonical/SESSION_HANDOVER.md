@@ -3096,3 +3096,15 @@ The isolated MySQL scenario checks deactivation after admission, role and
 channel changes, and restoration of the same Marketplace and B2B stops.
 This slice concerns access to the existing stop text. Map data and
 authorized physical acceptance remain open.
+
+### 2026-12-27 — Check current merchant access when reading B2B Orders (#103)
+
+**Merchant → B2B Orders** reads the current active account, its external
+store assignment, the filtered page and the count together in a read-only
+snapshot. A request loses access if the account is deactivated or the role
+changes after admission. The existing screen hides orders on a denied
+refresh and offers a retry. Store ownership still scopes the results.
+
+The isolated MySQL scenario checks deactivation, role withdrawal, store
+reassignment and restoration of the same filtered page. The existing APK
+supports the server change. Record authorized physical acceptance separately.
