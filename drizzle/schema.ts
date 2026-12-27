@@ -1,6 +1,7 @@
 import { int, mysqlEnum, mysqlTable, index, text, timestamp, varchar, decimal, json, boolean } from "drizzle-orm/mysql-core";
 
 import type { FiatCurrency } from "../shared/fiat-currency";
+import type { ProfileLanguage } from "../shared/profile-language";
 import type { PrivateParcelLocation } from "../shared/private-parcel-policy";
 
 // ===== ALL 29 DROPI ROLES =====
@@ -59,6 +60,7 @@ export const users = mysqlTable("users", {
   lockedUntil: timestamp("lockedUntil"),
   // Profile
   displayCurrency: varchar("displayCurrency", { length: 3 }).$type<FiatCurrency>(),
+  profileLanguage: varchar("profileLanguage", { length: 2 }).$type<ProfileLanguage>(),
   profilePhotoUrl: varchar("profilePhotoUrl", { length: 512 }),
   // Timestamps
   createdAt: timestamp("createdAt").defaultNow().notNull(),

@@ -191,8 +191,8 @@ describe("Notification preference integration", () => {
 
   it("opens the account preferences from Profile for signed-in personal sessions", () => {
     const profile = source("app/(tabs)/profile.tsx");
-    const settings = profile.slice(profile.indexOf("Privacy & Data Use"), profile.indexOf(">Language</Text>"));
-    expect(settings).toMatch(/\{token && !isDemo && !isPhantom && \(\s*<TouchableOpacity[\s\S]*?accessibilityRole="button"[\s\S]*?router\.push\("\/notifications\/preferences"\)[\s\S]*?Notification preferences/);
+    const settings = profile.slice(profile.indexOf("{labels.privacy}"), profile.indexOf("{languageEditable && ("));
+    expect(settings).toMatch(/\{token && !isDemo && !isPhantom && \(\s*<TouchableOpacity[\s\S]*?accessibilityRole="button"[\s\S]*?router\.push\("\/notifications\/preferences"\)[\s\S]*?\{labels\.notifications\}/);
     expect(settings).not.toContain(">Enabled</Text>");
   });
 

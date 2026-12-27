@@ -57,6 +57,7 @@ function _baseUser() {
     failedLoginAttempts: 0,
     lockedUntil: null,
     displayCurrency: null,
+    profileLanguage: null,
     profilePhotoUrl: null,
   };
 }

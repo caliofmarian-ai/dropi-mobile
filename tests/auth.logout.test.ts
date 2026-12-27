@@ -43,6 +43,7 @@ function createAuthContext(): { ctx: TrpcContext; clearedCookies: CookieCall[] }
     failedLoginAttempts: 0,
     lockedUntil: null,
     displayCurrency: null,
+    profileLanguage: null,
     profilePhotoUrl: null,
   };
   

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ActivityIndicator, Text, View, TouchableOpacity, ScrollView, Alert, Image, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
@@ -11,6 +11,8 @@ import { getRoleConfig, CHANNEL_INFO } from "@/shared/types";
 import { ProfileCompletionBar } from "@/components/profile-completion-bar";
 import { ProfilePhotoModal } from "@/components/profile-photo-modal";
 import { resolveDropiMediaUrl } from "@/lib/media-url";
+import { trpc } from "@/lib/trpc";
+import { PROFILE_LANGUAGES, PROFILE_LANGUAGE_NAMES, PROFILE_LABELS, type ProfileLanguage } from "@/shared/profile-language";
 
 function AndroidAppInformation() {
   const updateId = Updates.isEnabled ? Updates.updateId : null;
@@ -47,24 +49,66 @@ function AndroidAppInformation() {
 }
 
 export default function ProfileScreen() {
-  const { user, token, logout, isDemo, isPhantom } = useDropiAuth();
+  const { user, token } = useDropiAuth();
+  return user ? <ProfileContent key={`${user.id}:${token}`} /> : null;
+}
+
+function ProfileContent() {
+  const { user, token, logout, isDemo, isPhantom, isCurrentSession } = useDropiAuth();
   const router = useRouter();
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
   const [photoLoading, setPhotoLoading] = useState(false);
+  const [languageStatus, setLanguageStatus] = useState<"saved" | "saveFailed">();
+  const languageSaving = useRef(false);
+  const languageEditable = Boolean(user && token && !isDemo && !isPhantom);
+  const languageScope = { expectedUserId: user?.id ?? 0 };
+  const language = trpc.dropiAuth.profileLanguage.useQuery(languageScope, {
+    enabled: languageEditable,
+    refetchOnMount: "always",
+    retry: false,
+  });
+  const updateLanguage = trpc.dropiAuth.setProfileLanguage.useMutation();
+  const utils = trpc.useUtils();
+  const selectedLanguage = languageEditable && language.isSuccess ? language.data.profileLanguage : "en";
+  const labels = PROFILE_LABELS[selectedLanguage];
+  const languageBusy = language.isFetching || updateLanguage.isPending;
+
+  async function saveLanguage(profileLanguage: ProfileLanguage) {
+    if (!languageEditable || !language.isSuccess || languageBusy || languageSaving.current
+      || profileLanguage === selectedLanguage || !isCurrentSession(token)) return;
+    languageSaving.current = true;
+    setLanguageStatus(undefined);
+    try {
+      await utils.dropiAuth.profileLanguage.cancel(languageScope);
+      if (!isCurrentSession(token)) return;
+      const saved = await updateLanguage.mutateAsync({ ...languageScope, profileLanguage });
+      if (!isCurrentSession(token)) return;
+      utils.dropiAuth.profileLanguage.setData(languageScope, saved);
+      setLanguageStatus(saved.profileLanguage === profileLanguage ? "saved" : "saveFailed");
+    } catch {
+      if (!isCurrentSession(token)) return;
+      const refreshed = await language.refetch();
+      if (isCurrentSession(token)) {
+        setLanguageStatus(refreshed.isSuccess && refreshed.data.profileLanguage === profileLanguage ? "saved" : "saveFailed");
+      }
+    } finally {
+      languageSaving.current = false;
+    }
+  }
 
   const handleLogout = () => {
     const signOut = async () => {
       await logout();
       router.replace("/login");
     };
-    const message = "Are you sure you want to sign out?";
+    const message = labels.logoutMessage;
     if (Platform.OS === "web") {
       if (window.confirm(message)) void signOut();
       return;
     }
-    Alert.alert("Logout", message, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Sign Out", style: "destructive", onPress: signOut },
+    Alert.alert(labels.logout, message, [
+      { text: labels.cancel, style: "cancel" },
+      { text: labels.signOut, style: "destructive", onPress: signOut },
     ]);
   };
 
@@ -79,7 +123,7 @@ export default function ProfileScreen() {
   return (
     <ScreenContainer className="px-4 pt-4">
       <ScrollView contentContainerStyle={{ paddingBottom: 100 }}>
-        <Text className="text-2xl font-bold text-foreground mb-6">Profile</Text>
+        <Text className="text-2xl font-bold text-foreground mb-6">{labels.profile}</Text>
 
         <View className="bg-surface border border-border rounded-2xl p-5 mb-4">
           <View className="flex-row items-center mb-4">
@@ -172,7 +216,7 @@ export default function ProfileScreen() {
 
         {roleConfig && (
           <View className="bg-surface border border-border rounded-xl p-4 mb-4">
-            <Text className="text-sm font-semibold text-foreground mb-2">Permissions</Text>
+            <Text className="text-sm font-semibold text-foreground mb-2">{labels.permissions}</Text>
             <View className="flex-row flex-wrap gap-1.5">
               {roleConfig.permissions.map((perm) => (
                 <View key={perm} className="bg-primary/10 px-2.5 py-1 rounded-md">
@@ -188,7 +232,7 @@ export default function ProfileScreen() {
             className="px-4 py-3.5 border-b border-border flex-row justify-between items-center"
             onPress={() => setPhotoModalVisible(true)}
           >
-            <Text className="text-sm text-foreground">Change Profile Photo</Text>
+            <Text className="text-sm text-foreground">{labels.photo}</Text>
             <Text className="text-primary text-xs font-medium">→</Text>
           </TouchableOpacity>
           {user.dropiRole === "delivery_partner" && (
@@ -196,7 +240,7 @@ export default function ProfileScreen() {
               className="px-4 py-3.5 border-b border-border flex-row justify-between items-center"
               onPress={() => router.push("/verify-documents" as any)}
             >
-              <Text className="text-sm text-foreground">Verify Documents</Text>
+              <Text className="text-sm text-foreground">{labels.documents}</Text>
               <Text className="text-primary text-xs font-medium">→</Text>
             </TouchableOpacity>
           )}
@@ -204,7 +248,7 @@ export default function ProfileScreen() {
             className="px-4 py-3.5 border-b border-border flex-row justify-between items-center"
             onPress={() => router.push("/apply-role" as any)}
           >
-            <Text className="text-sm text-foreground">Apply for Role</Text>
+            <Text className="text-sm text-foreground">{labels.apply}</Text>
             <Text className="text-primary text-xs font-medium">→</Text>
           </TouchableOpacity>
           {(user.dropiRole === "system_administrator" || user.dropiRole === "operations_manager" || user.dropiRole === "security_officer") && (
@@ -212,7 +256,7 @@ export default function ProfileScreen() {
               className="px-4 py-3.5 border-b border-border flex-row justify-between items-center"
               onPress={() => router.push("/admin/approvals" as any)}
             >
-              <Text className="text-sm text-foreground">Admin Approvals</Text>
+              <Text className="text-sm text-foreground">{labels.approvals}</Text>
               <Text className="text-primary text-xs font-medium">→</Text>
             </TouchableOpacity>
           )}
@@ -221,14 +265,14 @@ export default function ProfileScreen() {
         <View className="bg-surface border border-border rounded-xl overflow-hidden mb-4">
           {!isDemo && !isPhantom && user.email && !user.emailVerified && (
             <TouchableOpacity accessibilityRole="button" className="px-4 py-3.5 border-b border-border" onPress={() => router.push("/verify-email")}>
-              <Text className="text-primary text-sm font-medium">Verify email address</Text>
+              <Text className="text-primary text-sm font-medium">{labels.verifyEmail}</Text>
             </TouchableOpacity>
           )}
           <TouchableOpacity
             className="px-4 py-3.5 border-b border-border flex-row justify-between items-center"
             onPress={() => router.push("/privacy" as any)}
           >
-            <Text className="text-sm text-foreground">Privacy & Data Use</Text>
+            <Text className="text-sm text-foreground">{labels.privacy}</Text>
             <Text className="text-primary text-xs font-medium">→</Text>
           </TouchableOpacity>
           {token && !isDemo && !isPhantom && (
@@ -237,16 +281,49 @@ export default function ProfileScreen() {
               className="min-h-11 px-4 py-3.5 border-b border-border flex-row justify-between items-center"
               onPress={() => router.push("/notifications/preferences")}
             >
-              <Text className="text-sm text-foreground">Notification preferences</Text>
+              <Text className="text-sm text-foreground">{labels.notifications}</Text>
               <Text accessible={false} className="text-primary text-xs font-medium">→</Text>
             </TouchableOpacity>
           )}
-          <TouchableOpacity className="px-4 py-3.5 border-b border-border flex-row justify-between items-center">
-            <Text className="text-sm text-foreground">Language</Text>
-            <Text className="text-muted text-xs">English</Text>
-          </TouchableOpacity>
+          {languageEditable && (
+            <View className="px-4 py-3.5 border-b border-border gap-2">
+              <Text accessibilityRole="header" className="text-sm font-medium text-foreground">{labels.language}</Text>
+              {language.isError ? (
+                <View>
+                  <Text accessibilityLiveRegion="polite" className="text-muted text-sm">{labels.unavailable}</Text>
+                  <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center" onPress={() => void language.refetch()}>
+                    <Text className="text-primary font-medium">{labels.retry}</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : language.isPending ? (
+                <ActivityIndicator accessibilityLabel={labels.loading} />
+              ) : (
+                <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2">
+                  {PROFILE_LANGUAGES.map((code) => {
+                    const checked = selectedLanguage === code;
+                    return (
+                      <TouchableOpacity key={code} accessibilityRole="radio"
+                        accessibilityState={{ checked, disabled: languageBusy }}
+                        disabled={languageBusy}
+                        onPress={() => void saveLanguage(code)}
+                        className={`min-h-11 justify-center px-3 rounded-lg border ${checked ? "bg-primary/10 border-primary" : "border-border"}`}>
+                        <Text className={checked ? "text-primary font-semibold" : "text-foreground"}>
+                          {PROFILE_LANGUAGE_NAMES[code]}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+              {(updateLanguage.isPending || languageStatus) && (
+                <Text accessibilityLiveRegion="polite" className="text-muted text-xs">
+                  {updateLanguage.isPending ? labels.saving : languageStatus && labels[languageStatus]}
+                </Text>
+              )}
+            </View>
+          )}
           <TouchableOpacity className="px-4 py-3.5 flex-row justify-between items-center">
-            <Text className="text-sm text-foreground">Support</Text>
+            <Text className="text-sm text-foreground">{labels.support}</Text>
             <Text className="text-muted text-xs">→</Text>
           </TouchableOpacity>
         </View>
@@ -272,7 +349,7 @@ export default function ProfileScreen() {
           activeOpacity={0.8}
           onPress={handleLogout}
         >
-          <Text className="text-error font-semibold">Sign Out</Text>
+          <Text className="text-error font-semibold">{labels.signOut}</Text>
         </TouchableOpacity>
       </ScrollView>
 
