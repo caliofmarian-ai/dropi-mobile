@@ -3148,3 +3148,17 @@ Android screen uses this server response.
 The isolated MySQL scenario seeds two differently spelled QA zones and checks
 both pages and the direct detail read. Physical acceptance uses existing test
 accounts and authorized offers. The wider #364 acceptance remains open.
+
+### 2026-12-27 — Match public Marketplace products and stores to their operating zone (#71)
+
+In **Marketplace → product details → View store**, the server keeps names with
+different diacritics distinct and still accepts capitalization differences.
+The catalogue filters both the product's saved zone and its store's saved
+zone before paging, counting or opening a product. Public store browsing and
+direct store lookup use the same comparison. Community Offers continue to use
+the existing comparison through the shared server helper.
+
+The isolated HTTP/MySQL scenario verifies two catalogue pages and their total,
+individual product and store reads, and legacy products whose saved zone
+differs from their store's zone. The existing Android client can use the
+server response. Authenticated physical acceptance remains pending.

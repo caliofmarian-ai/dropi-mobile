@@ -28,6 +28,7 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_
 import type { TrpcContext } from "./_core/context";
 import { buildAuditAttribution } from "./audit-policy";
 import { getDb } from "./db";
+import { matchesMarketplaceZone } from "./marketplace-zone-sql";
 import {
   assertP2pActiveListingLimit,
   assertP2pActor,
@@ -618,9 +619,7 @@ export const p2pRouter = router({
       const asOf = new Date();
       const where = and(
         eq(p2pCommunityListings.status, "approved"),
-        // MySQL's default collation can match different accented zone names.
-        // Match case-insensitively while preserving the zone's spelling.
-        sql`cast(lower(trim(${p2pCommunityListings.zone})) as binary) = cast(lower(${zone}) as binary)`,
+        matchesMarketplaceZone(p2pCommunityListings.zone, zone),
         gt(p2pCommunityListings.expiresAt, asOf),
         communityOfferCategoryEligible,
         // The DECIMAL column already enforces precision. Match the fixed-price

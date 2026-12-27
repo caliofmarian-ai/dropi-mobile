@@ -34,8 +34,8 @@ test("public store and product discovery are explicitly zone scoped", () => {
   assert.match(marketplaceRouter, /getById: publicProcedure[\s\S]*zone: z\.string\(\)\.min\(1\)\.max\(100\)/);
   assert.match(marketplaceRouter, /listActive: publicProcedure[\s\S]*zone: z\.string\(\)\.min\(1\)\.max\(100\)/);
   assert.match(marketplaceRouter, /eq\(stores\.status, "active"\)/);
-  assert.match(marketplaceRouter, /eq\(products\.zone, zone\)/);
-  assert.match(marketplaceRouter, /eq\(stores\.zone, zone\)/);
+  assert.equal(marketplaceRouter.match(/matchesMarketplaceZone\(products\.zone, zone\)/g)?.length, 2);
+  assert.equal(marketplaceRouter.match(/matchesMarketplaceZone\(stores\.zone, zone\)/g)?.length, 4);
 });
 
 test("public product discovery suppresses unstocked and uncontrolled listings", () => {
