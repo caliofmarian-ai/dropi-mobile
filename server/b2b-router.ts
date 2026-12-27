@@ -19,7 +19,7 @@
 import { router, protectedProcedure, adminProcedure } from "./_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "./db";
-import { stores, apiKeys, webhookEndpoints, b2bDeliveries, webhookLogs, apiRequestLogs } from "../drizzle/schema";
+import { stores, apiKeys, webhookEndpoints, b2bDeliveries, webhookLogs, apiRequestLogs, users } from "../drizzle/schema";
 import { eq, and, desc, sql, like, inArray } from "drizzle-orm";
 import { z } from "zod";
 import crypto from "crypto";
@@ -487,23 +487,30 @@ export const b2bDeliveryRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "B2B orders unavailable" });
 
-      const storeResult = await db.select().from(stores)
-        .where(and(eq(stores.ownerId, user.id), eq(stores.type, "external")))
-        .limit(1);
-
-      if (storeResult.length === 0) return { deliveries: [], total: 0 };
-
       const page = input?.page || 1;
       const limit = input?.limit || 20;
       const offset = (page - 1) * limit;
 
-      const conditions = [eq(b2bDeliveries.storeId, storeResult[0].id)];
-      if (input?.status) {
-        conditions.push(eq(b2bDeliveries.status, input.status));
-      }
-
-      const where = and(...conditions);
       const { deliveries, total } = await db.transaction(async (tx) => {
+        const [account] = await tx.select({ id: users.id }).from(users).where(and(
+          eq(users.id, user.id),
+          eq(users.isActive, true),
+          eq(users.channel, user.channel),
+          eq(users.dropiRole, user.dropiRole),
+          eq(users.isAIAgent, user.isAIAgent),
+        )).limit(1);
+        if (!account) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "The current account cannot open B2B orders." });
+        }
+
+        const [store] = await tx.select({ id: stores.id }).from(stores)
+          .where(and(eq(stores.ownerId, user.id), eq(stores.type, "external"))).limit(1);
+        if (!store) return { deliveries: [], total: 0 };
+
+        const where = and(
+          eq(b2bDeliveries.storeId, store.id),
+          input?.status ? eq(b2bDeliveries.status, input.status) : undefined,
+        );
         const deliveries = await tx.select().from(b2bDeliveries)
           .where(where)
           .orderBy(desc(b2bDeliveries.createdAt), desc(b2bDeliveries.id))

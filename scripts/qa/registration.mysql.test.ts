@@ -519,6 +519,34 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(orderPage(1)).resolves.toMatchObject({ deliveries: [{ id: tiedOrder.id }], total: 2 });
   await expect(orderPage(2)).resolves.toMatchObject({ deliveries: [{ id: mission.id }], total: 2 });
 
+  const b2bListOwner = (await getUserById(owner.id))!;
+  const b2bListSession = await sdk.getPersistedSessionForToken(owner.token);
+  const admittedB2bList = appRouter.createCaller({
+    user: b2bListOwner, session: b2bListSession, req: { headers: {} }, res: {},
+  } as TrpcContext).b2bDelivery.list;
+  const secondB2bPage = { viewerId: owner.id, status: "in_transit" as const, limit: 1, page: 2 };
+  const b2bListAccount = eq(users.id, owner.id);
+  try {
+    await db.update(users).set({ isActive: false }).where(b2bListAccount);
+    await expect(admittedB2bList(secondB2bPage)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admittedB2bList()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await db.update(users).set({ isActive: true, dropiRole: "customer" }).where(b2bListAccount);
+    await expect(admittedB2bList(secondB2bPage)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  } finally {
+    await db.update(users).set({
+      isActive: b2bListOwner.isActive, dropiRole: b2bListOwner.dropiRole,
+    }).where(b2bListAccount);
+  }
+  await expect(admittedB2bList(secondB2bPage)).resolves.toEqual(await orderPage(2));
+
+  try {
+    await db.update(stores).set({ ownerId: outsider.id }).where(eq(stores.id, store.id));
+    await expect(admittedB2bList(secondB2bPage)).resolves.toEqual({ deliveries: [], total: 0 });
+  } finally {
+    await db.update(stores).set({ ownerId: owner.id }).where(eq(stores.id, store.id));
+  }
+  await expect(admittedB2bList(secondB2bPage)).resolves.toEqual(await orderPage(2));
+
   const prepareSelect = MySqlSelectBase.prototype.prepare;
   const completeBeforeCount = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
     const prepared: ReturnType<typeof prepareSelect> = Reflect.apply(prepareSelect, this, []);
