@@ -12,6 +12,7 @@
 
 import { router, protectedProcedure, adminProcedure, publicProcedure } from "./_core/trpc";
 import { getDb } from "./db";
+import { matchesMarketplaceZone } from "./marketplace-zone-sql";
 import { dropiAccountMedia } from "../drizzle/account-media-schema";
 import { isMarketplaceProductPhotoPath, marketplaceProductPhotoKey, marketplaceProductPhotoPath } from "../shared/marketplace-product-photo";
 import { renderMarketplacePhoto } from "./marketplace-photo";
@@ -336,7 +337,7 @@ export const storeRouter = router({
       const [store] = await db.select(publicStoreProfile).from(stores).where(and(
         eq(stores.id, input.id),
         eq(stores.status, "active"),
-        eq(stores.zone, zone),
+        matchesMarketplaceZone(stores.zone, zone),
       )).limit(1);
       return store || null;
     }),
@@ -354,7 +355,7 @@ export const storeRouter = router({
       if (!db) return { stores: [], total: 0 };
 
       const zone = normalizeMarketplaceZone(input.zone);
-      const conditions = [eq(stores.status, "active"), eq(stores.zone, zone)];
+      const conditions = [eq(stores.status, "active"), matchesMarketplaceZone(stores.zone, zone)];
       if (input.category) conditions.push(eq(stores.category, normalizeMarketplaceCategory(input.category)));
 
       const where = conditions.length === 1 ? conditions[0] : and(...conditions);
@@ -979,8 +980,8 @@ export const productRouter = router({
             eq(products.isActive, true),
             eq(stores.status, "active"),
             eq(stores.type, "internal"),
-            eq(products.zone, zone),
-            eq(stores.zone, zone),
+            matchesMarketplaceZone(products.zone, zone),
+            matchesMarketplaceZone(stores.zone, zone),
             inArray(products.category, MARKETPLACE_CATEGORY_LABELS),
             or(isNull(products.stock), gt(products.stock, 0)),
             commercialListingWhere,
@@ -1017,8 +1018,8 @@ export const productRouter = router({
         eq(products.isActive, true),
         eq(stores.status, "active"),
         eq(stores.type, "internal"),
-        eq(products.zone, zone),
-        eq(stores.zone, zone),
+        matchesMarketplaceZone(products.zone, zone),
+        matchesMarketplaceZone(stores.zone, zone),
         inArray(products.category, MARKETPLACE_CATEGORY_LABELS),
         or(isNull(products.stock), gt(products.stock, 0)),
         commercialListingWhere,

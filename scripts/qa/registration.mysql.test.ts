@@ -3953,3 +3953,49 @@ it("keeps account profiles consistent in the directory and when switching sessio
   expect((await getUserById(customer.id))?.profileLanguage).toBeNull();
   expect(await store.select().from(savedAccountAddresses).where(eq(savedAccountAddresses.ownerId, customer.id))).toEqual([]);
 });
+
+it("keeps accent-distinct operating zones separate in public storefronts and product catalogues", async () => {
+  const db = (await getDb())!;
+  const suffix = randomUUID();
+  const zone = "QA Valea Nouă " + suffix;
+  const nearbySpelling = "QA Valea Noua " + suffix;
+  const [merchant] = await db.insert(users).values({
+    openId: "catalogue-zone-merchant-" + suffix, dropiRole: "merchant", channel: "C1", zone,
+  }).$returningId();
+  const storefront = {
+    ownerId: merchant.id, name: "Synthetic boutique", type: "internal", status: "active", category: "Other",
+  } as const;
+  const [local, other] = await db.insert(stores).values([
+    { ...storefront, zone },
+    { ...storefront, zone: nearbySpelling, trustScore: 90 },
+  ]).$returningId();
+  const listing = {
+    name: "Synthetic item", price: "15.00", currency: "RON", weight: "300.00", category: "Other",
+    status: "approved", isActive: true, stock: 2,
+  } as const;
+  const [first, second, nonLocal, mismatchedProduct, mismatchedStore] = await db.insert(products).values([
+    { ...listing, storeId: local.id, zone, orderCount: 2 },
+    { ...listing, storeId: local.id, zone, orderCount: 1 },
+    { ...listing, storeId: other.id, zone: nearbySpelling, orderCount: 99 },
+    { ...listing, storeId: local.id, zone: nearbySpelling, orderCount: 99 },
+    { ...listing, storeId: other.id, zone, orderCount: 99 },
+  ]).$returningId();
+  const api = client();
+
+  await expect(api.store.listActive.query({ zone, limit: 1 }))
+    .resolves.toMatchObject({ stores: [{ id: local.id, zone }], total: 1 });
+  await expect(api.store.getById.query({ zone: zone.toUpperCase(), id: local.id }))
+    .resolves.toMatchObject({ id: local.id, zone });
+  await expect(api.store.getById.query({ zone, id: other.id })).resolves.toBeNull();
+
+  await expect(api.product.listActive.query({ zone: zone.toUpperCase(), limit: 1 }))
+    .resolves.toMatchObject({ products: [{ id: first.id, zone }], total: 2 });
+  await expect(api.product.listActive.query({ zone, storeId: local.id, limit: 1, offset: 1 }))
+    .resolves.toMatchObject({ products: [{ id: second.id, zone }], total: 2 });
+  await expect(api.product.getById.query({ zone, id: first.id })).resolves.toMatchObject({ id: first.id, zone });
+  for (const hidden of [nonLocal, mismatchedProduct, mismatchedStore]) {
+    await expect(api.product.getById.query({ zone, id: hidden.id })).resolves.toBeNull();
+  }
+  await expect(api.product.getById.query({ zone: nearbySpelling, id: nonLocal.id }))
+    .resolves.toMatchObject({ id: nonLocal.id, zone: nearbySpelling });
+});
