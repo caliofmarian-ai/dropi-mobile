@@ -34,11 +34,25 @@ interface ActivityItem {
 export default function MarketplaceOverviewScreen() {
   const router = useRouter();
   const colors = useColors();
-  const { user } = useDropiAuth();
+  const { user, token, loading, isDemo } = useDropiAuth();
   const [refreshing, setRefreshing] = useState(false);
 
   // Fetch marketplace stats from multiple endpoints
-  const pendingProducts = trpc.product.pendingReview.useQuery({ limit: 1, offset: 0 });
+  const canReadPendingProducts = !loading && !isDemo && Boolean(token)
+    && user?.dropiRole === "system_administrator" && user.channel === "ADMIN";
+  const pendingProducts = trpc.product.pendingReview.useQuery(
+    { viewerId: user?.id, limit: 1, offset: 0 },
+    { enabled: canReadPendingProducts, retry: false, staleTime: 0, refetchOnMount: "always" },
+  );
+  const pendingProductCount = !canReadPendingProducts || pendingProducts.isPaused
+    ? "Unavailable"
+    : pendingProducts.isFetching
+      ? "Checking…"
+      : pendingProducts.isSuccess && pendingProducts.isFetchedAfterMount
+        ? String(pendingProducts.data.total)
+        : "Unavailable";
+  const canRetryPendingProducts = canReadPendingProducts && pendingProducts.isError
+    && !pendingProducts.isPaused && !pendingProducts.isFetching;
   const pendingP2p = trpc.p2p.pendingCommunityOffers.useQuery(
     user ? { viewerId: user.id } : undefined,
     { enabled: Boolean(user) },
@@ -56,11 +70,15 @@ export default function MarketplaceOverviewScreen() {
     : 0;
   const lowTrustStores = stores.filter((s: any) => (s.trustScore || 0) < 40).length;
 
-  const isLoading = storeList.isLoading || pendingProducts.isLoading || pendingP2p.isLoading;
+  const isLoading = storeList.isLoading || pendingP2p.isLoading;
 
   const onRefresh = () => {
     setRefreshing(true);
-    Promise.all([storeList.refetch(), pendingProducts.refetch(), user && pendingP2p.refetch()]).finally(() => setRefreshing(false));
+    Promise.all([
+      storeList.refetch(),
+      canReadPendingProducts && pendingProducts.refetch(),
+      user && pendingP2p.refetch(),
+    ]).finally(() => setRefreshing(false));
   };
 
   if (isLoading) {
@@ -96,7 +114,7 @@ export default function MarketplaceOverviewScreen() {
         <View className="flex-row gap-3 mb-3">
           <MetricCard
             label="Pending Products"
-            value={String(pendingProducts.data?.total || 0)}
+            value={pendingProductCount}
             icon="📋"
             color="#F59E0B"
             onPress={() => router.push("/admin/moderation")}
@@ -109,6 +127,15 @@ export default function MarketplaceOverviewScreen() {
             onPress={() => router.push("/admin/p2p-moderation" as any)}
           />
         </View>
+        {canRetryPendingProducts && (
+          <Pressable
+            accessibilityRole="button"
+            className="min-h-11 justify-center self-start mb-3"
+            onPress={() => void pendingProducts.refetch()}
+          >
+            <Text className="text-sm font-semibold text-primary">Retry pending products</Text>
+          </Pressable>
+        )}
         <View className="flex-row gap-3 mb-3">
           <MetricCard
             label="Pending Stores"
@@ -228,12 +255,18 @@ export default function MarketplaceOverviewScreen() {
 function MetricCard({ label, value, icon, color, onPress }: {
   label: string; value: string; icon: string; color: string; onPress: () => void;
 }) {
+  const isStatus = value === "Unavailable" || value === "Checking…";
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [{ flex: 1, opacity: pressed ? 0.7 : 1 }]}>
       <View className="bg-surface border border-border rounded-2xl p-4">
         <View className="flex-row items-center justify-between mb-2">
           <Text style={{ fontSize: 20 }}>{icon}</Text>
-          <Text style={{ color, fontSize: 24, fontWeight: "800" }}>{value}</Text>
+          <Text
+            accessibilityLiveRegion="polite"
+            style={{ color, fontSize: isStatus ? 14 : 24, fontWeight: "800", flexShrink: 1, textAlign: "right" }}
+          >
+            {value}
+          </Text>
         </View>
         <Text className="text-xs text-muted">{label}</Text>
       </View>

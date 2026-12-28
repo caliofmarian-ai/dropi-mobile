@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-28 — Show the result of the pending product read in Marketplace Overview (#71)
+
+**Admin → Marketplace Overview → Pending Products** displays a count after a successful read for the current administrator. **Checking…** signals a read in progress. A denied, failed or paused read shows **Unavailable**, and a failed read offers **Retry pending products**. The card still opens Product Moderation. The change needs a compatible Android bundle. Authenticated physical acceptance remains pending.
+
 ## 2026-12-28 — Check current administrator access in Product Moderation (#71)
 
 **Admin → Product Moderation** uses the current administrator account to read pending or reviewed products and to record a decision. A denied read uses the existing queue retry state. A denied decision leaves the saved product and decision audit intact. The queue checks access, page and count in one snapshot. The decision holds the administrator record through the write. The standalone Android APK uses the same server contract. Physical acceptance remains pending. The isolated regression covers account deactivation, role changes and recovery of the original queue, including the platform owner and System Administrator paths.
