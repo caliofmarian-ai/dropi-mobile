@@ -12,24 +12,10 @@ import { useColors } from "@/hooks/use-colors";
 import { useDropiAuth } from "@/lib/auth-context";
 import { trpc } from "@/lib/trpc";
 import { safeGoBack } from "@/lib/safe-back";
+import type { inferRouterOutputs } from "@trpc/server";
+import type { AppRouter } from "@/server/routers";
 
-interface MarketplaceStats {
-  pendingModeration: number;
-  pendingStores: number;
-  flaggedProducts: number;
-  activeStores: number;
-  totalProducts: number;
-  trustAlerts: number;
-  avgTrustScore: number;
-  recentActivity: ActivityItem[];
-}
-
-interface ActivityItem {
-  type: "product_submitted" | "store_created" | "product_flagged" | "trust_warning" | "badge_assigned";
-  description: string;
-  time: string;
-  severity: "info" | "warning" | "critical";
-}
+type StoreSummary = inferRouterOutputs<AppRouter>["store"]["adminSummary"];
 
 export default function MarketplaceOverviewScreen() {
   const router = useRouter();
@@ -38,50 +24,50 @@ export default function MarketplaceOverviewScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   // Fetch marketplace stats from multiple endpoints
-  const canReadPendingProducts = !loading && !isDemo && Boolean(token)
+  const canReadMarketplaceOverview = !loading && !isDemo && Boolean(token)
     && user?.dropiRole === "system_administrator" && user.channel === "ADMIN";
   const pendingProducts = trpc.product.pendingReview.useQuery(
     { viewerId: user?.id, limit: 1, offset: 0 },
-    { enabled: canReadPendingProducts, retry: false, staleTime: 0, refetchOnMount: "always" },
+    { enabled: canReadMarketplaceOverview, retry: false, staleTime: 0, refetchOnMount: "always" },
   );
-  const pendingProductCount = !canReadPendingProducts || pendingProducts.isPaused
+  const pendingProductCount = !canReadMarketplaceOverview || pendingProducts.isPaused
     ? "Unavailable"
     : pendingProducts.isFetching
       ? "Checking…"
       : pendingProducts.isSuccess && pendingProducts.isFetchedAfterMount
         ? String(pendingProducts.data.total)
         : "Unavailable";
-  const canRetryPendingProducts = canReadPendingProducts && pendingProducts.isError
+  const canRetryPendingProducts = canReadMarketplaceOverview && pendingProducts.isError
     && !pendingProducts.isPaused && !pendingProducts.isFetching;
   const pendingP2p = trpc.p2p.pendingCommunityOffers.useQuery(
     user ? { viewerId: user.id } : undefined,
     { enabled: Boolean(user) },
   );
   const pendingP2pCount = pendingP2p.isSuccess && !pendingP2p.isPaused ? String(pendingP2p.data.length) : "Unavailable";
-  const storeList = trpc.store.adminList.useQuery({});
-
-  // Compute stats from available data
-  const stores = storeList.data?.stores || [];
-  const activeStores = stores.filter((s: any) => s.status === "active").length;
-  const pendingStores = stores.filter((s: any) => s.status === "pending").length;
-  const suspendedStores = stores.filter((s: any) => s.status === "suspended").length;
-  const avgTrust = stores.length > 0
-    ? Math.round(stores.reduce((sum: number, s: any) => sum + (s.trustScore || 0), 0) / stores.length)
-    : 0;
-  const lowTrustStores = stores.filter((s: any) => (s.trustScore || 0) < 40).length;
-
-  const isLoading = storeList.isLoading || pendingP2p.isLoading;
+  const storeSummary = trpc.store.adminSummary.useQuery(
+    { viewerId: user?.id },
+    { enabled: canReadMarketplaceOverview, retry: false, staleTime: 0, refetchOnMount: "always" },
+  );
+  const checkingStores = canReadMarketplaceOverview && !storeSummary.isPaused && storeSummary.isFetching;
+  const summary = canReadMarketplaceOverview && storeSummary.isSuccess && storeSummary.isFetchedAfterMount
+    && !storeSummary.isPaused && !storeSummary.isFetching ? storeSummary.data : undefined;
+  const storeStatus = checkingStores ? "Checking…" : "Unavailable";
+  const averageTrust = summary?.averageTrust;
+  const trustColor = averageTrust == null ? colors.muted
+    : averageTrust >= 70 ? "#10B981" : averageTrust >= 50 ? "#F59E0B" : "#EF4444";
+  const canRetryStoreSummary = canReadMarketplaceOverview && storeSummary.isError
+    && !storeSummary.isPaused && !storeSummary.isFetching;
 
   const onRefresh = () => {
     setRefreshing(true);
     Promise.all([
-      storeList.refetch(),
-      canReadPendingProducts && pendingProducts.refetch(),
+      canReadMarketplaceOverview && storeSummary.refetch(),
+      canReadMarketplaceOverview && pendingProducts.refetch(),
       user && pendingP2p.refetch(),
     ]).finally(() => setRefreshing(false));
   };
 
-  if (isLoading) {
+  if (pendingP2p.isLoading) {
     return (
       <ScreenContainer className="items-center justify-center">
         <ActivityIndicator size="large" color={colors.primary} />
@@ -139,14 +125,14 @@ export default function MarketplaceOverviewScreen() {
         <View className="flex-row gap-3 mb-3">
           <MetricCard
             label="Pending Stores"
-            value={String(pendingStores)}
+            value={summary ? String(summary.pending) : storeStatus}
             icon="🏪"
             color="#8B5CF6"
             onPress={() => {}}
           />
           <MetricCard
             label="Trust Alerts"
-            value={String(lowTrustStores)}
+            value={summary ? String(summary.lowTrust) : storeStatus}
             icon="⚠️"
             color="#EF4444"
             onPress={() => {}}
@@ -155,23 +141,23 @@ export default function MarketplaceOverviewScreen() {
         <View className="flex-row gap-3 mb-3">
           <MetricCard
             label="Active Stores"
-            value={String(activeStores)}
+            value={summary ? String(summary.active) : storeStatus}
             icon="✅"
             color="#10B981"
             onPress={() => {}}
           />
           <MetricCard
             label="Avg Trust Score"
-            value={String(avgTrust)}
+            value={summary ? String(averageTrust ?? "—") : storeStatus}
             icon="📊"
-            color={avgTrust >= 70 ? "#10B981" : avgTrust >= 50 ? "#F59E0B" : "#EF4444"}
+            color={trustColor}
             onPress={() => {}}
           />
         </View>
         <View className="flex-row gap-3 mb-4">
           <MetricCard
             label="Suspended"
-            value={String(suspendedStores)}
+            value={summary ? String(summary.suspended) : storeStatus}
             icon="🚫"
             color="#EF4444"
             onPress={() => {}}
@@ -229,21 +215,39 @@ export default function MarketplaceOverviewScreen() {
         {/* Store Health Summary */}
         <Text className="text-lg font-semibold text-foreground mb-3">Store Health Summary</Text>
         <View className="bg-surface border border-border rounded-2xl p-4 mb-4">
-          <HealthBar label="Active" count={activeStores} total={stores.length} color="#10B981" />
-          <HealthBar label="Pending" count={pendingStores} total={stores.length} color="#F59E0B" />
-          <HealthBar label="Suspended" count={suspendedStores} total={stores.length} color="#EF4444" />
-          <View className="mt-3 pt-3 border-t border-border">
-            <View className="flex-row justify-between">
-              <Text className="text-sm text-muted">Total Stores</Text>
-              <Text className="text-sm font-bold text-foreground">{stores.length}</Text>
-            </View>
-          </View>
+          {summary ? (
+            <>
+              <HealthBar label="Active" count={summary.active} total={summary.total} color="#10B981" />
+              <HealthBar label="Pending" count={summary.pending} total={summary.total} color="#F59E0B" />
+              <HealthBar label="Suspended" count={summary.suspended} total={summary.total} color="#EF4444" />
+              <HealthBar label="Closed" count={summary.closed} total={summary.total} color={colors.muted} />
+              <View className="mt-3 pt-3 border-t border-border flex-row justify-between">
+                <Text className="text-sm text-muted">Total Stores</Text>
+                <Text className="text-sm font-bold text-foreground">{summary.total}</Text>
+              </View>
+            </>
+          ) : (
+            <Text className="text-sm text-muted" accessibilityLiveRegion="polite">{storeStatus}</Text>
+          )}
+          {canRetryStoreSummary && (
+            <Pressable
+              accessibilityRole="button"
+              className="min-h-11 justify-center self-start mt-1"
+              onPress={() => void storeSummary.refetch()}
+            >
+              <Text className="text-sm font-semibold text-primary">Retry store summary</Text>
+            </Pressable>
+          )}
         </View>
 
         {/* Trust Distribution */}
         <Text className="text-lg font-semibold text-foreground mb-3">Trust Score Distribution</Text>
         <View className="bg-surface border border-border rounded-2xl p-4 mb-6">
-          <TrustDistribution stores={stores} />
+          {summary ? (
+            <TrustDistribution distribution={summary.trustDistribution} total={summary.total} />
+          ) : (
+            <Text className="text-sm text-muted">{storeStatus}</Text>
+          )}
         </View>
 
         <View style={{ height: 40 }} />
@@ -302,22 +306,20 @@ function HealthBar({ label, count, total, color }: { label: string; count: numbe
   );
 }
 
-function TrustDistribution({ stores }: { stores: any[] }) {
+function TrustDistribution({ distribution, total }: { distribution: StoreSummary["trustDistribution"]; total: number }) {
   const ranges = [
-    { label: "Excellent (80-100)", min: 80, max: 100, color: "#10B981" },
-    { label: "Good (60-79)", min: 60, max: 79, color: "#22D3EE" },
-    { label: "Fair (40-59)", min: 40, max: 59, color: "#F59E0B" },
-    { label: "Poor (20-39)", min: 20, max: 39, color: "#F97316" },
-    { label: "Critical (0-19)", min: 0, max: 19, color: "#EF4444" },
-  ];
+    { key: "excellent", label: "Excellent (80-100)", color: "#10B981" },
+    { key: "good", label: "Good (60-79)", color: "#22D3EE" },
+    { key: "fair", label: "Fair (40-59)", color: "#F59E0B" },
+    { key: "poor", label: "Poor (20-39)", color: "#F97316" },
+    { key: "critical", label: "Critical (0-19)", color: "#EF4444" },
+  ] as const;
 
   return (
     <View>
-      {ranges.map((range) => {
-        const count = stores.filter((s: any) => { const score = s.trustScore || 0; return score >= range.min && score <= range.max; }).length;
-        const pct = stores.length > 0 ? (count / stores.length) * 100 : 0;
-        return <View key={range.label} className="mb-2"><View className="flex-row justify-between mb-1"><Text className="text-xs text-muted">{range.label}</Text><Text className="text-xs font-medium text-foreground">{count}</Text></View><View style={{ height: 4, backgroundColor: range.color + "20", borderRadius: 2 }}><View style={{ height: 4, width: `${Math.max(pct, 2)}%`, backgroundColor: range.color, borderRadius: 2 }} /></View></View>;
-      })}
+      {ranges.map(({ key, label, color }) => (
+        <HealthBar key={key} label={label} count={distribution[key]} total={total} color={color} />
+      ))}
     </View>
   );
 }

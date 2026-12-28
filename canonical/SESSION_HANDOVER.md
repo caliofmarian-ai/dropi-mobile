@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-28 — Count all stores in Marketplace Overview (#71)
+
+**Admin → Marketplace Overview → Store Health Summary** and **Trust Score Distribution** use one complete store aggregate, including closed stores and all directory pages. The aggregate checks the current administrator in the same snapshot. A failed or paused read shows **Unavailable**, and a failed read offers **Retry store summary**. The store directory keeps its existing pages. The Android presentation needs a compatible bundle and physical acceptance remains pending.
+
 ## 2026-12-28 — Show the result of the pending product read in Marketplace Overview (#71)
 
 **Admin → Marketplace Overview → Pending Products** displays a count after a successful read for the current administrator. **Checking…** signals a read in progress. A denied, failed or paused read shows **Unavailable**, and a failed read offers **Retry pending products**. The card still opens Product Moderation. The change needs a compatible Android bundle. Authenticated physical acceptance remains pending.

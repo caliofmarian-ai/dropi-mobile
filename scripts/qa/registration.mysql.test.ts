@@ -751,6 +751,64 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(admin.api.store.adminList.query({ ...storeQueueInput, status: "closed" }))
     .resolves.toEqual({ stores: [], total: 0 });
 
+  const summaryScope = { viewerId: admin.id };
+  await expect(client().store.adminSummary.query(summaryScope))
+    .rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
+  await expect(outsider.api.store.adminSummary.query({ viewerId: outsider.id }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await expect(admin.api.store.adminSummary.query({ viewerId: outsider.id }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+
+  const baselineStores = await db.select({ status: stores.status, trustScore: stores.trustScore }).from(stores);
+  const healthStatuses = ["active", "pending", "suspended", "closed"] as const;
+  const healthScores = [0, 19, 20, 39, 40, 59, 60, 79, 80, 100];
+  const extraStoreHealth = Array.from({ length: 54 }, (_, index) => ({
+    ...storeDraft,
+    name: `Synthetic store health ${index}`,
+    ownerId: owner.id,
+    status: healthStatuses[index % healthStatuses.length],
+    trustScore: healthScores[index % healthScores.length],
+  }));
+  const insertedHealthStores = await db.insert(stores).values(extraStoreHealth).$returningId();
+  const expectedStores = [...baselineStores, ...extraStoreHealth];
+  const countTrustRange = (min: number, max: number) =>
+    expectedStores.filter(({ trustScore }) => trustScore >= min && trustScore <= max).length;
+  const summaryAdmin = (await getUserById(admin.id))!;
+  const admittedSummary = appRouter.createCaller({
+    user: summaryAdmin, session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).store;
+  try {
+    const firstStorePage = await admin.api.store.adminList.query(summaryScope);
+    expect(firstStorePage.stores).toHaveLength(50);
+    expect(firstStorePage.total).toBe(expectedStores.length);
+    const summary = await admin.api.store.adminSummary.query(summaryScope);
+    expect(summary).toEqual({
+      total: expectedStores.length,
+      ...Object.fromEntries(healthStatuses.map(status => [
+        status, expectedStores.filter(store => store.status === status).length,
+      ])),
+      averageTrust: Math.round(expectedStores.reduce((total, { trustScore }) => total + trustScore, 0) / expectedStores.length),
+      lowTrust: countTrustRange(0, 39),
+      trustDistribution: {
+        excellent: countTrustRange(80, 100),
+        good: countTrustRange(60, 79),
+        fair: countTrustRange(40, 59),
+        poor: countTrustRange(20, 39),
+        critical: countTrustRange(0, 19),
+      },
+    });
+    await db.update(users).set({ isActive: false }).where(eq(users.id, admin.id));
+    try {
+      await expect(admittedSummary.adminSummary(summaryScope))
+        .rejects.toMatchObject({ code: "FORBIDDEN", message: "Store summary requires current administrator access." });
+    } finally {
+      await db.update(users).set({ isActive: summaryAdmin.isActive }).where(eq(users.id, admin.id));
+    }
+    await expect(admittedSummary.adminSummary(summaryScope)).resolves.toEqual(summary);
+  } finally {
+    await db.delete(stores).where(inArray(stores.id, insertedHealthStores.map(({ id }) => id)));
+  }
+
   // Activate the synthetic store for the existing catalogue scenarios.
   await db.update(stores).set({ status: "active" }).where(eq(stores.id, currencyStore.id));
   const catalogueItem = { name: "Synthetic currency item", price: 250.75, category: "Other", weight: 300 };
