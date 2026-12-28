@@ -124,7 +124,12 @@ test("admin overview opens the signed-in, read-only store directory", () => {
   assert.match(adminOverview, /router\.push\("\/admin\/marketplace-stores"/);
   assert.match(view, /"system_administrator"/);
   assert.match(view, /key=\{user\.id\}/);
-  assert.match(view, /trpc\.store\.adminList\.useQuery\(\{ viewerId, status, limit: PAGE_SIZE, offset \}\)/);
+  assert.match(view, /trpc\.store\.adminList\.useQuery\(\s*\{ viewerId, status, limit: PAGE_SIZE, offset \},\s*\{ retry: false, staleTime: 0, refetchOnMount: "always" \}/);
+  assert.match(view, /const unavailable = review\.isPaused \|\| \(!review\.isFetching && review\.isError\)/);
+  assert.match(view, /const data = review\.isSuccess && review\.isFetchedAfterMount && !review\.isFetching && !review\.isPaused\s*\? review\.data\s*:\s*undefined/);
+  assert.match(view, /!unavailable && !data && \([\s\S]*?Checking stores…/);
+  assert.match(view, /unavailable && \([\s\S]*?Store list unavailable[\s\S]*?onPress=\{refresh\}[\s\S]*?Retry/);
+  assert.match(view, /const hasNext = Boolean\(data && nextOffset < data\.total\)/);
   assert.doesNotMatch(view, /\.useMutation\(/);
 });
 
