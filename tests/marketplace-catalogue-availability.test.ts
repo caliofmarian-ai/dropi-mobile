@@ -144,9 +144,10 @@ it.each([
 ])("checks locked store eligibility and required image for approval ($status / $zone / $code)", async ({
   status, zone, images = ["https://example.test/notebook.jpg"], code, message,
 }) => {
+  const identity = { id: 11, role: "admin", dropiRole: "system_administrator", channel: "ADMIN", isActive: true };
   const moderator = productRouter.createCaller({
     ...context,
-    user: { id: 11, role: "admin", dropiRole: "system_administrator", channel: "ADMIN", isActive: true } as TrpcContext["user"],
+    user: identity as TrpcContext["user"],
   });
   const product = {
     id: 8, storeId: 7, status: "pending_review", moderationRevision: 3, zone: "Synthetic catalogue zone",
@@ -157,10 +158,12 @@ it.each([
   const lookup = { from: () => lookup, where: () => lookup, limit: async () => [{ storeId: product.storeId }] };
   const lockStore = vi.fn(async () => [{ id: 7, status, type: "internal", zone }]);
   const lockProduct = vi.fn(async () => [product]);
+  const lockModerator = vi.fn(async () => [identity]);
+  const moderatorRead = { from: () => moderatorRead, where: () => moderatorRead, for: lockModerator };
   const storeRead = { from: () => storeRead, where: () => storeRead, for: lockStore };
   const productRead = { from: () => productRead, where: () => productRead, for: lockProduct };
   const count = { from: () => count, where: async () => [{ count: 0 }] };
-  const select = vi.fn().mockReturnValueOnce(lookup).mockReturnValueOnce(storeRead)
+  const select = vi.fn().mockReturnValueOnce(moderatorRead).mockReturnValueOnce(lookup).mockReturnValueOnce(storeRead)
     .mockReturnValueOnce(productRead).mockReturnValueOnce(count);
   const writeProduct = vi.fn(() => ({ where: async () => [{ affectedRows: 1 }] }));
   const writeAudit = vi.fn().mockResolvedValue(undefined);
@@ -183,6 +186,8 @@ it.each([
   }
   expect(lockStore).toHaveBeenCalledWith("update");
   expect(lockProduct).toHaveBeenCalledWith("update");
+  expect(lockModerator).toHaveBeenCalledWith("share");
+  expect(lockModerator.mock.invocationCallOrder[0]).toBeLessThan(lockStore.mock.invocationCallOrder[0]);
   expect(lockStore.mock.invocationCallOrder[0]).toBeLessThan(lockProduct.mock.invocationCallOrder[0]);
 });
 

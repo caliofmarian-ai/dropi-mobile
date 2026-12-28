@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-28 — Check current administrator access in Product Moderation (#71)
+
+**Admin → Product Moderation** uses the current administrator account to read pending or reviewed products and to record a decision. A denied read uses the existing queue retry state. A denied decision leaves the saved product and decision audit intact. The queue checks access, page and count in one snapshot. The decision holds the administrator record through the write. The standalone Android APK uses the same server contract. Physical acceptance remains pending. The isolated regression covers account deactivation, role changes and recovery of the original queue, including the platform owner and System Administrator paths.
+
 ## 2026-12-28 — Find suspended products in the merchant catalogue (#71)
 
 **Merchant order queue → Manage store → Manage Products → Suspended** combines the saved suspension status with the current name search. The list shows the saved moderation reason when it exists. Status choices wrap on narrow displays and expose their selected state to accessibility services. The isolated MySQL scenario verifies the matching suspended item and its reason, the empty approved result, and public unavailability. Authenticated physical acceptance remains open.

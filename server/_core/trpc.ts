@@ -6,6 +6,7 @@ import { logProcedureCall, type AuditProcedureType } from "../audit-middleware";
 import {
   describeRbacDenial,
   evaluateRbacAccess,
+  systemAdministratorRequirement,
   type RbacRequirement,
 } from "../rbac-policy";
 import type { TrpcContext } from "./context";
@@ -113,10 +114,7 @@ const requireAuditInvestigator = rbacMiddleware(
   "Audit Core requires Owner or Auditor authority.",
 );
 const requireAdmin = rbacMiddleware(
-  {
-    roles: ["system_administrator"],
-    channels: ["ADMIN"],
-  },
+  systemAdministratorRequirement,
   NOT_ADMIN_ERR_MSG,
 );
 

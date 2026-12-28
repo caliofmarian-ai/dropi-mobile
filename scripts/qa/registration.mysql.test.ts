@@ -1212,6 +1212,39 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   };
   const pendingProduct = await readPhotoProduct();
   expect(pendingProduct.status).toBe("pending_review");
+  const moderatorUser = (await getUserById(admin.id))!;
+  const admittedProductModerator = appRouter.createCaller({
+    user: moderatorUser, session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).product;
+  const readAdmittedQueue = () => admittedProductModerator.pendingReview({ viewerId: admin.id, limit: 100 });
+  const account = eq(users.id, admin.id);
+  const accessDenied = { code: "FORBIDDEN", message: "Product moderation requires current administrator access." };
+  try {
+    for (const change of [
+      { isActive: false },
+      { isActive: true, role: "user", dropiRole: "audit_manager", channel: "ADMIN" },
+    ] as const) {
+      await db.update(users).set(change).where(account);
+      await expect(readAdmittedQueue()).rejects.toMatchObject(accessDenied);
+      await expect(admittedProductModerator.pendingReview({ status: "approved" })).rejects.toMatchObject(accessDenied);
+      await expect(admittedProductModerator.moderate(photoDecision)).rejects.toMatchObject(accessDenied);
+      await expect(admittedProductModerator.moderate({ ...photoDecision, action: "reject", note: "Synthetic reason" }))
+        .rejects.toMatchObject(accessDenied);
+      await expect(readPhotoProduct()).resolves.toEqual(pendingProduct);
+      await expect(readPhotoDecisionAudits()).resolves.toEqual([]);
+    }
+
+    await db.update(users).set({
+      isActive: true, role: "user", dropiRole: "system_administrator", channel: "ADMIN",
+    }).where(account);
+    await expect(readAdmittedQueue()).resolves.toEqual(pendingQueue);
+  } finally {
+    await db.update(users).set({
+      isActive: moderatorUser.isActive, role: moderatorUser.role,
+      dropiRole: moderatorUser.dropiRole, channel: moderatorUser.channel,
+    }).where(account);
+  }
+  await expect(readAdmittedQueue()).resolves.toEqual(pendingQueue);
   for (const rejection of [
     { ...photoDecision, action: "reject" as const, note: " \t\n " },
     { productId: photoDraft.productId, action: "reject" as const },

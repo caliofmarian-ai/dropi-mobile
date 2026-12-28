@@ -43,6 +43,7 @@ import { assertVerifiedMarketplaceReview } from "./marketplace-review-policy";
 import { updateStoreTrustScore } from "./trust-engine";
 import { getMerchantPortfolioSummary } from "./merchant-portfolio-service";
 import { FIAT_CURRENCIES, isStorableFixedPrice } from "../shared/fiat-currency";
+import { evaluateRbacAccess, systemAdministratorRequirement } from "./rbac-policy";
 
 const nextModerationRevision = sql`${products.moderationRevision} + 1`;
 
@@ -448,6 +449,23 @@ export const storeRouter = router({
 
 // ===== PRODUCT ROUTER =====
 type OwnedStoreReader = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">;
+
+const productModeratorIdentity = {
+  id: users.id,
+  role: users.role,
+  channel: users.channel,
+  dropiRole: users.dropiRole,
+  isActive: users.isActive,
+  isAIAgent: users.isAIAgent,
+};
+
+type ProductModerator = Pick<typeof users.$inferSelect, keyof typeof productModeratorIdentity>;
+
+function assertCurrentProductModerator(identity: ProductModerator | undefined): asserts identity is ProductModerator {
+  if (!identity || !evaluateRbacAccess(identity, systemAdministratorRequirement).allowed) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Product moderation requires current administrator access." });
+  }
+}
 
 async function readActiveOwnerStoreId(db: OwnedStoreReader, ownerId: number) {
   const [owner] = await db.select({ storeId: stores.id }).from(users)
@@ -1069,8 +1087,11 @@ export const productRouter = router({
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
 
-      const moderator = ctx.user!;
       return db.transaction(async (tx) => {
+        const [moderator] = await tx.select(productModeratorIdentity).from(users)
+          .where(eq(users.id, ctx.user!.id)).for("share");
+        assertCurrentProductModerator(moderator);
+
         let approvalStoreId: number | undefined;
         let approvalStore: typeof stores.$inferSelect | undefined;
         if (input.action === "approve") {
@@ -1191,6 +1212,10 @@ export const productRouter = router({
       const status = eq(products.status, input.status);
       const reviewed = input.status !== "pending_review";
       return db.transaction(async (tx) => {
+        const [moderator] = await tx.select(productModeratorIdentity).from(users)
+          .where(eq(users.id, ctx.user!.id)).limit(1);
+        assertCurrentProductModerator(moderator);
+
         const results = await tx.select().from(products).where(status)
           .orderBy(
             reviewed ? desc(products.moderatedAt) : products.createdAt,
@@ -1198,7 +1223,7 @@ export const productRouter = router({
           ).limit(input.limit).offset(input.offset);
         const [countResult] = await tx.select({ count: sql<number>`count(*)` }).from(products).where(status);
         return { products: results, total: Number(countResult?.count ?? 0) };
-      });
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
 });
 
