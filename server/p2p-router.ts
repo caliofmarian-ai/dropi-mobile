@@ -664,8 +664,8 @@ export const p2pRouter = router({
       return {
         offers: offers.map((offer) => {
           const foodDisclosureRevision = communityFoodDisclosure(offer, asOf)?.revision ?? null;
-          const { ownerId, status, attestedAt, attestationData, ...publicOffer } = offer;
-          return { ...publicOffer, foodDisclosureRevision };
+          const { ownerId, status, attestedAt, attestationData, imageUrls, ...publicOffer } = offer;
+          return { ...publicOffer, imageUrls: publicCommunityOfferPhotoUris(imageUrls, ""), foodDisclosureRevision };
         }),
         total,
       };

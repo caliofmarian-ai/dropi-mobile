@@ -39,6 +39,27 @@ describe("Public Community Offer discovery availability", () => {
     await expect(api.publicCommunityOffers({ zone: "QA zone" })).resolves.toEqual({ offers: [], total: 0 });
   });
 
+  it("returns only canonical, unique and bounded photo paths in public offer metadata", async () => {
+    const valid = [1, 2, 3, 4].map((id) => `/api/p2p-media/00000000-0000-0000-0000-00000000000${id}`);
+    const localPathWithQuery = `${valid[1]}?legacy=private`;
+    const imageUrls = ["https://example.test/legacy-photo", valid[0], valid[0], localPathWithQuery, ...valid.slice(1)];
+    const offersQuery = {
+      from: () => offersQuery,
+      where: () => offersQuery,
+      orderBy: () => offersQuery,
+      limit: () => offersQuery,
+      offset: async () => [{ id: 37, category: "Other", imageUrls }],
+    };
+    const countQuery = { from: () => countQuery, where: async () => [{ count: 1 }] };
+    const select = vi.fn().mockReturnValueOnce(offersQuery).mockReturnValueOnce(countQuery);
+    db.getDb.mockResolvedValueOnce({ transaction: async (run: (tx: { select: typeof select }) => unknown) => run({ select }) });
+
+    await expect(api.publicCommunityOffers({ zone: "QA zone", listingId: 37 })).resolves.toEqual({
+      offers: [{ id: 37, category: "Other", imageUrls: valid.slice(0, 3), foodDisclosureRevision: null }],
+      total: 1,
+    });
+  });
+
   it("applies the same listing, zone, approval, expiry, category and fixed-price filters to both reads", async () => {
     const offersQuery = {
       from: () => offersQuery,
