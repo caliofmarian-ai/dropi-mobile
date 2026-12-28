@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-28 — Check current C1 access for Marketplace order lists (#103)
+
+**History**, the customer order list and both merchant queues require the current C1 participant account. Moving a customer or merchant account to another channel or changing its platform role removes access on the next read, including requests already admitted under the previous role. The check and the list share one database snapshot. The isolated MySQL scenario verifies both account changes and recovery of the original histories. The retained Android APK supports the existing access response. Physical acceptance remains pending.
+
 ## 2026-12-27 — Check current account access when listing Marketplace orders (#103)
 
 **History**, the customer order list and the merchant order and delivery queues now check current account activation and the relevant role in the same committed database snapshot as the orders. If access has been lost, the read returns an explicit denial. The isolated HTTP/MySQL fixture verifies deactivation, merchant-role loss and restoration of the original history. The retained Android APK supports the response. Physical acceptance remains pending.

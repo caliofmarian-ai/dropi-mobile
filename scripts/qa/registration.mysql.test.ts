@@ -2310,6 +2310,22 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     await db.update(users).set({ isActive: true }).where(eq(users.id, buyer.id));
     await db.update(users).set({ dropiRole: "merchant" }).where(eq(users.id, owner.id));
   }
+  // Keep the admitted request context while changing the persisted account.
+  const historyAccounts = inArray(users.id, [buyer.id, owner.id]);
+  for (const change of [{ channel: "C2" }, { role: "admin" }] as const) {
+    try {
+      await db.update(users).set(change).where(historyAccounts);
+      await expect(admittedBuyerOrders.myOrders(buyerHistoryInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(admittedBuyerOrders.myOrders()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(admittedMerchantOrders.myOrders(ownerHistoryInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(admittedMerchantOrders.myOrders({ viewerId: owner.id, view: "merchant_queue" }))
+        .rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(admittedMerchantOrders.myOrders({ viewerId: owner.id, view: "merchant_delivery" }))
+        .rejects.toMatchObject({ code: "FORBIDDEN" });
+    } finally {
+      await db.update(users).set({ channel: "C1", role: "user" }).where(historyAccounts);
+    }
+  }
   await expect(buyer.api.operations.myOrders.query(buyerHistoryInput)).resolves.toEqual(savedBuyerHistory);
   await expect(owner.api.operations.myOrders.query(ownerHistoryInput)).resolves.toEqual(savedOwnerHistory);
   await expect(buyer.api.operations.myOrderById.query(buyerDetailInput)).resolves.toEqual(savedBuyerDetail);

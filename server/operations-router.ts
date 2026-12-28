@@ -493,7 +493,13 @@ export const operationsRouter = router({
       ) : undefined;
       const snapshot = await db.transaction(async (tx) => {
         const [viewer] = await tx.select({ id: users.id }).from(users)
-          .where(and(eq(users.id, user.id), eq(users.isActive, true), eq(users.dropiRole, role))).limit(1);
+          .where(and(
+            eq(users.id, user.id),
+            eq(users.isActive, true),
+            eq(users.role, "user"),
+            eq(users.channel, "C1"),
+            eq(users.dropiRole, role),
+          )).limit(1);
         if (!viewer) throw new TRPCError({ code: "FORBIDDEN", message: "The current account cannot open this Marketplace order list." });
 
         const rows = await tx.select().from(orders)
