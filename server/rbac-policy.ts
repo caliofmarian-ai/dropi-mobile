@@ -21,6 +21,11 @@ export type RbacRequirement = {
   allowPlatformAdmin?: boolean;
 };
 
+export const systemAdministratorRequirement = {
+  roles: ["system_administrator"],
+  channels: ["ADMIN"],
+} as const satisfies RbacRequirement;
+
 export type RbacDecision =
   | { allowed: true; role: DropiRole; channel: Channel; permissions: readonly string[] }
   | {
