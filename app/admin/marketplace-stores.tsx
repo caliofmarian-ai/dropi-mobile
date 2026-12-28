@@ -40,9 +40,14 @@ export default function MarketplaceStoresScreen() {
 function StoreDirectory({ viewerId }: { viewerId: number }) {
   const [status, setStatus] = useState<StoreStatus>("pending");
   const [offset, setOffset] = useState(0);
-  const review = trpc.store.adminList.useQuery({ viewerId, status, limit: PAGE_SIZE, offset });
-  const unavailable = review.isError || review.isPaused;
-  const data = !unavailable ? review.data : undefined;
+  const review = trpc.store.adminList.useQuery(
+    { viewerId, status, limit: PAGE_SIZE, offset },
+    { retry: false, staleTime: 0, refetchOnMount: "always" },
+  );
+  const unavailable = review.isPaused || (!review.isFetching && review.isError);
+  const data = review.isSuccess && review.isFetchedAfterMount && !review.isFetching && !review.isPaused
+    ? review.data
+    : undefined;
   const statusLabel = STATUS_FILTERS.find((filter) => filter.status === status)?.label ?? status;
   const nextOffset = offset + PAGE_SIZE;
   const hasNext = Boolean(data && nextOffset < data.total);
@@ -81,7 +86,9 @@ function StoreDirectory({ viewerId }: { viewerId: number }) {
             </Pressable>
           </View>
         )}
-        {!unavailable && review.isPending && <ActivityIndicator />}
+        {!unavailable && !data && (
+          <Text accessibilityLiveRegion="polite" className="text-muted">Checking stores…</Text>
+        )}
         {data && (
           <>
             <Text accessibilityLiveRegion="polite" className="text-muted">
