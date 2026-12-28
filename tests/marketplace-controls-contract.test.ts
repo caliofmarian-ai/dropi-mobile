@@ -133,6 +133,9 @@ test("admin overview opens the signed-in, read-only store directory", () => {
   assert.match(view, /!unavailable && !data && \([\s\S]*?Checking stores…/);
   assert.match(view, /unavailable && \([\s\S]*?Store list unavailable[\s\S]*?onPress=\{refresh\}[\s\S]*?Retry/);
   assert.match(view, /const hasNext = Boolean\(data && nextOffset < data\.total\)/);
+  assert.match(view, /data\.stores\.map\(\(store\) => \([\s\S]*?Recorded trust score: \{store\.trustScore\}\/100/);
+  assert.match(adminOverview, /title="Review Stores"\s+subtitle="See store zones, review status and trust scores"/);
+  assert.doesNotMatch(adminOverview, /\/admin\/trust-management/);
   assert.doesNotMatch(view, /\.useMutation\(/);
 });
 

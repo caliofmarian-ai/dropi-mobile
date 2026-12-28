@@ -105,6 +105,7 @@ function StoreDirectory({ viewerId, initialStatus }: { viewerId: number; initial
                 </View>
                 <Text className="text-sm text-muted">{store.zone} · {store.category}</Text>
                 <Text className="text-sm text-muted">{store.type === "external" ? "External store" : "DROPi store"}</Text>
+                <Text className="text-sm text-muted">Recorded trust score: {store.trustScore}/100</Text>
               </View>
             ))}
           </>
