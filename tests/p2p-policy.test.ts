@@ -200,8 +200,11 @@ test("the moderation views do not reuse another reviewer's pending queue or form
   assert.match(screen, /<ModerationQueue key=\{user.id\} viewerId=\{user.id\}/);
   assert.match(screen, /pendingCommunityOffers\.useQuery\(\{ viewerId \},\s*\{/);
   assert.match(screen, /moderate\.mutateAsync\(\{ viewerId, listingId, action,/);
-  assert.match(overview, /pendingCommunityOffers\.useQuery\(\s*user \? \{ viewerId: user.id \} : undefined/);
-  assert.match(overview, /pendingP2p.isSuccess && !pendingP2p.isPaused \? String\(pendingP2p.data.length\) : "Unavailable"/);
+  assert.match(overview, /pendingCommunityOffers\.useQuery\(\s*user \? \{ viewerId: user\.id \} : undefined,\s*\{ enabled: canReadMarketplaceOverview, retry: false, staleTime: 0, refetchOnMount: "always" \}/);
+  assert.match(overview, /!canReadMarketplaceOverview \|\| pendingP2p\.isPaused\s*\? "Unavailable"\s*:\s*pendingP2p\.isFetching\s*\? "Checking…"/);
+  assert.match(overview, /pendingP2p\.isSuccess && pendingP2p\.isFetchedAfterMount\s*\? String\(pendingP2p\.data\.length\)\s*:\s*"Unavailable"/);
+  assert.match(overview, /canRetryPendingP2p && \([\s\S]*?onPress=\{\(\) => void pendingP2p\.refetch\(\)\}[\s\S]*?Retry pending offers/);
+  assert.doesNotMatch(overview, /if \(pendingP2p\.isLoading\)/);
 });
 
 test("moderation starts a new rejection draft for each offer and submits only its own reason", () => {
