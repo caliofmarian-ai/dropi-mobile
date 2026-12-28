@@ -892,7 +892,7 @@ export const p2pRouter = router({
           // Keep the published gallery and its attachments stable until the
           // approval and its audit commit together.
           const photoPaths = publicCommunityOfferPhotoUris(listing.imageUrls, "");
-          if (photoPaths.length === 0 || photoPaths.length !== listing.imageUrls?.length) {
+          if (photoPaths.length !== listing.imageUrls?.length) {
             throw new TRPCError({
               code: "BAD_REQUEST",
               message: "The photo gallery has duplicate or unsupported entries. Ask the seller to submit the offer again with its original photos.",
