@@ -1853,6 +1853,31 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const notices = await courierReadyNotices();
   expect(notices).toEqual([expect.objectContaining({ title: "Delivery available", category: "missions" })]);
   expect(JSON.parse(notices[0].data ?? "null")).toMatchObject({ type: "order_ready", orderId: readyOrderId });
+  const deliveryPartnerAccount = eq(users.id, courier.id);
+  const admittedDeliveryPartner = appRouter.createCaller({
+    user: await getUserById(courier.id), session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).operations;
+  const assertStaleCourierDenied = async (
+    input: Parameters<typeof admittedDeliveryPartner.transitionOrder>[0],
+    change: Partial<Pick<typeof users.$inferInsert, "dropiRole" | "isActive" | "channel">>,
+  ) => {
+    const history = await readReadyTimeline();
+    try {
+      await db.update(users).set(change).where(deliveryPartnerAccount);
+      await expect(admittedDeliveryPartner.transitionOrder(input)).rejects.toMatchObject({
+        code: "FORBIDDEN",
+        message: "Updating a Marketplace delivery requires an active C1 delivery partner account.",
+      });
+    } finally {
+      await db.update(users).set({
+        isActive: true, dropiRole: "delivery_partner", channel: "C1",
+      }).where(deliveryPartnerAccount);
+    }
+    await expect(readReadyTimeline()).resolves.toEqual(history);
+  };
+
+  await assertStaleCourierDenied({ orderId: readyOrderId, newStatus: "accepted" }, { dropiRole: "merchant" });
+  await expect(readReadyOrder()).resolves.toMatchObject({ status: "ready", pilotId: null });
   const acceptOrder = () => courier.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "accepted" });
   expect(await Promise.all([acceptOrder(), acceptOrder()])).toEqual(expect.arrayContaining([
     expect.objectContaining({ previousStatus: "ready", status: "accepted", pilotId: courier.id }),
@@ -2058,6 +2083,8 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(assignmentTrace.events).toEqual([expect.objectContaining({
     eventType: "assignment", custodyToUserId: courier.id,
   })]);
+  await assertStaleCourierDenied({ orderId: readyOrderId, newStatus: "in_execution" }, { isActive: false });
+  await expect(readReadyOrder()).resolves.toMatchObject({ status: "accepted" });
   const startDelivery = () =>
     courier.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "in_execution" });
   expect(await Promise.all([startDelivery(), startDelivery()])).toEqual(expect.arrayContaining([
@@ -2097,6 +2124,12 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const submitCompletion = (proof: typeof completionProof) => courier.api.operations.transitionOrder.mutate({
     orderId: readyOrderId, newStatus: "completed", completionProof: proof,
   });
+  await assertStaleCourierDenied({ orderId: readyOrderId, newStatus: "completed", completionProof }, { channel: "C2" });
+  await expect(readReadyOrder()).resolves.toMatchObject({ status: "in_execution" });
+  const readCourierProofs = async () => (await courier.api.operations.myOrderTrace.query({
+    viewerId: courier.id, orderId: readyOrderId,
+  })).proofs;
+  await expect(readCourierProofs()).resolves.toEqual([]);
   const completions = await Promise.all([
     submitCompletion(completionProof),
     submitCompletion({ ...completionProof, notes: " Synthetic delivery evidence ", latitude: 0 }),
@@ -2107,6 +2140,8 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     expect.objectContaining({ previousStatus: "in_execution", status: "completed", proofId }),
     expect.objectContaining({ previousStatus: "completed", status: "completed", proofId }),
   ]));
+  await assertStaleCourierDenied({ orderId: readyOrderId, newStatus: "completed", completionProof }, { dropiRole: "merchant" });
+  await expect(readCourierProofs()).resolves.toEqual([expect.objectContaining({ id: proofId })]);
   for (const change of [
     { notes: "A different note" }, { artifactUrl: "https://example.invalid/another-proof" },
     { artifactHash: "another-hash" }, { longitude: 24.13 }, { latitude: 0.001 },
