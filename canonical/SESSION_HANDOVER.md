@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-28 — Show whether the pending offer count is confirmed (#364, #71)
+
+**Admin → Marketplace Overview → Pending P2P** displays **Checking…** during a fresh queue read for the current administrator and **Unavailable** when the read cannot be confirmed. A failed read offers **Retry pending offers**. The store and product cards remain accessible while the offer count loads. The card still opens Community Offer moderation. The Android presentation needs a compatible bundle and authenticated physical acceptance remains pending.
+
 ## 2026-12-28 — Count all stores in Marketplace Overview (#71)
 
 **Admin → Marketplace Overview → Store Health Summary** and **Trust Score Distribution** use one complete store aggregate, including closed stores and all directory pages. The aggregate checks the current administrator in the same snapshot. A failed or paused read shows **Unavailable**, and a failed read offers **Retry store summary**. The store directory keeps its existing pages. The Android presentation needs a compatible bundle and physical acceptance remains pending.

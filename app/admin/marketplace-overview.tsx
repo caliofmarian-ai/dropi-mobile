@@ -5,7 +5,7 @@
  */
 
 import { useState } from "react";
-import { Text, View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from "react-native";
+import { Text, View, ScrollView, Pressable, RefreshControl } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
@@ -41,9 +41,17 @@ export default function MarketplaceOverviewScreen() {
     && !pendingProducts.isPaused && !pendingProducts.isFetching;
   const pendingP2p = trpc.p2p.pendingCommunityOffers.useQuery(
     user ? { viewerId: user.id } : undefined,
-    { enabled: Boolean(user) },
+    { enabled: canReadMarketplaceOverview, retry: false, staleTime: 0, refetchOnMount: "always" },
   );
-  const pendingP2pCount = pendingP2p.isSuccess && !pendingP2p.isPaused ? String(pendingP2p.data.length) : "Unavailable";
+  const pendingP2pCount = !canReadMarketplaceOverview || pendingP2p.isPaused
+    ? "Unavailable"
+    : pendingP2p.isFetching
+      ? "Checking…"
+      : pendingP2p.isSuccess && pendingP2p.isFetchedAfterMount
+        ? String(pendingP2p.data.length)
+        : "Unavailable";
+  const canRetryPendingP2p = canReadMarketplaceOverview && pendingP2p.isError
+    && !pendingP2p.isPaused && !pendingP2p.isFetching;
   const storeSummary = trpc.store.adminSummary.useQuery(
     { viewerId: user?.id },
     { enabled: canReadMarketplaceOverview, retry: false, staleTime: 0, refetchOnMount: "always" },
@@ -63,18 +71,9 @@ export default function MarketplaceOverviewScreen() {
     Promise.all([
       canReadMarketplaceOverview && storeSummary.refetch(),
       canReadMarketplaceOverview && pendingProducts.refetch(),
-      user && pendingP2p.refetch(),
+      canReadMarketplaceOverview && pendingP2p.refetch(),
     ]).finally(() => setRefreshing(false));
   };
-
-  if (pendingP2p.isLoading) {
-    return (
-      <ScreenContainer className="items-center justify-center">
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text className="text-muted mt-2">Loading marketplace data...</Text>
-      </ScreenContainer>
-    );
-  }
 
   return (
     <ScreenContainer className="px-4 pt-4">
@@ -120,6 +119,15 @@ export default function MarketplaceOverviewScreen() {
             onPress={() => void pendingProducts.refetch()}
           >
             <Text className="text-sm font-semibold text-primary">Retry pending products</Text>
+          </Pressable>
+        )}
+        {canRetryPendingP2p && (
+          <Pressable
+            accessibilityRole="button"
+            className="min-h-11 justify-center self-start mb-3"
+            onPress={() => void pendingP2p.refetch()}
+          >
+            <Text className="text-sm font-semibold text-primary">Retry pending offers</Text>
           </Pressable>
         )}
         <View className="flex-row gap-3 mb-3">
