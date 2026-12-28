@@ -109,6 +109,14 @@ test("merchant catalogue searches the current account and clears both the query 
   assert.match(screen, /No products match this search[\s\S]*?offset === 0 && filter === "all" && !appliedSearch/);
 });
 
+test("merchant catalogue exposes the suspended filter and the saved moderation reason", () => {
+  const screen = readFileSync("app/merchant/products.tsx", "utf8");
+  assert.match(screen, /\{ key: "suspended", label: "Suspended" \}/);
+  assert.match(screen, /className="flex-row flex-wrap mb-4 gap-2"[\s\S]*?accessibilityRole="button"[\s\S]*?accessibilityState=\{\{ selected: filter === f\.key \}\}/);
+  assert.match(screen, /filter === "suspended" \? "No suspended products"/);
+  assert.match(screen, /\(item\.status === "rejected" \|\| item\.status === "suspended"\) && item\.moderationNote[\s\S]*?Reason: \{item\.moderationNote\}/);
+});
+
 test("merchant dashboard rechecks store access before showing current catalogue or setup", () => {
   assert.match(merchantDashboard, /useFocusEffect\(useCallback\(\(\) => \{\s*if \(canReadStore\) refreshStore\(\);/);
   assert.match(merchantDashboard, /useRefreshOnForeground\(canReadStore, refreshStore\)/);
