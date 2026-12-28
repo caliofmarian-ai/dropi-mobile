@@ -139,7 +139,9 @@ test("the seller history shows the policy version and acceptance time recorded o
   assert.match(screen, /offerHistory\.filter\(\(offer\) => offer\.ownerId === user\?\.id\)[\s\S]*?attestedAt: offer\.attestedAt \? new Date\(offer\.attestedAt\) : null/);
   assert.match(history, /Accepted policy version: \{offer\.policyVersion\?\.trim\(\) \|\| "Unavailable"\}/);
   assert.match(history, /Rules accepted at: \{attestedAt && Number\.isFinite\(attestedAt\.getTime\(\)\)[\s\S]*?attestedAt\.toLocaleString\(undefined, \{ dateStyle: "medium", timeStyle: "short" \}\)[\s\S]*?: "Unavailable"\}/);
-  assert.doesNotMatch(history, /MARKETPLACE_LISTING_POLICY_VERSION|offer\.attestationData|offer\.moderationNote/);
+  assert.doesNotMatch(history, /MARKETPLACE_LISTING_POLICY_VERSION|offer\.moderationNote/);
+  assert.match(history, /\{viewedOfferId === offer\.id && \(\s*<View[^>]*>\s*<Text[^>]*>Saved posting declarations<\/Text>\s*\{MARKETPLACE_LISTING_DECLARATIONS\.map\(\(\{ key, label \}\) => \{\s*const value = offer\.attestationData\?\.\[key\];/);
+  assert.match(history, /value === true \? "Confirmed" : value === false \? "Not confirmed" : "Not recorded"/);
 });
 
 test("the seller history shows the saved submission time even when moderation is pending", () => {
