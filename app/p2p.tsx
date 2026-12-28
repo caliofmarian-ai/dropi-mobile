@@ -29,7 +29,7 @@ import {
   isFutureCommunityOfferExpiry,
 } from "@/lib/community-offer-expiry";
 import { safeGoBack } from "@/lib/safe-back";
-import { communityOfferRequirements } from "@/lib/community-offer-readiness";
+import { communityOfferPhotoReadIssue, communityOfferRequirements } from "@/lib/community-offer-readiness";
 import { communityOfferConditionLabel, communityOfferFoodFields } from "@/lib/community-offer-visibility";
 import { readPrivateParcelDeviceLocation } from "@/lib/private-parcel-location";
 import { trpc } from "@/lib/trpc";
@@ -39,6 +39,7 @@ import {
   MARKETPLACE_CATEGORY_POLICIES,
   MARKETPLACE_ITEM_CONDITIONS,
   MARKETPLACE_LISTING_POLICY_VERSION,
+  MARKETPLACE_MAX_IMAGE_BYTES,
   MARKETPLACE_MAX_LISTING_IMAGES,
   type MarketplaceItemCondition,
 } from "@/shared/marketplace-policy";
@@ -136,6 +137,7 @@ async function imageToBase64(image: SelectedImage): Promise<string> {
     return FS.readAsStringAsync(image.uri, { encoding: FS.EncodingType.Base64 });
   }
   const response = await fetch(image.uri);
+  if (!response.ok) throw new Error("Cannot read draft photo");
   const blob = await response.blob();
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -790,12 +792,18 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     setShowExpiryCalendar(false);
     let requestStarted = false;
     try {
-      const images = await Promise.all(selectedImages.map(async (image) => ({
-        fileBase64: await imageToBase64(image),
-        contentType: image.contentType,
-        fileName: image.fileName,
-      })));
-      if (!isCurrent()) return;
+      const images: (Omit<SelectedImage, "uri"> & { fileBase64: string })[] = [];
+      for (const [index, image] of selectedImages.entries()) {
+        const fileBase64 = await imageToBase64(image).catch(() => "");
+        if (!isCurrent()) return;
+        const issue = communityOfferPhotoReadIssue(fileBase64, index + 1);
+        if (issue) return Alert.alert("Check item photos", `${issue} Your draft has been kept.`);
+        images.push({ fileBase64, contentType: image.contentType, fileName: image.fileName });
+      }
+      if (!isFutureCommunityOfferExpiry(expiresAt, new Date())) {
+        setExpiryClock(new Date());
+        return Alert.alert("Offer expiry passed", "Choose a new expiry date before submitting.");
+      }
       const attemptId = await getMarketplaceSubmissionAttempt(offerAttemptKey);
       if (!isCurrent()) return;
       setCanCheckOfferSubmission(true);
@@ -1414,7 +1422,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
 
           <Text style={{ color: colors.foreground, fontWeight: "700", marginTop: 10 }}>Item photos * ({selectedImages.length}/{MARKETPLACE_MAX_LISTING_IMAGES})</Text>
           <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
-            Add at least one real photo for moderation. The primary photo appears first in your offer.
+            Add at least one real photo for moderation. The primary photo appears first in your offer. Up to {MARKETPLACE_MAX_IMAGE_BYTES / 1024 ** 2} MB per photo.
           </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 8, gap: 12 }}>
             {selectedImages.map((image, index) => (

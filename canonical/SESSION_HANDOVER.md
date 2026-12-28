@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-28 — Identify Community Offer photos that cannot be sent (#364)
+
+In **Shop → P2P → Community Offer → Item photos**, submitting a draft with an unreadable or oversized local photo now names the attachment and explains how to replace it. The draft stays editable, and the app stops before obtaining a submission reference or sending the offer. The server continues checking the image format, decoded size and processed evidence before moderation. The change needs a compatible Android bundle. Authenticated physical acceptance remains pending.
+
 ## 2026-12-28 — Distinguish private parcel rejection from an unconfirmed submission (#362)
 
 In **Shop → P2P → Private parcel**, a validation rejection shows **Parcel details rejected** and an access rejection shows **Parcel submission denied**. Both keep the draft and restore an earlier receipt reference if one was replaced by the rejected attempt. **Parcel reference already used** keeps access to the original receipt. An interrupted or uncertain response still offers the existing receipt lookup. The change needs the updated Android bundle. On the next grouped APK, use existing isolated fixtures to verify rejection, receipt lookup and a corrected draft. Authenticated physical acceptance remains pending.
