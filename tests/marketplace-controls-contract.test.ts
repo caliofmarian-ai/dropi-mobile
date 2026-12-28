@@ -123,7 +123,10 @@ test("admin overview opens the signed-in, read-only store directory", () => {
   const view = readFileSync("app/admin/marketplace-stores.tsx", "utf8");
   assert.match(adminOverview, /router\.push\("\/admin\/marketplace-stores"/);
   assert.match(view, /"system_administrator"/);
-  assert.match(view, /key=\{user\.id\}/);
+  assert.match(view, /key=\{`\$\{user\.id\}:\$\{initialStatus\}`\}/);
+  assert.match(view, /STATUS_FILTERS\.find\(\(filter\) => filter\.status === status\)\?\.status \?\? "pending"/);
+  assert.match(view, /useState<StoreStatus>\(initialStatus\)/);
+  assert.match(view, /useState\(0\)/);
   assert.match(view, /trpc\.store\.adminList\.useQuery\(\s*\{ viewerId, status, limit: PAGE_SIZE, offset \},\s*\{ retry: false, staleTime: 0, refetchOnMount: "always" \}/);
   assert.match(view, /const unavailable = review\.isPaused \|\| \(!review\.isFetching && review\.isError\)/);
   assert.match(view, /const data = review\.isSuccess && review\.isFetchedAfterMount && !review\.isFetching && !review\.isPaused\s*\? review\.data\s*:\s*undefined/);
@@ -131,6 +134,15 @@ test("admin overview opens the signed-in, read-only store directory", () => {
   assert.match(view, /unavailable && \([\s\S]*?Store list unavailable[\s\S]*?onPress=\{refresh\}[\s\S]*?Retry/);
   assert.match(view, /const hasNext = Boolean\(data && nextOffset < data\.total\)/);
   assert.doesNotMatch(view, /\.useMutation\(/);
+});
+
+test("admin store cards open the directory at the matching filter", () => {
+  assert.match(adminOverview, /router\.push\(\{ pathname: "\/admin\/marketplace-stores", params: \{ status \} \}\)/);
+  for (const [label, status] of [["Pending Stores", "pending"], ["Active Stores", "active"], ["Suspended", "suspended"]]) {
+    assert.match(adminOverview, new RegExp(`label="${label}"[^>]+onPress=\\{canReadMarketplaceOverview \\? \\(\\) => openStoreDirectory\\("${status}"\\) : undefined\\}`));
+  }
+  assert.doesNotMatch(adminOverview, /label="(?:Trust Alerts|Avg Trust Score)"[^>]+onPress=/);
+  assert.match(adminOverview, /return onPress \? \(\s*<Pressable accessibilityRole="button"/);
 });
 
 test("admin overview uses confirmed store aggregates instead of the directory page", () => {
