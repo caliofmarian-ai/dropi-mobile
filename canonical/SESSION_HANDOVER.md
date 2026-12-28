@@ -3190,3 +3190,17 @@ status, verifies the order and audit stay intact on denial, and then restores
 eligibility for concurrent valid cancellations. One audit and merchant notice
 are recorded. The recovery path returns the original cancellation and reason.
 Physical Android acceptance remains pending.
+
+### 2026-12-28 — Recheck the merchant before processing Marketplace orders (#103)
+
+In **Store → Order Queue → Order details**, the server checks the current
+active C1 merchant before locking the order. The existing controls for
+**Validate Order**, **Start Preparation**, and **Mark as Ready (Colet)** now
+receive the existing **Transition blocked** alert after the account loses
+eligibility. The same check applies before confirming a previously saved step.
+
+The isolated HTTP/MySQL lifecycle verifies a changed role, channel and account
+status, with no transition audit or READY notice from a denied request. After
+eligibility has been restored, concurrent valid requests confirm the saved step
+with one audit and one notice per intended recipient. The existing Android APK
+uses the updated API. Physical Android acceptance is pending.
