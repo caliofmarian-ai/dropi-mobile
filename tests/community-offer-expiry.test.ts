@@ -196,6 +196,19 @@ test("offer drafts and in-flight photo preparation stay with the signed-in custo
   assert.match(handler, /if \(!isCurrent\(\)\) return;\s*setCanCheckOfferSubmission\(!cleared\);\s*if \(!savedOffer.recovered\) resetOfferForm\(\);[\s\S]*?Alert\.alert\("Submitted/);
 });
 
+test("seller submission feedback routes confirmed limits and uncertain replies to the relevant action", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  const handler = form.slice(form.indexOf("async function submitOffer()"), form.indexOf("function stopParcelLocation("));
+  const failure = handler.slice(handler.indexOf("} catch (error)"));
+  assert.match(failure, /if \(!isCurrent\(\)\) return;/);
+  assert.match(failure, /if \(!requestStarted\) \{\s*return Alert.alert\("Offer could not be prepared"/);
+  assert.match(failure, /code === "BAD_REQUEST"[\s\S]*?Alert.alert\("Offer details rejected"/);
+  assert.match(failure, /code === "FORBIDDEN" \|\| code === "UNAUTHORIZED"[\s\S]*?Alert.alert\("Offer submission denied"/);
+  assert.match(failure, /code === "CONFLICT"[\s\S]*?Active offer limit reached[\s\S]*?View my offers[\s\S]*?if \(!isCurrent\(\)\) return;\s*showAllOffers\(\);\s*refreshOfferHistory\(\);\s*screenScroll.current\?\.scrollTo\(\{ y: offerHistoryTop.current/);
+  assert.match(failure, /Submission not confirmed[\s\S]*?text: "Check previous submission", onPress: \(\) => void checkPreviousOfferSubmission\(\)/);
+  assert.doesNotMatch(failure, /resetOfferForm|finishMarketplaceSubmissionAttempt|createOffer\.mutateAsync/);
+});
+
 test("the owner can check an uncertain submission after restart without sending another offer", () => {
   const form = readFileSync("app/p2p.tsx", "utf8");
   const check = form.slice(form.indexOf("async function checkPreviousOfferSubmission()"), form.indexOf("async function submitOffer()"));

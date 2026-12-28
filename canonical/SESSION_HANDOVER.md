@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-28 — Show the next action when a Community Offer cannot be confirmed (#364)
+
+In **Shop → P2P → Community Offer**, a confirmed validation or access rejection explains the reason and keeps the draft. The active-offer limit opens a refreshed **My community offers** list from the alert. An uncertain reply opens the existing receipt check directly. The draft and saved attempt stay available while the seller checks what happened. Authenticated physical acceptance of the seller and moderator flow remains pending.
+
 ## 2026-12-28 — Identify Community Offer photos that cannot be sent (#364)
 
 In **Shop → P2P → Community Offer → Item photos**, submitting a draft with an unreadable or oversized local photo now names the attachment and explains how to replace it. The draft stays editable, and the app stops before obtaining a submission reference or sending the offer. The server continues checking the image format, decoded size and processed evidence before moderation. The change needs a compatible Android bundle. Authenticated physical acceptance remains pending.
