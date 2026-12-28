@@ -34,8 +34,8 @@ test("P2P media route is public only for approved unexpired listings", () => {
   assert.match(route, /row\.listingStatus === "approved"/);
   assert.match(route, /new Date\(row\.expiresAt\)\.getTime\(\) > Date\.now\(\)/);
   assert.match(route, /sdk\.authenticateRequest/);
-  assert.match(route, /Number\(user\.id\) === Number\(row\.ownerId\)/);
-  assert.match(route, /evaluateRbacAccess\(user, \{ channels: \["ADMIN"\] \}\)/);
+  assert.match(route, /Number\(user\.id\) === Number\(row\.ownerId\) && evaluateRbacAccess\(user, \{\s*channels: \["C1"\],\s*roles: \["customer"\],\s*allowPlatformAdmin: false,/);
+  assert.match(route, /evaluateRbacAccess\(user, \{\s*channels: \["ADMIN"\],\s*roles: \["system_administrator"\],/);
   assert.match(route, /"private, no-store"/);
 });
 
