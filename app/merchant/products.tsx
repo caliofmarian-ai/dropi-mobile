@@ -5,7 +5,7 @@
  * Uses product.myProducts query which returns products with fields from the products table.
  */
 import { useState, useCallback, useEffect } from "react";
-import { Text, View, TouchableOpacity, FlatList, RefreshControl, ActivityIndicator } from "react-native";
+import { Text, TextInput, View, TouchableOpacity, FlatList, RefreshControl, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { useIsFocused } from "@react-navigation/native";
 import { ScreenContainer } from "@/components/screen-container";
@@ -52,10 +52,17 @@ export default function MerchantProductsScreen() {
   const [filter, setFilter] = useState<FilterStatus>("all");
   const [page, setPage] = useState<{ viewerId: number; offset: number } | null>(null);
   const offset = page && page.viewerId === viewerId ? page.offset : 0;
-  useEffect(() => setPage(null), [viewerId]);
+  const [search, setSearch] = useState<{ viewerId: number; draft: string; applied: string } | null>(null);
+  const ownSearch = search?.viewerId === viewerId ? search : null;
+  const draftSearch = ownSearch?.draft ?? "";
+  const appliedSearch = ownSearch?.applied ?? "";
+  useEffect(() => {
+    setPage(null);
+    setSearch(null);
+  }, [viewerId]);
 
   const productsQuery = trpc.product.myProducts.useQuery(
-    { viewerId, status: filter === "all" ? undefined : filter, limit: PAGE_SIZE, offset },
+    { viewerId, status: filter === "all" ? undefined : filter, search: appliedSearch || undefined, limit: PAGE_SIZE, offset },
     { enabled: canRead && isFocused, trpc: { abortOnUnmount: true } },
   );
   const { data, isFetching, isPaused, isError, isSuccess, refetch } = productsQuery;
@@ -68,6 +75,23 @@ export default function MerchantProductsScreen() {
 
   function selectFilter(value: FilterStatus) {
     setFilter(value);
+    setPage(null);
+  }
+
+  function editSearch(draft: string) {
+    if (viewerId === undefined) return;
+    setSearch({ viewerId, draft, applied: appliedSearch });
+  }
+
+  function applySearch() {
+    const term = draftSearch.trim();
+    if (viewerId === undefined || term === appliedSearch) return;
+    setSearch({ viewerId, draft: term, applied: term });
+    setPage(null);
+  }
+
+  function clearSearch() {
+    setSearch(null);
     setPage(null);
   }
 
@@ -111,6 +135,39 @@ export default function MerchantProductsScreen() {
         </View>
       )}
 
+      {canRead && (
+        <View className="mb-3">
+          <View className="flex-row items-center gap-2">
+            <TextInput
+              className="flex-1 min-h-11 rounded-xl border border-border bg-surface px-3 text-foreground"
+              accessibilityLabel="Search products by name"
+              placeholder="Search products by name"
+              value={draftSearch}
+              maxLength={300}
+              onChangeText={editSearch}
+              onSubmitEditing={applySearch}
+              returnKeyType="search"
+            />
+            <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center px-2"
+              accessibilityState={{ disabled: draftSearch.trim() === appliedSearch }}
+              disabled={draftSearch.trim() === appliedSearch} onPress={applySearch}>
+              <Text className={draftSearch.trim() === appliedSearch ? "text-muted" : "font-semibold text-primary"}>Search</Text>
+            </TouchableOpacity>
+            {(draftSearch.length > 0 || appliedSearch.length > 0) && (
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear product search"
+                className="min-h-11 justify-center px-2" onPress={clearSearch}>
+                <Text className="font-semibold text-primary">Clear</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          {appliedSearch !== "" && (
+            <Text accessibilityLiveRegion="polite" className="mt-1 text-sm text-muted" numberOfLines={1}>
+              Results for {appliedSearch}
+            </Text>
+          )}
+        </View>
+      )}
+
       {canRead && isFocused && viewerId !== undefined && (offset > 0 || hasNext) && (
         <View className="mb-2 flex-row flex-wrap items-center gap-x-3">
           {offset > 0 && (
@@ -148,7 +205,7 @@ export default function MerchantProductsScreen() {
       )}
       {catalogue && (
         <FlatList
-          key={`${viewerId}:${filter}:${offset}`}
+          key={`${viewerId}:${filter}:${appliedSearch}:${offset}`}
           data={catalogue.products}
           keyExtractor={(item) => item.id.toString()}
           refreshControl={<RefreshControl refreshing={isFetching} onRefresh={refresh} />}
@@ -215,9 +272,11 @@ export default function MerchantProductsScreen() {
             <View className="items-center py-12">
               <Text style={{ fontSize: 40, marginBottom: 12 }}>📦</Text>
               <Text className="text-base text-muted">
-                {offset > 0 ? "No products on this page" : filter === "all" ? "No products yet" : "No products match this filter"}
+                {offset > 0 ? "No products on this page"
+                  : appliedSearch ? "No products match this search"
+                  : filter === "all" ? "No products yet" : "No products match this filter"}
               </Text>
-              {offset === 0 && filter === "all" && (
+              {offset === 0 && filter === "all" && !appliedSearch && (
                 <TouchableOpacity
                   className="mt-4 bg-primary px-5 py-2.5 rounded-xl"
                   onPress={() => router.push("/merchant/product-new")}

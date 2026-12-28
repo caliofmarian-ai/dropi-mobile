@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-28 — Search the complete merchant product catalogue by name (#71)
+
+**Merchant order queue → Manage store → Manage Products** offers a name search across the current merchant catalogue. Search and Clear return to the first page, and the selected status filter still applies. The server treats product-name punctuation literally and keeps the filtered totals consistent with the results. The new input needs a compatible Android bundle. Authenticated physical acceptance remains open.
+
 ## 2026-12-28 — Filter legacy photo links in public Community Offers (#364)
 
 **Marketplace → Community offers** returns the existing relative DROPi photo paths in order, within the three-photo limit. Discovery and offer details omit duplicate paths and unsupported historical URLs before sending the public payload. Stored evidence and private review stay available through their existing access paths. The current Android app consumes the same photo field. Physical customer and moderator acceptance stays open.

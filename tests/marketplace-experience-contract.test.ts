@@ -90,13 +90,23 @@ test("merchant product detail separates interrupted reads from confirmed absence
 test("merchant catalogue pages the current account and filter with a way back after a failed read", () => {
   const screen = readFileSync("app/merchant/products.tsx", "utf8");
   assert.match(screen, /page && page\.viewerId === viewerId \? page\.offset : 0/);
-  assert.match(screen, /useEffect\(\(\) => setPage\(null\), \[viewerId\]\)/);
-  assert.match(screen, /trpc\.product\.myProducts\.useQuery\(\s*\{ viewerId, status: filter === "all" \? undefined : filter, limit: PAGE_SIZE, offset \}/);
+  assert.match(screen, /useEffect\(\(\) => \{\s*setPage\(null\);\s*setSearch\(null\);\s*\}, \[viewerId\]\)/);
+  assert.match(screen, /trpc\.product\.myProducts\.useQuery\(\s*\{ viewerId, status: filter === "all" \? undefined : filter, search: appliedSearch \|\| undefined, limit: PAGE_SIZE, offset \}/);
   assert.match(screen, /function selectFilter\(value: FilterStatus\) \{\s*setFilter\(value\);\s*setPage\(null\);/);
   assert.match(screen, /onPress=\{\(\) => selectFilter\(f\.key\)\}/);
   assert.match(screen, /catalogue && !isFetching && nextOffset < catalogue\.total/);
   assert.match(screen, /\(offset > 0 \|\| hasNext\)[\s\S]*?setPage\(\{ viewerId, offset: offset - PAGE_SIZE \}\)[\s\S]*?Previous products[\s\S]*?setPage\(\{ viewerId, offset: nextOffset \}\)[\s\S]*?Next products[\s\S]*?Products unavailable/);
   assert.match(screen, /offset > 0 \? "No products on this page"[\s\S]*?offset === 0 && filter === "all"/);
+});
+
+test("merchant catalogue searches the current account and clears both the query and page", () => {
+  const screen = readFileSync("app/merchant/products.tsx", "utf8");
+  assert.match(screen, /const ownSearch = search\?\.viewerId === viewerId \? search : null/);
+  assert.match(screen, /function applySearch\(\) \{[\s\S]*?draftSearch\.trim\(\)[\s\S]*?setSearch\(\{ viewerId, draft: term, applied: term \}\);\s*setPage\(null\)/);
+  assert.match(screen, /function clearSearch\(\) \{\s*setSearch\(null\);\s*setPage\(null\)/);
+  assert.match(screen, /accessibilityLabel="Search products by name"[\s\S]*?onSubmitEditing=\{applySearch\}[\s\S]*?onPress=\{applySearch\}/);
+  assert.match(screen, /accessibilityLabel="Clear product search"[\s\S]*?onPress=\{clearSearch\}/);
+  assert.match(screen, /No products match this search[\s\S]*?offset === 0 && filter === "all" && !appliedSearch/);
 });
 
 test("merchant dashboard rechecks store access before showing current catalogue or setup", () => {

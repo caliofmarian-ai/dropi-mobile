@@ -829,6 +829,17 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(readDraftPage(0)).resolves.toMatchObject({ products: [{ id: newestDraftId }], total: 5 });
   await expect(readDraftPage(1)).resolves.toMatchObject({ products: [{ id: nextDraftId }], total: 5 });
 
+  const literalTerm = "100% !A_B";
+  await db.update(products).set({ name: `${catalogueItem.name} ${literalTerm}` }).where(eq(products.id, newestDraftId));
+  await db.update(products).set({ name: `${catalogueItem.name} 1000 !AXB` }).where(eq(products.id, nextDraftId));
+  try {
+    await expect(outsider.api.product.myProducts.query({ viewerId: outsider.id, status: "draft", search: literalTerm, limit: 1 }))
+      .resolves.toMatchObject({ products: [{ id: newestDraftId }], total: 1 });
+  } finally {
+    await db.update(products).set({ name: catalogueItem.name, updatedAt: new Date("2026-01-03T10:00:00Z") })
+      .where(inArray(products.id, [newestDraftId, nextDraftId]));
+  }
+
   const prepareProductSelect = MySqlSelectBase.prototype.prepare;
   let changedDraftStatus = false;
   const changeDraftBeforeCount = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
@@ -4139,8 +4150,8 @@ it("keeps accent-distinct operating zones separate in public storefronts and pro
     status: "approved", isActive: true, stock: 2,
   } as const;
   const [first, second, nonLocal, mismatchedProduct, mismatchedStore] = await db.insert(products).values([
-    { ...listing, storeId: local.id, zone, orderCount: 2 },
-    { ...listing, storeId: local.id, zone, orderCount: 1 },
+    { ...listing, name: "Synthetic shirt 100% !A_B", storeId: local.id, zone, orderCount: 2 },
+    { ...listing, name: "Synthetic shirt 1000 !AXB", storeId: local.id, zone, orderCount: 1 },
     { ...listing, storeId: other.id, zone: nearbySpelling, orderCount: 99 },
     { ...listing, storeId: local.id, zone: nearbySpelling, orderCount: 99 },
     { ...listing, storeId: other.id, zone, orderCount: 99 },
@@ -4157,6 +4168,8 @@ it("keeps accent-distinct operating zones separate in public storefronts and pro
     .resolves.toMatchObject({ products: [{ id: first.id, zone }], total: 2 });
   await expect(api.product.listActive.query({ zone, storeId: local.id, limit: 1, offset: 1 }))
     .resolves.toMatchObject({ products: [{ id: second.id, zone }], total: 2 });
+  await expect(api.product.listActive.query({ zone, storeId: local.id, search: "100% !A_B", limit: 1 }))
+    .resolves.toMatchObject({ products: [{ id: first.id, zone }], total: 1 });
   await expect(api.product.getById.query({ zone, id: first.id })).resolves.toMatchObject({ id: first.id, zone });
   for (const hidden of [nonLocal, mismatchedProduct, mismatchedStore]) {
     await expect(api.product.getById.query({ zone, id: hidden.id })).resolves.toBeNull();
