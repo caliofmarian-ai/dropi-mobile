@@ -714,6 +714,8 @@ export async function readCurrentMarketplaceCourier(
 ) {
   const [courier] = await db.select({ zone: users.zone }).from(users).where(and(
     eq(users.id, courierId),
+    eq(users.role, "user"),
+    eq(users.channel, "C1"),
     eq(users.dropiRole, "delivery_partner"),
     eq(users.isActive, true),
     eq(users.isVerified, true),

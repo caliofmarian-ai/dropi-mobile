@@ -3219,3 +3219,16 @@ deactivation before pickup, a channel change before completion and revoked
 role before a completion replay. Rejected requests leave the order and audit
 intact. Eligible retries still confirm the same step or saved proof. The
 existing APK uses the corrected API. Physical Android acceptance is pending.
+
+### 2026-12-28 — Keep Marketplace delivery lists in C1 (#103)
+
+The shared account read for the available and assigned Marketplace delivery
+lists checks the persisted C1 channel and regular delivery partner role,
+alongside the existing active and verified requirements. It shares the same
+snapshot as each list. A changed channel or platform role produces the
+existing unavailable state on the Delivery Partner dashboard.
+
+The isolated HTTP/MySQL fixture restores C1 courier access after each denied
+read and verifies the previous available and assigned deliveries return in
+the same order. The existing APK uses the corrected API. Physical Android
+acceptance remains pending.

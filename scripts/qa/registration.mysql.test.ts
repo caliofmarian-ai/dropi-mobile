@@ -2537,6 +2537,8 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
       [{ isActive: false }, { isActive: true }],
       [{ isVerified: false }, { isVerified: true }],
       [{ dropiRole: "customer" }, { dropiRole: "delivery_partner" }],
+      [{ channel: "C2" }, { channel: radarCourier.channel }],
+      [{ role: "admin" }, { role: radarCourier.role }],
     ] as const) {
       await db.update(users).set(change).where(radarViewer);
       await expect(radar.availableMarketplaceOrders(radarInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -2547,6 +2549,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     await db.update(users).set({
       zone: radarCourier.zone, isActive: radarCourier.isActive,
       isVerified: radarCourier.isVerified, dropiRole: radarCourier.dropiRole,
+      channel: radarCourier.channel, role: radarCourier.role,
     }).where(radarViewer);
   }
   await expect(readyRadarIds()).resolves.toEqual(expectedReadyRadarIds);
