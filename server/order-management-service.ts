@@ -460,6 +460,12 @@ async function notifyReadyPilots(order: typeof orders.$inferSelect): Promise<num
   return recipients;
 }
 
+const transitionAccountEligibilityMessage = {
+  customer: "Cancelling a Marketplace order requires an active C1 customer account.",
+  merchant: "Updating a Marketplace order requires an active C1 merchant account.",
+  delivery_partner: "Updating a Marketplace delivery requires an active C1 delivery partner account.",
+};
+
 export async function transitionMarketplaceOrder(input: {
   actor: MarketplaceOrderActor;
   orderId: number;
@@ -473,7 +479,8 @@ export async function transitionMarketplaceOrder(input: {
 
   const { order, previousStatus, pilotId, completionProofId, alreadyApplied } = await db.transaction(async (tx) => {
     const actorKind = resolveOrderActorKind(input.actor);
-    const accountRole = actorKind === "merchant" || (actorKind === "customer" && input.newStatus === "cancelled")
+    const accountRole = actorKind === "merchant" || actorKind === "delivery_partner"
+      || (actorKind === "customer" && input.newStatus === "cancelled")
       ? actorKind
       : null;
     if (accountRole) {
@@ -489,9 +496,7 @@ export async function transitionMarketplaceOrder(input: {
       if (!account) {
         throw new TRPCError({
           code: "FORBIDDEN",
-          message: accountRole === "merchant"
-            ? "Updating a Marketplace order requires an active C1 merchant account."
-            : "Cancelling a Marketplace order requires an active C1 customer account.",
+          message: transitionAccountEligibilityMessage[accountRole],
         });
       }
     }

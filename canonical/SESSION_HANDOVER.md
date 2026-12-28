@@ -3204,3 +3204,18 @@ status, with no transition audit or READY notice from a denied request. After
 eligibility has been restored, concurrent valid requests confirm the saved step
 with one audit and one notice per intended recipient. The existing Android APK
 uses the updated API. Physical Android acceptance is pending.
+
+### 2026-12-28 — Recheck the delivery partner before updating Marketplace deliveries (#103)
+
+The Marketplace delivery actions **Accept Voluntarily**, **Confirm pickup &
+start delivery**, and **Record proof & complete delivery** now recheck the
+current active C1 delivery partner under the account lock before locking the
+order. The same check applies before confirming a previously saved step.
+The existing verification, assignment, proof and state transition rules
+still govern the delivery.
+
+The isolated HTTP/MySQL lifecycle checks a changed role before acceptance,
+deactivation before pickup, a channel change before completion and revoked
+role before a completion replay. Rejected requests leave the order and audit
+intact. Eligible retries still confirm the same step or saved proof. The
+existing APK uses the corrected API. Physical Android acceptance is pending.
