@@ -2,11 +2,13 @@ import {
   getMarketplaceCategoryPolicy,
   MARKETPLACE_FOOD_DECLARATION_LIMITS,
   MARKETPLACE_LISTING_DECLARATIONS,
+  MARKETPLACE_MAX_IMAGE_BYTES,
   type MarketplaceItemCondition,
   type MarketplaceListingAttestation,
 } from "../shared/marketplace-policy";
 import { isFutureCommunityOfferExpiry, isSelectableCommunityOfferExpiry } from "./community-offer-expiry";
 import type { CommunityOfferCurrency } from "./community-offer-pricing";
+import { communityOfferPhotoLabel } from "./p2p-media-url";
 
 type CommunityOfferDraft = {
   title: string;
@@ -32,6 +34,18 @@ const foodFields = [
   { field: "allergens", label: "allergen information" },
   { field: "storageInstructions", label: "storage instructions" },
 ] as const;
+
+export function communityOfferPhotoReadIssue(fileBase64: string, position: number): string | null {
+  const label = communityOfferPhotoLabel(position);
+  if (!fileBase64) return `${label} could not be read. Remove it and attach a replacement.`;
+
+  const padding = fileBase64.endsWith("==") ? 2 : fileBase64.endsWith("=") ? 1 : 0;
+  const byteLength = fileBase64.length * 3 / 4 - padding;
+  if (byteLength > MARKETPLACE_MAX_IMAGE_BYTES) {
+    return `${label} exceeds ${MARKETPLACE_MAX_IMAGE_BYTES / 1024 ** 2} MB. Remove it and attach a smaller photo.`;
+  }
+  return null;
+}
 
 export function communityOfferRequirements(draft: CommunityOfferDraft, now: Date): string[] {
   const requirements: string[] = [];

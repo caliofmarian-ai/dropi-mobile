@@ -167,7 +167,8 @@ test("the Community Offer draft cannot change while the submission awaits a resu
   }
   assert.match(form, /if \(offerSubmission.current\) return;\s*setExpiryDate\(expiry\)/);
   assert.match(form, /isSubmittingOffer \? "Submitting offer…"/);
-  assert.match(submit, /offerSubmission.current = true;\s*setIsSubmittingOffer\(true\);[\s\S]*await Promise.all/);
+  assert.match(submit, /offerSubmission.current = true;\s*setIsSubmittingOffer\(true\);[\s\S]*await imageToBase64/);
+  assert.match(submit, /await imageToBase64\(image\)\.catch[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?if \(issue\) return Alert.alert\("Check item photos"[\s\S]*?getMarketplaceSubmissionAttempt\(offerAttemptKey\)[\s\S]*?createOffer.mutateAsync/);
   assert.match(submit, /if \(!savedOffer.recovered\) resetOfferForm\(\);/);
   assert.match(submit, /finally \{\s*offerSubmission.current = false;\s*setIsSubmittingOffer\(false\);/);
 });

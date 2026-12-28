@@ -85,7 +85,7 @@ test("the form uses the calendar and rechecks the selected instant after prepari
   assert.match(form, /aria-expanded=\{showExpiryCalendar\}/);
   assert.match(form, /expiryLabel = expiryDate \? formatCommunityOfferExpiry\(expiryDate\) : null/);
   assert.match(form, /accessibilityLabel=\{expiryLabel \? `Offer expiry, \$\{expiryLabel\}/);
-  assert.match(form, /await Promise\.all\(selectedImages[\s\S]*?!isFutureCommunityOfferExpiry\(expiresAt, new Date\(\)\)[\s\S]*?await createOffer\.mutateAsync\(/);
+  assert.match(form, /await imageToBase64\(image\)[\s\S]*?!isFutureCommunityOfferExpiry\(expiresAt, new Date\(\)\)[\s\S]*?await createOffer\.mutateAsync\(/);
 });
 
 test("the expiry calendar returns to the current month without selecting an expiry", () => {
@@ -181,7 +181,7 @@ test("an offer submission holds the tap guard through photo preparation and expi
   const form = readFileSync("app/p2p.tsx", "utf8");
   const handler = form.slice(form.indexOf("async function submitOffer()"), form.indexOf("async function submitParcel()"));
   assert.match(handler, /if \([\s\S]*?\|\| offerSubmission.current \|\| photoPickerInFlight.current\) return;/);
-  assert.match(handler, /offerSubmission.current = true;[\s\S]*?setIsSubmittingOffer\(true\);[\s\S]*?await Promise\.all/);
+  assert.match(handler, /offerSubmission.current = true;[\s\S]*?setIsSubmittingOffer\(true\);[\s\S]*?await imageToBase64\(image\)/);
   assert.match(handler, /await createOffer\.mutateAsync\([\s\S]*?finally \{\s*offerSubmission.current = false;\s*setIsSubmittingOffer\(false\);/);
   assert.match(form, /const offerSubmitDisabled = !offerAttemptKey \|\| photoControlsDisabled \|\|/);
 });
@@ -192,7 +192,7 @@ test("offer drafts and in-flight photo preparation stay with the signed-in custo
   assert.match(form, /<P2pAccountScreen key=\{customer\?\.id \?\? "signed-out"\} user=\{customer\}/);
   assert.match(form, /useLayoutEffect\(\(\) => \{\s*accountScreenActive\.current = true;\s*return \(\) => \{ accountScreenActive\.current = false; \};/);
   assert.match(form, /createCommunityOfferWithReceipt\.useMutation\(\{ networkMode: "always", retry: false \}\)/);
-  assert.match(handler, /await Promise\.all\(selectedImages[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?getMarketplaceSubmissionAttempt\(offerAttemptKey\);[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?await createOffer\.mutateAsync\(\{\s*viewerId: offerHistoryInput\.viewerId,/);
+  assert.match(handler, /await imageToBase64\(image\)[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?getMarketplaceSubmissionAttempt\(offerAttemptKey\);[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?await createOffer\.mutateAsync\(\{\s*viewerId: offerHistoryInput\.viewerId,/);
   assert.match(handler, /if \(!isCurrent\(\)\) return;\s*setCanCheckOfferSubmission\(!cleared\);\s*if \(!savedOffer.recovered\) resetOfferForm\(\);[\s\S]*?Alert\.alert\("Submitted/);
 });
 

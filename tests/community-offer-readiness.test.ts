@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { communityOfferRequirements } from "../lib/community-offer-readiness";
+import { communityOfferPhotoReadIssue, communityOfferRequirements } from "../lib/community-offer-readiness";
+import { MARKETPLACE_MAX_IMAGE_BYTES } from "../shared/marketplace-policy";
+
+test("draft photo failures identify the attachment and keep the server size boundary", () => {
+  assert.equal(communityOfferPhotoReadIssue("", 1), "Primary photo could not be read. Remove it and attach a replacement.");
+  assert.equal(communityOfferPhotoReadIssue("", 2), "Item photo 2 could not be read. Remove it and attach a replacement.");
+  assert.equal(communityOfferPhotoReadIssue(Buffer.alloc(MARKETPLACE_MAX_IMAGE_BYTES).toString("base64"), 1), null);
+  const larger = Buffer.alloc(MARKETPLACE_MAX_IMAGE_BYTES + 1).toString("base64");
+  assert.equal(communityOfferPhotoReadIssue(larger, 3), "Item photo 3 exceeds 2 MB. Remove it and attach a smaller photo.");
+});
 
 const now = new Date("2026-12-10T12:00:00Z");
 const complete: Parameters<typeof communityOfferRequirements>[0] = {
@@ -106,7 +115,7 @@ test("the displayed requirements, button and submit handler use the same draft",
   assert.match(screen, /offerSubmitDisabled = !offerAttemptKey \|\| photoControlsDisabled \|\| offerRequirements.length > 0/);
   assert.match(screen, /offerRequirements.map\(\(requirement\)/);
   assert.match(screen, /disabled=\{offerSubmitDisabled\}/);
-  assert.match(screen, /async function submitOffer\(\)[\s\S]*?communityOfferRequirements\(offerDraft, now\)[\s\S]*?await Promise\.all\(selectedImages/);
+  assert.match(screen, /async function submitOffer\(\)[\s\S]*?communityOfferRequirements\(offerDraft, now\)[\s\S]*?await imageToBase64\(image\)/);
   assert.match(screen, /useByDate: itemCondition === "prepared" \? useByDate.trim\(\) : undefined/);
   assert.match(screen, /accessibilityRole="checkbox"[\s\S]*?aria-checked=\{attestation\[key\]\}[\s\S]*?accessibilityState=\{\{ checked: attestation\[key\], disabled: offerDraftLocked \}\}/);
 });
