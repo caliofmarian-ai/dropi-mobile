@@ -18,7 +18,7 @@ import { isMarketplaceProductPhotoPath, marketplaceProductPhotoKey, marketplaceP
 import { renderMarketplacePhoto } from "./marketplace-photo";
 import { prepareDropiMediaRow } from "./storage";
 import { auditLogs, stores, products, productReviews, sellerBadges, deliveryBadges, storeAnalytics, orders, users } from "../drizzle/schema";
-import { eq, and, desc, getTableColumns, sql, like, or, gt, gte, lte, isNull, inArray, exists } from "drizzle-orm";
+import { eq, and, desc, getTableColumns, sql, or, gt, gte, lte, isNull, inArray, exists } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import crypto from "crypto";
@@ -112,6 +112,11 @@ const commercialListingWhere = and(
   gt(products.weight, "0.00"),
   inArray(sql`cast(upper(trim(${products.currency})) as binary)`, FIAT_CURRENCIES.map(({ code }) => code)),
 );
+
+function productNameIncludes(search: string) {
+  const pattern = `%${search.replace(/[!%_]/g, "!$&")}%`;
+  return sql`${products.name} LIKE ${pattern} ESCAPE '!'`;
+}
 
 const productPriceSchema = z.number()
   .refine(isStorableFixedPrice, "Enter a positive price with up to eight whole digits and two decimals.");
@@ -930,7 +935,7 @@ export const productRouter = router({
         const where = and(
           eq(products.storeId, storeId),
           input.status ? eq(products.status, input.status) : undefined,
-          input.search ? like(products.name, `%${input.search}%`) : undefined,
+          input.search ? productNameIncludes(input.search) : undefined,
         );
         const results = await tx.select().from(products).where(where)
           .orderBy(desc(products.updatedAt), desc(products.id)).limit(input.limit).offset(input.offset);
@@ -1026,7 +1031,7 @@ export const productRouter = router({
       ];
       if (input.storeId) conditions.push(eq(products.storeId, input.storeId));
       if (input.category) conditions.push(eq(products.category, normalizeMarketplaceCategory(input.category)));
-      if (input.search) conditions.push(like(products.name, `%${input.search}%`));
+      if (input.search) conditions.push(productNameIncludes(input.search));
       if (input.minPrice !== undefined) conditions.push(gte(products.price, input.minPrice.toFixed(2)));
       if (input.maxPrice !== undefined) conditions.push(lte(products.price, input.maxPrice.toFixed(2)));
       if (input.deliveryMode) conditions.push(sql`JSON_CONTAINS(${products.deliveryModes}, ${JSON.stringify(input.deliveryMode)})`);
