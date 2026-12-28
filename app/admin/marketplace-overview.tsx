@@ -66,6 +66,9 @@ export default function MarketplaceOverviewScreen() {
   const canRetryStoreSummary = canReadMarketplaceOverview && storeSummary.isError
     && !storeSummary.isPaused && !storeSummary.isFetching;
 
+  const openStoreDirectory = (status: "pending" | "active" | "suspended") =>
+    router.push({ pathname: "/admin/marketplace-stores", params: { status } });
+
   const onRefresh = () => {
     setRefreshing(true);
     Promise.all([
@@ -136,14 +139,13 @@ export default function MarketplaceOverviewScreen() {
             value={summary ? String(summary.pending) : storeStatus}
             icon="🏪"
             color="#8B5CF6"
-            onPress={() => {}}
+            onPress={canReadMarketplaceOverview ? () => openStoreDirectory("pending") : undefined}
           />
           <MetricCard
             label="Trust Alerts"
             value={summary ? String(summary.lowTrust) : storeStatus}
             icon="⚠️"
             color="#EF4444"
-            onPress={() => {}}
           />
         </View>
         <View className="flex-row gap-3 mb-3">
@@ -152,14 +154,13 @@ export default function MarketplaceOverviewScreen() {
             value={summary ? String(summary.active) : storeStatus}
             icon="✅"
             color="#10B981"
-            onPress={() => {}}
+            onPress={canReadMarketplaceOverview ? () => openStoreDirectory("active") : undefined}
           />
           <MetricCard
             label="Avg Trust Score"
             value={summary ? String(averageTrust ?? "—") : storeStatus}
             icon="📊"
             color={trustColor}
-            onPress={() => {}}
           />
         </View>
         <View className="flex-row gap-3 mb-4">
@@ -168,7 +169,7 @@ export default function MarketplaceOverviewScreen() {
             value={summary ? String(summary.suspended) : storeStatus}
             icon="🚫"
             color="#EF4444"
-            onPress={() => {}}
+            onPress={canReadMarketplaceOverview ? () => openStoreDirectory("suspended") : undefined}
           />
           <View style={{ flex: 1 }} />
         </View>
@@ -265,25 +266,28 @@ export default function MarketplaceOverviewScreen() {
 }
 
 function MetricCard({ label, value, icon, color, onPress }: {
-  label: string; value: string; icon: string; color: string; onPress: () => void;
+  label: string; value: string; icon: string; color: string; onPress?: () => void;
 }) {
   const isStatus = value === "Unavailable" || value === "Checking…";
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => [{ flex: 1, opacity: pressed ? 0.7 : 1 }]}>
-      <View className="bg-surface border border-border rounded-2xl p-4">
-        <View className="flex-row items-center justify-between mb-2">
-          <Text style={{ fontSize: 20 }}>{icon}</Text>
-          <Text
-            accessibilityLiveRegion="polite"
-            style={{ color, fontSize: isStatus ? 14 : 24, fontWeight: "800", flexShrink: 1, textAlign: "right" }}
-          >
-            {value}
-          </Text>
-        </View>
-        <Text className="text-xs text-muted">{label}</Text>
+  const content = (
+    <View className="bg-surface border border-border rounded-2xl p-4">
+      <View className="flex-row items-center justify-between mb-2">
+        <Text style={{ fontSize: 20 }}>{icon}</Text>
+        <Text
+          accessibilityLiveRegion="polite"
+          style={{ color, fontSize: isStatus ? 14 : 24, fontWeight: "800", flexShrink: 1, textAlign: "right" }}
+        >
+          {value}
+        </Text>
       </View>
-    </Pressable>
+      <Text className="text-xs text-muted">{label}</Text>
+    </View>
   );
+  return onPress ? (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.7 : 1 })}>
+      {content}
+    </Pressable>
+  ) : <View style={{ flex: 1 }}>{content}</View>;
 }
 
 function ActionButton({ title, subtitle, icon, onPress, colors }: {

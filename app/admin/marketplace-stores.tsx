@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useDropiAuth } from "@/lib/auth-context";
 import { safeGoBack } from "@/lib/safe-back";
@@ -17,6 +17,8 @@ const PAGE_SIZE = 20;
 
 export default function MarketplaceStoresScreen() {
   const router = useRouter();
+  const { status } = useLocalSearchParams<{ status?: string | string[] }>();
+  const initialStatus = STATUS_FILTERS.find((filter) => filter.status === status)?.status ?? "pending";
   const { user, token, loading, isDemo } = useDropiAuth();
   const canReview = user?.dropiRole === "system_administrator" && user.channel === "ADMIN" && token && !isDemo;
 
@@ -29,7 +31,7 @@ export default function MarketplaceStoresScreen() {
         <Text accessibilityRole="header" className="text-xl font-bold text-foreground">Review Stores</Text>
       </View>
       {loading ? <ActivityIndicator /> : canReview ? (
-        <StoreDirectory key={user.id} viewerId={user.id} />
+        <StoreDirectory key={`${user.id}:${initialStatus}`} viewerId={user.id} initialStatus={initialStatus} />
       ) : (
         <Text className="text-muted">Sign in as a system administrator to review stores.</Text>
       )}
@@ -37,8 +39,8 @@ export default function MarketplaceStoresScreen() {
   );
 }
 
-function StoreDirectory({ viewerId }: { viewerId: number }) {
-  const [status, setStatus] = useState<StoreStatus>("pending");
+function StoreDirectory({ viewerId, initialStatus }: { viewerId: number; initialStatus: StoreStatus }) {
+  const [status, setStatus] = useState<StoreStatus>(initialStatus);
   const [offset, setOffset] = useState(0);
   const review = trpc.store.adminList.useQuery(
     { viewerId, status, limit: PAGE_SIZE, offset },
