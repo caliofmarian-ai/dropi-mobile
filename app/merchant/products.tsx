@@ -41,6 +41,7 @@ const FILTERS: { key: FilterStatus; label: string }[] = [
   { key: "pending_review", label: "In Review" },
   { key: "draft", label: "Drafts" },
   { key: "rejected", label: "Rejected" },
+  { key: "suspended", label: "Suspended" },
 ];
 
 export default function MerchantProductsScreen() {
@@ -121,11 +122,13 @@ export default function MerchantProductsScreen() {
 
       {/* Filters */}
       {canRead && (
-        <View className="flex-row mb-4 gap-2">
+        <View className="flex-row flex-wrap mb-4 gap-2">
           {FILTERS.map((f) => (
             <TouchableOpacity
               key={f.key}
-              className={`px-3 py-1.5 rounded-full ${filter === f.key ? "bg-primary" : "bg-surface border border-border"}`}
+              accessibilityRole="button"
+              accessibilityState={{ selected: filter === f.key }}
+              className={`min-h-11 justify-center px-3 py-1.5 rounded-full ${filter === f.key ? "bg-primary" : "bg-surface border border-border"}`}
               activeOpacity={0.7}
               onPress={() => selectFilter(f.key)}
             >
@@ -257,8 +260,7 @@ export default function MerchantProductsScreen() {
                   )}
                 </View>
 
-                {/* Moderation note for rejected products */}
-                {item.status === "rejected" && item.moderationNote && (
+                {(item.status === "rejected" || item.status === "suspended") && item.moderationNote && (
                   <View className="mt-2 bg-error/10 rounded-lg px-3 py-1.5">
                     <Text className="text-xs" style={{ color: "#EF4444" }}>
                       Reason: {item.moderationNote}
@@ -274,6 +276,7 @@ export default function MerchantProductsScreen() {
               <Text className="text-base text-muted">
                 {offset > 0 ? "No products on this page"
                   : appliedSearch ? "No products match this search"
+                  : filter === "suspended" ? "No suspended products"
                   : filter === "all" ? "No products yet" : "No products match this filter"}
               </Text>
               {offset === 0 && filter === "all" && !appliedSearch && (

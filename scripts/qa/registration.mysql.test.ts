@@ -1478,6 +1478,14 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const originalSuspension = await outsider.api.product.getOwnedById.query(suspendedDetails);
   expect(originalSuspension).toMatchObject({ status: "suspended", isActive: false, moderationRevision: 7 });
   try {
+    const suspensionSearch = { viewerId: outsider.id, search: "Synthetic suspended", limit: 1 };
+    await expect(outsider.api.product.myProducts.query({ ...suspensionSearch, status: "suspended" }))
+      .resolves.toMatchObject({
+        products: [{ id: suspendedListing.id, status: "suspended", moderationNote: "Synthetic suspension evidence" }],
+        total: 1,
+      });
+    await expect(outsider.api.product.myProducts.query({ ...suspensionSearch, status: "approved" }))
+      .resolves.toEqual({ products: [], total: 0 });
     await expect(outsider.api.product.remove.mutate({ productId: suspendedListing.id })).rejects.toMatchObject({
       data: { code: "CONFLICT" },
       message: "This product is already unavailable because its listing is suspended.",

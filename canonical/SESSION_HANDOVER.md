@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-28 — Find suspended products in the merchant catalogue (#71)
+
+**Merchant order queue → Manage store → Manage Products → Suspended** combines the saved suspension status with the current name search. The list shows the saved moderation reason when it exists. Status choices wrap on narrow displays and expose their selected state to accessibility services. The isolated MySQL scenario verifies the matching suspended item and its reason, the empty approved result, and public unavailability. Authenticated physical acceptance remains open.
+
 ## 2026-12-28 — Search the complete merchant product catalogue by name (#71)
 
 **Merchant order queue → Manage store → Manage Products** offers a name search across the current merchant catalogue. Search and Clear return to the first page, and the selected status filter still applies. The server treats product-name punctuation literally and keeps the filtered totals consistent with the results. The new input needs a compatible Android bundle. Authenticated physical acceptance remains open.
