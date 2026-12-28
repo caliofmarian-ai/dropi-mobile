@@ -186,7 +186,7 @@ type MarketplaceAdministrator = Pick<typeof users.$inferSelect, keyof typeof mar
 
 function assertCurrentMarketplaceAdministrator(
   identity: MarketplaceAdministrator | undefined,
-  operation: "Product moderation" | "Store summary",
+  operation: "Product moderation" | "Store summary" | "Store directory",
 ): asserts identity is MarketplaceAdministrator {
   if (!identity || !evaluateRbacAccess(identity, systemAdministratorRequirement).allowed) {
     throw new TRPCError({ code: "FORBIDDEN", message: `${operation} requires current administrator access.` });
@@ -443,7 +443,8 @@ export const storeRouter = router({
       offset: z.number().int().min(0).default(0),
     }))
     .query(async ({ ctx, input }) => {
-      if (input.viewerId !== undefined && input.viewerId !== ctx.user?.id) {
+      const viewer = ctx.user!;
+      if (input.viewerId !== undefined && input.viewerId !== viewer.id) {
         throw new TRPCError({ code: "FORBIDDEN", message: "This store list belongs to another account." });
       }
       const db = await getDb();
@@ -451,6 +452,10 @@ export const storeRouter = router({
 
       const where = input.status ? eq(stores.status, input.status) : undefined;
       return db.transaction(async (tx) => {
+        const [administrator] = await tx.select(marketplaceAdministratorIdentity).from(users)
+          .where(eq(users.id, viewer.id)).limit(1);
+        assertCurrentMarketplaceAdministrator(administrator, "Store directory");
+
         const results = await tx.select({
           id: stores.id,
           name: stores.name,
