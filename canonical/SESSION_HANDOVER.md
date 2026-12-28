@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-28 — Distinguish private parcel rejection from an unconfirmed submission (#362)
+
+In **Shop → P2P → Private parcel**, a validation rejection shows **Parcel details rejected** and an access rejection shows **Parcel submission denied**. Both keep the draft and restore an earlier receipt reference if one was replaced by the rejected attempt. **Parcel reference already used** keeps access to the original receipt. An interrupted or uncertain response still offers the existing receipt lookup. The change needs the updated Android bundle. On the next grouped APK, use existing isolated fixtures to verify rejection, receipt lookup and a corrected draft. Authenticated physical acceptance remains pending.
+
 ## 2026-12-28 — Explain the photo limit in Community Offer moderation (#364)
 
 In **Admin → Marketplace Overview → Review P2P Community Offers**, approving a pending offer with more than three item photos shows **Moderation blocked** and asks the reviewer to request a new submission within the existing limit. The offer stays pending and rejection remains available. The limit check precedes photo rendering and the decision write. The isolated MySQL scenario uses four stored photos and checks that no approval or decision audit is recorded. The moderation regression approves three valid photos. The retained Android APK displays the server response. The inline limit message and disabled approval appear on the updated client. Authenticated physical acceptance remains pending.
