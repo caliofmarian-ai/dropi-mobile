@@ -103,7 +103,9 @@ test("Community Offer receipts open the exact owner record and retain a way back
   assert.equal((screen.match(/offerHistoryAction\(savedOffer\.listingId\)/g) ?? []).length, 2);
   assert.match(screen, /const viewedOfferId = viewedOffer && isCurrentSession\(viewedOffer\.token\)/);
   assert.match(screen, /ownOffers\.filter\(\(\{ offer \}\) => offer\.id === viewedOfferId\)/);
-  assert.match(screen, /setOfferToClose\(null\);\s*setViewedOffer\(null\);\s*setOfferHistorySearch\(""\);\s*\}\}[\s\S]*?Show all offers/);
+  assert.match(screen, /function changeOfferHistorySearch\(value: string\) \{\s*setOfferToClose\(null\);\s*setOfferHistorySearch\(value\);/);
+  assert.match(screen, /function showAllOffers\(\) \{\s*setViewedOffer\(null\);\s*changeOfferHistorySearch\(""\);/);
+  assert.match(screen, /onPress=\{showAllOffers\}[\s\S]*?Show all offers/);
   assert.match(screen, /offerHistoryReady && visibleOffers\.length === 0[\s\S]*?This offer is unavailable in your history/);
 });
 

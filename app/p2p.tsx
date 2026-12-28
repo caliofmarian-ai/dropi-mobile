@@ -736,6 +736,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     setOfferHistorySearch(value);
   }
 
+  function showAllOffers() {
+    setViewedOffer(null);
+    changeOfferHistorySearch("");
+  }
+
   async function checkPreviousOfferSubmission() {
     if (!offerAttemptKey || !offerHistoryInput || offerSubmission.current || !accountScreenActive.current || !isCurrentSession(token)) return;
     const isCurrent = () => accountScreenActive.current && isCurrentSession(token);
@@ -864,10 +869,32 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       if (!isCurrent()) return;
       setExpiryClock(new Date());
       const code = error instanceof TRPCClientError ? error.data?.code : undefined;
-      if (requestStarted && (!code || code === "INTERNAL_SERVER_ERROR")) {
-        return Alert.alert("Submission not confirmed", "Use Check previous submission under My community offers, or retry with the same draft.");
+      if (!requestStarted) {
+        return Alert.alert("Offer could not be prepared", "Your draft has been kept. Try submitting it again.");
       }
-      Alert.alert("Offer could not be created", error instanceof Error ? error.message : "Request failed.");
+      if (error instanceof TRPCClientError) {
+        if (code === "BAD_REQUEST") {
+          return Alert.alert("Offer details rejected", `${error.message}\n\nYour draft has been kept.`);
+        }
+        if (code === "FORBIDDEN" || code === "UNAUTHORIZED") {
+          return Alert.alert("Offer submission denied", `${error.message}\n\nYour draft has been kept.`);
+        }
+        if (code === "CONFLICT") {
+          return Alert.alert("Active offer limit reached", `${error.message}\n\nYour draft has been kept.`, [
+            { text: "OK" },
+            { text: "View my offers", onPress: () => {
+              if (!isCurrent()) return;
+              showAllOffers();
+              refreshOfferHistory();
+              screenScroll.current?.scrollTo({ y: offerHistoryTop.current, animated: true });
+            } },
+          ]);
+        }
+      }
+      Alert.alert("Submission not confirmed", "Check whether DROPi saved this offer before sending different details. You can also retry with the same draft.", [
+        { text: "OK" },
+        { text: "Check previous submission", onPress: () => void checkPreviousOfferSubmission() },
+      ]);
     } finally {
       offerSubmission.current = false;
       setIsSubmittingOffer(false);
@@ -1658,11 +1685,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             )}
             <TouchableOpacity
               accessibilityRole="button"
-              onPress={() => {
-                setOfferToClose(null);
-                setViewedOffer(null);
-                setOfferHistorySearch("");
-              }}
+              onPress={showAllOffers}
               style={{ minHeight: 44, justifyContent: "center" }}
             >
               <Text style={{ color: colors.primary, fontWeight: "600" }}>Show all offers</Text>
