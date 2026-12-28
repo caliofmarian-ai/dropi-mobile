@@ -152,7 +152,7 @@ async function readMarketplaceOrderViewer(
   db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
   viewerId: number,
 ) {
-  const [viewer] = await db.select({ role: users.role, dropiRole: users.dropiRole }).from(users)
+  const [viewer] = await db.select({ role: users.role, dropiRole: users.dropiRole, channel: users.channel }).from(users)
     .where(and(eq(users.id, viewerId), eq(users.isActive, true))).limit(1);
   if (!viewer) throw new TRPCError({ code: "FORBIDDEN", message: "The current account cannot open Marketplace orders." });
   return { ...viewer, id: viewerId };
@@ -162,11 +162,12 @@ function canReadMarketplaceOrder(
   order: Pick<typeof orders.$inferSelect, "customerId" | "merchantId" | "pilotId">,
   viewer: Awaited<ReturnType<typeof readMarketplaceOrderViewer>>,
 ) {
-  return order.customerId === viewer.id
-    || order.merchantId === viewer.id
-    || order.pilotId === viewer.id
-    || viewer.role === "admin"
-    || viewer.dropiRole === "system_administrator";
+  if (viewer.role === "admin" || viewer.dropiRole === "system_administrator") return true;
+  if (viewer.channel !== "C1") return false;
+
+  return (viewer.dropiRole === "customer" && order.customerId === viewer.id)
+    || (viewer.dropiRole === "merchant" && order.merchantId === viewer.id)
+    || (viewer.dropiRole === "delivery_partner" && order.pilotId === viewer.id);
 }
 
 function toMarketplacePilotCard(

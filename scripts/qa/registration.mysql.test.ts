@@ -2332,6 +2332,36 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(buyer.api.operations.myOrderTimeline.query(buyerEvidenceInput)).resolves.toEqual(savedBuyerTimeline);
   await expect(readBuyerTrace()).resolves.toEqual(buyerTrace);
 
+  const admittedCourierOrders = appRouter.createCaller({
+    user: await getUserById(courier.id), session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).operations;
+  const orderParticipants = [
+    { id: buyer.id, role: "customer", differentRole: "merchant", api: admittedBuyerOrders },
+    { id: owner.id, role: "merchant", differentRole: "customer", api: admittedMerchantOrders },
+    { id: courier.id, role: "delivery_partner", differentRole: "customer", api: admittedCourierOrders },
+  ] as const;
+  for (const { id, role, differentRole, api } of orderParticipants) {
+    const account = eq(users.id, id);
+    const detail = { viewerId: id, id: readyOrderId };
+    const evidence = { viewerId: id, orderId: readyOrderId };
+    const verifyUnavailable = async () => {
+      await expect(api.myOrderById(detail)).resolves.toBeNull();
+      await expect(api.myOrderTimeline(evidence)).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await expect(api.myOrderTrace(evidence)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    };
+    try {
+      await db.update(users).set({ channel: "C2" }).where(account);
+      await verifyUnavailable();
+      await db.update(users).set({ channel: "C1", dropiRole: differentRole }).where(account);
+      await verifyUnavailable();
+    } finally {
+      await db.update(users).set({ channel: "C1", dropiRole: role }).where(account);
+    }
+    await expect(api.myOrderById(detail)).resolves.toEqual(savedBuyerDetail);
+    await expect(api.myOrderTimeline(evidence)).resolves.toEqual(savedBuyerTimeline);
+    await expect(api.myOrderTrace(evidence)).resolves.toEqual(buyerTrace);
+  }
+
   const staffAccount = eq(users.id, admin.id);
   const adminUser = (await getUserById(admin.id))!;
   const admittedAdmin = appRouter.createCaller({
