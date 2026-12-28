@@ -774,7 +774,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const countTrustRange = (min: number, max: number) =>
     expectedStores.filter(({ trustScore }) => trustScore >= min && trustScore <= max).length;
   const summaryAdmin = (await getUserById(admin.id))!;
-  const admittedSummary = appRouter.createCaller({
+  const admittedStoreReviewer = appRouter.createCaller({
     user: summaryAdmin, session: null, req: { headers: {} }, res: {},
   } as TrpcContext).store;
   try {
@@ -797,14 +797,25 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
         critical: countTrustRange(0, 19),
       },
     });
-    await db.update(users).set({ isActive: false }).where(eq(users.id, admin.id));
+    const reviewerAccount = eq(users.id, admin.id);
     try {
-      await expect(admittedSummary.adminSummary(summaryScope))
-        .rejects.toMatchObject({ code: "FORBIDDEN", message: "Store summary requires current administrator access." });
+      for (const change of [
+        { isActive: false },
+        { isActive: true, dropiRole: "customer", channel: "C1" },
+      ] as const) {
+        await db.update(users).set(change).where(reviewerAccount);
+        await expect(admittedStoreReviewer.adminSummary(summaryScope))
+          .rejects.toMatchObject({ code: "FORBIDDEN", message: "Store summary requires current administrator access." });
+        await expect(admittedStoreReviewer.adminList(summaryScope))
+          .rejects.toMatchObject({ code: "FORBIDDEN", message: "Store directory requires current administrator access." });
+      }
     } finally {
-      await db.update(users).set({ isActive: summaryAdmin.isActive }).where(eq(users.id, admin.id));
+      await db.update(users).set({
+        isActive: summaryAdmin.isActive, dropiRole: summaryAdmin.dropiRole, channel: summaryAdmin.channel,
+      }).where(reviewerAccount);
     }
-    await expect(admittedSummary.adminSummary(summaryScope)).resolves.toEqual(summary);
+    await expect(admittedStoreReviewer.adminSummary(summaryScope)).resolves.toEqual(summary);
+    await expect(admittedStoreReviewer.adminList(summaryScope)).resolves.toEqual(firstStorePage);
   } finally {
     await db.delete(stores).where(inArray(stores.id, insertedHealthStores.map(({ id }) => id)));
   }
