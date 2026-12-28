@@ -3,7 +3,7 @@ import type { SQL } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { p2pListingMedia } from "../drizzle/p2p-schema";
 import { auditLogs, users } from "../drizzle/schema";
-import { COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH, MARKETPLACE_MAX_IMAGE_BYTES } from "../shared/marketplace-policy";
+import { COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH, MARKETPLACE_MAX_IMAGE_BYTES, MARKETPLACE_MAX_LISTING_IMAGES } from "../shared/marketplace-policy";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
 
@@ -154,8 +154,12 @@ describe("Community Offer moderation consistency", () => {
     expect(where.insert).not.toHaveBeenCalled();
   });
 
-  it("matches the public photo to the listing and seller before saving approval", async () => {
-    const where = mockListingStore().mockResolvedValue([{ affectedRows: 1 }]);
+  it("approves a gallery at the photo limit when each photo matches the listing and seller", async () => {
+    const galleryIds = Array.from({ length: MARKETPLACE_MAX_LISTING_IMAGES }, (_, index) =>
+      `1f682440-0c44-4e56-a15b-9fd63607174${index}`);
+    const imageUrls = galleryIds.map((id) => `/api/p2p-media/${id}`);
+    const where = mockListingStore({ ...listing, imageUrls }, galleryIds.length)
+      .mockResolvedValue([{ affectedRows: 1 }]);
 
     await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" }))
       .resolves.toEqual({ success: true, status: "approved" });
@@ -166,7 +170,7 @@ describe("Community Offer moderation consistency", () => {
     const [condition] = where.photoFilter.mock.calls[0];
     const query = new MySqlDialect().sqlToQuery(condition);
     expect(query.sql).toMatch(/listingId.*ownerId.*mediaUid.*byteLength/);
-    expect(query.params).toEqual([11, 55, mediaUid, 0, MARKETPLACE_MAX_IMAGE_BYTES]);
+    expect(query.params).toEqual([11, 55, ...galleryIds, 0, MARKETPLACE_MAX_IMAGE_BYTES]);
     expect(where.insert).toHaveBeenCalledOnce();
     expect(where.insert).toHaveBeenCalledWith(auditLogs);
   });

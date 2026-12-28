@@ -232,6 +232,9 @@ export function communityOfferApprovalBlock(listing: {
   if (!Array.isArray(listing.imageUrls) || listing.imageUrls.length < 1) {
     return "Listing must include at least one item image before approval.";
   }
+  if (listing.imageUrls.length > MARKETPLACE_MAX_LISTING_IMAGES) {
+    return `An offer can have at most ${MARKETPLACE_MAX_LISTING_IMAGES} item photos. Ask the seller to submit the offer again within this limit.`;
+  }
   const categoryPolicy = getMarketplaceCategoryPolicy(listing.category);
   if (!categoryPolicy) return "Category is not eligible for the controlled DROPi Marketplace.";
   if (categoryPolicy.id === "food-groceries") {

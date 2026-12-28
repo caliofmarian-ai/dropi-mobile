@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-28 — Explain the photo limit in Community Offer moderation (#364)
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, approving a pending offer with more than three item photos shows **Moderation blocked** and asks the reviewer to request a new submission within the existing limit. The offer stays pending and rejection remains available. The limit check precedes photo rendering and the decision write. The isolated MySQL scenario uses four stored photos and checks that no approval or decision audit is recorded. The moderation regression approves three valid photos. The retained Android APK displays the server response. The inline limit message and disabled approval appear on the updated client. Authenticated physical acceptance remains pending.
+
 ## 2026-12-28 — Use current seller and moderator roles for private Community Offer photos (#364)
 
 In **Shop → P2P → My community offers** and **Review P2P Community Offers**, a private photo request checks the current seller or moderation role. A seller who changes channels or loses the customer role and an auditor without moderation access receive the existing **Photo unavailable** response. An eligible seller or moderator can reload the same image. Public photos still follow the saved offer status, category, price, expiry and gallery. Isolated HTTP coverage exercises role changes and recovery. The retained Android APK supports the existing response. Physical acceptance remains pending.
