@@ -1729,7 +1729,31 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     return result.notifications.filter(({ body }) =>
       body === `Order ${readyOrderUid} is READY and available for voluntary acceptance.`);
   };
-  for (const [from, to] of [["initiated", "validated"], ["validated", "preparing"]] as const) {
+  const queueMerchantAccount = eq(users.id, owner.id);
+  const admittedQueueMerchant = appRouter.createCaller({
+    user: await getUserById(owner.id), session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).operations;
+  const assertStaleMerchantDenied = async (
+    newStatus: "validated" | "preparing" | "ready",
+    change: Partial<Pick<typeof users.$inferInsert, "dropiRole" | "isActive" | "channel">>,
+  ) => {
+    const history = await readReadyTimeline();
+    try {
+      await db.update(users).set(change).where(queueMerchantAccount);
+      await expect(admittedQueueMerchant.transitionOrder({ orderId: readyOrderId, newStatus }))
+        .rejects.toMatchObject({ code: "FORBIDDEN" });
+    } finally {
+      await db.update(users).set({ isActive: true, dropiRole: "merchant", channel: "C1" }).where(queueMerchantAccount);
+    }
+    await expect(readReadyTimeline()).resolves.toEqual(history);
+  };
+
+  for (const [from, to, accountChange] of [
+    ["initiated", "validated", { dropiRole: "customer" }],
+    ["validated", "preparing", { isActive: false }],
+  ] as const) {
+    await assertStaleMerchantDenied(to, accountChange);
+    await expect(readReadyOrder()).resolves.toMatchObject({ status: from });
     const attempts = await Promise.all([merchantTransition(to), merchantTransition(to)]);
     expect(attempts).toEqual(expect.arrayContaining([
       expect.objectContaining({ previousStatus: from, status: to, readyPilotNotifications: 0 }),
@@ -1745,6 +1769,11 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   }
   await expect(merchantTransition("validated")).rejects.toThrow("Transition preparing → validated is not allowed.");
   await expect(readReadyOrder()).resolves.toMatchObject({ status: "preparing" });
+  await expect(readyCard()).resolves.toBeUndefined();
+  await expect(courierReadyNotices()).resolves.toEqual([]);
+  await assertStaleMerchantDenied("ready", { channel: "C2" });
+  await expect(readReadyOrder()).resolves.toMatchObject({ status: "preparing" });
+  await expect(readReadyNotices()).resolves.toEqual([]);
   await expect(readyCard()).resolves.toBeUndefined();
   await expect(courierReadyNotices()).resolves.toEqual([]);
   const historyBeforeReady = await readReadyTimeline();
@@ -1796,6 +1825,8 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   ] };
   await expect(readReadyTimeline()).resolves.toEqual(timeline);
   await expect(readReadyTimeline()).resolves.toEqual(timeline);
+  await assertStaleMerchantDenied("ready", { dropiRole: "customer" });
+  await expect(readReadyOrder()).resolves.toMatchObject({ status: "ready" });
   const buyerReadyNotices = await readReadyNotices();
   expect(buyerReadyNotices).toHaveLength(1);
   expect(JSON.parse(buyerReadyNotices[0].data ?? "null")).toMatchObject({

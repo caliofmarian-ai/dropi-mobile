@@ -473,18 +473,26 @@ export async function transitionMarketplaceOrder(input: {
 
   const { order, previousStatus, pilotId, completionProofId, alreadyApplied } = await db.transaction(async (tx) => {
     const actorKind = resolveOrderActorKind(input.actor);
-    if (input.newStatus === "cancelled" && actorKind === "customer") {
-      // Match the account-first lock order used by erasure. Check both new
-      // cancellations and idempotent retries against the current account.
-      const [customer] = await tx.select({ id: users.id }).from(users).where(and(
+    const accountRole = actorKind === "merchant" || (actorKind === "customer" && input.newStatus === "cancelled")
+      ? actorKind
+      : null;
+    if (accountRole) {
+      // Match the account-first lock order used by erasure. Check both writes
+      // and idempotent retries against the current account.
+      const [account] = await tx.select({ id: users.id }).from(users).where(and(
         eq(users.id, input.actor.id),
         eq(users.role, "user"),
-        eq(users.dropiRole, "customer"),
+        eq(users.dropiRole, accountRole),
         eq(users.channel, "C1"),
         eq(users.isActive, true),
       )).limit(1).for("share");
-      if (!customer) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Cancelling a Marketplace order requires an active C1 customer account." });
+      if (!account) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: accountRole === "merchant"
+            ? "Updating a Marketplace order requires an active C1 merchant account."
+            : "Cancelling a Marketplace order requires an active C1 customer account.",
+        });
       }
     }
 
