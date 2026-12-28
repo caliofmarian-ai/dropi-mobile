@@ -111,8 +111,8 @@ test("admin overview no longer misuses public product discovery for moderation s
 });
 
 test("admin overview confirms the pending count for its current moderator and offers a targeted retry", () => {
-  assert.match(adminOverview, /pendingReview\.useQuery\(\s*\{ viewerId: user\?\.id, limit: 1, offset: 0 \},\s*\{ enabled: canReadPendingProducts, retry: false, staleTime: 0, refetchOnMount: "always" \}/);
-  assert.match(adminOverview, /!canReadPendingProducts \|\| pendingProducts\.isPaused\s*\? "Unavailable"\s*:\s*pendingProducts\.isFetching\s*\? "Checking…"/);
+  assert.match(adminOverview, /pendingReview\.useQuery\(\s*\{ viewerId: user\?\.id, limit: 1, offset: 0 \},\s*\{ enabled: canReadMarketplaceOverview, retry: false, staleTime: 0, refetchOnMount: "always" \}/);
+  assert.match(adminOverview, /!canReadMarketplaceOverview \|\| pendingProducts\.isPaused\s*\? "Unavailable"\s*:\s*pendingProducts\.isFetching\s*\? "Checking…"/);
   assert.match(adminOverview, /pendingProducts\.isSuccess && pendingProducts\.isFetchedAfterMount\s*\? String\(pendingProducts\.data\.total\)\s*:\s*"Unavailable"/);
   assert.match(adminOverview, /label="Pending Products"\s*value=\{pendingProductCount\}/);
   assert.match(adminOverview, /canRetryPendingProducts && \([\s\S]*?onPress=\{\(\) => void pendingProducts\.refetch\(\)\}[\s\S]*?Retry pending products/);
@@ -126,4 +126,13 @@ test("admin overview opens the signed-in, read-only store directory", () => {
   assert.match(view, /key=\{user\.id\}/);
   assert.match(view, /trpc\.store\.adminList\.useQuery\(\{ viewerId, status, limit: PAGE_SIZE, offset \}\)/);
   assert.doesNotMatch(view, /\.useMutation\(/);
+});
+
+test("admin overview uses confirmed store aggregates instead of the directory page", () => {
+  assert.match(adminOverview, /trpc\.store\.adminSummary\.useQuery\(\s*\{ viewerId: user\?\.id \}/);
+  assert.doesNotMatch(adminOverview, /store\.adminList\.useQuery|stores\.length/);
+  assert.match(adminOverview, /storeSummary\.isSuccess && storeSummary\.isFetchedAfterMount\s*&& !storeSummary\.isPaused && !storeSummary\.isFetching \? storeSummary\.data : undefined/);
+  assert.match(adminOverview, /label="Closed" count=\{summary\.closed\} total=\{summary\.total\}/);
+  assert.match(adminOverview, /distribution=\{summary\.trustDistribution\} total=\{summary\.total\}/);
+  assert.match(adminOverview, /onPress=\{\(\) => void storeSummary\.refetch\(\)\}[\s\S]*?Retry store summary/);
 });

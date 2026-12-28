@@ -18,7 +18,7 @@ import { isMarketplaceProductPhotoPath, marketplaceProductPhotoKey, marketplaceP
 import { renderMarketplacePhoto } from "./marketplace-photo";
 import { prepareDropiMediaRow } from "./storage";
 import { auditLogs, stores, products, productReviews, sellerBadges, deliveryBadges, storeAnalytics, orders, users } from "../drizzle/schema";
-import { eq, and, desc, getTableColumns, sql, or, gt, gte, lte, isNull, inArray, exists } from "drizzle-orm";
+import { eq, and, desc, getTableColumns, sql, or, gt, gte, lte, isNull, inArray, exists, count, sum, lt, between, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import crypto from "crypto";
@@ -171,6 +171,30 @@ function normalizeStoreOperatingZone(value: string) {
       cause,
     });
   }
+}
+
+const marketplaceAdministratorIdentity = {
+  id: users.id,
+  role: users.role,
+  channel: users.channel,
+  dropiRole: users.dropiRole,
+  isActive: users.isActive,
+  isAIAgent: users.isAIAgent,
+};
+
+type MarketplaceAdministrator = Pick<typeof users.$inferSelect, keyof typeof marketplaceAdministratorIdentity>;
+
+function assertCurrentMarketplaceAdministrator(
+  identity: MarketplaceAdministrator | undefined,
+  operation: "Product moderation" | "Store summary",
+): asserts identity is MarketplaceAdministrator {
+  if (!identity || !evaluateRbacAccess(identity, systemAdministratorRequirement).allowed) {
+    throw new TRPCError({ code: "FORBIDDEN", message: `${operation} requires current administrator access.` });
+  }
+}
+
+function countMatching(condition: SQL) {
+  return sql<number>`count(case when ${condition} then 1 end)`.mapWith(Number);
 }
 
 export const storeRouter = router({
@@ -372,6 +396,44 @@ export const storeRouter = router({
       return { stores: results, total: countResult?.count || 0 };
     }),
 
+  adminSummary: adminProcedure
+    .input(z.object({ viewerId: z.number().int().positive().optional() }))
+    .query(async ({ ctx, input }) => {
+      const viewer = ctx.user!;
+      if (input.viewerId !== undefined && input.viewerId !== viewer.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "This store summary belongs to another account." });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace store summary unavailable." });
+
+      return db.transaction(async (tx) => {
+        const [administrator] = await tx.select(marketplaceAdministratorIdentity).from(users)
+          .where(eq(users.id, viewer.id)).limit(1);
+        assertCurrentMarketplaceAdministrator(administrator, "Store summary");
+
+        const [summary] = await tx.select({
+          total: count(),
+          active: countMatching(eq(stores.status, "active")),
+          pending: countMatching(eq(stores.status, "pending")),
+          suspended: countMatching(eq(stores.status, "suspended")),
+          closed: countMatching(eq(stores.status, "closed")),
+          trustTotal: sum(stores.trustScore),
+          lowTrust: countMatching(lt(stores.trustScore, 40)),
+          excellent: countMatching(between(stores.trustScore, 80, 100)),
+          good: countMatching(between(stores.trustScore, 60, 79)),
+          fair: countMatching(between(stores.trustScore, 40, 59)),
+          poor: countMatching(between(stores.trustScore, 20, 39)),
+          critical: countMatching(between(stores.trustScore, 0, 19)),
+        }).from(stores);
+        const { trustTotal, excellent, good, fair, poor, critical, ...counts } = summary;
+        return {
+          ...counts,
+          averageTrust: counts.total === 0 ? null : Math.round(Number(trustTotal) / counts.total),
+          trustDistribution: { excellent, good, fair, poor, critical },
+        };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
+    }),
+
   // Admin: Review the recorded status of Marketplace stores.
   adminList: adminProcedure
     .input(z.object({
@@ -449,23 +511,6 @@ export const storeRouter = router({
 
 // ===== PRODUCT ROUTER =====
 type OwnedStoreReader = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">;
-
-const productModeratorIdentity = {
-  id: users.id,
-  role: users.role,
-  channel: users.channel,
-  dropiRole: users.dropiRole,
-  isActive: users.isActive,
-  isAIAgent: users.isAIAgent,
-};
-
-type ProductModerator = Pick<typeof users.$inferSelect, keyof typeof productModeratorIdentity>;
-
-function assertCurrentProductModerator(identity: ProductModerator | undefined): asserts identity is ProductModerator {
-  if (!identity || !evaluateRbacAccess(identity, systemAdministratorRequirement).allowed) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Product moderation requires current administrator access." });
-  }
-}
 
 async function readActiveOwnerStoreId(db: OwnedStoreReader, ownerId: number) {
   const [owner] = await db.select({ storeId: stores.id }).from(users)
@@ -1088,9 +1133,9 @@ export const productRouter = router({
       if (!db) throw new Error("Database unavailable");
 
       return db.transaction(async (tx) => {
-        const [moderator] = await tx.select(productModeratorIdentity).from(users)
+        const [moderator] = await tx.select(marketplaceAdministratorIdentity).from(users)
           .where(eq(users.id, ctx.user!.id)).for("share");
-        assertCurrentProductModerator(moderator);
+        assertCurrentMarketplaceAdministrator(moderator, "Product moderation");
 
         let approvalStoreId: number | undefined;
         let approvalStore: typeof stores.$inferSelect | undefined;
@@ -1212,9 +1257,9 @@ export const productRouter = router({
       const status = eq(products.status, input.status);
       const reviewed = input.status !== "pending_review";
       return db.transaction(async (tx) => {
-        const [moderator] = await tx.select(productModeratorIdentity).from(users)
+        const [moderator] = await tx.select(marketplaceAdministratorIdentity).from(users)
           .where(eq(users.id, ctx.user!.id)).limit(1);
-        assertCurrentProductModerator(moderator);
+        assertCurrentMarketplaceAdministrator(moderator, "Product moderation");
 
         const results = await tx.select().from(products).where(status)
           .orderBy(
