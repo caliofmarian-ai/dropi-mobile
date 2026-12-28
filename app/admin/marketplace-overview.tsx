@@ -193,7 +193,7 @@ export default function MarketplaceOverviewScreen() {
           />
           <ActionButton
             title="Review Stores"
-            subtitle="See store zones and review status"
+            subtitle="See store zones, review status and trust scores"
             icon="🏬"
             onPress={() => router.push("/admin/marketplace-stores" as any)}
             colors={colors}
@@ -203,13 +203,6 @@ export default function MarketplaceOverviewScreen() {
             subtitle="Full marketplace activity trail with filters"
             icon="📜"
             onPress={() => router.push("/admin/audit-logs" as any)}
-            colors={colors}
-          />
-          <ActionButton
-            title="Trust Score Management"
-            subtitle="Recalculate scores, override badges"
-            icon="🛡️"
-            onPress={() => router.push("/admin/trust-management" as any)}
             colors={colors}
           />
           <ActionButton
