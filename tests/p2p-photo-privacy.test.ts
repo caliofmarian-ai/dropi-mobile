@@ -18,6 +18,8 @@ const app = express();
 registerP2pMediaRoutes(app);
 const server = createServer(app);
 let url: string;
+const seller = { id: 11, role: "user", channel: "C1", dropiRole: "customer", isActive: true };
+const moderator = { id: 12, role: "user", channel: "ADMIN", dropiRole: "system_administrator", isActive: true };
 const expiresAt = new Date("2100-01-01");
 const mediaUid = "cf5ec51d-9e2f-4199-93c0-7deabdf5dedb";
 const metadataMarker = "Synthetic device owner";
@@ -26,11 +28,9 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/p2p-media/${mediaUid}`;
   authenticateRequest.mockImplementation(async (request: Request) => {
-    if (request.headers.authorization === "Bearer owner") return { id: 11, isActive: true };
-    if (request.headers.authorization === "Bearer reviewer") {
-      return { id: 12, role: "admin", channel: "ADMIN", dropiRole: "system_administrator", isActive: true };
-    }
-    if (request.headers.authorization === "Bearer other") return { id: 13, isActive: true };
+    if (request.headers.authorization === "Bearer owner") return seller;
+    if (request.headers.authorization === "Bearer reviewer") return { ...moderator, role: "admin" };
+    if (request.headers.authorization === "Bearer other") return { ...seller, id: 13 };
     throw new Error("No session");
   });
 });
@@ -114,6 +114,27 @@ it("keeps pending and expired photos restricted and returns a usable PNG preview
   }
   storedPhoto(source, { expiresAt: new Date("2000-01-01") });
   expect((await fetch(url)).status).toBe(401);
+});
+
+it("uses the current seller and moderation roles for private previews", async () => {
+  const source = await pixels().png().toBuffer();
+  storedPhoto(source, { listingStatus: "pending_review" });
+  const readAs = (role: string) => fetch(url, { headers: { Authorization: `Bearer ${role}` } });
+
+  for (const change of [{ channel: "C2" }, { dropiRole: "merchant" }, { isActive: false }]) {
+    authenticateRequest.mockResolvedValueOnce({ ...seller, ...change });
+    expect((await readAs("owner")).status).toBe(403);
+  }
+  const restoredSeller = await readAs("owner");
+  expect(restoredSeller.status).toBe(200);
+  await restoredSeller.arrayBuffer();
+
+  authenticateRequest.mockResolvedValueOnce({ ...moderator, dropiRole: "audit_manager" });
+  expect((await readAs("reviewer")).status).toBe(403);
+  authenticateRequest.mockResolvedValueOnce(moderator);
+  const restoredModerator = await readAs("reviewer");
+  expect(restoredModerator.status).toBe(200);
+  await restoredModerator.arrayBuffer();
 });
 
 it("rechecks a previously public photo when its offer closes or expires", async () => {

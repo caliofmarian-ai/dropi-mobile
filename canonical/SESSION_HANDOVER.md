@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-28 — Use current seller and moderator roles for private Community Offer photos (#364)
+
+In **Shop → P2P → My community offers** and **Review P2P Community Offers**, a private photo request checks the current seller or moderation role. A seller who changes channels or loses the customer role and an auditor without moderation access receive the existing **Photo unavailable** response. An eligible seller or moderator can reload the same image. Public photos still follow the saved offer status, category, price, expiry and gallery. Isolated HTTP coverage exercises role changes and recovery. The retained Android APK supports the existing response. Physical acceptance remains pending.
+
 ## 2026-12-28 — Check the current C1 participant in Marketplace Order details (#103)
 
 **Order details**, **Verified History** and delivery evidence check the current C1 role against the buyer, merchant or courier recorded on the order. The existing screen hides the order after a participant moves to another channel or changes roles. The check and the order data share the same database snapshot. Isolated MySQL coverage changes and restores each participant account and verifies the existing administrator and auditor access. The retained Android APK supports the response. Physical acceptance remains pending.

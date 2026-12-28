@@ -95,9 +95,16 @@ export function registerP2pMediaRoutes(app: Express): void {
           return;
         }
 
-        const isOwner = Boolean(user.isActive) && Number(user.id) === Number(row.ownerId);
-        const adminDecision = evaluateRbacAccess(user, { channels: ["ADMIN"] });
-        if (!isOwner && !adminDecision.allowed) {
+        const canPreviewAsSeller = Number(user.id) === Number(row.ownerId) && evaluateRbacAccess(user, {
+          channels: ["C1"],
+          roles: ["customer"],
+          allowPlatformAdmin: false,
+        }).allowed;
+        const canPreviewAsReviewer = evaluateRbacAccess(user, {
+          channels: ["ADMIN"],
+          roles: ["system_administrator"],
+        }).allowed;
+        if (!canPreviewAsSeller && !canPreviewAsReviewer) {
           res.status(403).end();
           return;
         }
