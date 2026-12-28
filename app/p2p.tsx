@@ -90,6 +90,12 @@ type ParcelHistoryAddress = ParcelAddresses & {
   pickupLocation?: PrivateParcelLocation | null;
   deliveryLocation?: PrivateParcelLocation | null;
 };
+function getParcelRejectionTitle(code: string | undefined): string | null {
+  if (code === "BAD_REQUEST") return "Parcel details rejected";
+  if (code === "FORBIDDEN" || code === "UNAUTHORIZED") return "Parcel submission denied";
+  return null;
+}
+
 const P2P_RECEIPT_ACCESS_MESSAGE = "Use the same active Channel 1 customer account to check this receipt. Your saved reference is kept.";
 const PARCEL_WEIGHT_GUIDANCE = `Enter 1 to ${PRIVATE_PARCEL_MAX_WEIGHT_GRAMS} grams using digits only.`;
 const EMPTY_PARCEL_ADDRESSES: ParcelAddresses = { pickupAddress: "", deliveryAddress: "" };
@@ -469,8 +475,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       return previousAttempt;
     },
     onError: async (error, { attemptId }, previousAttempt) => {
-      if (!parcelAttemptKey || previousAttempt === undefined ||
-        !(error instanceof TRPCClientError) || error.data?.code !== "FORBIDDEN") return;
+      const code = error instanceof TRPCClientError ? error.data?.code : undefined;
+      if (!parcelAttemptKey || previousAttempt === undefined || !getParcelRejectionTitle(code)) return;
 
       await restoreMarketplaceSubmissionAttempt(parcelAttemptKey, attemptId, previousAttempt).catch(() => undefined);
       const stored = await readMarketplaceSubmissionAttempt(parcelAttemptKey).catch(() => undefined);
@@ -1084,10 +1090,19 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
       }
     } catch (error) {
       if (!isCurrent()) return;
-      if (error instanceof TRPCClientError && error.data?.code === "FORBIDDEN") {
-        return Alert.alert("Parcel submission denied", `${error.message}\n\nYour draft has been kept.`);
+      const code = error instanceof TRPCClientError ? error.data?.code : undefined;
+      const rejectionTitle = getParcelRejectionTitle(code);
+      if (rejectionTitle && error instanceof TRPCClientError) {
+        return Alert.alert(rejectionTitle, `${error.message}\n\nYour draft has been kept.`);
       }
       if (canUseSavedAddresses) setUnconfirmedParcel({ attemptId, token });
+      if (code === "CONFLICT") {
+        return Alert.alert(
+          "Parcel reference already used",
+          "Your draft has been kept. Check the original submission before retrying.",
+          [{ text: "OK" }, parcelHistoryAction()],
+        );
+      }
       Alert.alert(
         "Parcel submission could not be confirmed",
         canUseSavedAddresses
