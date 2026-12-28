@@ -282,6 +282,14 @@ it("requires the offer photos and records each moderation decision together with
   expect(result.offers[0]).toMatchObject({ offerType: "fixed_price", fixedPrice: "12.35", currency: "EUR" });
   const photoPath = p2pMediaPath(photoId);
   expect(result.offers[0].imageUrls).toEqual([photoPath]);
+  const legacyUrls = ["https://example.test/legacy-photo", photoPath, photoPath, `${photoPath}?legacy=private`];
+  await db.update(p2pCommunityListings).set({ imageUrls: legacyUrls }).where(eq(p2pCommunityListings.id, candidate.id));
+  expect(await caller.publicCommunityOffers({ zone, limit: 1 })).toEqual(result);
+  expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual(result);
+  const [unmodifiedGallery] = await db.select({ imageUrls: p2pCommunityListings.imageUrls })
+    .from(p2pCommunityListings).where(eq(p2pCommunityListings.id, candidate.id));
+  expect(unmodifiedGallery.imageUrls).toEqual(legacyUrls);
+  await db.update(p2pCommunityListings).set({ imageUrls: [photoPath] }).where(eq(p2pCommunityListings.id, candidate.id));
   const app = express();
   registerP2pMediaRoutes(app);
   const server = app.listen(0, "127.0.0.1");

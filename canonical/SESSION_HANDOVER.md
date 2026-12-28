@@ -1,5 +1,9 @@
 # DROPi — Session Handover (Stare Activă)
 
+## 2026-12-28 — Filter legacy photo links in public Community Offers (#364)
+
+**Marketplace → Community offers** returns the existing relative DROPi photo paths in order, within the three-photo limit. Discovery and offer details omit duplicate paths and unsupported historical URLs before sending the public payload. Stored evidence and private review stay available through their existing access paths. The current Android app consumes the same photo field. Physical customer and moderator acceptance stays open.
+
 ## 2026-12-28 — Show the next action when a Community Offer cannot be confirmed (#364)
 
 In **Shop → P2P → Community Offer**, a confirmed validation or access rejection explains the reason and keeps the draft. The active-offer limit opens a refreshed **My community offers** list from the alert. An uncertain reply opens the existing receipt check directly. The draft and saved attempt stay available while the seller checks what happened. Authenticated physical acceptance of the seller and moderator flow remains pending.
