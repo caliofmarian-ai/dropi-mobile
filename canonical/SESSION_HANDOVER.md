@@ -3176,3 +3176,17 @@ customer whose account is deactivated, changes role or changes channel. The
 original proof remains intact. Restoring customer eligibility allows the
 existing concurrent-retry scenario to record one confirmation. The installed
 APK uses the existing response. Physical Android acceptance is pending.
+
+### 2026-12-28 — Recheck the customer before cancelling a Marketplace order (#103)
+
+In **Order details → Cancel Order**, the server checks that the current
+account remains an active C1 customer before taking the existing order lock.
+An already-admitted request cannot cancel an order or replay a cancellation
+after the account has been deactivated or moved out of the C1 customer role.
+The installed app displays the existing **Cancellation blocked** alert.
+
+The isolated HTTP/MySQL lifecycle checks a changed role, channel and account
+status, verifies the order and audit stay intact on denial, and then restores
+eligibility for concurrent valid cancellations. One audit and merchant notice
+are recorded. The recovery path returns the original cancellation and reason.
+Physical Android acceptance remains pending.

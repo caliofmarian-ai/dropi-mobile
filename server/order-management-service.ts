@@ -472,6 +472,22 @@ export async function transitionMarketplaceOrder(input: {
   if (!db) throw new Error("Database unavailable");
 
   const { order, previousStatus, pilotId, completionProofId, alreadyApplied } = await db.transaction(async (tx) => {
+    const actorKind = resolveOrderActorKind(input.actor);
+    if (input.newStatus === "cancelled" && actorKind === "customer") {
+      // Match the account-first lock order used by erasure. Check both new
+      // cancellations and idempotent retries against the current account.
+      const [customer] = await tx.select({ id: users.id }).from(users).where(and(
+        eq(users.id, input.actor.id),
+        eq(users.role, "user"),
+        eq(users.dropiRole, "customer"),
+        eq(users.channel, "C1"),
+        eq(users.isActive, true),
+      )).limit(1).for("share");
+      if (!customer) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Cancelling a Marketplace order requires an active C1 customer account." });
+      }
+    }
+
     // Authorize against the current row while other submissions wait for this transition.
     const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).limit(1).for("update");
     if (!order) throw new Error("Order not found.");
@@ -485,7 +501,6 @@ export async function transitionMarketplaceOrder(input: {
     ) {
       throw new Error("Owner QA mission is reserved for its governed TEST HUMAN Delivery Partner.");
     }
-    const actorKind = resolveOrderActorKind(input.actor);
     const isCustomerCancellation = previousStatus === "cancelled" &&
       actorKind === "customer" && order.customerId === input.actor.id;
     const isMerchantProgress = actorKind === "merchant" && order.merchantId === input.actor.id &&

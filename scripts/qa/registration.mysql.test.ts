@@ -3255,6 +3255,27 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const cancellation = {
     orderId: placed.orderId, newStatus: "cancelled" as const, reason: "Synthetic customer cancellation",
   };
+  const cancellationAccount = eq(users.id, customer.id);
+  const admittedCustomer = appRouter.createCaller({
+    user: await getUserById(customer.id), session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).operations;
+  const cancelAsAdmittedCustomer = () => admittedCustomer.transitionOrder(cancellation);
+
+  try {
+    await store.update(users).set({ isActive: false }).where(cancellationAccount);
+    await expect(cancelAsAdmittedCustomer()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await store.update(users).set({ isActive: true, dropiRole: "merchant" }).where(cancellationAccount);
+    await expect(cancelAsAdmittedCustomer()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await store.update(users).set({ dropiRole: "customer", channel: "C2" }).where(cancellationAccount);
+    await expect(cancelAsAdmittedCustomer()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  } finally {
+    await store.update(users).set({ isActive: true, dropiRole: "customer", channel: "C1" }).where(cancellationAccount);
+  }
+  await expect(store.select({ status: orders.status, reason: orders.cancellationReason })
+    .from(orders).where(eq(orders.id, placed.orderId))).resolves.toEqual([{ status: "initiated", reason: null }]);
+  await expect(direct.operations.myOrderTimeline.query({ viewerId: customer.id, orderId: placed.orderId }))
+    .resolves.toMatchObject({ events: [{ action: "order.created" }] });
+
   const cancellations = await Promise.all([
     direct.operations.transitionOrder.mutate(cancellation),
     direct.operations.transitionOrder.mutate(cancellation),
@@ -3263,6 +3284,12 @@ it("keeps account profiles consistent in the directory and when switching sessio
   expect(cancellations.map(({ previousStatus }) => previousStatus).sort()).toEqual(["cancelled", "initiated"]);
   await expect(direct.operations.transitionOrder.mutate({ ...cancellation, reason: "Synthetic retry reason" }))
     .resolves.toMatchObject({ previousStatus: "cancelled", status: "cancelled", readyPilotNotifications: 0 });
+  try {
+    await store.update(users).set({ channel: "C2" }).where(cancellationAccount);
+    await expect(cancelAsAdmittedCustomer()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  } finally {
+    await store.update(users).set({ channel: "C1" }).where(cancellationAccount);
+  }
   await expect(admin.operations.transitionOrder.mutate(cancellation))
     .rejects.toThrow("Transition cancelled → cancelled is not allowed.");
   const [cancelledOrder] = await store.select({
