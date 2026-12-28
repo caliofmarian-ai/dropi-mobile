@@ -38,6 +38,7 @@ import {
   getMarketplaceCategoryPolicy,
   MARKETPLACE_CATEGORY_POLICIES,
   MARKETPLACE_ITEM_CONDITIONS,
+  MARKETPLACE_LISTING_DECLARATIONS,
   MARKETPLACE_LISTING_POLICY_VERSION,
   MARKETPLACE_MAX_IMAGE_BYTES,
   MARKETPLACE_MAX_LISTING_IMAGES,
@@ -1768,6 +1769,19 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                 ? attestedAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
                 : "Unavailable"}
             </Text>
+            {viewedOfferId === offer.id && (
+              <View className="mt-2 gap-1">
+                <Text accessibilityRole="header" className="text-sm font-semibold text-foreground">Saved posting declarations</Text>
+                {MARKETPLACE_LISTING_DECLARATIONS.map(({ key, label }) => {
+                  const value = offer.attestationData?.[key];
+                  return (
+                    <Text key={key} className="text-sm text-foreground">
+                      {label}: {value === true ? "Confirmed" : value === false ? "Not confirmed" : "Not recorded"}
+                    </Text>
+                  );
+                })}
+              </View>
+            )}
             {decisionAt && Number.isFinite(decisionAt.getTime()) && (
               <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
                 Moderation decision: {decisionAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
