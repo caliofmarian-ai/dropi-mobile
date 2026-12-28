@@ -29,16 +29,26 @@ function useOrder(
   deliveryPilotId = 21,
   orderPilotId: number | null = 21,
 ) {
+  const accounts = [
+    { id: 11, role: "user", dropiRole: "customer", channel: "C1" },
+    { id: 12, role: "user", dropiRole: "merchant", channel: "C1", name: "Test merchant" },
+    { id: 21, role: "user", dropiRole: "delivery_partner", channel: "C1" },
+    { id: 99, role: "user", dropiRole: "customer", channel: "C1" },
+  ];
   const rowsByTable = new Map<object, object[]>([
     [orders, status ? [{ id: 7, orderUid: "ORDER-7", status, customerId: 11, merchantId: 12, pilotId: orderPilotId, createdAt: new Date(0) }] : []],
-    [users, [{ id: 12, name: "Test merchant", role: "user", dropiRole: "merchant" }]],
+    [users, accounts],
     [deliveries, droneId === undefined ? [] : [{ orderId: 7, droneId, status: deliveryStatus, pilotId: deliveryPilotId }]],
   ]);
+  const dialect = new MySqlDialect();
   const db = {
     select: () => ({
       from: (table: object) => ({
-        where: () => {
-          const rows = rowsByTable.get(table) ?? [];
+        where: (condition: SQL) => {
+          const query = table === users ? dialect.sqlToQuery(condition) : undefined;
+          const rows = query?.sql.includes("`users`.`id` = ?")
+            ? accounts.filter(({ id }) => id === query.params[0])
+            : rowsByTable.get(table) ?? [];
           const orderBy = () => Object.assign(Promise.resolve(rows), { limit });
           const limit = (count: number) => Promise.resolve(rows.slice(0, count));
           return Object.assign(Promise.resolve(rows), { orderBy, limit });
