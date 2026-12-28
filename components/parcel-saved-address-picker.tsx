@@ -56,7 +56,6 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
   const addressesReady = addresses.isSuccess && !addresses.isFetching && !unavailable;
   const matches = addressesReady
     ? filterSavedParcelAddresses(addresses.data, query) : [];
-  const showManualEntry = !addresses.isFetching && (unavailable || (addressesReady && matches.length === 0));
   const selected = selection && matches.find((item) => item.id === selection.id && sameSavedAddressSnapshot(item, selection));
   const selectionChanged = !!selection && addressesReady && !selected;
   // Keep the search mounted across refetches so Android retains the typed text and focus.
@@ -119,6 +118,18 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
       </TouchableOpacity>
       {open && token && (
         <View className="border border-border rounded-lg p-2 mb-2">
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ disabled }}
+            disabled={disabled}
+            className={ACTION_STYLE}
+            onPress={() => {
+              close();
+              onEnterManually();
+            }}
+          >
+            <Text className="text-primary font-semibold">Edit {endpoint} address manually</Text>
+          </TouchableOpacity>
           {(selectionChanged || needsReselection) && (
             <Text accessibilityLiveRegion="polite" className="text-muted mb-2">
               This saved address changed or was removed. Select an address again.
@@ -227,20 +238,6 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
                 </View>
               ) : null}
             </>
-          )}
-          {showManualEntry && (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityState={{ disabled }}
-              disabled={disabled}
-              className={ACTION_STYLE}
-              onPress={() => {
-                close();
-                onEnterManually();
-              }}
-            >
-              <Text className="text-primary font-semibold">Edit {endpoint} address manually</Text>
-            </TouchableOpacity>
           )}
         </View>
       )}

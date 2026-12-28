@@ -1074,15 +1074,15 @@ test("private parcel keeps GPS feedback on the affected endpoint", () => {
   assert.match(screen, /setParcelAddresses\(null\);\s*setLocationFeedback\(\{\}\);/);
 });
 
-test("empty and unavailable saved addresses can return to editing the same parcel endpoint", () => {
+test("the open saved address picker can return to editing the same endpoint before a lookup finishes", () => {
   const picker = source("components/parcel-saved-address-picker.tsx");
   const parcel = source("app/p2p.tsx");
   assert.match(picker, /\{unavailable \? !addresses\.isFetching && \([\s\S]*?accessibilityLiveRegion="polite"[\s\S]*?Saved addresses could not be loaded\./);
-  assert.match(picker, /const showManualEntry = !addresses\.isFetching && \(unavailable \|\| \(addressesReady && matches\.length === 0\)\)/);
   assert.match(picker, /addresses\.data\.length === 0 \? \([\s\S]*?Add an address in Profile/);
   assert.match(picker, /matches\.length === 0 && \([\s\S]*?No matching saved addresses[\s\S]*?Clear search/);
-  const fallback = picker.slice(picker.indexOf("{showManualEntry && ("));
-  assert.match(fallback, /disabled=\{disabled\}[\s\S]*?close\(\);\s*onEnterManually\(\);[\s\S]*?Edit \{endpoint\} address manually/);
+  const fallback = picker.slice(picker.indexOf("{open && token && ("), picker.indexOf("{(selectionChanged || needsReselection)"));
+  assert.match(fallback, /<View[^>]*>\s*<TouchableOpacity\s+accessibilityRole="button"\s+accessibilityState=\{\{ disabled \}\}\s+disabled=\{disabled\}/);
+  assert.match(fallback, /close\(\);\s*onEnterManually\(\);[\s\S]*?Edit \{endpoint\} address manually/);
   assert.doesNotMatch(fallback, /onUse\(|apply\(/);
   assert.match(parcel, /accessibilityLabel="Pickup address" ref=\{pickupAddressInput\}[\s\S]*?endpoint="pickup"[\s\S]*?onEnterManually=\{\(\) => pickupAddressInput\.current\?\.focus\(\)\}/);
   assert.match(parcel, /accessibilityLabel="Delivery address" ref=\{deliveryAddressInput\}[\s\S]*?endpoint="delivery"[\s\S]*?onEnterManually=\{\(\) => deliveryAddressInput\.current\?\.focus\(\)\}/);
