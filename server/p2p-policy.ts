@@ -51,11 +51,9 @@ export function normalizeP2pCommunityOffer(input: {
   fixedPrice?: number | null;
   currency?: string;
   expiresAt: Date;
-  now?: Date;
 }) {
-  const now = input.now ?? new Date();
-  if (!(input.expiresAt instanceof Date) || Number.isNaN(input.expiresAt.getTime()) || input.expiresAt <= now) {
-    throw new Error("Community offers must have a future expiry time.");
+  if (!(input.expiresAt instanceof Date) || Number.isNaN(input.expiresAt.getTime())) {
+    throw new Error("Community offers must have a valid expiry time.");
   }
   if (input.expiresAt.getTime() > MAX_COMMUNITY_OFFER_EXPIRY_MS) {
     throw new Error("Choose an expiry no later than 19 January 2038, 03:14:07 UTC.");

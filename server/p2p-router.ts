@@ -225,10 +225,8 @@ async function findCommunityOfferSubmission(
   return { listingId, status, policyVersion, ...(amount !== null ? { savedPrice: { amount, currency } } : {}) };
 }
 
-function assertCommunityOfferExpiryWhileSaving(expiresAt: Date, now = new Date()) {
-  if (expiresAt <= now) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "The offer expiry passed while saving. Choose a future date and try again." });
-  }
+function communityOfferExpiredWhileSaving() {
+  return new TRPCError({ code: "BAD_REQUEST", message: "The offer expiry passed while saving. Choose a future date and try again." });
 }
 
 async function createCommunityOffer(
@@ -286,7 +284,6 @@ async function createCommunityOffer(
   }
   const preparedImages = await prepareListingImages(input.images);
   const imageUrls = preparedImages.map((image) => p2pMediaPath(image.mediaUid));
-  const attestedAt = new Date();
 
   return db.transaction(async (tx): Promise<CommunityOfferConfirmation> => {
     // Serialize submissions and erasure for this account before reading the active set.
@@ -310,15 +307,20 @@ async function createCommunityOffer(
       if (saved) return { ...saved, recovered: true };
     }
 
-    const checkedAt = new Date();
-    assertCommunityOfferExpiryWhileSaving(normalized.expiresAt, checkedAt);
+    // Use the same database cutoff for expiry, the offer limit and the attestation.
+    const [clock] = await tx.select({ epochSeconds: sql<number>`UNIX_TIMESTAMP()`.mapWith(Number) }).from(sql`dual`);
+    if (!clock || !Number.isSafeInteger(clock.epochSeconds)) {
+      throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "The offer expiry could not be checked. Try again." });
+    }
+    const attestedAt = new Date(clock.epochSeconds * 1000);
+    if (normalized.expiresAt <= attestedAt) throw communityOfferExpiredWhileSaving();
 
     const [countRow] = await tx.select({ count: sql<number>`count(*)` })
       .from(p2pCommunityListings)
       .where(and(
         eq(p2pCommunityListings.ownerId, actor.id),
         inArray(p2pCommunityListings.status, ["pending_review", "approved"]),
-        gt(p2pCommunityListings.expiresAt, checkedAt),
+        gt(p2pCommunityListings.expiresAt, attestedAt),
       ));
     try {
       assertP2pActiveListingLimit(Number(countRow?.count ?? 0));
@@ -387,7 +389,13 @@ async function createCommunityOffer(
       throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The offer submission could not be recorded. Try again.", cause });
     }
 
-    assertCommunityOfferExpiryWhileSaving(normalized.expiresAt);
+    // Check the stored timestamp again after media and audit writes so an expired
+    // submission rolls back the listing, photos and receipt together.
+    const [stillActive] = await tx.select({ id: p2pCommunityListings.id }).from(p2pCommunityListings).where(and(
+      eq(p2pCommunityListings.id, createdListingId),
+      gt(p2pCommunityListings.expiresAt, sql`CURRENT_TIMESTAMP`),
+    )).limit(1);
+    if (!stillActive) throw communityOfferExpiredWhileSaving();
 
     return {
       listingId: createdListingId,

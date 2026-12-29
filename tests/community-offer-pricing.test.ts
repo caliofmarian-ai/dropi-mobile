@@ -21,7 +21,6 @@ test("the P2P server preserves the original amount and each offered currency cho
       offerType: "fixed_price",
       fixedPrice: parseCommunityOfferPrice("125,50"),
       currency: code,
-      now: new Date("2026-11-30T00:00:00Z"),
       expiresAt: new Date("2026-12-01T00:00:00Z"),
     });
     assert.equal(pricing.currency, code);
@@ -33,7 +32,6 @@ test("fixed-price offers cannot acquire an implicit currency or rounded amount",
   const offer = {
     offerType: "fixed_price" as const,
     fixedPrice: 125.5,
-    now: new Date("2026-11-30T00:00:00Z"),
     expiresAt: new Date("2026-12-01T00:00:00Z"),
   };
   for (const currency of [undefined, "", "   "]) {
