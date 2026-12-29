@@ -2527,6 +2527,23 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     deliveryMode: "drone", vehicleType: "drone", vehicleId: "Synthetic historical aircraft",
   });
 
+  const [originalLeg] = await db.select({ updatedAt: deliveries.updatedAt })
+    .from(deliveries).where(eq(deliveries.deliveryUid, deliveryUid));
+  const newerDeliveryUid = randomUUID();
+  await db.insert(deliveries).values({
+    deliveryUid: newerDeliveryUid, orderId: readyOrderId, pilotId: crossChannel.id,
+    droneId: "Synthetic newer aircraft", status: "completed", updatedAt: originalLeg.updatedAt,
+  });
+  try {
+    // At equal timestamps, the higher ID is current even if its assignment is unusable.
+    await readCompletedTransport(null);
+  } finally {
+    await db.delete(deliveries).where(eq(deliveries.deliveryUid, newerDeliveryUid));
+  }
+  await readCompletedTransport({
+    deliveryMode: "drone", vehicleType: "drone", vehicleId: "Synthetic historical aircraft",
+  });
+
   const oldAircraft = "Synthetic historical aircraft";
   const correctedAircraft = "Synthetic corrected aircraft";
   const completedOrder = eq(orders.id, readyOrderId);
@@ -2542,9 +2559,12 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   };
   for (const read of [readCompletedDetail, readCompletedPage]) {
     let corrected = false;
+    let deliverySelection: string | undefined;
     const beforeDeliveryRead = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
       const prepared: ReturnType<typeof prepareSelect> = Reflect.apply(prepareSelect, this, []);
-      if (this.toSQL().sql.includes(' from `deliveries` where')) {
+      const [selection, scope] = this.toSQL().sql.split(' from `deliveries` where');
+      if (scope !== undefined) {
+        deliverySelection = selection;
         const execute = prepared.execute.bind(prepared);
         vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
           await correctAssignment(crossChannel.id, correctedAircraft);
@@ -2559,6 +2579,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
         pilotId: courier.id, transportAssignment: { vehicleId: oldAircraft },
       });
       expect(corrected).toBe(true);
+      expect(deliverySelection).toBe('select `orderId`, `pilotId`, `droneId`, `status`');
     } finally {
       beforeDeliveryRead.mockRestore();
     }
