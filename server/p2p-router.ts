@@ -541,7 +541,31 @@ export const p2pRouter = router({
       if (!db) {
         throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Offer history is unavailable." });
       }
-      const rows = await db.select({ offer: getTableColumns(p2pCommunityListings) }).from(users)
+      const listing = p2pCommunityListings;
+      const rows = await db.select({
+        offer: {
+          id: listing.id,
+          ownerId: listing.ownerId,
+          title: listing.title,
+          description: listing.description,
+          offerType: listing.offerType,
+          fixedPrice: listing.fixedPrice,
+          currency: listing.currency,
+          zone: listing.zone,
+          category: listing.category,
+          itemCondition: listing.itemCondition,
+          imageUrls: listing.imageUrls,
+          foodSafety: listing.foodSafety,
+          attestationData: listing.attestationData,
+          policyVersion: listing.policyVersion,
+          attestedAt: listing.attestedAt,
+          status: listing.status,
+          moderatedAt: listing.moderatedAt,
+          expiresAt: listing.expiresAt,
+          createdAt: listing.createdAt,
+          updatedAt: listing.updatedAt,
+        },
+      }).from(users)
         .leftJoin(p2pCommunityListings, eq(p2pCommunityListings.ownerId, users.id))
         .where(currentP2pAccount(actor.id))
         .orderBy(desc(p2pCommunityListings.createdAt), desc(p2pCommunityListings.id));
