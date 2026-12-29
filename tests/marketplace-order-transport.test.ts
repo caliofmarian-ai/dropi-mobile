@@ -299,7 +299,7 @@ describe("Marketplace order transport authority", () => {
     expect(home).toContain("<C1TransactionalDashboard role={user.dropiRole} viewerId={user.id} />");
     expect(dashboards).toContain("<CustomerDashboard viewerId={viewerId} />");
     expect(dashboards).toContain("<MerchantDashboard viewerId={viewerId} />");
-    expect(dashboards).toContain("myOrders.useQuery({ includeCompleted: false, viewerId })");
+    expect(dashboards).toMatch(/myOrders\.useQuery\(\s*\{ includeCompleted: false, viewerId \},\s*\{ refetchOnMount: "always" \}/);
     expect(dashboards).toMatch(/myOrders\.useInfiniteQuery\(\s*\{ view, viewerId \}/);
     expect(history).toContain("const canReadOrders = viewerId != null");
     expect(history).toMatch(/myOrders\.useInfiniteQuery\(\s*\{ view: "history", viewerId \},\s*\{\s*enabled: canReadOrders,/);
@@ -487,6 +487,13 @@ describe("Marketplace order transport authority", () => {
     expect(queue).toContain("Retry older orders");
   });
 
+  it("only shows the recorded customer vehicle after the current deliveries read", () => {
+    const list = readFileSync("components/c1-transactional-dashboards.tsx", "utf8")
+      .split("function CustomerDashboard")[1].split("function MerchantDashboard")[0];
+    expect(list).toContain("checkingAssignment = !ordersQuery.isFetchedAfterMount || ordersQuery.isFetching");
+    expect(list).toMatch(/\{checkingAssignment \? \(\s*<Text accessibilityLiveRegion="polite"[^>]*>Checking vehicle assignment…<\/Text>\s*\) : \(\s*<>\s*<DeliveryModeBadge mode=\{item\.transportAssignment\?\.deliveryMode \?\? null\} \/>\s*\{item\.transportAssignment && \([\s\S]*?item\.transportAssignment\.vehicleId/);
+  });
+
   it("hides the previous vehicle in both order details while the assignment is checked", () => {
     const customer = readFileSync("app/order/[id].tsx", "utf8");
     const merchant = readFileSync("app/merchant-order/[id].tsx", "utf8");
@@ -553,7 +560,7 @@ describe("Marketplace order transport authority", () => {
     expect(list).toContain("deliveryId: String(item.id)");
     expect(list).toContain('canOpenTracking && item.status === "in_execution"');
     expect(list).toMatch(/const isSignedInCustomer = [^;]*!loading[^;]*!!token[^;]*user\?\.channel === "C1"[^;]*user\.dropiRole === "customer"[^;]*user\.id === viewerId[^;]*!isDemo[^;]*!isPhantom;/);
-    expect(list).toMatch(/const canOpenTracking = isSignedInCustomer[^;]*ordersQuery\.isSuccess[^;]*ordersQuery\.isFetchedAfterMount[^;]*!ordersQuery\.isFetching[^;]*!unavailable;/);
+    expect(list).toMatch(/const canOpenTracking = isSignedInCustomer && ordersQuery\.isSuccess && !checkingAssignment && !unavailable;/);
     expect(list).toContain("useRefreshOnForeground(isSignedInCustomer, onRefresh)");
     expect(list).toContain("refetch({ cancelRefetch: false })");
     expect(detail).toContain("deliveryId: String(order.id)");
