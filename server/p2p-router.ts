@@ -849,7 +849,7 @@ export const p2pRouter = router({
           eq(p2pCommunityListings.id, input.listingId),
           eq(p2pCommunityListings.status, "approved"),
           eq(p2pCommunityListings.moderatedBy, input.viewerId),
-          gt(p2pCommunityListings.expiresAt, new Date()),
+          gt(p2pCommunityListings.expiresAt, sql`CURRENT_TIMESTAMP`),
         )).where(currentCommunityOfferReviewer(input.viewerId)).limit(1);
       if (!approval) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Confirming a decision requires current administrator access." });
