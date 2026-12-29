@@ -1745,6 +1745,11 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
             <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
               {canClose && expiry?.expired ? "Expired" : OFFER_STATUS_LABELS[offer.status] ?? "Status unavailable"} • {offer.offerType.replace("_", " ")} • {offer.category || "legacy/unclassified"}
             </Text>
+            {canClose && expiry?.expired && (
+              <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
+                Recorded moderation status: {OFFER_STATUS_LABELS[offer.status]}
+              </Text>
+            )}
             {viewedOfferId === offer.id ? (
               <View className="mt-2">
                 <Text accessibilityRole="header" className="text-sm font-semibold text-foreground">Saved description</Text>

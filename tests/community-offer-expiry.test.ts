@@ -151,6 +151,7 @@ test("offer history uses the persisted expiry and updates with the screen clock"
   assert.match(form, /showExpiryCalendar && isFutureCommunityOfferExpiry\(todayExpiry, expiryClock\)\s*\? Math.min\(nextOfferExpiry, todayExpiry.getTime\(\)\)/);
   assert.match(form, /setTimeout\(\(\) => setExpiryClock\(new Date\(\)\), communityOfferExpiryRefreshDelay\(nextExpiry, Date.now\(\)\)\)/);
   assert.match(form, /canClose && expiry\?\.expired \? "Expired" : OFFER_STATUS_LABELS\[offer.status\]/);
+  assert.match(form, /\{canClose && expiry\?\.expired && \([\s\S]*?Recorded moderation status: \{OFFER_STATUS_LABELS\[offer.status\]\}/);
   assert.match(form, /Offer expiry: \$\{formatCommunityOfferExpiry\(expiry.date\)\}/);
 });
 
