@@ -12,6 +12,7 @@
 
 import { router, protectedProcedure, adminProcedure, publicProcedure } from "./_core/trpc";
 import { getDb } from "./db";
+import { matchesMarketplaceCategories } from "./marketplace-category-sql";
 import { matchesMarketplaceZone, normalizedMarketplaceZoneColumn } from "./marketplace-zone-sql";
 import { dropiAccountMedia } from "../drizzle/account-media-schema";
 import { isMarketplaceProductPhotoPath, marketplaceProductPhotoKey, marketplaceProductPhotoPath } from "../shared/marketplace-product-photo";
@@ -26,7 +27,6 @@ import { moderateProduct, formatViolationsForNote, type ProductForModeration, ty
 import { notifyOwner } from "./_core/notification";
 import { buildAuditAttribution } from "./audit-policy";
 import {
-  MARKETPLACE_CATEGORY_POLICIES,
   MARKETPLACE_DRONE_PARCEL_LIMITS,
   MARKETPLACE_PRODUCT_STOCK_ERROR,
   MARKETPLACE_MAX_IMAGE_BYTES,
@@ -39,7 +39,6 @@ import {
   normalizeMarketplaceCategory,
   normalizeMarketplaceZone,
   sameMarketplaceZone,
-  type MarketplaceCategoryPolicy,
 } from "../shared/marketplace-policy";
 import { assertVerifiedMarketplaceReview } from "./marketplace-review-policy";
 import { updateStoreTrustScore } from "./trust-engine";
@@ -110,23 +109,7 @@ const publicProductReview = {
 
 const recentProductReviewOrder = [desc(productReviews.createdAt), desc(productReviews.id)];
 
-// The policy keys are ASCII. U+212A is the only non-ASCII character that
-// JavaScript lowercases to an ASCII letter. Guard other Unicode case mappings
-// before folding so the list, total and returned category use the same policy.
-const categoryWhitespace = "[\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+";
-const trimmedProductCategory = sql<string>`convert(replace(regexp_replace(${products.category},
-  ${`^${categoryWhitespace}|${categoryWhitespace}$`}, ''), 'K', 'K') using utf8mb4)`;
-const publicProductCategoryKey = sql<string>`case
-  when char_length(${trimmedProductCategory}) = octet_length(${trimmedProductCategory})
-  then cast(lower(${trimmedProductCategory}) as binary)
-end`;
-
-function matchesPublicProductCategories(categories: readonly MarketplaceCategoryPolicy[]) {
-  const keys = categories.flatMap(({ id, label }) => [id, label.toLowerCase()]);
-  return inArray(publicProductCategoryKey, keys);
-}
-
-const publicProductCategoryWhere = matchesPublicProductCategories(MARKETPLACE_CATEGORY_POLICIES);
+const publicProductCategoryWhere = matchesMarketplaceCategories(products.category);
 
 const commercialListingWhere = and(
   gt(products.price, "0.00"),
@@ -1117,7 +1100,7 @@ export const productRouter = router({
         eq(stores.type, "internal"),
         matchesMarketplaceZone(products.zone, zone),
         matchesMarketplaceZone(stores.zone, zone),
-        category ? matchesPublicProductCategories([category]) : publicProductCategoryWhere,
+        category ? matchesMarketplaceCategories(products.category, [category]) : publicProductCategoryWhere,
         or(isNull(products.stock), gt(products.stock, 0)),
         commercialListingWhere,
       ];

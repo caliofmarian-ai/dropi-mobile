@@ -1,8 +1,7 @@
 import { TRPCError } from "@trpc/server";
-import { inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { p2pCommunityListings } from "../drizzle/p2p-schema";
-import { MARKETPLACE_CATEGORY_POLICIES } from "../shared/marketplace-policy";
+import { matchesMarketplaceCategories } from "./marketplace-category-sql";
 import type { TrpcContext } from "./_core/context";
 import { MAX_COMMUNITY_OFFER_EXPIRY_MS } from "../lib/community-offer-expiry";
 import { COMMUNITY_OFFER_CURRENCIES } from "../lib/community-offer-pricing";
@@ -16,12 +15,8 @@ export const privateParcelLocationSchema = z.object({
 
 export const P2P_MAX_ACTIVE_COMMUNITY_LISTINGS = 3 as const;
 
-// Match the governed category IDs and labels also accepted by moderation.
-// Binary comparison prevents an accent-insensitive collation from admitting other values.
-export const communityOfferCategoryEligible = inArray(
-  sql`cast(lower(trim(${p2pCommunityListings.category})) as binary)`,
-  MARKETPLACE_CATEGORY_POLICIES.flatMap(({ id, label }) => [id, label.toLowerCase()]),
-).mapWith(Number);
+// The discovery query and public photo route use the same eligibility rule.
+export const communityOfferCategoryEligible = matchesMarketplaceCategories(p2pCommunityListings.category).mapWith(Number);
 
 export type P2pOfferType = "donation" | "free_transfer" | "fixed_price";
 

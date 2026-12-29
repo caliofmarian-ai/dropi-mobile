@@ -391,15 +391,25 @@ it("requires the offer photos and records each moderation decision together with
 
     await db.update(p2pCommunityListings).set({ fixedPrice: "12.35", currency: "EUR" })
       .where(eq(p2pCommunityListings.id, candidate.id));
-    for (const category of [null, "", "Unclassified legacy value", "Óther"]) {
+    for (const category of [null, "", "Unclassified legacy value", "Óther", "Clothİng & Fashion"]) {
       await db.update(p2pCommunityListings).set({ category }).where(eq(p2pCommunityListings.id, candidate.id));
       expect(await caller.publicCommunityOffers({ zone, limit: 1 })).toEqual({ offers: [], total: 0 });
       expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
       await expect(fetch(url)).resolves.toMatchObject({ status: 401 });
     }
-    await db.update(p2pCommunityListings).set({ category: " other " }).where(eq(p2pCommunityListings.id, candidate.id));
+    const savedLegacyCategory = "\tCLOTHING-FASHION\u00a0";
+    await db.update(p2pCommunityListings).set({ category: savedLegacyCategory })
+      .where(eq(p2pCommunityListings.id, candidate.id));
+    const legacyDetail = { offers: [{ id: candidate.id, category: savedLegacyCategory, imageUrls: [photoPath] }], total: 1 };
+    await expect(caller.publicCommunityOffers({ zone, limit: 1 })).resolves.toMatchObject(legacyDetail);
     expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id }))
-      .toMatchObject({ offers: [{ id: candidate.id }], total: 1 });
+      .toMatchObject(legacyDetail);
+    const legacyPhoto = await fetch(url);
+    expect(legacyPhoto.status).toBe(200);
+    await legacyPhoto.arrayBuffer();
+    const [persisted] = await db.select({ category: p2pCommunityListings.category, status: p2pCommunityListings.status })
+      .from(p2pCommunityListings).where(eq(p2pCommunityListings.id, candidate.id));
+    expect(persisted).toEqual({ category: savedLegacyCategory, status: "approved" });
     await db.update(p2pCommunityListings).set({ category: listing.category }).where(eq(p2pCommunityListings.id, candidate.id));
     expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual(result);
     const restoredPhoto = await fetch(url);
