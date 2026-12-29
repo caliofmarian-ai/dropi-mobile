@@ -260,6 +260,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 - In isolated HTTP/MySQL, read two eligible products tied by order count. Verify their order across pages and the store-scoped result. When a product sells out before the total is read, the first response retains the count for the page it returned. Verify the next refresh and an offset beyond the final row.
 - Verify catalogue refresh on an authorized physical Android separately.
 
+## M1 — Return from an unavailable Marketplace product page (#71)
+
+- The Android screen contract verifies that a successful page response with an offset at or beyond its total replaces the page controls with **Back to first product page**. The first page and unavailable reads retain their own empty and retry states.
+- On a compatible physical Android build, open page two of an authorized synthetic category or store. Reduce the eligible listings to one page and refresh. Use the return action and verify the same category or store opens at page one. Repeat for zero eligible listings and a failing catalogue request.
+
 ## M1 — Keep B2B order pages and counts consistent (#103)
 
 - In isolated HTTP/MySQL, read two same-second orders across consecutive pages. Verify the newest ID first. When a status change commits before the total is read, the first response retains the page’s count. On the next refresh only the order still matching the filter remains, and a request beyond the last page retains its total.

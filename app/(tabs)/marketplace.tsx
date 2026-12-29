@@ -232,6 +232,7 @@ export default function MarketplaceScreen() {
 
   const productsUnavailable = productsQuery.isError || productsQuery.isPaused;
   const catalogue = productsQuery.isSuccess && !productsUnavailable ? productsQuery.data : undefined;
+  const productPageOutOfRange = !!catalogue && productOffset > 0 && productOffset >= catalogue.total;
   const hasNextProductPage = !!catalogue && !productsQuery.isFetching
     && productOffset + PRODUCT_PAGE_SIZE < catalogue.total;
   const products: MarketplaceProduct[] = catalogue?.products ?? [];
@@ -419,7 +420,7 @@ export default function MarketplaceScreen() {
                       </TouchableOpacity>
                     </View>
                   ))}
-                  {(productOffset > 0 || hasNextProductPage) && (
+                  {!productPageOutOfRange && (productOffset > 0 || hasNextProductPage) && (
                     <View className="mt-3 flex-row flex-wrap items-center gap-x-3">
                       {productOffset > 0 && (
                         <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center"
@@ -452,9 +453,17 @@ export default function MarketplaceScreen() {
               ) : (
                 <View style={{ alignItems: "center", paddingTop: 40 }}>
                   <Text style={{ fontSize: 36 }}>🔍</Text>
-                  <Text style={{ fontSize: 14, color: colors.muted, marginTop: 8 }}>
-                    {productOffset === 0 ? "No eligible products are currently available in this zone." : "No products on this page."}
+                  <Text accessibilityLiveRegion="polite" style={{ fontSize: 14, color: colors.muted, marginTop: 8 }}>
+                    {productPageOutOfRange
+                      ? "This product page is no longer available."
+                      : "No eligible products match the current selection."}
                   </Text>
+                  {productPageOutOfRange && (
+                    <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center"
+                      onPress={() => setProductPage(null)}>
+                      <Text className="font-semibold text-primary">Back to first product page</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               )}
             />
