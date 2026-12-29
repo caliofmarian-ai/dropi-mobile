@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+Marketplace order lists and details read only the fields needed for transport assignment from the current delivery leg in the order snapshot. The customer and merchant history use the same leg ordering. If the newest leg belongs to a different courier, the recorded assignment is unavailable even when an older leg matches. The existing Android APK uses the same responses. Physical acceptance remains tracked in [#425](https://github.com/caliofmarian-ai/dropi-mobile/issues/425).
+
 In **Shop → P2P → My community offers**, the owner history response returns the existing listing details, declarations, recorded status and decision time. The internal review note and reviewer identifier stay in the moderation record. The current Android APK uses the same history endpoint. Authenticated physical acceptance remains tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
 
 In **Shop → P2P → My community offers**, an expired offer still displays **Expired**. If the stored status is pending review or approved, the card also shows that recorded moderation status. The read uses the existing owner history. Android acceptance with expired test offers remains tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).

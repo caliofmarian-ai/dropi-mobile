@@ -15,7 +15,13 @@ import {
 } from "./order-management-service";
 import { B2B_IN_PROGRESS_STATUSES, isB2bDeliveryInProgress } from "../shared/b2b-delivery-status";
 import { RECEPTION_METHODS } from "../shared/operational-trace-policy";
-import { loadLatestCourierDeliveries, readCourierTransport, readMarketplaceOrderTransport, readMarketplaceTransportAssignment } from "./marketplace-courier-transport";
+import {
+  loadLatestMarketplaceDeliveries,
+  marketplaceDeliveryAssignmentColumns,
+  readCourierTransport,
+  readMarketplaceOrderTransport,
+  readMarketplaceTransportAssignment,
+} from "./marketplace-courier-transport";
 import { attestDeliveryProofWithDb, getOperationalTrace } from "./operational-trace-service";
 import { hasPersonalParcelSession } from "./p2p-policy";
 import { readMarketplaceOrderCurrency } from "../shared/marketplace-policy";
@@ -302,7 +308,7 @@ export const operationsRouter = router({
 
         const merchantIds = [...new Set(rows.map((row) => row.merchantId))];
         const merchantNames = await readMarketplacePartyNames(tx, merchantIds);
-        const deliveryByOrderId = await loadLatestCourierDeliveries(tx, rows.map((row) => row.id));
+        const deliveryByOrderId = await loadLatestMarketplaceDeliveries(tx, rows.map((row) => row.id));
         return { rows, merchantNames, deliveryByOrderId };
       }, { isolationLevel: "repeatable read", accessMode: "read only" });
       if (!snapshot) return { orders: [] };
@@ -518,19 +524,11 @@ export const operationsRouter = router({
         const userIds = [...new Set([...merchantIds, ...pilotIds])];
 
         const namesByUserId = await readMarketplacePartyNames(tx, userIds);
-        const deliveryRows = await tx.select().from(deliveries).where(inArray(deliveries.orderId, orderIds))
-          .orderBy(desc(deliveries.updatedAt), desc(deliveries.id));
-        return { orderRows, nextCursor, namesByUserId, deliveryRows };
+        const deliveryByOrderId = await loadLatestMarketplaceDeliveries(tx, orderIds);
+        return { orderRows, nextCursor, namesByUserId, deliveryByOrderId };
       }, { isolationLevel: "repeatable read", accessMode: "read only" });
       if (!snapshot) return { orders: [] };
-      const { orderRows, nextCursor, namesByUserId, deliveryRows } = snapshot;
-
-      const deliveryByOrderId = new Map<number, (typeof deliveryRows)[number]>();
-      for (const deliveryRow of deliveryRows) {
-        if (!deliveryByOrderId.has(deliveryRow.orderId)) {
-          deliveryByOrderId.set(deliveryRow.orderId, deliveryRow);
-        }
-      }
+      const { orderRows, nextCursor, namesByUserId, deliveryByOrderId } = snapshot;
 
       return {
         ...(nextCursor ? { nextCursor } : {}),
@@ -579,7 +577,8 @@ export const operationsRouter = router({
         const partyIds = [orderRow.merchantId];
         if (orderRow.pilotId != null) partyIds.push(orderRow.pilotId);
         const namesByUserId = await readMarketplacePartyNames(tx, partyIds);
-        const [delivery] = await tx.select().from(deliveries).where(eq(deliveries.orderId, orderRow.id))
+        const [delivery] = await tx.select(marketplaceDeliveryAssignmentColumns)
+          .from(deliveries).where(eq(deliveries.orderId, orderRow.id))
           .orderBy(desc(deliveries.updatedAt), desc(deliveries.id)).limit(1);
         return { orderRow, namesByUserId, delivery };
       }, { isolationLevel: "repeatable read", accessMode: "read only" });

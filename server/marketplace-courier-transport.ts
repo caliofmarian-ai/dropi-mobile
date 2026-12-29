@@ -6,6 +6,13 @@ import type { getDb } from "./db";
 type CourierOrder = Pick<Order, "id" | "items" | "orderUid" | "pilotId" | "status">;
 type DeliveryAssignment = Pick<Delivery, "orderId" | "pilotId" | "droneId" | "status">;
 
+export const marketplaceDeliveryAssignmentColumns = {
+  orderId: deliveries.orderId,
+  pilotId: deliveries.pilotId,
+  droneId: deliveries.droneId,
+  status: deliveries.status,
+};
+
 export function readMarketplaceTransportAssignment(
   order: Pick<Order, "id" | "status" | "pilotId">,
   delivery?: DeliveryAssignment,
@@ -52,7 +59,7 @@ export function readCourierTransport(order: CourierOrder, delivery?: DeliveryAss
   return assignment ? { vehicleType: assignment.vehicleType, vehicleId: assignment.vehicleId, fixture: null } : null;
 }
 
-export async function loadLatestCourierDeliveries(
+export async function loadLatestMarketplaceDeliveries(
   database: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
   orderIds: number[],
 ) {
@@ -60,7 +67,7 @@ export async function loadLatestCourierDeliveries(
   if (orderIds.length === 0) return byOrderId;
 
   const rows = await database
-    .select({ orderId: deliveries.orderId, pilotId: deliveries.pilotId, droneId: deliveries.droneId, status: deliveries.status })
+    .select(marketplaceDeliveryAssignmentColumns)
     .from(deliveries)
     .where(inArray(deliveries.orderId, orderIds))
     .orderBy(desc(deliveries.updatedAt), desc(deliveries.id));
