@@ -40,12 +40,15 @@ function CustomerDashboard({ viewerId }: { viewerId: number }) {
   const { user, loading, token, isDemo, isPhantom } = useDropiAuth();
   const isSignedInCustomer = !loading && !!token && user?.channel === "C1"
     && user.dropiRole === "customer" && user.id === viewerId && !isDemo && !isPhantom;
-  const ordersQuery = trpc.operations.myOrders.useQuery({ includeCompleted: false, viewerId });
+  const ordersQuery = trpc.operations.myOrders.useQuery(
+    { includeCompleted: false, viewerId },
+    { refetchOnMount: "always" },
+  );
   const unavailable = ordersQuery.isError || ordersQuery.isPaused;
   const showOrders = !unavailable && !ordersQuery.isPending;
   const activeOrders = ordersQuery.data?.orders ?? [];
-  const canOpenTracking = isSignedInCustomer && ordersQuery.isSuccess
-    && ordersQuery.isFetchedAfterMount && !ordersQuery.isFetching && !unavailable;
+  const checkingAssignment = !ordersQuery.isFetchedAfterMount || ordersQuery.isFetching;
+  const canOpenTracking = isSignedInCustomer && ordersQuery.isSuccess && !checkingAssignment && !unavailable;
   const { refetch } = ordersQuery;
   const onRefresh = useCallback(async () => {
     await refetch({ cancelRefetch: false });
@@ -76,9 +79,15 @@ function CustomerDashboard({ viewerId }: { viewerId: number }) {
               <Text className="text-sm font-medium text-foreground ml-2">{formatMarketplaceOrderTotal(item)}</Text>
             </View>
             <View className="flex-row items-center mt-2">
-              <DeliveryModeBadge mode={item.transportAssignment?.deliveryMode ?? null} />
-              {item.transportAssignment && (
-                <Text style={{ fontSize: 10, color: "#6B7280" }}>{item.transportAssignment.vehicleId}</Text>
+              {checkingAssignment ? (
+                <Text accessibilityLiveRegion="polite" className="text-xs text-muted">Checking vehicle assignment…</Text>
+              ) : (
+                <>
+                  <DeliveryModeBadge mode={item.transportAssignment?.deliveryMode ?? null} />
+                  {item.transportAssignment && (
+                    <Text style={{ fontSize: 10, color: "#6B7280" }}>{item.transportAssignment.vehicleId}</Text>
+                  )}
+                </>
               )}
             </View>
             {canOpenTracking && item.status === "in_execution" && (
