@@ -278,6 +278,10 @@ it("requires the offer photos and records each moderation decision together with
     // The database still considers the offer live when the application clock is ahead.
     vi.setSystemTime(new Date(listing.expiresAt.getTime() + 60_000));
     await expect(confirmation()).resolves.toEqual(storedApproval);
+    await expect(caller.publicCommunityOffers({ zone, limit: 1 }))
+      .resolves.toMatchObject({ offers: [{ id: candidate.id }], total: 1 });
+    await expect(caller.publicCommunityOffers({ zone, listingId: candidate.id }))
+      .resolves.toMatchObject({ offers: [{ id: candidate.id }], total: 1 });
   } finally {
     vi.useRealTimers();
   }
@@ -287,6 +291,8 @@ it("requires the offer photos and records each moderation decision together with
   try {
     vi.setSystemTime(new Date(pastExpiry.getTime() - 60_000));
     await expect(confirmation()).resolves.toBeNull();
+    await expect(caller.publicCommunityOffers({ zone, limit: 1 })).resolves.toEqual({ offers: [], total: 0 });
+    await expect(caller.publicCommunityOffers({ zone, listingId: candidate.id })).resolves.toEqual({ offers: [], total: 0 });
     await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({ code: "CONFLICT" });
   } finally {
     vi.useRealTimers();
