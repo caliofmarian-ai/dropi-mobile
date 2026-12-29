@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Admin → Marketplace Overview → Review P2P Community Offers**, approval and repeat approval use the database expiry cutoff after locking the offer. The recorded decision time comes from the database, and a valid retry preserves the original decision and its single audit entry. The existing Android APK uses the same moderation response. Physical acceptance remains tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
+
 In **Admin → Marketplace Overview → Review P2P Community Offers**, the existing approval recovery read checks expiry against the database clock used by the moderation queue. A recorded approval is confirmed only for the current reviewer and while the offer is approved and unexpired. The read works with the existing Android APK. Physical acceptance remains tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
 
 Marketplace order lists and details read only the fields needed for transport assignment from the current delivery leg in the order snapshot. The customer and merchant history use the same leg ordering. If the newest leg belongs to a different courier, the recorded assignment is unavailable even when an older leg matches. The existing Android APK uses the same responses. Physical acceptance remains tracked in [#425](https://github.com/caliofmarian-ai/dropi-mobile/issues/425).

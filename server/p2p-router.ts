@@ -905,10 +905,20 @@ export const p2pRouter = router({
         const [listing] = await tx.select().from(p2pCommunityListings)
           .where(eq(p2pCommunityListings.id, input.listingId)).for("update");
         if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
+        let approvalTime: Date | undefined;
+        if (input.action === "approve") {
+          // Sample the database clock once the listing lock has been acquired.
+          const [clock] = await tx.select({ epochSeconds: sql<number>`UNIX_TIMESTAMP()`.mapWith(Number) })
+            .from(p2pCommunityListings).where(eq(p2pCommunityListings.id, listing.id)).limit(1);
+          if (!clock || !Number.isSafeInteger(clock.epochSeconds)) {
+            throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "The offer expiry could not be checked. Try again." });
+          }
+          approvalTime = new Date(clock.epochSeconds * 1000);
+        }
         if (listing.status !== "pending_review") {
           const sameRecordedDecision = listing.status === status && Boolean(listing.moderatedAt)
             && listing.moderatedBy === reviewerId && listing.moderationNote === note;
-          const canConfirmDecision = status === "approved" ? listing.expiresAt > new Date() : note !== null;
+          const canConfirmDecision = approvalTime ? listing.expiresAt > approvalTime : note !== null;
           if (sameRecordedDecision && canConfirmDecision) {
             return { success: true, status };
           }
@@ -917,8 +927,8 @@ export const p2pRouter = router({
         if (input.action === "reject" && !note) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a reason before rejecting this Community Offer." });
         }
-        if (input.action === "approve") {
-          const approvalBlock = communityOfferApprovalBlock(listing);
+        if (approvalTime) {
+          const approvalBlock = communityOfferApprovalBlock(listing, approvalTime);
           if (approvalBlock) throw new TRPCError({ code: "BAD_REQUEST", message: approvalBlock });
           if (!hasValidCommunityOfferPrice(listing)) {
             throw new TRPCError({
@@ -973,7 +983,7 @@ export const p2pRouter = router({
           status,
           moderationNote: note,
           moderatedBy: reviewerId,
-          moderatedAt: new Date(),
+          moderatedAt: sql`CURRENT_TIMESTAMP`,
         }).where(and(
           eq(p2pCommunityListings.id, listing.id),
           eq(p2pCommunityListings.status, "pending_review"),

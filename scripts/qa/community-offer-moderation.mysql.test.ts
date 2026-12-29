@@ -257,13 +257,19 @@ it("requires the offer photos and records each moderation decision together with
   await db.update(p2pCommunityListings).set({ expiresAt: listing.expiresAt })
     .where(eq(p2pCommunityListings.id, candidate.id));
   const expectedApproval = { success: true, status: "approved" };
-  await expect(Promise.all([
-    caller.moderateCommunityOffer(approve),
-    caller.moderateCommunityOffer(approve),
-  ])).resolves.toEqual([expectedApproval, expectedApproval]);
+  try {
+    vi.setSystemTime(new Date(listing.expiresAt.getTime() + 60_000));
+    await expect(Promise.all([
+      caller.moderateCommunityOffer(approve),
+      caller.moderateCommunityOffer(approve),
+    ])).resolves.toEqual([expectedApproval, expectedApproval]);
+  } finally {
+    vi.useRealTimers();
+  }
   const [storedApproval] = await db.select({ approvedAt: p2pCommunityListings.moderatedAt })
     .from(p2pCommunityListings).where(eq(p2pCommunityListings.id, candidate.id));
   expect(storedApproval.approvedAt).toBeInstanceOf(Date);
+  expect(storedApproval.approvedAt!.getTime()).toBeLessThan(listing.expiresAt.getTime());
   await expect(caller.moderateCommunityOffer(approve)).resolves.toEqual(expectedApproval);
   await expect(caller.moderateCommunityOffer({ ...approve, note: "A different review note" }))
     .rejects.toMatchObject({ code: "CONFLICT" });
@@ -281,6 +287,7 @@ it("requires the offer photos and records each moderation decision together with
   try {
     vi.setSystemTime(new Date(pastExpiry.getTime() - 60_000));
     await expect(confirmation()).resolves.toBeNull();
+    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({ code: "CONFLICT" });
   } finally {
     vi.useRealTimers();
   }

@@ -149,7 +149,7 @@ test("moderation reads distinguish an unavailable queue and share the approval r
   const router = readFileSync("server/p2p-router.ts", "utf8");
   const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
   assert.match(router, /pendingCommunityOffers: adminProcedure\s*\.input[\s\S]*?\.query[\s\S]*?if \(!db\) throw new TRPCError/);
-  assert.match(router, /input\.action === "approve"[\s\S]*?communityOfferApprovalBlock\(listing\)/);
+  assert.match(router, /input\.action === "approve"[\s\S]*?UNIX_TIMESTAMP\(\)[\s\S]*?communityOfferApprovalBlock\(listing, approvalTime\)/);
   assert.match(screen, /queueUnavailable = pending\.isError \|\| pending\.isPaused/);
   assert.match(screen, /if \(!user \|\| !token \|\| !MODERATOR_ROLES\.includes\(user\.dropiRole\)\)/);
   assert.match(screen, /pendingCommunityOffers\.useQuery\(\{ viewerId \}, \{[\s\S]*?gcTime: 0,[\s\S]*?refetchOnMount: "always",[\s\S]*?abortOnUnmount: true/);
