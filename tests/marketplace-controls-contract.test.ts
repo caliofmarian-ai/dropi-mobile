@@ -39,7 +39,8 @@ test("public store and product discovery are explicitly zone scoped", () => {
 });
 
 test("public product discovery suppresses unstocked and uncontrolled listings", () => {
-  assert.match(marketplaceRouter, /inArray\(products\.category, MARKETPLACE_CATEGORY_LABELS\)/);
+  assert.match(marketplaceRouter, /publicProductCategoryWhere = matchesPublicProductCategories\(MARKETPLACE_CATEGORY_POLICIES\)/);
+  assert.match(marketplaceRouter, /category \? matchesPublicProductCategories\(\[category\]\) : publicProductCategoryWhere/);
   assert.match(marketplaceRouter, /or\(isNull\(products\.stock\), gt\(products\.stock, 0\)\)/);
   assert.match(marketplaceRouter, /JSON_CONTAINS/);
   assert.match(marketplaceRouter, /gte\(products\.price/);

@@ -32,12 +32,14 @@ import {
   MARKETPLACE_MAX_IMAGE_BYTES,
   MARKETPLACE_REVIEWABLE_PRODUCT_STATUSES,
   isMarketplaceReviewableProductStatus,
+  getMarketplaceCategoryPolicy,
   getMarketplaceDroneParcelFit,
   isStorableMarketplaceProductStock,
   isStorableMarketplaceWeight,
   normalizeMarketplaceCategory,
   normalizeMarketplaceZone,
   sameMarketplaceZone,
+  type MarketplaceCategoryPolicy,
 } from "../shared/marketplace-policy";
 import { assertVerifiedMarketplaceReview } from "./marketplace-review-policy";
 import { updateStoreTrustScore } from "./trust-engine";
@@ -106,7 +108,23 @@ const publicProductReview = {
 
 const recentProductReviewOrder = [desc(productReviews.createdAt), desc(productReviews.id)];
 
-const MARKETPLACE_CATEGORY_LABELS = MARKETPLACE_CATEGORY_POLICIES.map((policy) => policy.label);
+// The policy keys are ASCII. U+212A is the only non-ASCII character that
+// JavaScript lowercases to an ASCII letter. Guard other Unicode case mappings
+// before folding so the list, total and returned category use the same policy.
+const categoryWhitespace = "[\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+";
+const trimmedProductCategory = sql<string>`convert(replace(regexp_replace(${products.category},
+  ${`^${categoryWhitespace}|${categoryWhitespace}$`}, ''), 'K', 'K') using utf8mb4)`;
+const publicProductCategoryKey = sql<string>`case
+  when char_length(${trimmedProductCategory}) = octet_length(${trimmedProductCategory})
+  then cast(lower(${trimmedProductCategory}) as binary)
+end`;
+
+function matchesPublicProductCategories(categories: readonly MarketplaceCategoryPolicy[]) {
+  const keys = categories.flatMap(({ id, label }) => [id, label.toLowerCase()]);
+  return inArray(publicProductCategoryKey, keys);
+}
+
+const publicProductCategoryWhere = matchesPublicProductCategories(MARKETPLACE_CATEGORY_POLICIES);
 
 const commercialListingWhere = and(
   gt(products.price, "0.00"),
@@ -1055,7 +1073,7 @@ export const productRouter = router({
             eq(stores.type, "internal"),
             matchesMarketplaceZone(products.zone, zone),
             matchesMarketplaceZone(stores.zone, zone),
-            inArray(products.category, MARKETPLACE_CATEGORY_LABELS),
+            publicProductCategoryWhere,
             or(isNull(products.stock), gt(products.stock, 0)),
             commercialListingWhere,
           )).limit(1);
@@ -1064,7 +1082,7 @@ export const productRouter = router({
         const badges = await tx.select().from(deliveryBadges).where(eq(deliveryBadges.productId, input.id));
         const reviews = await tx.select(publicProductReview).from(productReviews).where(eq(productReviews.productId, input.id))
           .orderBy(...recentProductReviewOrder).limit(10);
-        return { ...product, deliveryBadges: badges, reviews };
+        return { ...product, category: normalizeMarketplaceCategory(product.category), deliveryBadges: badges, reviews };
       }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
 
@@ -1086,6 +1104,10 @@ export const productRouter = router({
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Marketplace products could not be loaded." });
 
       const zone = normalizeMarketplaceZone(input.zone);
+      const category = input.category ? getMarketplaceCategoryPolicy(input.category) : undefined;
+      if (category === null) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Category is not eligible for the controlled DROPi Marketplace." });
+      }
       const conditions: any[] = [
         eq(products.status, "approved"),
         eq(products.isActive, true),
@@ -1093,12 +1115,11 @@ export const productRouter = router({
         eq(stores.type, "internal"),
         matchesMarketplaceZone(products.zone, zone),
         matchesMarketplaceZone(stores.zone, zone),
-        inArray(products.category, MARKETPLACE_CATEGORY_LABELS),
+        category ? matchesPublicProductCategories([category]) : publicProductCategoryWhere,
         or(isNull(products.stock), gt(products.stock, 0)),
         commercialListingWhere,
       ];
       if (input.storeId) conditions.push(eq(products.storeId, input.storeId));
-      if (input.category) conditions.push(eq(products.category, normalizeMarketplaceCategory(input.category)));
       if (input.search) conditions.push(productNameIncludes(input.search));
       if (input.minPrice !== undefined) conditions.push(gte(products.price, input.minPrice.toFixed(2)));
       if (input.maxPrice !== undefined) conditions.push(lte(products.price, input.maxPrice.toFixed(2)));
@@ -1116,7 +1137,10 @@ export const productRouter = router({
           .innerJoin(stores, eq(products.storeId, stores.id))
           .where(where);
 
-        return { products: listings, total: countResult?.count || 0 };
+        return {
+          products: listings.map((product) => ({ ...product, category: normalizeMarketplaceCategory(product.category) })),
+          total: countResult?.count || 0,
+        };
       }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
 

@@ -51,11 +51,11 @@ it("distinguishes a failed product catalogue read from a confirmed empty result"
 });
 
 it.each([
-  { scope: { category: "Electronics" }, column: "category", value: "Electronics" },
-  { scope: { storeId: 37 }, column: "storeId", value: 37 },
-])("preserves the $column scope and total beyond the first product page", async ({ scope, column, value }) => {
+  { scope: { category: "Electronics" }, filter: "cast(lower(convert(replace(regexp_replace(`products`.`category`", value: "electronics" },
+  { scope: { storeId: 37 }, filter: "`products`.`storeId` = ?", value: 37 },
+])("preserves scope $scope and total beyond the first product page", async ({ scope, filter, value }) => {
   const zone = "Synthetic catalogue zone";
-  const lastProduct = { id: 501 };
+  const lastProduct = { id: 501, category: " ELECTRONICS\t" };
   const page = {
     from: () => page,
     innerJoin: () => page,
@@ -74,7 +74,7 @@ it.each([
   getDb.mockResolvedValueOnce({ transaction });
 
   await expect(products.listActive({ ...scope, zone, limit: 50, offset: 50 })).resolves.toEqual({
-    products: [lastProduct], total: 51,
+    products: [{ ...lastProduct, category: "Electronics" }], total: 51,
   });
   expect(page.limit.mock.calls).toEqual([[50]]);
   expect(page.offset.mock.calls).toEqual([[50]]);
@@ -85,7 +85,7 @@ it.each([
   const pageFilter = dialect.sqlToQuery(page.where.mock.calls[0][0]);
   const countFilter = dialect.sqlToQuery(count.where.mock.calls[0][0]);
   expect(countFilter).toEqual(pageFilter);
-  expect(pageFilter.sql).toContain("`products`.`" + column + "` = ?");
+  expect(pageFilter.sql).toContain(filter);
   expect(pageFilter.sql).toContain("cast(lower(trim(regexp_replace(`products`.`zone`, ?, ' '))) as binary) = cast(lower(?) as binary)");
   expect(pageFilter.sql).toContain("cast(lower(trim(regexp_replace(`stores`.`zone`, ?, ' '))) as binary) = cast(lower(?) as binary)");
   expect(pageFilter.params).toContain(value);

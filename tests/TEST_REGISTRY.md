@@ -265,6 +265,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 - The Android screen contract verifies that a successful page response with an offset at or beyond its total replaces the page controls with **Back to first product page**. The first page and unavailable reads retain their own empty and retry states.
 - On a compatible physical Android build, open page two of an authorized synthetic category or store. Reduce the eligible listings to one page and refresh. Use the return action and verify the same category or store opens at page one. Repeat for zero eligible listings and a failing catalogue request.
 
+## M1 — Resolve public Marketplace categories consistently (#71)
+
+- Isolated HTTP/MySQL verifies that an approved product with a padded historical category ID appears under the current category label. List results, filtered page totals and product detail agree. A diacritic lookalike and a label with different internal spacing stay out of public discovery. The saved category is unchanged.
+- On the existing standalone Android APK, open the authorized synthetic catalogue in **Shop → Marketplace**, select the category and open the product. Check the same listing in **View store**. Record physical Android acceptance separately.
+
 ## M1 — Keep B2B order pages and counts consistent (#103)
 
 - In isolated HTTP/MySQL, read two same-second orders across consecutive pages. Verify the newest ID first. When a status change commits before the total is read, the first response retains the page’s count. On the next refresh only the order still matching the filter remains, and a request beyond the last page retains its total.
