@@ -275,6 +275,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 - Isolated HTTP/MySQL verifies a mixed-case stored currency appears as the standard code in public results and product detail. The returned price and code produce the same currency on the generated order line. The seller’s price and currency record are preserved and a changed price, changed currency, and mixed-currency cart retain their existing handling.
 - On the existing standalone APK, open an authorized test listing from **Shop → Marketplace** and use **Cart → Refresh prices and stock**. Record physical acceptance separately.
 
+## M1 — Keep Community Offer categories consistent with their photos (#364)
+
+- Isolated MySQL verifies the first page, total, offer detail and HTTP photo for an approved offer with a padded historical category ID. Unknown, accented and Unicode case lookalikes stay outside public discovery and photo access. Keep the existing expiry, price and attachment checks.
+- On the existing standalone APK, use an authorized test offer in **Shop → Marketplace → Community offers → View offer details**. Check the category and photo together, and record physical acceptance separately.
+
 ## M1 — Keep B2B order pages and counts consistent (#103)
 
 - In isolated HTTP/MySQL, read two same-second orders across consecutive pages. Verify the newest ID first. When a status change commits before the total is read, the first response retains the page’s count. On the next refresh only the order still matching the filter remains, and a request beyond the last page retains its total.

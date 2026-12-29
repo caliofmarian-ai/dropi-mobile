@@ -96,13 +96,14 @@ describe("Public Community Offer discovery availability", () => {
       expect(sql).toContain("`status` = ?");
       expect(sql).toContain("cast(lower(trim(regexp_replace(`p2pCommunityListings`.`zone`, ?, ' '))) as binary) = cast(lower(?) as binary)");
       expect(sql).toContain("`expiresAt` > ?");
-      expect(sql).toContain("cast(lower(trim(`p2pCommunityListings`.`category`)) as binary) in");
+      expect(sql).toContain("cast(lower(convert(replace(regexp_replace(`p2pCommunityListings`.`category`");
       expect(sql).toContain("`offerType` <> ?");
       expect(sql).toContain("`fixedPrice` > ?");
       expect(sql).toContain("cast(upper(trim(`p2pCommunityListings`.`currency`)) as binary) in");
       expect(sql).toContain("`id` = ?");
       expect(params).toEqual([
         "approved", expect.any(String), "QA zone", "2026-12-22 00:00:00.000",
+        expect.any(String), expect.any(String), expect.any(String),
         ...MARKETPLACE_CATEGORY_POLICIES.flatMap(({ id, label }) => [id, label.toLowerCase()]),
         "fixed_price", "0.00", "PHP", "EUR", "USD", "RON", 37,
       ]);
