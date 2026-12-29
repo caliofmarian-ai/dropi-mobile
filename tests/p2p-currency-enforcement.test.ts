@@ -3,6 +3,7 @@ import { p2pCommunityListings } from "../drizzle/p2p-schema";
 import { users } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
+import { MARKETPLACE_LISTING_POLICY_VERSION } from "../shared/marketplace-policy";
 
 const db = vi.hoisted(() => ({ getDb: vi.fn(), createAuditLog: vi.fn() }));
 vi.mock("../server/db", () => db);
@@ -77,6 +78,7 @@ describe("Community Offer currency at submission", () => {
     await expect(customer().createCommunityOffer({ ...input, currency: "PHP" })).resolves.toEqual({
       listingId: 7,
       status: "pending_review",
+      policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
       savedPrice: { amount: "125.50", currency: "PHP" },
     });
     expect(listingValues).toHaveBeenCalledWith(expect.objectContaining({ fixedPrice: "125.50", currency: "PHP" }));
@@ -87,6 +89,7 @@ describe("Community Offer currency at submission", () => {
     await expect(customer().createCommunityOffer({ ...input, offerType: "donation", fixedPrice: undefined })).resolves.toEqual({
       listingId: 7,
       status: "pending_review",
+      policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
     });
     expect(listingValues).toHaveBeenCalledWith(expect.objectContaining({ fixedPrice: null }));
   });

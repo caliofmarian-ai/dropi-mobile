@@ -837,6 +837,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           storageInstructions: storageInstructions.trim(),
           useByDate: itemCondition === "prepared" ? useByDate.trim() : undefined,
         } : undefined,
+        policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
         attestation: {
           rulesAccepted: true,
           truthfulListing: true,
