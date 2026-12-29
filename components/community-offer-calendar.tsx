@@ -15,6 +15,7 @@ const weekdays = Array.from({ length: 7 }, (_, index) =>
 type Props = {
   now: Date;
   selectedExpiry: Date | null;
+  locked: boolean;
   onSelect: (expiry: Date) => void;
 };
 
@@ -22,7 +23,7 @@ function firstOfMonth(date: Date, offset = 0) {
   return new Date(date.getFullYear(), date.getMonth() + offset, 1, 12);
 }
 
-export function CommunityOfferCalendar({ now, selectedExpiry, onSelect }: Props) {
+export function CommunityOfferCalendar({ now, selectedExpiry, locked, onSelect }: Props) {
   const colors = useColors();
   const [month, setMonth] = useState(() => firstOfMonth(
     isSelectableCommunityOfferExpiry(selectedExpiry, now) ? selectedExpiry : now,
@@ -32,6 +33,8 @@ export function CommunityOfferCalendar({ now, selectedExpiry, onSelect }: Props)
   const visibleMonth = month < currentMonth ? currentMonth : month;
   const canGoBack = visibleMonth > currentMonth;
   const canGoForward = visibleMonth < lastMonth;
+  const previousDisabled = locked || !canGoBack;
+  const nextDisabled = locked || !canGoForward;
 
   return (
     <View style={[styles.calendar, { backgroundColor: colors.background }]}>
@@ -39,10 +42,10 @@ export function CommunityOfferCalendar({ now, selectedExpiry, onSelect }: Props)
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Previous month"
-          accessibilityState={{ disabled: !canGoBack }}
-          disabled={!canGoBack}
+          accessibilityState={{ disabled: previousDisabled }}
+          disabled={previousDisabled}
           onPress={() => setMonth(firstOfMonth(visibleMonth, -1))}
-          style={[styles.arrow, !canGoBack && styles.disabled]}
+          style={[styles.arrow, previousDisabled && styles.disabled]}
         >
           <Text style={{ color: colors.primary, fontSize: 24 }}>‹</Text>
         </TouchableOpacity>
@@ -52,10 +55,10 @@ export function CommunityOfferCalendar({ now, selectedExpiry, onSelect }: Props)
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Next month"
-          accessibilityState={{ disabled: !canGoForward }}
-          disabled={!canGoForward}
+          accessibilityState={{ disabled: nextDisabled }}
+          disabled={nextDisabled}
           onPress={() => setMonth(firstOfMonth(visibleMonth, 1))}
-          style={[styles.arrow, !canGoForward && styles.disabled]}
+          style={[styles.arrow, nextDisabled && styles.disabled]}
         >
           <Text style={{ color: colors.primary, fontSize: 24 }}>›</Text>
         </TouchableOpacity>
@@ -63,8 +66,10 @@ export function CommunityOfferCalendar({ now, selectedExpiry, onSelect }: Props)
       {canGoBack && (
         <TouchableOpacity
           accessibilityRole="button"
+          accessibilityState={{ disabled: locked }}
+          disabled={locked}
           onPress={() => setMonth(currentMonth)}
-          style={styles.currentMonth}
+          style={[styles.currentMonth, locked && styles.disabled]}
         >
           <Text style={{ color: colors.primary, fontWeight: "600" }}>Go to current month</Text>
         </TouchableOpacity>
@@ -80,8 +85,9 @@ export function CommunityOfferCalendar({ now, selectedExpiry, onSelect }: Props)
             if (!day) return <View key={column} style={styles.column} />;
 
             const expiry = communityOfferExpiryOn(day);
-            const disabled = !isSelectableCommunityOfferExpiry(expiry, now);
-            const selected = !disabled && selectedExpiry?.toDateString() === day.toDateString();
+            const selectable = isSelectableCommunityOfferExpiry(expiry, now);
+            const disabled = locked || !selectable;
+            const selected = selectable && selectedExpiry?.toDateString() === day.toDateString();
             return (
               <TouchableOpacity
                 key={column}
@@ -91,7 +97,7 @@ export function CommunityOfferCalendar({ now, selectedExpiry, onSelect }: Props)
                 accessibilityState={{ disabled, selected }}
                 disabled={disabled}
                 onPress={() => {
-                  if (isSelectableCommunityOfferExpiry(expiry, new Date())) onSelect(expiry);
+                  if (!locked && isSelectableCommunityOfferExpiry(expiry, new Date())) onSelect(expiry);
                 }}
                 style={[
                   styles.column,

@@ -76,16 +76,30 @@ test("the form uses the calendar and rechecks the selected instant after prepari
   const calendar = readFileSync("components/community-offer-calendar.tsx", "utf8");
   assert.match(form, /<CommunityOfferCalendar\b/);
   assert.doesNotMatch(form, /<TextInput[^>]*value=\{expiryDate\}/);
-  assert.match(calendar, /const disabled = !isSelectableCommunityOfferExpiry\(expiry, now\)/);
-  assert.match(calendar, /if \(isSelectableCommunityOfferExpiry\(expiry, new Date\(\)\)\) onSelect\(expiry\)/);
+  assert.match(calendar, /const selectable = isSelectableCommunityOfferExpiry\(expiry, now\)/);
+  assert.match(calendar, /if \(!locked && isSelectableCommunityOfferExpiry\(expiry, new Date\(\)\)\) onSelect\(expiry\)/);
   assert.match(calendar, /const canGoForward = visibleMonth < lastMonth/);
-  assert.match(calendar, /accessibilityLabel="Next month"[\s\S]*?accessibilityState=\{\{ disabled: !canGoForward \}\}[\s\S]*?disabled=\{!canGoForward\}/);
+  assert.match(calendar, /accessibilityLabel="Next month"[\s\S]*?accessibilityState=\{\{ disabled: nextDisabled \}\}[\s\S]*?disabled=\{nextDisabled\}/);
   assert.match(calendar, /disabled=\{disabled\}/);
   assert.match(calendar, /aria-pressed=\{selected\}/);
   assert.match(form, /aria-expanded=\{showExpiryCalendar\}/);
   assert.match(form, /expiryLabel = expiryDate \? formatCommunityOfferExpiry\(expiryDate\) : null/);
   assert.match(form, /accessibilityLabel=\{expiryLabel \? `Offer expiry, \$\{expiryLabel\}/);
   assert.match(form, /await imageToBase64\(image\)[\s\S]*?!isFutureCommunityOfferExpiry\(expiresAt, new Date\(\)\)[\s\S]*?await createOffer\.mutateAsync\(/);
+});
+
+test("checking a saved submission disables the open calendar and preserves selection", () => {
+  const form = readFileSync("app/p2p.tsx", "utf8");
+  const calendar = readFileSync("components/community-offer-calendar.tsx", "utf8");
+  assert.match(form, /offerDraftLocked = isSubmittingOffer \|\| isCheckingOfferSubmission/);
+  assert.match(form, /showExpiryCalendar && isCheckingOfferSubmission[\s\S]*?accessibilityLiveRegion="polite"[\s\S]*?Expiry editing is paused while checking the previous submission\./);
+  assert.match(form, /<CommunityOfferCalendar\s+now=\{expiryClock\}\s+selectedExpiry=\{expiryDate\}\s+locked=\{offerDraftLocked\}/);
+  assert.match(calendar, /const previousDisabled = locked \|\| !canGoBack/);
+  assert.match(calendar, /const nextDisabled = locked \|\| !canGoForward/);
+  assert.match(calendar, /accessibilityLabel="Previous month"\s+accessibilityState=\{\{ disabled: previousDisabled \}\}\s+disabled=\{previousDisabled\}/);
+  assert.match(calendar, /accessibilityState=\{\{ disabled: locked \}\}\s+disabled=\{locked\}\s+onPress=\{\(\) => setMonth\(currentMonth\)\}/);
+  assert.match(calendar, /const disabled = locked \|\| !selectable;\s*const selected = selectable && selectedExpiry\?\.toDateString\(\) === day\.toDateString\(\)/);
+  assert.match(calendar, /accessibilityState=\{\{ disabled, selected \}\}\s+disabled=\{disabled\}/);
 });
 
 test("the expiry calendar returns to the current month without selecting an expiry", () => {

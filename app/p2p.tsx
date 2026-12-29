@@ -1563,10 +1563,16 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
           <Text style={{ color: expiryDate && !hasFutureExpiry ? colors.error : colors.muted, fontSize: 11, marginTop: 4 }}>
             {expiryDate && !hasFutureExpiry ? "This date has expired. Choose a new one." : "The offer expires at the end of the selected day in your local time."}
           </Text>
+          {showExpiryCalendar && isCheckingOfferSubmission && (
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, marginTop: 4 }}>
+              Expiry editing is paused while checking the previous submission.
+            </Text>
+          )}
           {showExpiryCalendar && (
             <CommunityOfferCalendar
               now={expiryClock}
               selectedExpiry={expiryDate}
+              locked={offerDraftLocked}
               onSelect={(expiry) => {
                 if (offerSubmission.current) return;
                 setExpiryDate(expiry);
