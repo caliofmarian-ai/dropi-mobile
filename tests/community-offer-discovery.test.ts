@@ -55,7 +55,7 @@ describe("Public Community Offer discovery availability", () => {
   it("returns only canonical, unique and bounded photo paths in public offer metadata", async () => {
     const valid = [1, 2, 3, 4].map((id) => `/api/p2p-media/00000000-0000-0000-0000-00000000000${id}`);
     const localPathWithQuery = `${valid[1]}?legacy=private`;
-    const imageUrls = ["https://example.test/legacy-photo", valid[0], valid[0], localPathWithQuery, ...valid.slice(1)];
+    const imageUrls = ["https://example.test/legacy-photo", valid[0], valid[0].toUpperCase(), localPathWithQuery, ...valid.slice(1)];
     const offersQuery = {
       from: () => offersQuery,
       where: () => offersQuery,

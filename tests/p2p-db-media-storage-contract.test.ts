@@ -158,7 +158,9 @@ test("public offer details use only bounded and distinct DROPi photo URLs", () =
   assert.deepEqual(publicCommunityOfferPhotoUris([
     `https://outside.example.invalid${paths[0]}`, `//dropi.example.invalid${paths[0]}`,
     null, "file:///tmp/test-photo.jpg", `${base}${paths[0]}?private=1`,
-    paths[0], base + paths[0], base + paths[1], paths[2], paths[3],
+    paths[0], base + paths[0], base + paths[0].toUpperCase(), base + paths[1], paths[2], paths[3],
   ], base + "/"), paths.slice(0, 3).map(path => base + path));
+  assert.deepEqual(publicCommunityOfferPhotoUris([paths[0].toUpperCase(), paths[0], paths[1]], base),
+    [base + paths[0].toUpperCase(), base + paths[1]]);
   assert.deepEqual(publicCommunityOfferPhotoUris(null, base), []);
 });

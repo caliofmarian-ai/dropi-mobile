@@ -136,7 +136,11 @@ it("requires the offer photos and records each moderation decision together with
 
   const candidatePhotoPath = p2pMediaPath(photoId);
   try {
-    for (const imageUrls of [["https://legacy.example/item.jpg", candidatePhotoPath], [candidatePhotoPath, candidatePhotoPath]]) {
+    for (const imageUrls of [
+      ["https://legacy.example/item.jpg", candidatePhotoPath],
+      [candidatePhotoPath, candidatePhotoPath],
+      [candidatePhotoPath, candidatePhotoPath.toUpperCase()],
+    ]) {
       await db.update(p2pCommunityListings).set({ imageUrls }).where(eq(p2pCommunityListings.id, candidate.id));
       await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
         code: "BAD_REQUEST",
@@ -329,7 +333,7 @@ it("requires the offer photos and records each moderation decision together with
   expect(result.offers[0]).toMatchObject({ offerType: "fixed_price", fixedPrice: "12.35", currency: "EUR" });
   const photoPath = p2pMediaPath(photoId);
   expect(result.offers[0].imageUrls).toEqual([photoPath]);
-  const legacyUrls = ["https://example.test/legacy-photo", photoPath, photoPath, `${photoPath}?legacy=private`];
+  const legacyUrls = ["https://example.test/legacy-photo", photoPath, photoPath.toUpperCase(), `${photoPath}?legacy=private`];
   await db.update(p2pCommunityListings).set({ imageUrls: legacyUrls }).where(eq(p2pCommunityListings.id, candidate.id));
   expect(await caller.publicCommunityOffers({ zone, limit: 1 })).toEqual(result);
   expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual(result);

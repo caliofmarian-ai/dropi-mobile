@@ -159,6 +159,7 @@ describe("Community Offer moderation consistency", () => {
     { imageUrls: ["https://legacy.example/item.jpg"] },
     { imageUrls: ["https://legacy.example/item.jpg", photoPath] },
     { imageUrls: [photoPath, photoPath] },
+    { imageUrls: [photoPath, photoPath.toUpperCase()] },
   ])("blocks approval of a gallery with unsupported or duplicate photos (%j)", async ({ imageUrls }) => {
     const where = mockListingStore({ ...listing, imageUrls }, 1);
     await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" })).rejects.toMatchObject({
