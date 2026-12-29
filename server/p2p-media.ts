@@ -1,5 +1,5 @@
 import type { Express, Request, Response } from "express";
-import { eq } from "drizzle-orm";
+import { eq, gt, sql } from "drizzle-orm";
 import { renderMarketplacePhoto as renderCommunityOfferPhoto } from "./marketplace-photo";
 import { p2pCommunityListings, p2pListingMedia } from "../drizzle/p2p-schema";
 import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
@@ -69,7 +69,7 @@ export function registerP2pMediaRoutes(app: Express): void {
           offerType: p2pCommunityListings.offerType,
           fixedPrice: p2pCommunityListings.fixedPrice,
           currency: p2pCommunityListings.currency,
-          expiresAt: p2pCommunityListings.expiresAt,
+          unexpired: gt(p2pCommunityListings.expiresAt, sql`CURRENT_TIMESTAMP`).mapWith(Number),
         })
         .from(p2pListingMedia)
         .innerJoin(p2pCommunityListings, eq(p2pListingMedia.listingId, p2pCommunityListings.id))
@@ -82,7 +82,7 @@ export function registerP2pMediaRoutes(app: Express): void {
       }
 
       const publicReadable = row.listingStatus === "approved" && row.categoryEligible === 1 &&
-        new Date(row.expiresAt).getTime() > Date.now() &&
+        row.unexpired === 1 &&
         hasValidCommunityOfferPrice(row) &&
         publicCommunityOfferPhotoUris(row.imageUrls, "").some(
           (path) => path.toLowerCase() === p2pMediaPath(row.mediaUid).toLowerCase(),

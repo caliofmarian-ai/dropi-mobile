@@ -20,7 +20,6 @@ const server = createServer(app);
 let url: string;
 const seller = { id: 11, role: "user", channel: "C1", dropiRole: "customer", isActive: true };
 const moderator = { id: 12, role: "user", channel: "ADMIN", dropiRole: "system_administrator", isActive: true };
-const expiresAt = new Date("2100-01-01");
 const mediaUid = "cf5ec51d-9e2f-4199-93c0-7deabdf5dedb";
 const metadataMarker = "Synthetic device owner";
 
@@ -41,7 +40,7 @@ afterAll(async () => {
 function storedPhoto(buffer: Buffer, changes: {
   listingStatus?: string;
   categoryEligible?: number | null;
-  expiresAt?: Date;
+  unexpired?: number;
   byteLength?: number;
   listingOwnerId?: number;
   imageUrls?: string[];
@@ -52,7 +51,7 @@ function storedPhoto(buffer: Buffer, changes: {
   const row = {
     mediaUid, byteLength: buffer.length, dataBase64: buffer.toString("base64"),
     listingStatus: "approved", categoryEligible: 1, ownerId: 11, listingOwnerId: 11,
-    imageUrls: [`/api/p2p-media/${mediaUid}`], expiresAt,
+    imageUrls: [`/api/p2p-media/${mediaUid}`], unexpired: 1,
     offerType: "donation", fixedPrice: null, currency: "RON", ...changes,
   };
   getDb.mockResolvedValue({
@@ -112,7 +111,7 @@ it("keeps pending and expired photos restricted and returns a usable PNG preview
     const delivered = Buffer.from(await response.arrayBuffer());
     expect(await sharp(delivered).metadata()).toMatchObject({ format: "webp", hasAlpha: true });
   }
-  storedPhoto(source, { expiresAt: new Date("2000-01-01") });
+  storedPhoto(source, { unexpired: 0 });
   expect((await fetch(url)).status).toBe(401);
 });
 
@@ -147,7 +146,7 @@ it("rechecks a previously public photo when its offer closes or expires", async 
   expect(etag).toBeTruthy();
   await published.arrayBuffer();
 
-  for (const change of [{ listingStatus: "closed" }, { expiresAt: new Date("2000-01-01") }]) {
+  for (const change of [{ listingStatus: "closed" }, { unexpired: 0 }]) {
     storedPhoto(source, change);
     const signedOut = await fetch(url, { headers: { "If-None-Match": etag! } });
     expect(signedOut.status).toBe(401);

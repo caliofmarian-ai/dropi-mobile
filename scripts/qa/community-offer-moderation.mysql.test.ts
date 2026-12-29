@@ -332,6 +332,28 @@ it("requires the offer photos and records each moderation decision together with
     expect(published.headers.get("content-type")).toBe("image/webp");
     await published.arrayBuffer();
 
+    // Use the same database expiry boundary as the list even when the app clock differs.
+    try {
+      vi.setSystemTime(new Date(listing.expiresAt.getTime() + 60_000));
+      const stillPublic = await fetch(url);
+      expect(stillPublic.status).toBe(200);
+      await stillPublic.arrayBuffer();
+    } finally {
+      vi.useRealTimers();
+    }
+    await db.update(p2pCommunityListings).set({ expiresAt: pastExpiry }).where(eq(p2pCommunityListings.id, candidate.id));
+    try {
+      vi.setSystemTime(new Date(pastExpiry.getTime() - 60_000));
+      const expiredPhoto = await fetch(url, { headers: { "If-None-Match": published.headers.get("etag")! } });
+      expect(expiredPhoto.status).toBe(401);
+      expect(expiredPhoto.headers.get("cache-control")).toBe("private, no-store");
+      expect(await expiredPhoto.text()).toBe("");
+    } finally {
+      vi.useRealTimers();
+      await db.update(p2pCommunityListings).set({ expiresAt: listing.expiresAt })
+        .where(eq(p2pCommunityListings.id, candidate.id));
+    }
+
     for (const pricing of [
       { fixedPrice: null, currency: "EUR" },
       { fixedPrice: "0.00", currency: "EUR" },

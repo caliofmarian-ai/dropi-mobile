@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+Public photos in **Marketplace → Community offers** now use the database expiry clock used by the offer list. After expiry, the existing owner and moderator preview rules apply. Public image requests continue to recheck the listing without caching. The standalone APK uses the same photo route. Physical acceptance remains tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
+
 In **Marketplace → Community offers**, the list, total and offer details use the same database expiry cutoff as moderation. The page and its food disclosure use the same sampled instant. A read after expiry omits the offer and excludes it from the total even if the application clock is behind. The existing Android APK uses this response. Physical acceptance remains tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
 
 In **Shop → P2P → My private parcels → View private addresses**, the database returns recorded coordinates only when a personal session requests them and its current account is a non-agent Marketplace customer. A legacy read, a read without coordinates or a phantom session still receives its permitted address history with the GPS fields empty. The standalone APK uses the same response. Physical acceptance remains tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
