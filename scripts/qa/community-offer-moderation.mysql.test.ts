@@ -403,7 +403,7 @@ it("keeps offer ordering stable and places expired moderation entries last", asy
   };
   const sellerCaller = await callerFor(seller.id);
   const reviewerCaller = await callerFor(reviewer.id);
-  const sameSecond = new Date();
+  const sameSecond = new Date(Math.floor(Date.now() / 1000) * 1000);
   const earlier = new Date(sameSecond.getTime() - 1000);
   const offer = {
     title: "Synthetic item for ordering",
@@ -417,7 +417,7 @@ it("keeps offer ordering stable and places expired moderation entries last", asy
 
   const [first, second, oldest, firstPending, secondPending, oldestPending, expiredPending] =
     await db.insert(p2pCommunityListings).values([
-      { ...offer, status: "approved" },
+      { ...offer, status: "approved", moderatedAt: earlier, moderatedBy: reviewer.id, moderationNote: "Internal QA note" },
       { ...offer, status: "approved" },
       { ...offer, status: "approved", createdAt: earlier },
       { ...offer, status: "pending_review" },
@@ -436,6 +436,16 @@ it("keeps offer ordering stable and places expired moderation entries last", asy
   expect(history.map(({ id }) => id)).toEqual([
     secondPending.id, firstPending.id, second.id, first.id, expiredPending.id, oldestPending.id, oldest.id,
   ]);
+  const decidedOffer = history.find(({ id }) => id === first.id);
+  expect(decidedOffer).toMatchObject({ status: "approved", moderatedAt: earlier });
+  expect(decidedOffer).not.toHaveProperty("moderationNote");
+  expect(decidedOffer).not.toHaveProperty("moderatedBy");
+  expect(await sellerCaller.myCommunityOffers()).toEqual(history);
+  const [storedDecision] = await db.select({
+    note: p2pCommunityListings.moderationNote,
+    reviewer: p2pCommunityListings.moderatedBy,
+  }).from(p2pCommunityListings).where(eq(p2pCommunityListings.id, first.id));
+  expect(storedDecision).toEqual({ note: "Internal QA note", reviewer: reviewer.id });
   const readQueue = async () => (await reviewerCaller.pendingCommunityOffers({ viewerId: reviewer.id }))
     .filter(({ ownerId }) => ownerId === seller.id).map(({ id }) => id);
   const pendingOrder = [oldestPending.id, firstPending.id, secondPending.id, expiredPending.id];
