@@ -280,6 +280,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 - Isolated MySQL verifies the first page, total, offer detail and HTTP photo for an approved offer with a padded historical category ID. Unknown, accented and Unicode case lookalikes stay outside public discovery and photo access. Keep the existing expiry, price and attachment checks.
 - On the existing standalone APK, use an authorized test offer in **Shop → Marketplace → Community offers → View offer details**. Check the category and photo together, and record physical acceptance separately.
 
+## M1 — Keep Community Offer type consistent with the recorded price (#362, #364)
+
+- Isolated MySQL verifies the moderation correction for a donation or free transfer with a stored amount. Neither becomes approved or records an approval audit. For an older approved record with that inconsistency, public lists, counts, detail and HTTP photo omit the offer. Confirm that both free offer types remain available without a stored price and that fixed-price validation still applies.
+- On the existing standalone APK, verify the moderator message with an authorized synthetic fixture and check valid free offers under **Shop → Marketplace → Community offers**. Record physical acceptance separately.
+
 ## M1 — Keep B2B order pages and counts consistent (#103)
 
 - In isolated HTTP/MySQL, read two same-second orders across consecutive pages. Verify the newest ID first. When a status change commits before the total is read, the first response retains the page’s count. On the next refresh only the order still matching the filter remains, and a request beyond the last page retains its total.

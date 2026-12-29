@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { p2pCommunityListings } from "../drizzle/p2p-schema";
 import { matchesMarketplaceCategories } from "./marketplace-category-sql";
@@ -20,13 +21,27 @@ export const communityOfferCategoryEligible = matchesMarketplaceCategories(p2pCo
 
 export type P2pOfferType = "donation" | "free_transfer" | "fixed_price";
 
+const noPriceOfferTypes = ["donation", "free_transfer"] as const;
+const { offerType, fixedPrice, currency } = p2pCommunityListings;
+
+// DECIMAL(10, 2) already enforces precision. Filter before counting or paging.
+export const communityOfferPriceEligible = or(
+  and(inArray(offerType, [...noPriceOfferTypes]), isNull(fixedPrice)),
+  and(
+    eq(offerType, "fixed_price"),
+    gt(fixedPrice, "0.00"),
+    inArray(sql`cast(upper(trim(${currency})) as binary)`, COMMUNITY_OFFER_CURRENCIES.map(({ code }) => code)),
+  ),
+);
+
 export function hasValidCommunityOfferPrice(offer: {
   offerType: P2pOfferType;
   fixedPrice: string | null;
   currency: string;
 }): boolean {
-  return offer.offerType !== "fixed_price"
-    || (parseFixedPrice(offer.fixedPrice ?? "") !== undefined && readFiatCurrency(offer.currency) !== null);
+  return offer.offerType === "fixed_price"
+    ? parseFixedPrice(offer.fixedPrice ?? "") !== undefined && readFiatCurrency(offer.currency) !== null
+    : noPriceOfferTypes.some((type) => type === offer.offerType) && offer.fixedPrice === null;
 }
 
 export function assertP2pActor(actor: {

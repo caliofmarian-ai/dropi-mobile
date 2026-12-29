@@ -126,12 +126,20 @@ it("requires the offer photos and records each moderation decision together with
       message: expect.stringContaining("valid fixed price or supported currency"),
     });
   }
+  for (const offerType of ["donation", "free_transfer"] as const) {
+    await db.update(p2pCommunityListings).set({ offerType, fixedPrice: "12.35", currency: "EUR" })
+      .where(candidateFilter);
+    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("cannot carry a sale price"),
+    });
+  }
   expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
     expect.objectContaining({ id: candidate.id, status: "pending_review", moderatedAt: null }),
   );
   expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
   expect(await readDecisionAudits()).toHaveLength(0);
-  await db.update(p2pCommunityListings).set({ fixedPrice: "12.35", currency: "EUR" })
+  await db.update(p2pCommunityListings).set({ offerType: "fixed_price", fixedPrice: "12.35", currency: "EUR" })
     .where(eq(p2pCommunityListings.id, candidate.id));
 
   const candidatePhotoPath = p2pMediaPath(photoId);
@@ -389,7 +397,24 @@ it("requires the offer photos and records each moderation decision together with
       await expect(fetch(url)).resolves.toMatchObject({ status: 401 });
     }
 
-    await db.update(p2pCommunityListings).set({ fixedPrice: "12.35", currency: "EUR" })
+    for (const offerType of ["donation", "free_transfer"] as const) {
+      await db.update(p2pCommunityListings).set({ offerType, fixedPrice: "12.35", currency: "EUR" })
+        .where(candidateFilter);
+      await expect(caller.publicCommunityOffers({ zone, limit: 1 })).resolves.toEqual({ offers: [], total: 0 });
+      await expect(caller.publicCommunityOffers({ zone, listingId: candidate.id })).resolves.toEqual({ offers: [], total: 0 });
+      const inconsistent = await fetch(url);
+      expect(inconsistent.status).toBe(401);
+      await inconsistent.arrayBuffer();
+      await db.update(p2pCommunityListings).set({ fixedPrice: null, currency: "" }).where(candidateFilter);
+      const validFreeOffer = { offers: [{ id: candidate.id, offerType, fixedPrice: null }], total: 1 };
+      await expect(caller.publicCommunityOffers({ zone, limit: 1 })).resolves.toMatchObject(validFreeOffer);
+      await expect(caller.publicCommunityOffers({ zone, listingId: candidate.id })).resolves.toMatchObject(validFreeOffer);
+      const freePhoto = await fetch(url);
+      expect(freePhoto.status).toBe(200);
+      await freePhoto.arrayBuffer();
+    }
+
+    await db.update(p2pCommunityListings).set({ offerType: "fixed_price", fixedPrice: "12.35", currency: "EUR" })
       .where(eq(p2pCommunityListings.id, candidate.id));
     for (const category of [null, "", "Unclassified legacy value", "Óther", "Clothİng & Fashion"]) {
       await db.update(p2pCommunityListings).set({ category }).where(eq(p2pCommunityListings.id, candidate.id));
