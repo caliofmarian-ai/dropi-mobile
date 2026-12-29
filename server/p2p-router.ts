@@ -141,12 +141,17 @@ const communityOfferSubmissionInput = z.object({
   itemCondition: z.enum(["new", "used", "prepared", "other"]),
   images: z.array(listingImageSchema).min(1).max(MARKETPLACE_MAX_LISTING_IMAGES),
   foodSafety: foodSafetySchema.optional(),
+  policyVersion: z.string().min(1).max(80).optional(),
   attestation: listingAttestationSchema,
 });
+
+// Released clients that omit the version displayed this exact policy.
+const legacyCommunityOfferPolicyVersion = "marketplace-listing-v1-2026-09-05";
 
 type CommunityOfferConfirmation = {
   listingId: number;
   status: typeof p2pCommunityListings.$inferSelect["status"];
+  policyVersion: string | null;
   savedPrice?: { amount: string; currency: string };
   recovered?: true;
 };
@@ -200,6 +205,7 @@ async function findCommunityOfferSubmission(
       status: p2pCommunityListings.status,
       amount: p2pCommunityListings.fixedPrice,
       currency: p2pCommunityListings.currency,
+      policyVersion: p2pCommunityListings.policyVersion,
     },
   }).from(users).leftJoin(auditLogs, and(
     eq(auditLogs.userId, users.id),
@@ -215,8 +221,8 @@ async function findCommunityOfferSubmission(
     throw new TRPCError({ code: "FORBIDDEN", message: "Submission checks require your own active Channel 1 customer account." });
   }
   if (!account.offer) return null;
-  const { listingId, status, amount, currency } = account.offer;
-  return { listingId, status, ...(amount !== null ? { savedPrice: { amount, currency } } : {}) };
+  const { listingId, status, amount, currency, policyVersion } = account.offer;
+  return { listingId, status, policyVersion, ...(amount !== null ? { savedPrice: { amount, currency } } : {}) };
 }
 
 function assertCommunityOfferExpiryWhileSaving(expiresAt: Date, now = new Date()) {
@@ -240,6 +246,13 @@ async function createCommunityOffer(
   if (attemptHash) {
     const saved = await findCommunityOfferSubmission(db, actor.id, attemptHash);
     if (saved) return { ...saved, recovered: true };
+  }
+  const policyVersion = input.policyVersion ?? legacyCommunityOfferPolicyVersion;
+  if (policyVersion !== MARKETPLACE_LISTING_POLICY_VERSION) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Marketplace posting rules changed. Update DROPi and review the current rules before submitting.",
+    });
   }
   const zone = normalizeMarketplaceZone(input.zone);
   const categoryPolicy = getMarketplaceCategoryPolicy(input.category);
@@ -327,7 +340,7 @@ async function createCommunityOffer(
       imageUrls,
       foodSafety: isFoodMarketplaceCategory(category) ? input.foodSafety! : null,
       attestationData: input.attestation,
-      policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
+      policyVersion,
       attestedAt,
       status: "pending_review",
       expiresAt: normalized.expiresAt,
@@ -361,7 +374,7 @@ async function createCommunityOffer(
           itemCondition: input.itemCondition,
           imageCount: imageUrls.length,
           mediaStorage: "dropi_db",
-          policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
+          policyVersion,
           attestedAt: attestedAt.toISOString(),
           expiresAt: input.expiresAt.toISOString(),
           ...(attemptHash ? { attemptHash } : {}),
@@ -379,6 +392,7 @@ async function createCommunityOffer(
     return {
       listingId: createdListingId,
       status: "pending_review",
+      policyVersion,
       ...(normalized.fixedPrice !== null ? {
         savedPrice: { amount: normalized.fixedPrice, currency: normalized.currency },
       } : {}),

@@ -4,6 +4,7 @@ import { p2pCommunityListings, p2pListingMedia, type InsertP2pListingMedia } fro
 import { auditLogs, users } from "../drizzle/schema";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
+import { MARKETPLACE_LISTING_POLICY_VERSION } from "../shared/marketplace-policy";
 
 const db = vi.hoisted(() => ({ getDb: vi.fn(), createAuditLog: vi.fn() }));
 vi.mock("../server/db", () => db);
@@ -133,6 +134,7 @@ describe("Community Offer expiry during persistence", () => {
     await expect(api.createCommunityOffer({ ...input, viewerId, images: [...input.images] })).resolves.toEqual({
       listingId: 17,
       status: "pending_review",
+      policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
     });
     expect(tx.listingValues).toHaveBeenCalledWith(expect.objectContaining({ ownerId: 11 }));
     expect(tx.committed).toHaveBeenCalledOnce();
