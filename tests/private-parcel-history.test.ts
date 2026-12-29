@@ -11,10 +11,10 @@ vi.mock("../server/db", () => db);
 vi.mock("../server/_core/sdk", () => ({ sdk: {} }));
 vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockResolvedValue(undefined) }));
 
-function customer(id: number) {
+function customer(id: number, phantom = false) {
   return p2pRouter.createCaller({
     user: { id, role: "user", dropiRole: "customer", channel: "C1", isActive: true },
-    session: { userId: id, isPhantom: false, phantomAdminId: null },
+    session: { userId: id, isPhantom: phantom, phantomAdminId: phantom ? 1 : null },
     req: { headers: {} },
     res: {},
   } as TrpcContext);
@@ -45,7 +45,7 @@ describe("Private parcel history", () => {
   });
 
   it("queries by the authenticated owner for both keyed and legacy reads", async () => {
-    const orderBy = vi.fn(async (_date: SQL, _id: SQL) => [{ parcel: null, isAIAgent: false }]);
+    const orderBy = vi.fn(async (_date: SQL, _id: SQL) => [{ parcel: null }]);
     const where = vi.fn((_condition: SQL) => ({ orderBy }));
     const leftJoin = vi.fn((_table: unknown, _condition: SQL) => ({ where }));
     db.getDb.mockResolvedValue({ select: () => ({ from: () => ({ leftJoin }) }) });
@@ -63,6 +63,30 @@ describe("Private parcel history", () => {
       .toEqual(Array(3).fill("`p2pParcelRequests`.`ownerId` = `users`.`id`"));
     expect(orderBy.mock.calls.map((columns) => columns.map((column) => new MySqlDialect().sqlToQuery(column).sql)))
       .toEqual(Array.from({ length: 3 }, () => ["`p2pParcelRequests`.`createdAt` desc", "`p2pParcelRequests`.`id` desc"]));
+  });
+
+  it("only projects stored points for an opted-in personal session with a current non-agent account", async () => {
+    const select = vi.fn((_shape: { parcel: { pickupLocation: SQL; deliveryLocation: SQL } }) => ({
+      from: () => ({ leftJoin: () => ({ where: () => ({ orderBy: async () => [{ parcel: null }] }) }) }),
+    }));
+    db.getDb.mockResolvedValue({ select });
+    const input = { viewerId: 11, includeLocations: true };
+    await customer(11).myPrivateParcels(input);
+    await customer(11, true).myPrivateParcels(input);
+    await customer(11).myPrivateParcels({ viewerId: 11, includeLocations: false });
+    await customer(11).myPrivateParcels();
+
+    const project = new MySqlDialect();
+    const [personal, ...restricted] = select.mock.calls.map(([{ parcel }]) =>
+      [parcel.pickupLocation, parcel.deliveryLocation].map(point => project.sqlToQuery(point)),
+    );
+    expect(personal).toEqual(["pickupLocation", "deliveryLocation"].map(column => expect.objectContaining({
+      sql: "JSON_EXTRACT(CASE WHEN `users`.`isAIAgent` = ? THEN `p2pParcelRequests`.`" + column + "` END, '$')",
+      params: [false],
+    })));
+    expect(restricted).toEqual(Array.from({ length: 3 }, () => Array.from({ length: 2 }, () =>
+      expect.objectContaining({ sql: "NULL", params: [] }),
+    )));
   });
 
   it.each([
