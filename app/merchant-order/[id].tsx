@@ -29,7 +29,7 @@ export default function MerchantOrderDetailScreen() {
   const canReadOrder = viewerId != null && Number.isSafeInteger(orderId) && orderId > 0;
   const orderQuery = trpc.operations.myOrderById.useQuery(
     { id: orderId, viewerId },
-    { enabled: canReadOrder },
+    { enabled: canReadOrder, refetchOnMount: "always" },
   );
   const order = orderQuery.data;
   const unavailable = orderQuery.isError || orderQuery.isPaused;
@@ -75,7 +75,7 @@ export default function MerchantOrderDetailScreen() {
   const currentStatus = order.status;
   const isClosed = currentStatus === "completed" || currentStatus === "cancelled";
   const stops = formatMarketplaceOrderStops(order);
-  const checkingTransport = orderQuery.isFetching;
+  const checkingTransport = !orderQuery.isFetchedAfterMount || orderQuery.isFetching;
   const assignment = checkingTransport ? null : order.transportAssignment;
   const modeInfo = assignment ? DELIVERY_MODE_INFO[assignment.deliveryMode] : null;
   const canOpenTracking = canReadTimeline && !loading && !!token && user?.channel === "C1"

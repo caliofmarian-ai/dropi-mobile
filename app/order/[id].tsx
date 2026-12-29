@@ -55,7 +55,7 @@ export default function OrderDetailScreen() {
   const canReadOrder = viewerId != null && Number.isSafeInteger(orderId) && orderId > 0;
   const orderQuery = trpc.operations.myOrderById.useQuery(
     { id: orderId, viewerId },
-    { enabled: canReadOrder },
+    { enabled: canReadOrder, refetchOnMount: "always" },
   );
   const timelineQuery = trpc.operations.myOrderTimeline.useQuery(
     { orderId, viewerId },
@@ -112,7 +112,7 @@ export default function OrderDetailScreen() {
   // Completion can follow a fallback, so the final status alone does not establish a linear history.
   const currentStep = order.status === "completed" ? -1 : TIMELINE_STEPS.indexOf(order.status);
   const stops = formatMarketplaceOrderStops(order);
-  const checkingTransport = orderQuery.isFetching;
+  const checkingTransport = !orderQuery.isFetchedAfterMount || orderQuery.isFetching;
   const assignment = checkingTransport ? null : order.transportAssignment;
   const canOpenTracking = !loading && !!token && user?.channel === "C1"
     && user.dropiRole === "customer" && order.customerId === viewerId && !isDemo && !isPhantom

@@ -30,6 +30,10 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 - In isolated HTTP/MySQL, page through the merchant's accepted, in-execution and fallback orders across tied timestamps. Verify isolation by merchant and viewer ID, rejection for a courier, and separation from the preparation queue and terminal history.
 - On compatible Android, open **Store → Order Queue → In delivery**. Check status and details against the recorded order, retry a failed page and return to **Preparation**. Record physical Android acceptance separately.
 
+## M1 — Refresh transport when reopening Marketplace order details (#425)
+
+- On compatible Android, open **My Deliveries → Order details** as the customer and **Order Queue → In delivery → View order** as the merchant, using existing authorized accounts and an isolated order. Return to the list and reopen the same order within the cache freshness window. While the read runs, check **Checking transport assignment…**, with the previous vehicle and tracking link hidden. Confirm the current assignment or **Transport assignment unavailable** after success. Check read failure and retry. Record the exact build and physical result separately.
+
 ## M1 — Read Marketplace orders and their vehicle assignment together (#425)
 
 - In isolated HTTP/MySQL, change a synthetic completed order's courier and vehicle together after the order row is read. Verify the in-flight **History** and **Order details** each show the earlier matching assignment. The next read must show the corrected assignment.
