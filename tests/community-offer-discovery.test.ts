@@ -94,7 +94,7 @@ describe("Public Community Offer discovery availability", () => {
     for (const [condition] of [...offersQuery.where.mock.calls, ...countQuery.where.mock.calls]) {
       const { sql, params } = new MySqlDialect().sqlToQuery(condition);
       expect(sql).toContain("`status` = ?");
-      expect(sql).toContain("cast(lower(trim(`p2pCommunityListings`.`zone`)) as binary) = cast(lower(?) as binary)");
+      expect(sql).toContain("cast(lower(trim(regexp_replace(`p2pCommunityListings`.`zone`, ?, ' '))) as binary) = cast(lower(?) as binary)");
       expect(sql).toContain("`expiresAt` > ?");
       expect(sql).toContain("cast(lower(trim(`p2pCommunityListings`.`category`)) as binary) in");
       expect(sql).toContain("`offerType` <> ?");
@@ -102,7 +102,7 @@ describe("Public Community Offer discovery availability", () => {
       expect(sql).toContain("cast(upper(trim(`p2pCommunityListings`.`currency`)) as binary) in");
       expect(sql).toContain("`id` = ?");
       expect(params).toEqual([
-        "approved", "QA zone", "2026-12-22 00:00:00.000",
+        "approved", expect.any(String), "QA zone", "2026-12-22 00:00:00.000",
         ...MARKETPLACE_CATEGORY_POLICIES.flatMap(({ id, label }) => [id, label.toLowerCase()]),
         "fixed_price", "0.00", "PHP", "EUR", "USD", "RON", 37,
       ]);

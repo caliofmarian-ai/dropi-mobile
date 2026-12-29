@@ -12,7 +12,7 @@
 
 import { router, protectedProcedure, adminProcedure, publicProcedure } from "./_core/trpc";
 import { getDb } from "./db";
-import { matchesMarketplaceZone } from "./marketplace-zone-sql";
+import { matchesMarketplaceZone, normalizedMarketplaceZoneColumn } from "./marketplace-zone-sql";
 import { dropiAccountMedia } from "../drizzle/account-media-schema";
 import { isMarketplaceProductPhotoPath, marketplaceProductPhotoKey, marketplaceProductPhotoPath } from "../shared/marketplace-product-photo";
 import { renderMarketplacePhoto } from "./marketplace-photo";
@@ -57,7 +57,7 @@ const publicStoreProfile = {
   coverImageUrl: stores.coverImageUrl,
   type: stores.type,
   externalUrl: stores.externalUrl,
-  zone: stores.zone,
+  zone: normalizedMarketplaceZoneColumn(stores.zone),
   category: stores.category,
   status: stores.status,
   trustScore: stores.trustScore,
@@ -82,7 +82,7 @@ const publicProductListing = {
   deliveryModes: products.deliveryModes,
   cancellationPolicy: products.cancellationPolicy,
   stock: products.stock,
-  zone: products.zone,
+  zone: normalizedMarketplaceZoneColumn(products.zone),
   status: products.status,
   isActive: products.isActive,
   isFragile: products.isFragile,

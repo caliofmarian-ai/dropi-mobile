@@ -579,6 +579,7 @@ it("keeps accent-distinct operating zones separate in public list totals and off
   const db = (await getDb())!;
   const suffix = randomUUID();
   const zone = "QA Valea Nouă " + suffix;
+  const savedZone = "\tQA  Valea\u00a0Nouă " + suffix + "  ";
   const otherZone = "QA Valea Noua " + suffix;
   const [seller] = await db.insert(users).values({
     openId: "offer-zone-seller-" + suffix, dropiRole: "customer", channel: "C1", isActive: true, zone,
@@ -593,7 +594,7 @@ it("keeps accent-distinct operating zones separate in public list totals and off
   } as const;
   const [older, newer, other] = await db.insert(p2pCommunityListings).values([
     { ...offer, zone },
-    { ...offer, zone },
+    { ...offer, zone: savedZone },
     { ...offer, zone: otherZone },
   ]).$returningId();
   const caller = p2pRouter.createCaller({
@@ -602,9 +603,11 @@ it("keeps accent-distinct operating zones separate in public list totals and off
 
   // The newest row belongs to the other zone and must never consume a page slot.
   await expect(caller.publicCommunityOffers({ zone: zone.toUpperCase(), limit: 1 }))
-    .resolves.toMatchObject({ offers: [{ id: newer.id, zone }], total: 2 });
+    .resolves.toMatchObject({ offers: [{ id: newer.id, zone: savedZone }], total: 2 });
   await expect(caller.publicCommunityOffers({ zone, limit: 1, offset: 1 }))
     .resolves.toMatchObject({ offers: [{ id: older.id, zone }], total: 2 });
+  await expect(caller.publicCommunityOffers({ zone, listingId: newer.id }))
+    .resolves.toMatchObject({ offers: [{ id: newer.id, zone: savedZone }], total: 1 });
   await expect(caller.publicCommunityOffers({ zone, listingId: other.id }))
     .resolves.toEqual({ offers: [], total: 0 });
   await expect(caller.publicCommunityOffers({ zone: otherZone, listingId: other.id }))

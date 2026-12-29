@@ -14,6 +14,7 @@ on:
       - server/account-profile.ts
       - server/auth-router.ts
       - server/marketplace-courier-transport.ts
+      - server/marketplace-zone-sql.ts
       - server/operations-router.ts
       - server/p2p-policy.ts
       - server/p2p-router.ts

@@ -4281,6 +4281,7 @@ it("keeps accent-distinct operating zones separate in public storefronts and pro
   const db = (await getDb())!;
   const suffix = randomUUID();
   const zone = "QA Valea Nouă " + suffix;
+  const savedZone = "\tQA  Valea\u00a0Nouă " + suffix + "  ";
   const nearbySpelling = "QA Valea Noua " + suffix;
   const [merchant] = await db.insert(users).values({
     openId: "catalogue-zone-merchant-" + suffix, dropiRole: "merchant", channel: "C1", zone,
@@ -4289,7 +4290,7 @@ it("keeps accent-distinct operating zones separate in public storefronts and pro
     ownerId: merchant.id, name: "Synthetic boutique", type: "internal", status: "active", category: "Other",
   } as const;
   const [local, other] = await db.insert(stores).values([
-    { ...storefront, zone },
+    { ...storefront, zone: savedZone },
     { ...storefront, zone: nearbySpelling, trustScore: 90 },
   ]).$returningId();
   const listing = {
@@ -4297,7 +4298,7 @@ it("keeps accent-distinct operating zones separate in public storefronts and pro
     status: "approved", isActive: true, stock: 2,
   } as const;
   const [first, second, nonLocal, mismatchedProduct, mismatchedStore] = await db.insert(products).values([
-    { ...listing, name: "Synthetic shirt 100% !A_B", storeId: local.id, zone, orderCount: 2 },
+    { ...listing, name: "Synthetic shirt 100% !A_B", storeId: local.id, zone: savedZone, orderCount: 2 },
     { ...listing, name: "Synthetic shirt 1000 !AXB", storeId: local.id, zone, orderCount: 1 },
     { ...listing, storeId: other.id, zone: nearbySpelling, orderCount: 99 },
     { ...listing, storeId: local.id, zone: nearbySpelling, orderCount: 99 },
@@ -4318,6 +4319,8 @@ it("keeps accent-distinct operating zones separate in public storefronts and pro
   await expect(api.product.listActive.query({ zone, storeId: local.id, search: "100% !A_B", limit: 1 }))
     .resolves.toMatchObject({ products: [{ id: first.id, zone }], total: 1 });
   await expect(api.product.getById.query({ zone, id: first.id })).resolves.toMatchObject({ id: first.id, zone });
+  const [storedZone] = await db.select({ zone: products.zone }).from(products).where(eq(products.id, first.id));
+  expect(storedZone.zone).toBe(savedZone);
   for (const hidden of [nonLocal, mismatchedProduct, mismatchedStore]) {
     await expect(api.product.getById.query({ zone, id: hidden.id })).resolves.toBeNull();
   }
