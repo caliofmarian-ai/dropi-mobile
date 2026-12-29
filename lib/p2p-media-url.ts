@@ -17,9 +17,19 @@ export function communityOfferPhotoLabel(number: number) {
 
 export function publicCommunityOfferPhotoUris(values: unknown, apiBaseUrl: string) {
   if (!Array.isArray(values)) return [];
-  const uris = values.map(value => firstPartyP2pMediaUri(value, apiBaseUrl))
-    .filter((uri): uri is string => uri !== null);
-  return [...new Set(uris)].slice(0, MARKETPLACE_MAX_LISTING_IMAGES);
+  const uris: string[] = [];
+  const seen = new Set<string>();
+  for (const value of values) {
+    const uri = firstPartyP2pMediaUri(value, apiBaseUrl);
+    if (!uri) continue;
+    // The photo route treats path and UUID case variants as the same attachment.
+    const key = uri.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    uris.push(uri);
+    if (uris.length === MARKETPLACE_MAX_LISTING_IMAGES) break;
+  }
+  return uris;
 }
 
 export function p2pMediaSource(value: unknown, token: string | null, apiBaseUrl: string) {
