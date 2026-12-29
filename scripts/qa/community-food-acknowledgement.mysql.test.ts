@@ -95,7 +95,7 @@ it("stores one receipt and one domain audit for concurrent identical acknowledge
 it("keeps receipts private and recovers a saved response after withdrawal without accepting a new buyer", async () => {
   const f = await fixture();
   const recover = () => f.api.myCommunityFoodAcknowledgement(f.target);
-  const save = () => f.api.acknowledgeCommunityFood({ ...f.target, acknowledged: true });
+  const save = () => f.caller().acknowledgeCommunityFood({ ...f.target, acknowledged: true });
   const buyerAccount = eq(users.id, f.buyer.id);
   let saved: Awaited<ReturnType<typeof save>> | undefined;
   let committedDuringRead = false;
@@ -106,7 +106,12 @@ it("keeps receipts private and recovers a saved response after withdrawal withou
       const execute = prepared.execute.bind(prepared);
       vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
         committedDuringRead = true;
-        saved = await save();
+        try {
+          vi.setSystemTime(new Date(f.offer.expiresAt.getTime() + 60_000));
+          saved = await save();
+        } finally {
+          vi.useRealTimers();
+        }
         await f.db.update(users).set({ zone: "Another zone" }).where(buyerAccount);
         return execute(values);
       });
@@ -118,6 +123,7 @@ it("keeps receipts private and recovers a saved response after withdrawal withou
       // The recovery and its buyer check must see the same committed state.
       await expect(recover()).resolves.toBeNull();
       expect(saved).toBeDefined();
+      expect(saved!.acknowledgedAt.getTime()).toBeLessThan(f.offer.expiresAt.getTime());
     } finally {
       interleaveReceipt.mockRestore();
     }
@@ -138,6 +144,28 @@ it("keeps receipts private and recovers a saved response after withdrawal withou
   await f.db.update(users).set({ isAIAgent: false }).where(eq(users.id, f.buyer.id));
   expect(await f.api.myCommunityFoodAcknowledgement(f.target)).toEqual(saved);
   await expect(f.caller(f.otherBuyer).acknowledgeCommunityFood({ ...otherTarget, acknowledged: true })).rejects.toMatchObject({ code: "CONFLICT" });
+
+  const expiredAt = new Date(Date.now() - 60_000);
+  await f.db.update(p2pCommunityListings).set({ status: "approved", expiresAt: expiredAt })
+    .where(eq(p2pCommunityListings.id, f.target.listingId));
+  try {
+    vi.setSystemTime(new Date(expiredAt.getTime() - 60_000));
+    await expect(f.caller(f.otherBuyer).acknowledgeCommunityFood({ ...otherTarget, acknowledged: true })).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "This offer is unavailable or its food declarations are incomplete. Refresh the offer.",
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+  await expect(recover()).resolves.toEqual(saved);
+  const receipts = await f.db.select().from(p2pFoodAcknowledgements)
+    .where(eq(p2pFoodAcknowledgements.listingId, f.target.listingId));
+  expect(receipts.map(row => row.buyerId)).toEqual([f.buyer.id]);
+  const receiptAudits = await f.db.select({ id: auditLogs.id }).from(auditLogs).where(and(
+    eq(auditLogs.action, "p2p.community_food.acknowledged"),
+    eq(auditLogs.userId, f.otherBuyer.id),
+  ));
+  expect(receiptAudits).toHaveLength(0);
 });
 
 it("rejects a stale disclosure revision and requires reviewing the changed stored food information", async () => {

@@ -163,7 +163,13 @@ export async function saveCommunityFoodAcknowledgement(db: Database, user: Buyer
     if (listing.ownerId === buyer.id) {
       throw new TRPCError({ code: "FORBIDDEN", message: "A seller cannot record a buyer acknowledgement for their own offer." });
     }
-    const disclosure = communityFoodDisclosure(listing);
+    // Sample after acquiring the listing lock, which may have waited.
+    const [clock] = await tx.select({ epochSeconds: sql<number>`UNIX_TIMESTAMP()`.mapWith(Number) }).from(sql`dual`);
+    if (!clock || !Number.isSafeInteger(clock.epochSeconds)) {
+      throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "The offer expiry could not be checked. Try again." });
+    }
+    const acknowledgedAt = new Date(clock.epochSeconds * 1000);
+    const disclosure = communityFoodDisclosure(listing, acknowledgedAt);
     if (!disclosure) {
       throw new TRPCError({ code: "CONFLICT", message: "This offer is unavailable or its food declarations are incomplete. Refresh the offer." });
     }
@@ -174,8 +180,6 @@ export async function saveCommunityFoodAcknowledgement(db: Database, user: Buyer
     const [saved] = await tx.select().from(p2pFoodAcknowledgements).where(receiptFilter(buyer.id, target)).limit(1);
     if (saved) return receipt(saved);
 
-    // MySQL timestamp precision is seconds; return the same instant that is persisted.
-    const acknowledgedAt = new Date(Math.floor(Date.now() / 1000) * 1000);
     const [inserted] = await tx.insert(p2pFoodAcknowledgements).values({
       buyerId: buyer.id,
       listingId: listing.id,
@@ -205,14 +209,14 @@ export async function saveCommunityFoodAcknowledgement(db: Database, user: Buyer
     });
 
     // The row lock serializes withdrawal and erasure; time can still advance
-    // while the writes run. Recheck both the application and database clocks
-    // immediately before commit so a late receipt and its audit roll back.
+    // while the writes run. Recheck the database cutoff before commit so a
+    // late receipt and its audit roll back together.
     const [stillAvailable] = await tx.select({ id: p2pCommunityListings.id }).from(p2pCommunityListings).where(and(
       eq(p2pCommunityListings.id, listing.id),
       eq(p2pCommunityListings.status, "approved"),
       gt(p2pCommunityListings.expiresAt, sql`CURRENT_TIMESTAMP`),
     )).limit(1);
-    if (!stillAvailable || listing.expiresAt <= new Date()) {
+    if (!stillAvailable) {
       throw new TRPCError({ code: "CONFLICT", message: "This offer expired while saving. The acknowledgement was not recorded." });
     }
     requirePersonalSession(session, buyer);
