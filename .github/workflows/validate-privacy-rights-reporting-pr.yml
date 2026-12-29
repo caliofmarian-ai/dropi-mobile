@@ -46,7 +46,7 @@ jobs:
           tests/audit-capture-attribution.test.ts
           tests/c1-audit-separation-contract.test.ts
           tests/audit-investigator-export.test.ts
-      - name: Account erasure and Community Offers on MySQL
+      - name: Account erasure, Community Offers and delivery legs on MySQL
         env:
           DATABASE_URL: mysql://qa:disposable-local-qa@127.0.0.1:${{ job.services.mysql.ports[3306] }}/dropi_privacy_qa
           JWT_SECRET: ci-privacy-erasure-secret
@@ -57,7 +57,8 @@ jobs:
           pnpm exec vitest run --no-file-parallelism \
             scripts/qa/privacy-erasure.mysql.test.ts \
             scripts/qa/community-offer-limit.mysql.test.ts \
-            scripts/qa/community-offer-moderation.mysql.test.ts
+            scripts/qa/community-offer-moderation.mysql.test.ts \
+            scripts/qa/marketplace-delivery-leg.mysql.test.ts
       - name: Private food receipt recovery on MySQL
         env:
           DATABASE_URL: mysql://qa:disposable-local-qa@127.0.0.1:${{ job.services.mysql.ports[3306] }}/dropi_privacy_qa

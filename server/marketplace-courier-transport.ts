@@ -1,4 +1,5 @@
-import { desc, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
+import { QueryBuilder } from "drizzle-orm/mysql-core";
 import { deliveries, type Delivery, type Order } from "../drizzle/schema";
 import { OWNER_QA_MISSION_UIDS, readOwnerQaMissionMetadata } from "../shared/owner-qa-mission-fixtures";
 import type { getDb } from "./db";
@@ -63,16 +64,29 @@ export async function loadLatestMarketplaceDeliveries(
   database: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
   orderIds: number[],
 ) {
-  const byOrderId = new Map<number, DeliveryAssignment>();
-  if (orderIds.length === 0) return byOrderId;
+  if (orderIds.length === 0) return new Map<number, DeliveryAssignment>();
 
-  const rows = await database
-    .select(marketplaceDeliveryAssignmentColumns)
+  // Read only the newest leg per order. Its assignment may be unavailable even
+  // if an older leg still holds a vehicle for the current courier.
+  const rankedLegs = new QueryBuilder()
+    .select({
+      ...marketplaceDeliveryAssignmentColumns,
+      position: sql<number>`row_number() over (
+        partition by ${deliveries.orderId}
+        order by ${deliveries.updatedAt} desc, ${deliveries.id} desc
+      )`.as("legPosition"),
+    })
     .from(deliveries)
     .where(inArray(deliveries.orderId, orderIds))
-    .orderBy(desc(deliveries.updatedAt), desc(deliveries.id));
-  for (const row of rows) {
-    if (!byOrderId.has(row.orderId)) byOrderId.set(row.orderId, row);
-  }
-  return byOrderId;
+    .as("ranked_legs");
+  const rows = await database
+    .select({
+      orderId: rankedLegs.orderId,
+      pilotId: rankedLegs.pilotId,
+      droneId: rankedLegs.droneId,
+      status: rankedLegs.status,
+    })
+    .from(rankedLegs)
+    .where(eq(rankedLegs.position, 1));
+  return new Map(rows.map((row) => [row.orderId, row]));
 }
