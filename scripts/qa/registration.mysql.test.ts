@@ -284,6 +284,14 @@ it.each([true, false])("registers and verifies a customer when first delivery su
     expect(await reopened.p2p.myPrivateParcels.query()).toContainEqual(expect.objectContaining({
       requestUid: saved.requestUid, pickupLocation: null, deliveryLocation: null,
     }));
+    expect(await reopened.p2p.myPrivateParcels.query({ ...historyKey, includeLocations: false }))
+      .toContainEqual(expect.objectContaining({
+        requestUid: saved.requestUid,
+        pickupAddress: parcel.pickupAddress,
+        deliveryAddress: parcel.deliveryAddress,
+        pickupLocation: null,
+        deliveryLocation: null,
+      }));
     await expect(client().p2p.myPrivateParcels.query(historyKey)).rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
     expect((await client().p2p.publicCommunityOffers.query({ zone: parcel.zone })).offers).toEqual([]);
 

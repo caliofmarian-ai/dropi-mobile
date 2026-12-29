@@ -750,18 +750,26 @@ export const p2pRouter = router({
       }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Private parcels unavailable" });
-      const rows = await db.select({ parcel: getTableColumns(p2pParcelRequests), isAIAgent: users.isAIAgent }).from(users)
+      const includeLocations = input?.includeLocations && hasPersonalParcelSession(ctx);
+      const projectPoint = (column: typeof p2pParcelRequests.pickupLocation | typeof p2pParcelRequests.deliveryLocation) =>
+        includeLocations ? sql`JSON_EXTRACT(CASE WHEN ${eq(users.isAIAgent, false)} THEN ${column} END, '$')` : sql`NULL`;
+      const rows = await db.select({
+        parcel: {
+          ...getTableColumns(p2pParcelRequests),
+          pickupLocation: projectPoint(p2pParcelRequests.pickupLocation),
+          deliveryLocation: projectPoint(p2pParcelRequests.deliveryLocation),
+        },
+      }).from(users)
         .leftJoin(p2pParcelRequests, eq(p2pParcelRequests.ownerId, users.id))
         .where(currentP2pAccount(actor.id))
         .orderBy(desc(p2pParcelRequests.createdAt), desc(p2pParcelRequests.id));
       if (rows.length === 0) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Private parcel history requires an active Channel 1 customer account." });
       }
-      const includeLocations = input?.includeLocations && !rows[0].isAIAgent && hasPersonalParcelSession(ctx);
       return rows.flatMap(({ parcel }) => parcel ? [{
         ...parcel,
-        pickupLocation: includeLocations ? privateParcelLocationSchema.safeParse(parcel.pickupLocation).data ?? null : null,
-        deliveryLocation: includeLocations ? privateParcelLocationSchema.safeParse(parcel.deliveryLocation).data ?? null : null,
+        pickupLocation: privateParcelLocationSchema.safeParse(parcel.pickupLocation).data ?? null,
+        deliveryLocation: privateParcelLocationSchema.safeParse(parcel.deliveryLocation).data ?? null,
       }] : []);
     }),
 
