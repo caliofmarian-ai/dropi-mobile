@@ -270,6 +270,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 - Isolated HTTP/MySQL verifies that an approved product with a padded historical category ID appears under the current category label. List results, filtered page totals and product detail agree. A diacritic lookalike and a label with different internal spacing stay out of public discovery. The saved category is unchanged.
 - On the existing standalone Android APK, open the authorized synthetic catalogue in **Shop → Marketplace**, select the category and open the product. Check the same listing in **View store**. Record physical Android acceptance separately.
 
+## M1 — Match public Marketplace currency codes to checkout (#362)
+
+- Isolated HTTP/MySQL verifies a mixed-case stored currency appears as the standard code in public results and product detail. The returned price and code produce the same currency on the generated order line. The seller’s price and currency record are preserved and a changed price, changed currency, and mixed-currency cart retain their existing handling.
+- On the existing standalone APK, open an authorized test listing from **Shop → Marketplace** and use **Cart → Refresh prices and stock**. Record physical acceptance separately.
+
 ## M1 — Keep B2B order pages and counts consistent (#103)
 
 - In isolated HTTP/MySQL, read two same-second orders across consecutive pages. Verify the newest ID first. When a status change commits before the total is read, the first response retains the page’s count. On the next refresh only the order still matching the filter remains, and a request beyond the last page retains its total.

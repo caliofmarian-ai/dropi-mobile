@@ -3654,11 +3654,23 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .from(products).where(eq(products.id, otherProductId))).resolves.toEqual([{ stock: 1, orderCount: 2 }]);
   await expect(customerOrders(true)).resolves.toEqual([]);
   await expect(readCheckoutNotices()).resolves.toEqual(noticesBeforeReview);
-  const reviewedOrder = await placeReviewedCart(2125, "RON");
+  await store.update(products).set({ currency: "rOn" }).where(eq(products.id, checkoutProductId));
+  const [quotedProduct, quotedCatalogue] = await Promise.all([
+    client().product.getById.query({ zone: checkoutZone, id: checkoutProductId }),
+    client().product.listActive.query({ zone: checkoutZone, storeId: checkoutStoreId }),
+  ]);
+  expect(quotedProduct).toMatchObject({ price: "21.25", currency: "RON" });
+  expect(quotedCatalogue.products).toContainEqual(expect.objectContaining({
+    id: checkoutProductId, price: "21.25", currency: "RON",
+  }));
+  if (!quotedProduct) throw new Error("Checkout requires a public quote");
+  const reviewedOrder = await placeReviewedCart(Math.round(Number(quotedProduct.price) * 100), quotedProduct.currency);
   await expect(customerOrders(true)).resolves.toEqual([reviewedOrder.orderId]);
   await expect(readCheckoutStock()).resolves.toEqual([{ stock: 0, orderCount: 9 }]);
   const [currencySnapshot] = await store.select({ items: orders.items }).from(orders).where(eq(orders.id, reviewedOrder.orderId));
   expect(currencySnapshot.items).toEqual([expect.objectContaining({ unitPrice: 21.25, currency: "RON" })]);
+  await expect(store.select({ currency: products.currency }).from(products).where(eq(products.id, checkoutProductId)))
+    .resolves.toEqual([{ currency: "rOn" }]);
   await store.update(products).set({ currency: "EUR" }).where(eq(products.id, checkoutProductId));
   await expect(admin.store.update.mutate({ physicalAddress: null })).resolves.toEqual({ success: true });
   await expect(admin.store.getMyStore.query()).resolves.toMatchObject({ id: checkoutStoreId, physicalAddress: null });

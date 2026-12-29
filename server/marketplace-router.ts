@@ -69,13 +69,15 @@ const publicStoreProfile = {
   physicalAddress: stores.physicalAddress,
 };
 
+const publicProductCurrency = sql<string>`upper(trim(${products.currency}))`;
+
 const publicProductListing = {
   id: products.id,
   storeId: products.storeId,
   name: products.name,
   description: products.description,
   price: products.price,
-  currency: products.currency,
+  currency: publicProductCurrency,
   images: products.images,
   category: products.category,
   subcategory: products.subcategory,
@@ -129,7 +131,7 @@ const publicProductCategoryWhere = matchesPublicProductCategories(MARKETPLACE_CA
 const commercialListingWhere = and(
   gt(products.price, "0.00"),
   gt(products.weight, "0.00"),
-  inArray(sql`cast(upper(trim(${products.currency})) as binary)`, FIAT_CURRENCIES.map(({ code }) => code)),
+  inArray(sql`cast(${publicProductCurrency} as binary)`, FIAT_CURRENCIES.map(({ code }) => code)),
 );
 
 function productNameIncludes(search: string) {
