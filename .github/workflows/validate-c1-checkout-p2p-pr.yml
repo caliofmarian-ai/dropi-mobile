@@ -33,6 +33,7 @@ on:
       - server/p2p-media.ts
       - server/p2p-policy.ts
       - server/p2p-router.ts
+      - server/marketplace-zone-sql.ts
       - server/routers.ts
       - shared/private-parcel-policy.ts
       - server/audit-middleware.ts
