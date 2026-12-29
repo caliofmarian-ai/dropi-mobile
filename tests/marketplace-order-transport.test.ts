@@ -283,7 +283,7 @@ describe("Marketplace order transport authority", () => {
     for (const view of [customer, merchant]) {
       expect(view).toContain("const viewerId = user?.id;");
       expect(view).toContain("const canReadOrder = viewerId != null");
-      expect(view).toMatch(/myOrderById\.useQuery\(\s*\{ id: orderId, viewerId \},\s*\{ enabled: canReadOrder \}/);
+      expect(view).toMatch(/myOrderById\.useQuery\(\s*\{ id: orderId, viewerId \},\s*\{ enabled: canReadOrder, refetchOnMount: "always" \}/);
       expect(view).toContain("if (!canReadOrder || showOrderFeedback || !order)");
     }
     for (const route of ["myOrderTimeline", "myOrderTrace"]) {
@@ -494,11 +494,11 @@ describe("Marketplace order transport authority", () => {
     expect(list).toMatch(/\{checkingAssignment \? \(\s*<Text accessibilityLiveRegion="polite"[^>]*>Checking vehicle assignment…<\/Text>\s*\) : \(\s*<>\s*<DeliveryModeBadge mode=\{item\.transportAssignment\?\.deliveryMode \?\? null\} \/>\s*\{item\.transportAssignment && \([\s\S]*?item\.transportAssignment\.vehicleId/);
   });
 
-  it("hides the previous vehicle in both order details while the assignment is checked", () => {
+  it("hides the previous vehicle until both order detail screens complete their current read", () => {
     const customer = readFileSync("app/order/[id].tsx", "utf8");
     const merchant = readFileSync("app/merchant-order/[id].tsx", "utf8");
     for (const screen of [customer, merchant]) {
-      expect(screen).toMatch(/const checkingTransport = orderQuery\.isFetching;\s*const assignment = checkingTransport \? null : order\.transportAssignment;/);
+      expect(screen).toMatch(/const checkingTransport = !orderQuery\.isFetchedAfterMount \|\| orderQuery\.isFetching;\s*const assignment = checkingTransport \? null : order\.transportAssignment;/);
       expect(screen).toMatch(/\{checkingTransport \? \([\s\S]*?accessibilityLiveRegion="polite"[\s\S]*?Checking transport assignment…[\s\S]*?\) : assignment && modeInfo \? \(/);
     }
     expect(customer).toContain("getActiveDeliveryMessage(assignment?.vehicleType)");
