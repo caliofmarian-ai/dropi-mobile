@@ -25,6 +25,17 @@ describe("Public Community Offer discovery availability", () => {
     });
   });
 
+  it("reports an unavailable clock before querying or counting offers", async () => {
+    const select = vi.fn().mockReturnValueOnce({ from: async () => [] });
+    db.getDb.mockResolvedValueOnce({ transaction: async (run: (tx: { select: typeof select }) => unknown) => run({ select }) });
+
+    await expect(api.publicCommunityOffers({ zone: "QA zone" })).rejects.toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      message: "Community offers are unavailable.",
+    });
+    expect(select).toHaveBeenCalledOnce();
+  });
+
   it("returns an empty result after a successful read and no eligible offers", async () => {
     const offersQuery = {
       from: () => offersQuery,
@@ -34,7 +45,9 @@ describe("Public Community Offer discovery availability", () => {
       offset: async () => [],
     };
     const countQuery = { from: () => countQuery, where: async () => [{ count: 0 }] };
-    const select = vi.fn().mockReturnValueOnce(offersQuery).mockReturnValueOnce(countQuery);
+    const select = vi.fn()
+      .mockReturnValueOnce({ from: async () => [{ epochSeconds: 1797897600 }] })
+      .mockReturnValueOnce(offersQuery).mockReturnValueOnce(countQuery);
     db.getDb.mockResolvedValueOnce({ transaction: async (run: (tx: { select: typeof select }) => unknown) => run({ select }) });
     await expect(api.publicCommunityOffers({ zone: "QA zone" })).resolves.toEqual({ offers: [], total: 0 });
   });
@@ -51,7 +64,9 @@ describe("Public Community Offer discovery availability", () => {
       offset: async () => [{ id: 37, category: "Other", imageUrls }],
     };
     const countQuery = { from: () => countQuery, where: async () => [{ count: 1 }] };
-    const select = vi.fn().mockReturnValueOnce(offersQuery).mockReturnValueOnce(countQuery);
+    const select = vi.fn()
+      .mockReturnValueOnce({ from: async () => [{ epochSeconds: 1797897600 }] })
+      .mockReturnValueOnce(offersQuery).mockReturnValueOnce(countQuery);
     db.getDb.mockResolvedValueOnce({ transaction: async (run: (tx: { select: typeof select }) => unknown) => run({ select }) });
 
     await expect(api.publicCommunityOffers({ zone: "QA zone", listingId: 37 })).resolves.toEqual({
@@ -69,7 +84,9 @@ describe("Public Community Offer discovery availability", () => {
       offset: async () => [],
     };
     const countQuery = { from: () => countQuery, where: vi.fn(async (_condition: SQL) => [{ count: 0 }]) };
-    const select = vi.fn().mockReturnValueOnce(offersQuery).mockReturnValueOnce(countQuery);
+    const select = vi.fn()
+      .mockReturnValueOnce({ from: async () => [{ epochSeconds: 1797897600 }] })
+      .mockReturnValueOnce(offersQuery).mockReturnValueOnce(countQuery);
     const transaction = vi.fn(async (run: (tx: { select: typeof select }) => unknown) => run({ select }));
     db.getDb.mockResolvedValueOnce({ transaction });
     await expect(api.publicCommunityOffers({ zone: "QA zone", listingId: 37, limit: 1 })).resolves.toEqual({ offers: [], total: 0 });
@@ -85,7 +102,7 @@ describe("Public Community Offer discovery availability", () => {
       expect(sql).toContain("cast(upper(trim(`p2pCommunityListings`.`currency`)) as binary) in");
       expect(sql).toContain("`id` = ?");
       expect(params).toEqual([
-        "approved", "QA zone", expect.any(String),
+        "approved", "QA zone", "2026-12-22 00:00:00.000",
         ...MARKETPLACE_CATEGORY_POLICIES.flatMap(({ id, label }) => [id, label.toLowerCase()]),
         "fixed_price", "0.00", "PHP", "EUR", "USD", "RON", 37,
       ]);

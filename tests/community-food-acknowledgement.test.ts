@@ -144,11 +144,14 @@ describe("community food acknowledgement routes", () => {
 
   it("returns only the public offer projection and a server revision", async () => {
     let reads = 0;
-    const select = () => ({ from: () => ({ where: () => {
+    const select = () => {
       reads += 1;
-      if (reads === 2) return Promise.resolve([{ count: 1 }]);
-      return { orderBy: () => ({ limit: () => ({ offset: async () => [listing] }) }) };
-    } }) });
+      if (reads === 1) return { from: async () => [{ epochSeconds: 1797897600 }] };
+      if (reads === 2) return { from: () => ({ where: () => ({ orderBy: () => ({
+        limit: () => ({ offset: async () => [listing] }),
+      }) }) }) };
+      return { from: () => ({ where: async () => [{ count: 1 }] }) };
+    };
     const transaction = vi.fn(async (read: (tx: { select: typeof select }) => Promise<unknown>) => read({ select }));
     dbMock.getDb.mockResolvedValue({ transaction });
     const result = await caller().publicCommunityOffers({ zone: listing.zone, listingId: listing.id });

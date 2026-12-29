@@ -654,24 +654,29 @@ export const p2pRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Community offers are unavailable." });
       const zone = normalizeMarketplaceZone(input.zone);
-      const asOf = new Date();
-      const where = and(
-        eq(p2pCommunityListings.status, "approved"),
-        matchesMarketplaceZone(p2pCommunityListings.zone, zone),
-        gt(p2pCommunityListings.expiresAt, asOf),
-        communityOfferCategoryEligible,
-        // The DECIMAL column already enforces precision. Match the fixed-price
-        // guard used by moderation before limiting or counting the public rows.
-        or(
-          ne(p2pCommunityListings.offerType, "fixed_price"),
-          and(
-            gt(p2pCommunityListings.fixedPrice, "0.00"),
-            inArray(sql`cast(upper(trim(${p2pCommunityListings.currency})) as binary)`, FIAT_CURRENCIES.map(({ code }) => code)),
+      const { offers, total, asOf } = await db.transaction(async (tx) => {
+        // Use the moderation clock and keep one cutoff for the page, count and disclosure.
+        const [clock] = await tx.select({ epochSeconds: sql<number>`UNIX_TIMESTAMP()`.mapWith(Number) }).from(sql`dual`);
+        if (!clock || !Number.isSafeInteger(clock.epochSeconds)) {
+          throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Community offers are unavailable." });
+        }
+        const asOf = new Date(clock.epochSeconds * 1000);
+        const where = and(
+          eq(p2pCommunityListings.status, "approved"),
+          matchesMarketplaceZone(p2pCommunityListings.zone, zone),
+          gt(p2pCommunityListings.expiresAt, asOf),
+          communityOfferCategoryEligible,
+          // The DECIMAL column already enforces precision. Match the fixed-price
+          // guard used by moderation before limiting or counting the public rows.
+          or(
+            ne(p2pCommunityListings.offerType, "fixed_price"),
+            and(
+              gt(p2pCommunityListings.fixedPrice, "0.00"),
+              inArray(sql`cast(upper(trim(${p2pCommunityListings.currency})) as binary)`, FIAT_CURRENCIES.map(({ code }) => code)),
+            ),
           ),
-        ),
-        input.listingId === undefined ? undefined : eq(p2pCommunityListings.id, input.listingId),
-      );
-      const { offers, total } = await db.transaction(async (tx) => {
+          input.listingId === undefined ? undefined : eq(p2pCommunityListings.id, input.listingId),
+        );
         const offers = await tx.select({
           id: p2pCommunityListings.id,
           title: p2pCommunityListings.title,
@@ -697,7 +702,7 @@ export const p2pRouter = router({
           .orderBy(desc(p2pCommunityListings.createdAt), desc(p2pCommunityListings.id))
           .limit(input.limit).offset(input.offset);
         const [countRow] = await tx.select({ count: sql<number>`count(*)` }).from(p2pCommunityListings).where(where);
-        return { offers, total: Number(countRow?.count ?? 0) };
+        return { offers, total: Number(countRow?.count ?? 0), asOf };
       }, { isolationLevel: "repeatable read", accessMode: "read only" });
       return {
         offers: offers.map((offer) => {
