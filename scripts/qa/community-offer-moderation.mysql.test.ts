@@ -94,6 +94,25 @@ it("requires the offer photos and records each moderation decision together with
     expect.objectContaining({ id: source.id, status: "pending_review", moderatedBy: null, moderatedAt: null, moderationNote: null }),
   );
   expect(await readDecisionAudits()).toHaveLength(0);
+
+  const candidateFilter = eq(p2pCommunityListings.id, candidate.id);
+  const unknownVersion = "unknown-policy-version";
+  await db.update(p2pCommunityListings).set({ policyVersion: unknownVersion }).where(candidateFilter);
+  try {
+    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("review the current rules and submit the offer again"),
+    });
+    expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
+      expect.objectContaining({ id: candidate.id, status: "pending_review", policyVersion: unknownVersion, moderatedAt: null }),
+    );
+    await expect(confirmation()).resolves.toBeNull();
+    expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });
+    expect(await readDecisionAudits()).toHaveLength(0);
+  } finally {
+    await db.update(p2pCommunityListings).set({ policyVersion: MARKETPLACE_LISTING_POLICY_VERSION }).where(candidateFilter);
+  }
+
   for (const pricing of [
     { fixedPrice: null, currency: "EUR" },
     { fixedPrice: "0.00", currency: "EUR" },

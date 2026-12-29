@@ -2565,14 +2565,14 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     const { orders: history } = await owner.api.operations.myOrders.query({ viewerId: owner.id, view: "history" });
     return history.find(({ id }) => id === readyOrderId);
   };
-  for (const read of [readCompletedDetail, readCompletedPage]) {
+  for (const [view, read] of [["detail", readCompletedDetail], ["page", readCompletedPage]] as const) {
     let corrected = false;
-    let deliverySelection: string | undefined;
+    let deliveryQuery: string | undefined;
     const beforeDeliveryRead = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
       const prepared: ReturnType<typeof prepareSelect> = Reflect.apply(prepareSelect, this, []);
-      const [selection, scope] = this.toSQL().sql.split(' from `deliveries` where');
-      if (scope !== undefined) {
-        deliverySelection = selection;
+      const query = this.toSQL().sql.replace(/\s+/g, " ");
+      if (query.includes(' from `deliveries` where')) {
+        deliveryQuery = query;
         const execute = prepared.execute.bind(prepared);
         vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
           await correctAssignment(crossChannel.id, correctedAircraft);
@@ -2587,7 +2587,15 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
         pilotId: courier.id, transportAssignment: { vehicleId: oldAircraft },
       });
       expect(corrected).toBe(true);
-      expect(deliverySelection).toBe('select `orderId`, `pilotId`, `droneId`, `status`');
+      const columns = 'select `orderId`, `pilotId`, `droneId`, `status`';
+      if (view === "detail") {
+        expect(deliveryQuery).toBe(columns + ' from `deliveries` where `deliveries`.`orderId` = ?'
+          + ' order by `deliveries`.`updatedAt` desc, `deliveries`.`id` desc limit ?');
+      } else {
+        expect(deliveryQuery?.replace(/\(\?(?:, \?)*\)/, "(?)")).toBe(columns + ' from (' + columns
+          + ', row_number() over ( partition by `orderId` order by `updatedAt` desc, `id` desc ) as `legPosition`'
+          + ' from `deliveries` where `deliveries`.`orderId` in (?)) `ranked_legs` where `legPosition` = ?');
+      }
     } finally {
       beforeDeliveryRead.mockRestore();
     }
