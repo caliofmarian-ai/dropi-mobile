@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Shop → Marketplace**, **View store** and **Cart → Refresh prices and stock**, approved products use the same fiat currency code as checkout even when the seller’s saved code uses mixed case. The API formats the code and preserves the price and the seller’s saved record. Test evidence is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362), with physical Android acceptance pending.
+
 In **Shop → Marketplace** and **View store**, the product lists, totals and details resolve approved legacy category IDs using the shared Marketplace policy. The app receives the standard category label. Accent lookalikes and unrecognized spellings stay out of public discovery. Stored listings and approval state remain intact. Evidence is tracked in [#71](https://github.com/caliofmarian-ai/dropi-mobile/issues/71), with physical Android acceptance pending.
 
 In **Marketplace → Products** and **View store → Available products**, a confirmed catalogue result can show that the current product page no longer exists after listings change. **Back to first product page** reopens the same category or store at page one. The Android screen contract checks the recovery, loading and retry states. Channel delivery and physical acceptance are tracked in [#71](https://github.com/caliofmarian-ai/dropi-mobile/issues/71).
