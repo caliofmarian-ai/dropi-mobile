@@ -36,7 +36,9 @@ const input = {
 } as const;
 
 function prepareTransaction(mediaSavedAt: Date, ownerLockedAt?: Date) {
-  const mediaValues = vi.fn(async (_photos: InsertP2pListingMedia[]) => { vi.setSystemTime(mediaSavedAt); });
+  let databaseTime = ownerLockedAt ?? new Date(expiresAt.getTime() - 2_000);
+  const setDatabaseTime = (time: Date) => { databaseTime = time; };
+  const mediaValues = vi.fn(async (_photos: InsertP2pListingMedia[]) => { setDatabaseTime(mediaSavedAt); });
   const listingValues = vi.fn(() => ({ $returningId: async () => [{ id: 17 }] }));
   const auditValues = vi.fn(async (_event: typeof auditLogs.$inferInsert) => {});
   const inserts = new Map<unknown, unknown>([
@@ -47,15 +49,16 @@ function prepareTransaction(mediaSavedAt: Date, ownerLockedAt?: Date) {
   const insert = vi.fn((table: typeof p2pCommunityListings | typeof p2pListingMedia | typeof auditLogs) => ({
     values: inserts.get(table),
   }));
-  const select = () => ({
-    from: (table: unknown) => ({
-      where: () => table === users
-        ? { for: async () => {
-          if (ownerLockedAt) vi.setSystemTime(ownerLockedAt);
-          return [{ isActive: true, dropiRole: "customer", channel: "C1", zone: "Test Zone" }];
-        } }
-        : Promise.resolve([{ count: 0 }]),
-    }),
+  const select = (fields: Record<string, unknown>) => ({
+    from: (table: unknown) => "epochSeconds" in fields
+      ? Promise.resolve([{ epochSeconds: Math.floor(databaseTime.getTime() / 1000) }])
+      : ({
+        where: () => table === users
+          ? { for: async () => [{ isActive: true, dropiRole: "customer", channel: "C1", zone: "Test Zone" }] }
+          : "id" in fields
+            ? { limit: async () => databaseTime < expiresAt ? [{ id: 17 }] : [] }
+            : Promise.resolve([{ count: 0 }]),
+      }),
   });
   const committed = vi.fn();
   db.getDb.mockResolvedValue({
@@ -65,7 +68,7 @@ function prepareTransaction(mediaSavedAt: Date, ownerLockedAt?: Date) {
       return listingId;
     },
   });
-  return { listingValues, mediaValues, auditValues, committed };
+  return { listingValues, mediaValues, auditValues, committed, setDatabaseTime };
 }
 
 describe("Community Offer expiry during persistence", () => {
@@ -128,7 +131,7 @@ describe("Community Offer expiry during persistence", () => {
 
   it.each([11, undefined])("commits a timely draft in the authenticated account with viewerId %s", async (viewerId) => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(expiresAt.getTime() - 2_000);
+    vi.setSystemTime(expiresAt.getTime() + 60_000);
     const tx = prepareTransaction(new Date(expiresAt.getTime() - 1));
 
     await expect(api.createCommunityOffer({ ...input, viewerId, images: [...input.images] })).resolves.toEqual({
@@ -149,7 +152,7 @@ describe("Community Offer expiry during persistence", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(expiresAt.getTime() - 2_000);
     const tx = prepareTransaction(new Date(expiresAt.getTime() - 1));
-    tx.auditValues.mockImplementationOnce(async () => { vi.setSystemTime(expiresAt); });
+    tx.auditValues.mockImplementationOnce(async () => { tx.setDatabaseTime(expiresAt); });
     await expect(api.createCommunityOffer({ ...input, images: [...input.images] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(tx.auditValues).toHaveBeenCalledOnce();
     expect(tx.committed).not.toHaveBeenCalled();

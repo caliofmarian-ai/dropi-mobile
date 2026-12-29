@@ -34,18 +34,18 @@ test("community offer active limit is exactly three", () => {
 
 test("donation and free transfer cannot carry a price", () => {
   const expiresAt = new Date("2030-01-01T00:00:00Z");
-  assert.equal(normalizeP2pCommunityOffer({ offerType: "donation", expiresAt, now: new Date("2029-01-01T00:00:00Z") }).fixedPrice, null);
-  assert.throws(() => normalizeP2pCommunityOffer({ offerType: "free_transfer", fixedPrice: 1, expiresAt, now: new Date("2029-01-01T00:00:00Z") }), /cannot carry/i);
+  assert.equal(normalizeP2pCommunityOffer({ offerType: "donation", expiresAt }).fixedPrice, null);
+  assert.throws(() => normalizeP2pCommunityOffer({ offerType: "free_transfer", fixedPrice: 1, expiresAt }), /cannot carry/i);
 });
 
 test("occasional sale is fixed-price only and positive", () => {
   const expiresAt = new Date("2030-01-01T00:00:00Z");
-  assert.equal(normalizeP2pCommunityOffer({ offerType: "fixed_price", fixedPrice: 12.5, currency: "PHP", expiresAt, now: new Date("2029-01-01T00:00:00Z") }).fixedPrice, "12.50");
-  assert.throws(() => normalizeP2pCommunityOffer({ offerType: "fixed_price", fixedPrice: 0, expiresAt, now: new Date("2029-01-01T00:00:00Z") }), /positive fixed price/i);
+  assert.equal(normalizeP2pCommunityOffer({ offerType: "fixed_price", fixedPrice: 12.5, currency: "PHP", expiresAt }).fixedPrice, "12.50");
+  assert.throws(() => normalizeP2pCommunityOffer({ offerType: "fixed_price", fixedPrice: 0, expiresAt }), /positive fixed price/i);
 });
 
-test("community offers must be time-limited", () => {
-  assert.throws(() => normalizeP2pCommunityOffer({ offerType: "donation", expiresAt: new Date("2029-01-01T00:00:00Z"), now: new Date("2029-01-01T00:00:00Z") }), /future expiry/i);
+test("community offers require a valid timestamp", () => {
+  assert.throws(() => normalizeP2pCommunityOffer({ offerType: "donation", expiresAt: new Date(NaN) }), /valid expiry/i);
 });
 
 test("private parcel validates addresses, description and bounded positive weight", () => {
@@ -91,8 +91,7 @@ test("food category activates consumption safeguards", () => {
 
 test("Community Offer expiry stays within the stored timestamp range", () => {
   const expiry = new Date("2038-01-19T03:14:07Z");
-  const now = new Date("2026-12-22T00:00:00Z");
-  const offer = { offerType: "donation", expiresAt: expiry, now } as const;
+  const offer = { offerType: "donation", expiresAt: expiry } as const;
 
   assert.equal(normalizeP2pCommunityOffer(offer).expiresAt.getTime(), expiry.getTime());
   assert.throws(() => normalizeP2pCommunityOffer({

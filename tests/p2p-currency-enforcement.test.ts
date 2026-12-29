@@ -38,11 +38,15 @@ function customer() {
 
 function mockListingStore() {
   const listingValues = vi.fn(() => ({ $returningId: async () => [{ id: 7 }] }));
-  const select = () => ({
-    from: (table: unknown) => ({
+  const select = (fields: Record<string, unknown>) => ({
+    from: (table: unknown) => "epochSeconds" in fields
+      ? Promise.resolve([{ epochSeconds: Math.floor(Date.now() / 1000) }])
+      : ({
       where: () => table === users
         ? { for: async () => [{ isActive: true, dropiRole: "customer", channel: "C1", zone: "QA zone" }] }
-        : Promise.resolve([{ count: 0 }]),
+        : "id" in fields
+          ? { limit: async () => [{ id: 7 }] }
+          : Promise.resolve([{ count: 0 }]),
     }),
   });
   const transaction = vi.fn(async (run) => run({

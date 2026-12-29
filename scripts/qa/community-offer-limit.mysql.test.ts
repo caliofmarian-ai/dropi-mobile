@@ -92,6 +92,20 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
     eq(auditLogs.userId, ownerId), eq(auditLogs.action, "p2p.community_offer.created"),
   ))).toHaveLength(0);
 
+  const expiredDraftAt = new Date(Date.now() - 3_600_000);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(expiredDraftAt.getTime() - 60_000);
+  try {
+    await expect(personal.createCommunityOfferWithReceipt({
+      ...draft, ...attempt, title: "Expired test draft", expiresAt: expiredDraftAt, images: [...draft.images],
+      policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
+    })).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("Choose a future date") });
+    await expect(readReceipt()).resolves.toBeNull();
+    expect(await readHistory()).toHaveLength(4);
+  } finally {
+    vi.useRealTimers();
+  }
+
   await db.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT community_submit_qa_audit_failure
     CHECK (userId <> ${sql.raw(String(ownerId))} OR action <> 'p2p.community_offer.created')
@@ -110,9 +124,11 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
     await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT community_submit_qa_audit_failure`);
   }
 
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(expiresAt.getTime() + 60_000);
   const results = await Promise.allSettled(["First draft", "Second draft", "Third draft"].map((title) =>
     caller.createCommunityOffer({ ...draft, title, images: [...draft.images] }),
-  ));
+  )).finally(() => vi.useRealTimers());
   const saved = results.filter((result) => result.status === "fulfilled");
   const rejected = results.filter((result) => result.status === "rejected");
   expect(saved).toHaveLength(1);
@@ -122,6 +138,9 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   }
   expect(saved[0].value.status).toBe("pending_review");
   expect(saved[0].value.policyVersion).toBe("marketplace-listing-v1-2026-09-05");
+  const [accepted] = await db.select().from(p2pCommunityListings)
+    .where(eq(p2pCommunityListings.id, saved[0].value.listingId));
+  expect(accepted.attestedAt!.getTime()).toBeLessThan(expiresAt.getTime());
   const photos = await db.select().from(p2pListingMedia).where(eq(p2pListingMedia.ownerId, ownerId));
   expect(photos.map((photo) => photo.listingId)).toEqual([saved[0].value.listingId]);
   const audit = await db.select().from(auditLogs).where(and(
@@ -181,8 +200,14 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   await expect(closeOffer()).resolves.toEqual({ success: true });
   await expect(readPublicOffer()).resolves.toEqual({ offers: [], total: 0 });
   expect(await closeAudit()).toMatchObject([{ resourceId: String(first.id), retentionClass: "operational" }]);
-  await expect(caller.createCommunityOffer({ ...draft, title: "Retry retained draft", images: [...draft.images] }))
-    .resolves.toMatchObject({ status: "pending_review" });
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(expiredDraftAt.getTime() - 60_000);
+  try {
+    await expect(caller.createCommunityOffer({ ...draft, title: "Retry retained draft", images: [...draft.images] }))
+      .resolves.toMatchObject({ status: "pending_review" });
+  } finally {
+    vi.useRealTimers();
+  }
   const history = await caller.myCommunityOffers({ viewerId: ownerId });
   expect(history.find((offer) => offer.id === first.id)?.status).toBe("closed");
   expect(history.find((offer) => offer.id === second.id)?.status).toBe("pending_review");
