@@ -6,6 +6,7 @@ import {
   assertP2pActiveListingLimit,
   assertP2pActor,
   assertPrivateParcel,
+  hasValidCommunityOfferPrice,
   normalizeP2pCommunityOffer,
   P2P_MAX_ACTIVE_COMMUNITY_LISTINGS,
 } from "../server/p2p-policy";
@@ -36,6 +37,11 @@ test("donation and free transfer cannot carry a price", () => {
   const expiresAt = new Date("2030-01-01T00:00:00Z");
   assert.equal(normalizeP2pCommunityOffer({ offerType: "donation", expiresAt }).fixedPrice, null);
   assert.throws(() => normalizeP2pCommunityOffer({ offerType: "free_transfer", fixedPrice: 1, expiresAt }), /cannot carry/i);
+  for (const offerType of ["donation", "free_transfer"] as const) {
+    assert.equal(hasValidCommunityOfferPrice({ offerType, fixedPrice: null, currency: "" }), true);
+    assert.equal(hasValidCommunityOfferPrice({ offerType, fixedPrice: "0.00", currency: "EUR" }), false);
+    assert.equal(hasValidCommunityOfferPrice({ offerType, fixedPrice: "1.00", currency: "EUR" }), false);
+  }
 });
 
 test("occasional sale is fixed-price only and positive", () => {

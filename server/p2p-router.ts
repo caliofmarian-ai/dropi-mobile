@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, getTableColumns, gt, inArray, lte, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, gt, inArray, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { p2pCommunityListings, p2pListingMedia, p2pParcelRequests } from "../drizzle/p2p-schema";
 import {
@@ -23,7 +23,6 @@ import {
   PRIVATE_PARCEL_DESCRIPTION_MAX_LENGTH,
   PRIVATE_PARCEL_MAX_WEIGHT_GRAMS,
 } from "../shared/private-parcel-policy";
-import { FIAT_CURRENCIES } from "../shared/fiat-currency";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import type { TrpcContext } from "./_core/context";
 import { buildAuditAttribution } from "./audit-policy";
@@ -34,6 +33,7 @@ import {
   assertP2pActor,
   assertPrivateParcel,
   communityOfferCategoryEligible,
+  communityOfferPriceEligible,
   hasValidCommunityOfferPrice,
   hasPersonalParcelSession,
   normalizeP2pCommunityOffer,
@@ -674,15 +674,7 @@ export const p2pRouter = router({
           matchesMarketplaceZone(p2pCommunityListings.zone, zone),
           gt(p2pCommunityListings.expiresAt, asOf),
           communityOfferCategoryEligible,
-          // The DECIMAL column already enforces precision. Match the fixed-price
-          // guard used by moderation before limiting or counting the public rows.
-          or(
-            ne(p2pCommunityListings.offerType, "fixed_price"),
-            and(
-              gt(p2pCommunityListings.fixedPrice, "0.00"),
-              inArray(sql`cast(upper(trim(${p2pCommunityListings.currency})) as binary)`, FIAT_CURRENCIES.map(({ code }) => code)),
-            ),
-          ),
+          communityOfferPriceEligible,
           input.listingId === undefined ? undefined : eq(p2pCommunityListings.id, input.listingId),
         );
         const offers = await tx.select({
@@ -960,7 +952,9 @@ export const p2pRouter = router({
           if (!hasValidCommunityOfferPrice(listing)) {
             throw new TRPCError({
               code: "BAD_REQUEST",
-              message: "The offer is missing a valid fixed price or supported currency. Ask the seller to submit the offer again with its original price and currency.",
+              message: listing.offerType === "fixed_price"
+                ? "The offer is missing a valid fixed price or supported currency. Ask the seller to submit the offer again with its original price and currency."
+                : "A donation or free transfer cannot carry a sale price. Ask the seller to submit the offer again without a price.",
             });
           }
 
