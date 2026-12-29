@@ -105,6 +105,13 @@ test("moderation displays the original saved amount and currency for fixed-price
   assert.match(workflow, /^\s*- app\/admin\/p2p-moderation\.tsx$/m);
 });
 
+test("public offer details display the confirmed listing price or free offer type", () => {
+  const view = readFileSync("app/(tabs)/marketplace.tsx", "utf8");
+  const details = view.slice(view.indexOf("function CommunityOfferDetails("), view.indexOf("function ProductCard("));
+  assert.match(details, /\) : offer \? \([\s\S]*?offer\.offerType === "fixed_price" \? \([\s\S]*?formatStoredCommunityOfferPrice\(offer\.fixedPrice, offer\.currency\) \?\? "Offer price unavailable"[\s\S]*?\) : \([\s\S]*?offer\.offerType === "donation" \? "Donation" : "Free transfer"/);
+  assert.match(view, /<CommunityOfferDetails\s+listingId=\{openOfferId\}\s+offer=\{selectedOffer\}/);
+});
+
 test("the price preview and stored price follow the locale while retaining the chosen currency", () => {
   for (const [locale, expected] of [["ro-RO", "PHP 125,50"], ["en-PH", "PHP 125.50"]]) {
     assert.equal(formatCommunityOfferPrice(125.5, "PHP", locale), expected);
