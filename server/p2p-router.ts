@@ -951,6 +951,12 @@ export const p2pRouter = router({
         if (approvalTime) {
           const approvalBlock = communityOfferApprovalBlock(listing, approvalTime);
           if (approvalBlock) throw new TRPCError({ code: "BAD_REQUEST", message: approvalBlock });
+          if (listing.policyVersion !== MARKETPLACE_LISTING_POLICY_VERSION) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "This offer uses a posting rules version that cannot be accepted for approval. Ask the seller to review the current rules and submit the offer again.",
+            });
+          }
           if (!hasValidCommunityOfferPrice(listing)) {
             throw new TRPCError({
               code: "BAD_REQUEST",

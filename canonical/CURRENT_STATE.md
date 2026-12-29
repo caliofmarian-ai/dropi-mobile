@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Admin → Marketplace Overview → Review P2P Community Offers**, a pending offer with an unrecognized posting rules version stays pending and approval asks the moderator to request a new submission under the current rules. There is no new approval receipt or decision audit, and rejection remains available. The retained Android APK displays the server correction. Physical acceptance remains tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
+
 In **My Deliveries**, the merchant **Order Queue**, and the courier **Active Deliveries**, the Marketplace order list reads only the newest saved delivery leg for each order in the page. A newer leg for another courier leaves the assignment unavailable, even when an older leg matches. The existing Android APK uses the same responses. Physical acceptance remains tracked in [#425](https://github.com/caliofmarian-ai/dropi-mobile/issues/425).
 
 In **Shop → P2P → Community Offer**, the server checks the expiry and the three-offer limit against one database timestamp after locking the seller account. If the offer expires before the final database check, the listing, photos and submission audit roll back together. The Android form shows the existing future-date correction and keeps the draft. The installed APK uses the same submission endpoints. Physical acceptance remains tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).

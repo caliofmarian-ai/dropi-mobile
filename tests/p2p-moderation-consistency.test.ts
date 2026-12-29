@@ -3,7 +3,7 @@ import type { SQL } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { p2pListingMedia } from "../drizzle/p2p-schema";
 import { auditLogs, users } from "../drizzle/schema";
-import { COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH, MARKETPLACE_MAX_IMAGE_BYTES, MARKETPLACE_MAX_LISTING_IMAGES } from "../shared/marketplace-policy";
+import { COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH, MARKETPLACE_MAX_IMAGE_BYTES, MARKETPLACE_MAX_LISTING_IMAGES, MARKETPLACE_LISTING_POLICY_VERSION } from "../shared/marketplace-policy";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
 
@@ -27,7 +27,7 @@ const listing = {
   status: "pending_review",
   category: "Other",
   itemCondition: "used",
-  policyVersion: "test-policy",
+  policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
   attestedAt: new Date("2026-01-01T00:00:00Z"),
   attestationData: {
     rulesAccepted: true,
@@ -49,7 +49,8 @@ function moderator(id: number) {
   } as TrpcContext);
 }
 
-function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSafety"> & {
+function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSafety" | "policyVersion"> & {
+  policyVersion: string;
   attestationData: Partial<typeof listing.attestationData> | null;
   foodSafety: unknown;
   moderatedBy?: number;
@@ -103,6 +104,30 @@ describe("Community Offer moderation consistency", () => {
     await expect(moderator(1).pendingCommunityOffers()).resolves.toEqual([]);
     orderBy.mockResolvedValueOnce([]);
     await expect(moderator(1).pendingCommunityOffers()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("blocks a first approval for an unrecognized seller policy before touching photos or writing", async () => {
+    const store = mockListingStore({ ...listing, policyVersion: "unknown-policy-version" });
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("review the current rules and submit the offer again"),
+    });
+    expect(store.photoLock).not.toHaveBeenCalled();
+    expect(store.set).not.toHaveBeenCalled();
+    expect(store.insert).not.toHaveBeenCalled();
+  });
+
+  it("allows a moderator to reject an offer with an unrecognized seller policy", async () => {
+    const store = mockListingStore({ ...listing, policyVersion: "unknown-policy-version" })
+      .mockResolvedValue([{ affectedRows: 1 }]);
+    await expect(moderator(1).moderateCommunityOffer({
+      listingId: 11, action: "reject", note: "Please submit under the current rules.",
+    })).resolves.toEqual({ success: true, status: "rejected" });
+    expect(store.photoLock).not.toHaveBeenCalled();
+    expect(store.auditValues).toHaveBeenCalledWith(expect.objectContaining({
+      action: "p2p.community_offer.rejected",
+      details: { note: "Please submit under the current rules.", policyVersion: "unknown-policy-version" },
+    }));
   });
 
   it("blocks approval of incomplete stored declarations before writing or auditing a decision", async () => {
