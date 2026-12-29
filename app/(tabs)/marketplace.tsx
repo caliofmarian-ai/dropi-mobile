@@ -84,6 +84,15 @@ function CommunityOfferDetails({ listingId, offer, checking, unavailableMessage,
           ) : offer ? (
             <>
               <Text accessibilityRole="header" className="text-xl font-bold text-foreground">{offer.title}</Text>
+              {offer.offerType === "fixed_price" ? (
+                <Text className="mt-1 font-semibold text-primary">
+                  {formatStoredCommunityOfferPrice(offer.fixedPrice, offer.currency) ?? "Offer price unavailable"}
+                </Text>
+              ) : (
+                <Text className="mt-1 text-sm text-muted">
+                  {offer.offerType === "donation" ? "Donation" : "Free transfer"}
+                </Text>
+              )}
               <Text className="mt-1 text-sm text-muted">{communityOfferExpiryLabel(offer.expiresAt)}</Text>
               {category && <Text className="mt-1 text-sm text-muted">{category.label}</Text>}
               <View className="mt-3">

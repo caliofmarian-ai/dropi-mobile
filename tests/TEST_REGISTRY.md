@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Read the original price in Community Offer details (#362)
+
+- Run `tests/community-offer-pricing.test.ts` with the Marketplace screen contract. The detail screen reads the selected and confirmed offer, uses the same localized amount formatter as the catalogue card and presents the offer type for donations and free transfers.
+- On the compatible Android version, open a fixed-price offer using an isolated fixture in **Shop → Marketplace → Community offers → View offer details**. Compare the amount and currency with the card, then verify the price stays hidden during a recheck. Open a donation and a free transfer and verify that each shows its type without a price. Record physical acceptance separately.
+
 ## M1 — Check and recover a Community Offer submission (#364, #103)
 
 - In isolated MySQL, check the exact attempt before saving. Submit it concurrently, then check the saved ID and price, verify that the retry uses no additional offer slot, and confirm one photo and one creation audit for the attempt. Confirm that withdrawal changes the status returned by the receipt, the retry cannot reopen it, and anonymous, mismatched and phantom sessions cannot read it.
