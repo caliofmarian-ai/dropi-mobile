@@ -268,9 +268,24 @@ it("requires the offer photos and records each moderation decision together with
   await expect(caller.moderateCommunityOffer({ ...approve, note: "A different review note" }))
     .rejects.toMatchObject({ code: "CONFLICT" });
   await expect(confirmation()).resolves.toEqual(storedApproval);
+  try {
+    // The database still considers the offer live when the application clock is ahead.
+    vi.setSystemTime(new Date(listing.expiresAt.getTime() + 60_000));
+    await expect(confirmation()).resolves.toEqual(storedApproval);
+  } finally {
+    vi.useRealTimers();
+  }
   expect(await readDecisionAudits()).toHaveLength(1);
-  await db.update(p2pCommunityListings).set({ expiresAt: new Date(Date.now() - 60_000) }).where(eq(p2pCommunityListings.id, candidate.id));
+  const pastExpiry = new Date(Date.now() - 60_000);
+  await db.update(p2pCommunityListings).set({ expiresAt: pastExpiry }).where(eq(p2pCommunityListings.id, candidate.id));
+  try {
+    vi.setSystemTime(new Date(pastExpiry.getTime() - 60_000));
+    await expect(confirmation()).resolves.toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
   await expect(confirmation()).resolves.toBeNull();
+  expect(await readDecisionAudits()).toHaveLength(1);
   await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({ code: "CONFLICT" });
   await db.update(p2pCommunityListings).set({ expiresAt: listing.expiresAt }).where(eq(p2pCommunityListings.id, candidate.id));
   await db.update(p2pCommunityListings).set({ moderatedBy: seller.id }).where(eq(p2pCommunityListings.id, candidate.id));
