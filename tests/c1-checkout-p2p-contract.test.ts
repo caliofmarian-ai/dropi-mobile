@@ -423,7 +423,7 @@ test("the public product catalogue pages within its zone and category", () => {
   assert.match(screen, /function selectProductCategory[\s\S]*?setSelectedCategory\(category\);\s*setProductPage\(null\)/);
   assert.match(screen, /productOffset > 0 && \([\s\S]*?setProductPage\(\{ zone, viewerId, offset: productOffset - PRODUCT_PAGE_SIZE \}\)[\s\S]*?Previous products/);
   assert.match(screen, /hasNextProductPage && \([\s\S]*?setProductPage\(\{ zone, viewerId, offset: productOffset \+ PRODUCT_PAGE_SIZE \}\)[\s\S]*?Next products/);
-  assert.match(screen, /productOffset === 0 \? "No eligible products are currently available in this zone\." : "No products on this page\."/);
+  assert.match(screen, /"No eligible products match the current selection\."/);
   assert.match(screen, /router\.push\(`\/product\/\$\{item\.id\}`/);
 });
 
@@ -473,7 +473,7 @@ test("the public storefront pages within the selected store and zone", () => {
   assert.match(screen, /hasNextProductPage = !!catalogue && !productsQuery\.isFetching\s*&& productOffset \+ PRODUCT_PAGE_SIZE < catalogue\.total/);
   assert.match(screen, /productOffset > 0 && \([\s\S]*?setProductPage\(\{ storeId, zone, viewerId, offset: productOffset - PRODUCT_PAGE_SIZE \}\)[\s\S]*?Previous products/);
   assert.match(screen, /hasNextProductPage && \([\s\S]*?setProductPage\(\{ storeId, zone, viewerId, offset: productOffset \+ PRODUCT_PAGE_SIZE \}\)[\s\S]*?Next products/);
-  assert.match(screen, /productOffset === 0\s*\? "No approved, active products[\s\S]*?: "No products on this page\."/);
+  assert.match(screen, /"No approved, active products are currently available from this store in your zone\."/);
   assert.match(screen, /Eligible modes for products on this page/);
   assert.match(screen, /router\.push\(`\/product\/\$\{item\.id\}`/);
 });
@@ -494,7 +494,7 @@ test("public storefront waits for revalidation before showing missing or availab
   assert.match(screen, /if \(storeQuery\.isPending \|\| \(storeQuery\.isFetching && !store\)\)[\s\S]*?Loading Marketplace store[\s\S]*?if \(!store\)/);
   assert.match(screen, /!storeQuery\.isFetching && \([\s\S]*?ACTIVE MARKETPLACE STORE/);
   assert.match(screen, /catalogue && !productsQuery\.isFetching \? .Available products/);
-  assert.match(screen, /\) : productsQuery\.isPending \|\| productsQuery\.isFetching \? \([\s\S]*?Loading store products[\s\S]*?\) : \([\s\S]*?No products on this page/);
+  assert.match(screen, /\) : productsQuery\.isPending \|\| productsQuery\.isFetching \? \([\s\S]*?Loading store products[\s\S]*?\) : \([\s\S]*?No approved, active products/);
 });
 
 test("catalogue failures offer targeted retries and only show counts from successful reads", () => {
@@ -522,7 +522,17 @@ test("Marketplace rechecks the current product page on focus and foreground", ()
 test("Marketplace waits for the current read before showing empty results or product counts", () => {
   const file = source("app/(tabs)/marketplace.tsx");
   assert.match(file, /catalogue && !productsQuery\.isFetching && \(/);
-  assert.match(file, /\) : productsQuery\.isPending \|\| productsQuery\.isFetching \? \([\s\S]*?Loading products[\s\S]*?\) : \([\s\S]*?No products on this page/);
+  assert.match(file, /\) : productsQuery\.isPending \|\| productsQuery\.isFetching \? \([\s\S]*?Loading products[\s\S]*?\) : \([\s\S]*?No eligible products/);
+});
+
+test("both public catalogues offer a first-page return after the current page disappears", () => {
+  for (const screen of [source("app/(tabs)/marketplace.tsx"), source("app/store/[id].tsx")]) {
+    assert.match(screen, /productPageOutOfRange = !!catalogue && productOffset > 0 && productOffset >= catalogue\.total/);
+    assert.match(screen, /!productPageOutOfRange && \(productOffset > 0 \|\| hasNextProductPage\)/);
+    const emptyResult = screen.slice(screen.indexOf("ListEmptyComponent={productsUnavailable"));
+    assert.match(emptyResult, /productsQuery\.isPending \|\| productsQuery\.isFetching \? \([\s\S]*?\) : \([\s\S]*?This product page is no longer available/);
+    assert.match(emptyResult, /productPageOutOfRange && \(\s*<TouchableOpacity[\s\S]*?onPress=\{\(\) => setProductPage\(null\)\}>[\s\S]*?Back to first product page/);
+  }
 });
 
 test("product detail reads governed APIs and links to the live store route", () => {

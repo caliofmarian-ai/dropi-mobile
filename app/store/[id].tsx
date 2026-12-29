@@ -100,6 +100,7 @@ export default function StoreScreen() {
   const store = storeQuery.data;
   const productsUnavailable = productsQuery.isError || productsQuery.isPaused;
   const catalogue = productsQuery.isSuccess && !productsUnavailable ? productsQuery.data : undefined;
+  const productPageOutOfRange = !!catalogue && productOffset > 0 && productOffset >= catalogue.total;
   const hasNextProductPage = !!catalogue && !productsQuery.isFetching
     && productOffset + PRODUCT_PAGE_SIZE < catalogue.total;
   const products: LiveStoreProduct[] = catalogue?.products ?? [];
@@ -276,7 +277,7 @@ export default function StoreScreen() {
               <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>
                 {catalogue && !productsQuery.isFetching ? `Available products (${catalogue.total})` : "Available products"}
               </Text>
-              {(productOffset > 0 || hasNextProductPage) && (
+              {!productPageOutOfRange && (productOffset > 0 || hasNextProductPage) && (
                 <View className="flex-row flex-wrap items-center gap-x-3">
                   {productOffset > 0 && (
                     <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center"
@@ -371,11 +372,17 @@ export default function StoreScreen() {
         ) : (
           <View style={{ alignItems: "center", paddingTop: 40, paddingHorizontal: 20 }}>
             <Text style={{ fontSize: 40 }}>📦</Text>
-            <Text style={{ fontSize: 14, color: colors.muted, marginTop: 8, textAlign: "center" }}>
-              {productOffset === 0
-                ? "No approved, active products are currently available from this store in your zone."
-                : "No products on this page."}
+            <Text accessibilityLiveRegion="polite" style={{ fontSize: 14, color: colors.muted, marginTop: 8, textAlign: "center" }}>
+              {productPageOutOfRange
+                ? "This product page is no longer available."
+                : "No approved, active products are currently available from this store in your zone."}
             </Text>
+            {productPageOutOfRange && (
+              <TouchableOpacity accessibilityRole="button" className="min-h-11 justify-center"
+                onPress={() => setProductPage(null)}>
+                <Text className="font-semibold text-primary">Back to first product page</Text>
+              </TouchableOpacity>
+            )}
           </View>
         )}
       />
