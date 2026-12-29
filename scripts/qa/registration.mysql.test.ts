@@ -4326,4 +4326,37 @@ it("keeps accent-distinct operating zones separate in public storefronts and pro
   }
   await expect(api.product.getById.query({ zone: nearbySpelling, id: nonLocal.id }))
     .resolves.toMatchObject({ id: nonLocal.id, zone: nearbySpelling });
+
+  const canonicalCategory = "Clothing & Fashion";
+  const legacyCategory = "\tCLOTHING-FASHION\u00a0";
+  const [alias, canonical, bookAlias, accented, dotted, extraSpace] = await db.insert(products).values([
+    { ...listing, storeId: local.id, zone, category: legacyCategory, orderCount: 6 },
+    { ...listing, storeId: local.id, zone, category: canonicalCategory, orderCount: 5 },
+    { ...listing, storeId: local.id, zone, category: "BooKs & Stationery", orderCount: 3 },
+    { ...listing, storeId: local.id, zone, category: "Clôthing & Fashion", orderCount: 100 },
+    { ...listing, storeId: local.id, zone, category: "Clothİng & Fashion", orderCount: 100 },
+    { ...listing, storeId: local.id, zone, category: "Clothing  & Fashion", orderCount: 100 },
+  ]).$returningId();
+  await expect(api.product.listActive.query({ zone, storeId: local.id })).resolves.toMatchObject({
+    products: [
+      { id: alias.id, category: canonicalCategory }, { id: canonical.id, category: canonicalCategory },
+      { id: bookAlias.id, category: "Books & Stationery" }, { id: first.id }, { id: second.id },
+    ],
+    total: 5,
+  });
+  await expect(api.product.listActive.query({ zone, category: canonicalCategory, limit: 1 })).resolves.toMatchObject({
+    products: [{ id: alias.id, category: canonicalCategory }],
+    total: 2,
+  });
+  await expect(api.product.listActive.query({ zone, category: " clothing-fashion ", limit: 1, offset: 1 }))
+    .resolves.toMatchObject({ products: [{ id: canonical.id, category: canonicalCategory }], total: 2 });
+  await expect(api.product.getById.query({ zone, id: alias.id }))
+    .resolves.toMatchObject({ id: alias.id, category: canonicalCategory });
+  for (const hidden of [accented, dotted, extraSpace]) {
+    await expect(api.product.getById.query({ zone, id: hidden.id })).resolves.toBeNull();
+  }
+  await expect(api.product.listActive.query({ zone, category: "Clôthing & Fashion" }))
+    .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
+  const [storedCategory] = await db.select({ category: products.category }).from(products).where(eq(products.id, alias.id));
+  expect(storedCategory.category).toBe(legacyCategory);
 });
