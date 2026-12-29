@@ -60,6 +60,7 @@ function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSaf
   const set = vi.fn(() => ({ where }));
   const auditValues = vi.fn().mockResolvedValue(undefined);
   const approvalRead = vi.fn(async () => [{ id: row.id }]);
+  const clockRead = vi.fn(async () => [{ epochSeconds: Math.floor(Date.now() / 1000) }]);
   const listingLock = vi.fn(async (_mode: string) => [row]);
   const reviewerLock = vi.fn(async (_mode: string) => [{ dropiRole: "system_administrator", isAIAgent: false }]);
   const photoLock = vi.fn(async (_mode: string) => Array.from({ length: photoCount }, () => ({ byteLength, dataBase64 })));
@@ -67,17 +68,20 @@ function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSaf
   const tx = {
     update: () => ({ set }),
     insert: vi.fn(() => ({ values: auditValues })),
-    select: () => ({
+    select: (fields?: Record<string, unknown>) => ({
       from: (table: unknown) => ({
         where: table === p2pListingMedia ? photoFilter
-          : () => ({ for: table === users ? reviewerLock : listingLock, limit: approvalRead }),
+          : () => ({
+            for: table === users ? reviewerLock : listingLock,
+            limit: fields && "epochSeconds" in fields ? clockRead : approvalRead,
+          }),
       }),
     }),
   };
   dbMock.getDb.mockResolvedValue({
     transaction: (callback: (connection: typeof tx) => unknown) => callback(tx),
   });
-  return Object.assign(where, { set, listingLock, reviewerLock, photoFilter, photoLock, auditValues, approvalRead, insert: tx.insert });
+  return Object.assign(where, { set, listingLock, reviewerLock, photoFilter, photoLock, auditValues, approvalRead, clockRead, insert: tx.insert });
 }
 
 describe("Community Offer moderation consistency", () => {
@@ -290,6 +294,17 @@ describe("Community Offer moderation consistency", () => {
     expect(where.auditValues).toHaveBeenCalledOnce();
     expect(where.approvalRead).toHaveBeenCalledOnce();
     expect(where.auditValues.mock.invocationCallOrder[0]).toBeLessThan(where.approvalRead.mock.invocationCallOrder[0]);
+  });
+
+  it("fails closed if the database clock cannot confirm expiry after locking the listing", async () => {
+    const store = mockListingStore();
+    store.clockRead.mockResolvedValueOnce([]);
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" }))
+      .rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    expect(store.listingLock.mock.invocationCallOrder[0]).toBeLessThan(store.clockRead.mock.invocationCallOrder[0]);
+    expect(store.photoLock).not.toHaveBeenCalled();
+    expect(store).not.toHaveBeenCalled();
+    expect(store.insert).not.toHaveBeenCalled();
   });
 
   it("records one decision and one audit event when two pending snapshots are reviewed", async () => {
