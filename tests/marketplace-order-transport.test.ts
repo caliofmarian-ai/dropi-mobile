@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { b2bDeliveries, deliveries, orders, stores, users, type Delivery } from "../drizzle/schema";
-import type { SQL } from "drizzle-orm";
-import { MySqlDialect } from "drizzle-orm/mysql-core";
+import { is, Subquery, type SQL } from "drizzle-orm";
+import { MySqlDialect, QueryBuilder } from "drizzle-orm/mysql-core";
 import type { TrpcContext } from "../server/_core/context";
+import { loadLatestMarketplaceDeliveries } from "../server/marketplace-courier-transport";
+import type { getDb as getDatabase } from "../server/db";
 import { operationsRouter } from "../server/operations-router";
 import { ORDER_STATUS_LABELS } from "../shared/types";
 
@@ -48,7 +50,7 @@ function useOrder(
           const query = table === users ? dialect.sqlToQuery(condition) : undefined;
           const rows = query?.sql.includes("`users`.`id` = ?")
             ? accounts.filter(({ id }) => id === query.params[0])
-            : rowsByTable.get(table) ?? [];
+            : rowsByTable.get(is(table, Subquery) ? deliveries : table) ?? [];
           const orderBy = () => Object.assign(Promise.resolve(rows), { limit });
           const limit = (count: number) => Promise.resolve(rows.slice(0, count));
           return Object.assign(Promise.resolve(rows), { orderBy, limit });
@@ -183,6 +185,23 @@ describe("Courier completed mission history", () => {
 });
 
 describe("Marketplace order transport authority", () => {
+  it("requests only the newest recorded leg for each order in the current page", async () => {
+    const where = vi.fn(async (_scope: SQL) => []);
+    const from = vi.fn((_table: Subquery) => ({ where }));
+    const db = { select: () => ({ from }) } as unknown as NonNullable<Awaited<ReturnType<typeof getDatabase>>>;
+
+    await expect(loadLatestMarketplaceDeliveries(db, [7, 11])).resolves.toEqual(new Map());
+    expect(from).toHaveBeenCalledOnce();
+    const rankedLegs = from.mock.calls[0][0];
+    const query = new QueryBuilder().select().from(rankedLegs).where(where.mock.calls[0][0]).toSQL();
+    expect(query.sql.replace(/\s+/g, " ")).toContain(
+      "row_number() over ( partition by `orderId` order by `updatedAt` desc, `id` desc )",
+    );
+    expect(query.sql).toContain("where `deliveries`.`orderId` in (?, ?)");
+    expect(query.sql).toMatch(/where .*legPosition.* = \?$/);
+    expect(query.params).toEqual([7, 11, 1]);
+  });
+
   it.each([
     { status: "ready", droneId: undefined, legacyMode: "auto" },
     { status: "accepted", droneId: null, legacyMode: "auto" },
