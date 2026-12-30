@@ -3453,6 +3453,7 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(readCheckoutAudits()).resolves.toEqual([]);
   await store.delete(products).where(eq(products.id, tiedProductId));
 
+  const blankCheckoutZones = ["", " \t\u00a0 "];
   const checkoutStoreAvailabilityCases = [
     {
       storeData: { status: "suspended" as const, type: "internal" as const, zone: checkoutZone },
@@ -3466,6 +3467,10 @@ it("keeps account profiles consistent in the directory and when switching sessio
       storeData: { status: "active" as const, type: "internal" as const, zone: differentZone },
       message: "This store is unavailable in your cart's zone. Browse Marketplace and add products for your zone again.",
     },
+    ...blankCheckoutZones.map(zone => ({
+      storeData: { status: "active" as const, type: "internal" as const, zone },
+      message: "This store is unavailable in your cart's zone. Browse Marketplace and add products for your zone again.",
+    })),
   ];
   for (const { storeData, message } of checkoutStoreAvailabilityCases) {
     await store.update(stores).set(storeData).where(eq(stores.id, checkoutStoreId));
@@ -3490,6 +3495,10 @@ it("keeps account profiles consistent in the directory and when switching sessio
       listing: { status: "approved" as const, isActive: true, stock: 1 },
       message: "Reduce the quantity of Synthetic final item to 1 or remove it from your cart.",
     },
+    ...blankCheckoutZones.map(zone => ({
+      listing: { status: "approved" as const, isActive: true, stock: 2, zone },
+      message: "An item in your cart is no longer available. Remove unavailable items to continue.",
+    })),
   ];
   for (const { listing, message } of checkoutAvailabilityCases) {
     await store.update(products).set(listing).where(eq(products.id, checkoutProductId));
@@ -3499,7 +3508,7 @@ it("keeps account profiles consistent in the directory and when switching sessio
     await expect(readCheckoutNotices()).resolves.toEqual([]);
     await expect(readCheckoutAudits()).resolves.toEqual([]);
   }
-  await store.update(products).set({ stock: 2 }).where(eq(products.id, checkoutProductId));
+  await store.update(products).set({ stock: 2, zone: checkoutZone }).where(eq(products.id, checkoutProductId));
 
   for (const invalidPrice of [{ price: "0.00", currency: "RON" }, { price: "17.50", currency: "BTC" }]) {
     await store.update(products).set(invalidPrice).where(eq(products.id, checkoutProductId));

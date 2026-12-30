@@ -159,6 +159,7 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ## M1 — Explain Marketplace availability changes at checkout (#71, #103)
 
+- In the existing HTTP/MySQL checkout scenario, put an empty string and whitespace in the locked store or product zone. Checkout returns the corresponding **BAD_REQUEST** availability correction, leaves stock and order counts unchanged, and creates no order, audit or merchant notice. Restore the recorded zone and verify that the same synthetic cart can proceed. Record Android physical acceptance separately.
 - Isolated HTTP/MySQL verifies a withdrawn or sold-out item receives a removal message. A lower positive quantity yields a correction message. Neither outcome writes inventory, an order, its audit or the merchant notice. The checkout regression then uses the restored fixture.
 - Check **Cart → Place order** with an authorized synthetic cart on a physical Android device separately.
 
