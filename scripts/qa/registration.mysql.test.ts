@@ -1187,6 +1187,45 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     .resolves.toMatchObject({ currency: "EUR", status: "rejected", isActive: false });
 
   const parcelEdit = { productId, viewerId: outsider.id, expectedStatus: "draft" as const };
+  const editingMerchant = await getUserById(outsider.id);
+  if (!editingMerchant) throw new Error("Missing isolated catalogue edit merchant");
+  const admittedEdit = appRouter.createCaller({
+    user: editingMerchant, session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).product;
+  const editingMerchantFilter = eq(users.id, outsider.id);
+  const editProductIds = [parcelEdit.productId, rejectedDraft.productId];
+  const readEditedProducts = () => db.select().from(products)
+    .where(inArray(products.id, editProductIds)).orderBy(products.id);
+  const readEditBadges = () => db.select().from(deliveryBadges)
+    .where(inArray(deliveryBadges.productId, editProductIds)).orderBy(deliveryBadges.productId, deliveryBadges.mode);
+  const productsBeforeEdit = await readEditedProducts();
+  const badgesBeforeEdit = await readEditBadges();
+  try {
+    for (const change of [
+      { isActive: false, dropiRole: "merchant", channel: "C1" },
+      { isActive: true, dropiRole: "customer", channel: "C1" },
+      { isActive: true, dropiRole: "merchant", channel: "C2" },
+    ] as const) {
+      await db.update(users).set(change).where(editingMerchantFilter);
+      for (const edit of [
+        { ...parcelEdit, weight: 1500, dimensions: exactFit },
+        {
+          productId: rejectedDraft.productId, viewerId: outsider.id, expectedStatus: "rejected" as const,
+          name: "Synthetic attempted correction", price: 275, weight: 1500, dimensions: exactFit,
+        },
+      ]) {
+        await expect(admittedEdit.update(edit)).rejects.toMatchObject({
+          code: "FORBIDDEN", message: "Editing a product requires an active C1 merchant account.",
+        });
+      }
+      await expect(readEditedProducts()).resolves.toEqual(productsBeforeEdit);
+      await expect(readEditBadges()).resolves.toEqual(badgesBeforeEdit);
+    }
+  } finally {
+    await db.update(users).set({
+      isActive: editingMerchant.isActive, dropiRole: editingMerchant.dropiRole, channel: editingMerchant.channel,
+    }).where(editingMerchantFilter);
+  }
   await expect(owner.api.product.update.mutate({ ...parcelEdit, weight: 1500 }))
     .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
   await expect(outsider.api.product.update.mutate({ ...parcelEdit, dimensions: { ...exactFit, h: 0 } }))
