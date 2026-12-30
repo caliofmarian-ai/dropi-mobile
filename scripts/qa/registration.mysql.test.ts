@@ -3308,6 +3308,7 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const [{ id: tiedProductId }] = await store.insert(products).values({
     storeId: checkoutStoreId, name: "Synthetic tied item", price: "15.00", weight: "300.00",
     category: "Other", zone: checkoutZone, status: "approved", isActive: true, stock: 1, orderCount: 4,
+    deliveryModes: ["drone", "terrestrial"],
   }).$returningId();
   const browse = (offset: number, storeId?: number) => client().product.listActive.query({
     zone: checkoutZone, category: "Other", storeId, limit: 1, offset,
@@ -3326,8 +3327,8 @@ it("keeps account profiles consistent in the directory and when switching sessio
       const execute = prepared.execute.bind(prepared);
       vi.spyOn(prepared, "execute").mockImplementationOnce(async (values) => {
         await store.transaction(async (edit) => {
-          await edit.update(products).set({ weight: "6000.00" }).where(eq(products.id, tiedProductId));
-          await edit.update(deliveryBadges).set({ isEligible: false }).where(detailBadge);
+          await edit.update(products).set({ weight: "6000.00", deliveryModes: ["terrestrial"] })
+            .where(eq(products.id, tiedProductId));
         });
         editedDetail = true;
         return execute(values);
@@ -3344,9 +3345,21 @@ it("keeps account profiles consistent in the directory and when switching sessio
     editBeforeBadgeRead.mockRestore();
   }
   await expect(readConcurrentDetail()).resolves.toMatchObject({
-    weight: "6000.00", deliveryBadges: [{ mode: "drone", isEligible: false }],
+    weight: "6000.00", deliveryModes: ["terrestrial"], deliveryBadges: [{ mode: "drone", isEligible: false }],
   });
-  await store.update(products).set({ weight: "300.00" }).where(eq(products.id, tiedProductId));
+  const [persistedBadge] = await store.select().from(deliveryBadges).where(detailBadge);
+  expect(persistedBadge.isEligible).toBe(true);
+  await store.update(products).set({ weight: "300.00", deliveryModes: ["drone", "terrestrial"] })
+    .where(eq(products.id, tiedProductId));
+  await store.update(deliveryBadges).set({ isEligible: false }).where(detailBadge);
+  await expect(readConcurrentDetail()).resolves.toMatchObject({
+    deliveryModes: ["drone", "terrestrial"], deliveryBadges: [{ mode: "drone", isEligible: false }],
+  });
+  await store.update(products).set({ deliveryModes: null }).where(eq(products.id, tiedProductId));
+  await store.update(deliveryBadges).set({ isEligible: true }).where(detailBadge);
+  await expect(readConcurrentDetail()).resolves.toMatchObject({
+    deliveryModes: null, deliveryBadges: [{ mode: "drone", isEligible: false }],
+  });
   await store.delete(deliveryBadges).where(detailBadge);
 
   let changedStock = false;
