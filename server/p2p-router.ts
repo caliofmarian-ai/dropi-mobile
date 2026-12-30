@@ -458,7 +458,8 @@ async function createPrivateParcel(ctx: TrpcContext, input: z.infer<typeof priva
     if (owner.isAIAgent && (attemptId || includesLocations)) {
       throw new TRPCError({ code: "FORBIDDEN", message: "Private parcel submissions require your own account session." });
     }
-    const inOperatingZone = !owner.zone || sameMarketplaceZone(owner.zone, zone);
+    // Legacy null is allowed. A stored blank value cannot authorize a new request.
+    const inOperatingZone = owner.zone === null || (owner.zone.trim() !== "" && sameMarketplaceZone(owner.zone, zone));
     // A matching saved draft is a receipt read. The current zone still gates new requests.
     if (attemptId) {
       const [saved] = await tx.select().from(p2pParcelRequests)
