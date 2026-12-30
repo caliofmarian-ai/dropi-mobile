@@ -1839,12 +1839,31 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
 
   // Simulate older unset store and product zones with a previously approved product.
   const blankLegacyZone = " \t\u00a0 ";
-  await db.update(stores).set({ zone: blankLegacyZone }).where(eq(stores.id, currencyStore.id));
+  const draftAfterZoneRepair = {
+    name: "Synthetic draft after zone repair", price: 12, category: "Other", weight: 150,
+  };
+  const draftAfterZoneRepairFilter = and(eq(products.storeId, currencyStore.id), eq(products.name, draftAfterZoneRepair.name));
+  const readBadgeCount = () => db.select({ count: sql<number>`count(*)`.mapWith(Number) }).from(deliveryBadges);
+  const badgeCountBefore = await readBadgeCount();
+  for (const blankZone of ["", blankLegacyZone]) {
+    await db.update(stores).set({ zone: blankZone }).where(eq(stores.id, currencyStore.id));
+    await expect(outsider.api.product.create.mutate(draftAfterZoneRepair)).rejects.toMatchObject({
+      data: { code: "BAD_REQUEST" }, message: "Set your operating zone in Store Setup before adding a product.",
+    });
+    await expect(db.select({ id: products.id }).from(products).where(draftAfterZoneRepairFilter)).resolves.toEqual([]);
+    await expect(readBadgeCount()).resolves.toEqual(badgeCountBefore);
+  }
   await db.update(products).set({ zone: blankLegacyZone, status: "approved", isActive: true })
     .where(eq(products.id, listedProductId));
   await expect(client().product.getById.query({ id: listedProductId, zone: newStoreZone })).resolves.toBeNull();
   await expect(relocateStore()).resolves.toEqual({ success: true });
   await expect(readStore()).resolves.toMatchObject({ zone: newStoreZone });
+  const correctedDraft = await outsider.api.product.create.mutate(draftAfterZoneRepair);
+  await expect(readRelocationProduct(correctedDraft.productId)).resolves.toMatchObject({
+    zone: newStoreZone, status: "draft", isActive: false,
+  });
+  const [before] = badgeCountBefore;
+  await expect(readBadgeCount()).resolves.toEqual([{ count: before.count + 3 }]);
   await expect(readRelocationProduct(legacy.productId)).resolves.toMatchObject({
     zone: newStoreZone, status: "draft", moderationRevision: draftBeforeMove.moderationRevision + 2,
   });

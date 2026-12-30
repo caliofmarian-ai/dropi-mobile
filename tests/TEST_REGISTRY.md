@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Recover product creation when the store has no recorded zone (#71)
+
+- Catalog availability tests check the targeted error after locking a store with an empty or whitespace-only zone and assert no insert. The isolated MySQL HTTP flow checks both legacy values, the absence of products and badge changes, and a successful draft with three badges after **Store Setup** repairs the zone.
+- On the retained Android APK, use an existing authorized merchant QA role and a legacy store fixture. Complete **Add New Product**, try **Save as Draft** and **Submit for Review**, and verify the alert names **Store Setup**. Record draft and badge recovery after the isolated store is repaired. Keep physical evidence separate.
+
 ## M1 — Refresh and add products in the same cart zone (#71)
 
 - Run `tests/marketplace-cart-zone.test.ts` against a saved cart with padding, nonbreaking spaces and different case. Verify adding and merging products from the same store and zone, and check that another store or a zone with different diacritics leaves the cart intact. The checkout screen contract checks the normalized refresh request and preserved quantities.
