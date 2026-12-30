@@ -180,6 +180,7 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ## M1 — Require a pending Marketplace product at approval (#71)
 
+- In isolated HTTP/MySQL, clear the stored zone on the store and then the pending product. For an empty string and whitespace, approval returns the operating-zone correction and preserves the pending product, its revision and the decision audit count. Restore both fixture zones and verify the same pending item can be approved exactly once.
 - Isolated HTTP/MySQL verifies a draft stays private even when the approval request uses the older input shape. Concurrent approvals after submission record one decision and one audit event.
 - Check the pending moderation queue and conflict feedback on an authorized physical Android device separately.
 
