@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Shop → P2P → Community Offer**, the server validates and records the expiry at the second precision used by the saved offer. A request with fractional seconds uses the same deadline for the offer and the submission audit. The Android calendar already submits whole seconds and uses the existing API. The wider expiry and physical acceptance criteria remain tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
+
 In **Shop → Marketplace → Community offers → View offer details**, the food acknowledgement is available only if the existing public gallery accepts at least one saved photo path. A legacy offer without an eligible gallery entry can still display its declarations. An earlier acknowledgement stays recoverable. The retained Android APK uses this server response. Physical acceptance remains tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
 
 In **Shop → Marketplace → Community offers → View offer details**, **Food declarations** reads only the four supported seller fields. Missing or invalid fields remain unknown. Valid declarations stay available when an older record is incomplete. An acknowledgement still requires a complete disclosure and a matching revision. The retained Android APK uses this server response. Physical acceptance remains tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).

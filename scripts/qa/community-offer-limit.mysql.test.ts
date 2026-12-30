@@ -32,7 +32,8 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   });
   const readHistory = () => caller.myCommunityOffers({ viewerId: ownerId });
   await expect(readHistory()).resolves.toEqual([]);
-  const expiresAt = new Date(Date.now() + 3_600_000);
+  const persistedExpiry = new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000);
+  const expiresAt = new Date(persistedExpiry.getTime() + 999);
   const [first, second] = await db.insert(p2pCommunityListings).values([
     { ownerId, zone, title: "Existing approved fixture", offerType: "donation", status: "approved", category: "Other", expiresAt },
     { ownerId, zone, title: "Existing pending fixture", offerType: "donation", status: "pending_review", expiresAt },
@@ -140,7 +141,8 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   expect(saved[0].value.policyVersion).toBe("marketplace-listing-v1-2026-09-05");
   const [accepted] = await db.select().from(p2pCommunityListings)
     .where(eq(p2pCommunityListings.id, saved[0].value.listingId));
-  expect(accepted.attestedAt!.getTime()).toBeLessThan(expiresAt.getTime());
+  expect(accepted.attestedAt!.getTime()).toBeLessThan(persistedExpiry.getTime());
+  expect(accepted.expiresAt).toEqual(persistedExpiry);
   const photos = await db.select().from(p2pListingMedia).where(eq(p2pListingMedia.ownerId, ownerId));
   expect(photos.map((photo) => photo.listingId)).toEqual([saved[0].value.listingId]);
   const audit = await db.select().from(auditLogs).where(and(
@@ -154,6 +156,7 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
       mediaStorage: "dropi_db",
       policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
       attestedAt: expect.any(String),
+      expiresAt: persistedExpiry.toISOString(),
     },
   });
 
