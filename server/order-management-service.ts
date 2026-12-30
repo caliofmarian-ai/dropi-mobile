@@ -190,7 +190,7 @@ export async function createMarketplaceOrder(input: {
         message: "This store is no longer available for DROPi orders. Choose another store in Marketplace.",
       });
     }
-    if (!sameMarketplaceZone(requestedZone, store.zone)) {
+    if (!store.zone.trim() || !sameMarketplaceZone(requestedZone, store.zone)) {
       throw new TRPCError({
         code: "BAD_REQUEST",
         message: "This store is unavailable in your cart's zone. Browse Marketplace and add products for your zone again.",
@@ -224,6 +224,7 @@ export async function createMarketplaceOrder(input: {
     let totalWeightHundredthsOfGram = 0;
     const snapshotItems = normalizedItems.map((line) => {
       const product = productsById.get(line.productId)!;
+      if (!product.zone.trim()) throw new TRPCError(unavailableItem);
       const visibility = evaluateMarketplaceListingVisibility({
         status: product.status,
         isActive: product.isActive,

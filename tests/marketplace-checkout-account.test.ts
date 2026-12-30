@@ -64,6 +64,31 @@ describe("Marketplace checkout account eligibility", () => {
     expect(getDb).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { storeZone: "", productZone: checkout.zone, message: "This store is unavailable in your cart's zone." },
+    { storeZone: " \t\u00a0 ", productZone: checkout.zone, message: "This store is unavailable in your cart's zone." },
+    { storeZone: checkout.zone, productZone: "", message: "An item in your cart is no longer available." },
+    { storeZone: checkout.zone, productZone: " \t\u00a0 ", message: "An item in your cart is no longer available." },
+  ])("returns an availability correction for a blank recorded zone (%j)", async ({ storeZone, productZone, message }) => {
+    const customer = vi.fn(async () => [checkout.actor]);
+    const storefront = vi.fn(async () => [{ id: checkout.storeId, zone: storeZone }]);
+    const catalogue = vi.fn(async () => [{
+      id: checkout.items[0].productId, zone: productZone, status: "approved", isActive: true, stock: 2, category: "Other",
+    }]);
+    const select = vi.fn()
+      .mockReturnValueOnce({ from: () => ({ where: () => ({ for: customer }) }) })
+      .mockReturnValueOnce({ from: () => ({ where: () => ({ limit: () => ({ for: storefront }) }) }) })
+      .mockReturnValueOnce({ from: () => ({ where: () => ({ orderBy: () => ({ for: catalogue }) }) }) });
+    const tx = { select, insert: vi.fn(), update: vi.fn() };
+    getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
+
+    await expect(createMarketplaceOrder(checkout)).rejects.toMatchObject({
+      code: "BAD_REQUEST", message: expect.stringContaining(message),
+    });
+    expect(tx.insert).not.toHaveBeenCalled();
+    expect(tx.update).not.toHaveBeenCalled();
+  });
+
   it.each(["  ABC  ", `  ${"A".repeat(1000)}  `])("accepts a trimmed boundary address", async (deliveryAddress) => {
     const customer = vi.fn(async () => [checkout.actor]);
     const store = vi.fn(async () => []);
