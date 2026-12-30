@@ -1075,6 +1075,27 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     eq(auditLogs.action, "marketplace.product.submitted_for_review"),
     eq(auditLogs.resourceId, String(reviewDraft.productId)),
   ));
+  const reviewStoreFilter = eq(stores.id, currencyStore.id);
+  const reviewProductFilter = eq(products.id, reviewDraft.productId);
+  for (const invalid of [
+    { storeZone: "", productZone: zone },
+    { storeZone: zone, productZone: " \t\u00a0 " },
+    { storeZone: zone, productZone: "Synthetic different submission zone" },
+  ]) {
+    await db.update(stores).set({ zone: invalid.storeZone }).where(reviewStoreFilter);
+    await db.update(products).set({ zone: invalid.productZone }).where(reviewProductFilter);
+    const beforeSubmission = await outsider.api.product.getOwnedById.query(draftDetails);
+    await expect(outsider.api.product.submitForReview.mutate(reviewInput)).rejects.toMatchObject({
+      data: { code: "BAD_REQUEST" },
+      message: "The store and product need the same recorded operating zone before submission.",
+    });
+    await expect(outsider.api.product.getOwnedById.query(draftDetails)).resolves.toEqual(beforeSubmission);
+    await expect(reviewSubmissionAudits()).resolves.toEqual([]);
+    expect(notifyOwner).not.toHaveBeenCalled();
+    await expect(client().product.getById.query({ id: reviewDraft.productId, zone })).resolves.toBeNull();
+  }
+  await db.update(stores).set({ zone }).where(reviewStoreFilter);
+  await db.update(products).set({ zone }).where(reviewProductFilter);
   const savedDraft = await outsider.api.product.getOwnedById.query(draftDetails);
   await expect(reviewSubmissionAudits()).resolves.toEqual([]);
   await db.execute(sql`

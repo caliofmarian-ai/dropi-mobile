@@ -798,10 +798,11 @@ export const productRouter = router({
         throw new TRPCError({ code: "FORBIDDEN", message: "This product submission belongs to another account." });
       }
       const { result, productName, storeName } = await db.transaction(async (tx) => {
-        const [store] = await tx.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
+        // Match Store Setup's store-before-product lock order during a zone change.
+        const [store] = await tx.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1).for("share");
         if (!store) throw new Error("Store not found");
 
-        // Read the same locked row used by parcel edits so moderation sees the committed draft.
+        // Use the committed draft for the moderation checks.
         const [product] = await tx.select().from(products)
           .where(and(eq(products.id, input.productId), eq(products.storeId, store.id)))
           .for("update");
@@ -818,6 +819,13 @@ export const productRouter = router({
 
         if (input.expectedStatus && product.status !== input.expectedStatus) {
           throw new TRPCError({ code: "CONFLICT", message: "The product status changed. Refresh before trying again." });
+        }
+
+        if (!store.zone.trim() || !product.zone.trim() || !sameMarketplaceZone(store.zone, product.zone)) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "The store and product need the same recorded operating zone before submission.",
+          });
         }
 
         // === AUTO-MODERATION ENGINE ===

@@ -206,6 +206,35 @@ it.each(approvalCases)("checks locked store and product eligibility for approval
   expect(lockStore.mock.invocationCallOrder[0]).toBeLessThan(lockProduct.mock.invocationCallOrder[0]);
 });
 
+it.each([
+  { storeZone: "", productZone: "Synthetic catalogue zone" },
+  { storeZone: "Synthetic catalogue zone", productZone: " \t\u00a0 " },
+  { storeZone: "Synthetic catalogue zone", productZone: "Different zone" },
+])("rejects a merchant submission with an unavailable catalogue zone (%j)", async ({ storeZone, productZone }) => {
+  const identity = { id: 11, role: "user", dropiRole: "merchant", channel: "C1", isActive: true };
+  const merchant = productRouter.createCaller({ ...context, user: identity as TrpcContext["user"] });
+  const storeRows = [{ id: 7, name: "Synthetic store", status: "active", type: "internal", zone: storeZone }];
+  const lockStore = vi.fn(async () => storeRows);
+  const storeRead = { from: () => storeRead, where: () => storeRead,
+    limit: () => Object.assign(Promise.resolve(storeRows), { for: lockStore }) };
+  const lockProduct = vi.fn(async () => [{ id: 8, storeId: 7, status: "draft", zone: productZone }]);
+  const productRead = { from: () => productRead, where: () => productRead, for: lockProduct };
+  const select = vi.fn().mockReturnValueOnce(storeRead).mockReturnValueOnce(productRead);
+  const tx = { select, insert: vi.fn(), update: vi.fn() };
+  getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
+
+  await expect(merchant.submitForReview({ productId: 8, viewerId: 11, expectedStatus: "draft" }))
+    .rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "The store and product need the same recorded operating zone before submission.",
+    });
+  expect(lockStore).toHaveBeenCalledWith("share");
+  expect(lockProduct).toHaveBeenCalledWith("update");
+  expect(lockStore.mock.invocationCallOrder[0]).toBeLessThan(lockProduct.mock.invocationCallOrder[0]);
+  expect(tx.insert).not.toHaveBeenCalled();
+  expect(tx.update).not.toHaveBeenCalled();
+});
+
 describe("Marketplace store details", () => {
   const merchant = storeRouter.createCaller({
     ...context,
