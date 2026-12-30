@@ -569,6 +569,10 @@ export const productRouter = router({
           throw new TRPCError({ code: "FORBIDDEN", message: INTERNAL_CATALOGUE_REQUIRED });
         }
 
+        if (!store.zone.trim()) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Set your operating zone in Store Setup before adding a product." });
+        }
+
         const normalizedCategory = normalizeMarketplaceCategory(input.category);
         const storeZone = normalizeMarketplaceZone(store.zone);
         if (input.zone && !sameMarketplaceZone(input.zone, storeZone)) {

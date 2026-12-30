@@ -30,6 +30,26 @@ it.each([-1, 1.5, 2_147_483_648])("rejects stock %s before catalogue writes", as
   expect(getDb).not.toHaveBeenCalled();
 });
 
+it.each(["", " \t\u00a0 "])("does not create a draft or delivery badges for a blank store zone (%j)", async zone => {
+  const merchant = productRouter.createCaller({
+    ...context,
+    user: { id: 11, role: "user", dropiRole: "merchant", channel: "C1", isActive: true } as TrpcContext["user"],
+  });
+  const owned = { from: () => owned, where: () => owned, limit: async () => [{ id: 7 }] };
+  const locked = { from: () => locked, where: () => locked,
+    for: vi.fn(async () => [{ id: 7, type: "internal", status: "active", zone }]) };
+  const select = vi.fn().mockReturnValueOnce(owned).mockReturnValueOnce(locked);
+  const insert = vi.fn();
+  const tx = { select, insert };
+  getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
+
+  await expect(merchant.create({
+    name: "Synthetic catalogue product", category: "Other", currency: "EUR", price: 10, weight: 150,
+  })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Set your operating zone in Store Setup before adding a product." });
+  expect(locked.for).toHaveBeenCalledWith("update");
+  expect(insert).not.toHaveBeenCalled();
+});
+
 it("distinguishes a failed product catalogue read from a confirmed empty result", async () => {
   const input = { zone: "Synthetic catalogue zone" };
   getDb.mockResolvedValueOnce(null);
