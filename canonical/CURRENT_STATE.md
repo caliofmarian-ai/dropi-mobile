@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Shop → Marketplace → Product details → Eligible delivery modes**, a mode is shown only when the current product lists it and its recorded badge is eligible. A historical badge for a removed mode no longer appears in the public detail. The server reads both from the same snapshot and preserves the stored badge. The current Android APK uses this response. Physical acceptance remains tracked in [#71](https://github.com/caliofmarian-ai/dropi-mobile/issues/71).
+
 In **Shop → Marketplace**, a cart with an older zone label accepts another product from the same store and operating zone when the spacing or letter case differs. **Cart → Refresh prices and stock** saves the normalized spacing of each confirmed line and retains its saved letter case for checkout recovery. Distinct zones and stores still require separate carts. The change needs a compatible Android bundle. Physical acceptance remains tracked in [#71](https://github.com/caliofmarian-ai/dropi-mobile/issues/71).
 
 In **Shop → Marketplace → Community offers → View offer details**, a fixed-price offer shows the seller's recorded amount and currency after availability is confirmed. Free offers show **Donation** or **Free transfer**. Availability checks hide the price until the detail read succeeds. This screen is included in the standalone Android test APK below. Physical acceptance remains tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).

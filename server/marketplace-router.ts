@@ -1067,7 +1067,16 @@ export const productRouter = router({
         const badges = await tx.select().from(deliveryBadges).where(eq(deliveryBadges.productId, input.id));
         const reviews = await tx.select(publicProductReview).from(productReviews).where(eq(productReviews.productId, input.id))
           .orderBy(...recentProductReviewOrder).limit(10);
-        return { ...product, category: normalizeMarketplaceCategory(product.category), deliveryBadges: badges, reviews };
+        const catalogueModes = Array.isArray(product.deliveryModes) ? product.deliveryModes : [];
+        return {
+          ...product,
+          category: normalizeMarketplaceCategory(product.category),
+          deliveryBadges: badges.map((badge) => ({
+            ...badge,
+            isEligible: badge.isEligible && catalogueModes.includes(badge.mode),
+          })),
+          reviews,
+        };
       }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
 
