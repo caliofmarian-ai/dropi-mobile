@@ -662,6 +662,7 @@ export const productRouter = router({
       }
 
       return db.transaction(async (tx) => {
+        await requireActiveCatalogueMerchant(tx, user.id, "Editing a product requires an active C1 merchant account.");
         const [store] = await tx.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1);
         if (!store) throw new Error("Store not found");
 

@@ -73,6 +73,7 @@ it("checks the current merchant before creating a draft", async () => {
 });
 
 it.each([
+  { operation: "update", message: "Editing a product requires an active C1 merchant account." },
   { operation: "remove", message: "Withdrawing a product requires an active C1 merchant account." },
   { operation: "submitForReview", message: "Submitting a product for review requires an active C1 merchant account." },
 ] as const)("checks the current merchant before $operation", async ({ operation, message }) => {

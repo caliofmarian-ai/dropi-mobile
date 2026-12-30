@@ -5,6 +5,12 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check the current merchant before saving product edits (#71)
+
+- Focused router coverage checks the shared account lock before reading or writing a product. In isolated MySQL, both draft measurements and rejected listing corrections are denied after deactivation, role changes or channel changes, with product rows and delivery badges unchanged.
+- The HTTP lifecycle covers successful edits by an eligible owner, recalculation of delivery badges, suspended store denial and concurrent review submission. The saved product remains under its existing moderation rules.
+- On the retained Android APK, open a draft or rejected item under **Product Details** with the existing authorized merchant QA role. Verify the form stays available on refusal, and verify that saving works after eligibility is restored. Record physical Android evidence separately.
+
 ## M1 — Check the current merchant before creating a draft (#71)
 
 - Focused router coverage checks that a stale merchant session is rejected before the store read or draft insert. The existing blank-zone cases still check the store after a valid merchant read.
