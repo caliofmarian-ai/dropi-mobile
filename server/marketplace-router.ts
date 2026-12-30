@@ -569,6 +569,7 @@ export const productRouter = router({
       if (!user) throw new TRPCError({ code: "UNAUTHORIZED" });
 
       return db.transaction(async (tx) => {
+        await requireActiveCatalogueMerchant(tx, user.id, "Adding a product requires an active C1 merchant account.");
         const [ownedStore] = await tx.select({ id: stores.id }).from(stores).where(eq(stores.ownerId, user.id)).limit(1);
         if (!ownedStore) throw new Error("You must create a store first");
 

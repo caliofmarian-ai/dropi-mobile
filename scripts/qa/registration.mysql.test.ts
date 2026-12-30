@@ -1929,6 +1929,22 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const draftAfterZoneRepairFilter = and(eq(products.storeId, currencyStore.id), eq(products.name, draftAfterZoneRepair.name));
   const readBadgeCount = () => db.select({ count: sql<number>`count(*)`.mapWith(Number) }).from(deliveryBadges);
   const badgeCountBefore = await readBadgeCount();
+  try {
+    for (const change of [
+      { isActive: false, dropiRole: "merchant", channel: "C1" },
+      { isActive: true, dropiRole: "customer", channel: "C1" },
+      { isActive: true, dropiRole: "merchant", channel: "C2" },
+    ] as const) {
+      await db.update(users).set(change).where(marketplaceOwner);
+      await expect(admittedStoreOwner.product.create(draftAfterZoneRepair)).rejects.toMatchObject({
+        code: "FORBIDDEN", message: "Adding a product requires an active C1 merchant account.",
+      });
+      await expect(db.select({ id: products.id }).from(products).where(draftAfterZoneRepairFilter)).resolves.toEqual([]);
+      await expect(readBadgeCount()).resolves.toEqual(badgeCountBefore);
+    }
+  } finally {
+    await db.update(users).set({ isActive: true, dropiRole: "merchant", channel: "C1" }).where(marketplaceOwner);
+  }
   for (const blankZone of ["", blankLegacyZone]) {
     await db.update(stores).set({ zone: blankZone }).where(eq(stores.id, currencyStore.id));
     await expect(outsider.api.product.create.mutate(draftAfterZoneRepair)).rejects.toMatchObject({
