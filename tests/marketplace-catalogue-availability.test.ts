@@ -50,6 +50,28 @@ it.each(["", " \t\u00a0 "])("does not create a draft or delivery badges for a bl
   expect(insert).not.toHaveBeenCalled();
 });
 
+it("requires a current merchant account before withdrawing a catalogue listing", async () => {
+  const merchant = productRouter.createCaller({
+    ...context,
+    user: { id: 11, role: "user", dropiRole: "merchant", channel: "C1", isActive: true } as TrpcContext["user"],
+  });
+  const forAccount = vi.fn(async () => []);
+  const account = { from: () => account, where: () => account, limit: () => account, for: forAccount };
+  const listing = { from: () => listing, where: () => listing,
+    for: async () => [{ id: 7, storeId: 3, status: "draft", isActive: false }] };
+  const select = vi.fn().mockReturnValueOnce(account).mockReturnValueOnce(listing);
+  const tx = { select, insert: vi.fn(), update: vi.fn() };
+  getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
+
+  await expect(merchant.remove({ productId: 7 })).rejects.toMatchObject({
+    code: "FORBIDDEN", message: "Withdrawing a product requires an active C1 merchant account.",
+  });
+  expect(forAccount).toHaveBeenCalledWith("share");
+  expect(select).toHaveBeenCalledTimes(1);
+  expect(tx.update).not.toHaveBeenCalled();
+  expect(tx.insert).not.toHaveBeenCalled();
+});
+
 it("distinguishes a failed product catalogue read from a confirmed empty result", async () => {
   const input = { zone: "Synthetic catalogue zone" };
   getDb.mockResolvedValueOnce(null);

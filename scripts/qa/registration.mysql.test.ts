@@ -1630,6 +1630,33 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     .rejects.toMatchObject({ data: { code: "NOT_FOUND" } });
   await expect(withdrawalAudits()).resolves.toEqual([]);
 
+  const currentMerchant = await getUserById(outsider.id);
+  if (!currentMerchant) throw new Error("Missing isolated merchant fixture");
+  const withdrawalCaller = appRouter.createCaller({
+    user: currentMerchant, session: null, req: { headers: {} }, res: {},
+  } as TrpcContext);
+  const withdrawalAccount = eq(users.id, outsider.id);
+  const readWithdrawalListing = () => client().product.getById.query({ id: correction.productId, zone });
+  const publishedBeforeWithdrawal = await readWithdrawalListing();
+  try {
+    for (const change of [
+      { isActive: false, dropiRole: "merchant", channel: "C1" },
+      { isActive: true, dropiRole: "customer", channel: "C1" },
+      { isActive: true, dropiRole: "merchant", channel: "C2" },
+    ] as const) {
+      await db.update(users).set(change).where(withdrawalAccount);
+      await expect(withdrawalCaller.product.remove({ productId: correction.productId })).rejects.toMatchObject({
+        code: "FORBIDDEN", message: "Withdrawing a product requires an active C1 merchant account.",
+      });
+      await expect(readWithdrawalListing()).resolves.toEqual(publishedBeforeWithdrawal);
+      await expect(withdrawalAudits()).resolves.toEqual([]);
+    }
+  } finally {
+    await db.update(users).set({
+      isActive: currentMerchant.isActive, dropiRole: currentMerchant.dropiRole, channel: currentMerchant.channel,
+    }).where(withdrawalAccount);
+  }
+
   const [suspendedListing] = await db.insert(products).values({
     storeId: currencyStore.id, name: "Synthetic suspended listing", zone, category: "Other",
     price: "15.00", currency: "EUR", weight: "300.00", status: "suspended", isActive: false,
