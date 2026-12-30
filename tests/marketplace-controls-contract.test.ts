@@ -88,7 +88,7 @@ test("the product form validates the original stock text before both save action
 });
 
 test("moving a store to another zone forces approved listings back through review", () => {
-  assert.match(marketplaceRouter, /updateData\.zone && !sameMarketplaceZone\(updateData\.zone, store\.zone\)/);
+  assert.match(marketplaceRouter, /updateData\.zone && \(!store\.zone\.trim\(\) \|\| !sameMarketplaceZone\(updateData\.zone, store\.zone\)\)/);
   assert.match(marketplaceRouter, /status: "pending_review", isActive: false/);
   assert.match(marketplaceRouter, /eq\(products\.status, "approved"\)/);
 });

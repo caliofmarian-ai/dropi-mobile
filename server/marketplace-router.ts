@@ -319,7 +319,7 @@ export const storeRouter = router({
           if (!store) throw new TRPCError({ code: "NOT_FOUND", message: "Store not found." });
 
           await tx.update(stores).set(updateData).where(eq(stores.id, store.id));
-          if (updateData.zone && !sameMarketplaceZone(updateData.zone, store.zone)) {
+          if (updateData.zone && (!store.zone.trim() || !sameMarketplaceZone(updateData.zone, store.zone))) {
             // Move current drafts and review records before adding approved products to the queue.
             // Each affected product advances its review revision once.
             await tx.update(products)

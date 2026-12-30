@@ -224,6 +224,23 @@ describe("Marketplace store details", () => {
     expect(getDb).not.toHaveBeenCalled();
   });
 
+  it.each(["", " \t\u00a0 "])("repairs a blank stored zone through catalogue relocation (%j)", async (zone) => {
+    const owner = { from: () => owner, where: () => owner, for: async () => [{ id: 11 }] };
+    const lockedStore = { from: () => lockedStore, where: () => lockedStore, limit: () => lockedStore,
+      for: async () => [{ id: 7, zone }] };
+    const select = vi.fn().mockReturnValueOnce(owner).mockReturnValueOnce(lockedStore);
+    const set = vi.fn(() => ({ where: async () => [{ affectedRows: 1 }] }));
+    const tx = { select, update: () => ({ set }) };
+    getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
+
+    await expect(merchant.update({ zone: "  Synthetic corrected zone  " })).resolves.toEqual({ success: true });
+    expect(set).toHaveBeenNthCalledWith(1, { zone: "Synthetic corrected zone" });
+    expect(set).toHaveBeenNthCalledWith(2, expect.objectContaining({ zone: "Synthetic corrected zone" }));
+    expect(set).toHaveBeenNthCalledWith(3, expect.objectContaining({
+      zone: "Synthetic corrected zone", status: "pending_review", isActive: false,
+    }));
+  });
+
   it("explains an oversized phone before a create or update reaches the database", async () => {
     getDb.mockClear();
     const contactPhone = "1".repeat(21);

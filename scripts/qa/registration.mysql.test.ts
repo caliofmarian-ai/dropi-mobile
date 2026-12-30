@@ -1816,6 +1816,23 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(relocateStore()).resolves.toEqual({ success: true });
   await expect(readRelocationProduct(listedProductId)).resolves.toMatchObject({ moderationRevision: 8 });
 
+  // Simulate older unset store and product zones with a previously approved product.
+  const blankLegacyZone = " \t\u00a0 ";
+  await db.update(stores).set({ zone: blankLegacyZone }).where(eq(stores.id, currencyStore.id));
+  await db.update(products).set({ zone: blankLegacyZone, status: "approved", isActive: true })
+    .where(eq(products.id, listedProductId));
+  await expect(client().product.getById.query({ id: listedProductId, zone: newStoreZone })).resolves.toBeNull();
+  await expect(relocateStore()).resolves.toEqual({ success: true });
+  await expect(readStore()).resolves.toMatchObject({ zone: newStoreZone });
+  await expect(readRelocationProduct(legacy.productId)).resolves.toMatchObject({
+    zone: newStoreZone, status: "draft", moderationRevision: draftBeforeMove.moderationRevision + 2,
+  });
+  const correctedListing = { zone: newStoreZone, status: "pending_review", isActive: false, moderationRevision: 9 };
+  await expect(readRelocationProduct(listedProductId)).resolves.toMatchObject(correctedListing);
+  await expect(client().product.getById.query({ id: listedProductId, zone: newStoreZone })).resolves.toBeNull();
+  await expect(relocateStore()).resolves.toEqual({ success: true });
+  await expect(readRelocationProduct(listedProductId)).resolves.toMatchObject(correctedListing);
+
   const draftDuringMove = {
     name: "Synthetic draft during relocation", price: 15, category: "Other", weight: 300,
   };
