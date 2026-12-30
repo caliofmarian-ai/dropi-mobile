@@ -56,7 +56,17 @@ test("community offers require a valid timestamp", () => {
 
 test("private parcel validates addresses, description and bounded positive weight", () => {
   assert.doesNotThrow(() => assertPrivateParcel({ pickupAddress: "A", deliveryAddress: "B", packageDescription: "Books", weightGrams: 1200 }));
-  assert.throws(() => assertPrivateParcel({ pickupAddress: "", deliveryAddress: "B", packageDescription: "Books", weightGrams: 1200 }), /addresses/i);
+  const draft = { pickupAddress: "A", deliveryAddress: "B", packageDescription: "Books", weightGrams: 1200 };
+  assert.throws(() => assertPrivateParcel({ ...draft, pickupAddress: "" }), {
+    code: "BAD_REQUEST", message: "Enter a pickup address.",
+  });
+  assert.throws(() => assertPrivateParcel({ ...draft, deliveryAddress: "\u200b\u200d" }), {
+    code: "BAD_REQUEST", message: "Enter a delivery address.",
+  });
+  assert.throws(() => assertPrivateParcel({ ...draft, packageDescription: "\u2060\u0000" }), {
+    code: "BAD_REQUEST", message: "Enter a package description.",
+  });
+  assert.doesNotThrow(() => assertPrivateParcel({ ...draft, pickupAddress: "Rua São\u200d Paulo" }));
   assert.throws(() => assertPrivateParcel({ pickupAddress: "A", deliveryAddress: "B", packageDescription: "Books", weightGrams: 50001 }), /50000/i);
   assert.equal(PRIVATE_PARCEL_MAX_WEIGHT_GRAMS, 50_000);
   assert.equal(isPrivateParcelWeightGrams(1), true);

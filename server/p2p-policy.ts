@@ -117,8 +117,17 @@ export function assertPrivateParcel(input: {
   packageDescription: string;
   weightGrams: number;
 }) {
-  if (!input.pickupAddress.trim() || !input.deliveryAddress.trim()) throw new Error("Pickup and delivery addresses are required.");
-  if (!input.packageDescription.trim()) throw new Error("Package description is required.");
+  // Check for content without stripping formatting characters from real address text.
+  const visibleText = /[^\s\p{Cc}\p{Default_Ignorable_Code_Point}]/u;
+  if (!visibleText.test(input.pickupAddress)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a pickup address." });
+  }
+  if (!visibleText.test(input.deliveryAddress)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a delivery address." });
+  }
+  if (!visibleText.test(input.packageDescription)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a package description." });
+  }
   if (!isPrivateParcelWeightGrams(input.weightGrams)) {
     throw new Error(`Package weight must be between 1 and ${PRIVATE_PARCEL_MAX_WEIGHT_GRAMS} grams.`);
   }
