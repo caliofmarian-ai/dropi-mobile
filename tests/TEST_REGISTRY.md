@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Recognize the same operating zone when recovering a checkout (#71)
+
+- Focused checkout tests use an existing recorded order and its stored fingerprint. They compare case and spacing variations, a different zone and a diacritic difference. The isolated MySQL HTTP regression recovers the original receipt, distinguishes a changed delivery address and verifies that the retry does not add orders, stock changes, audit events or merchant notices.
+- On the retained Android APK, use the existing authorized customer QA role and an isolated checkout fixture. Recover a saved order after a case-only cart zone change, check **Previous order confirmed → View order**, and verify the cart is cleared only when it matches the saved checkout. Record physical Android evidence separately.
+
 ## M1 — Check the current merchant before submitting a product for review (#71)
 
 - Focused router tests check the shared account gate and the account-before-store-before-product lock order. Isolated MySQL verifies the draft, audit and moderator notice after changes to the merchant's role, channel or active state, then confirms one submission after access is restored.
