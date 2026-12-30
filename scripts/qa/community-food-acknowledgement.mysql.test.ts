@@ -36,6 +36,7 @@ async function fixture() {
     return user;
   }));
   const [seller, buyer, otherBuyer] = identities;
+  const foodSafety = { ingredients: "Rice, soy", allergens: "Soy", storageInstructions: "Keep chilled", useByDate: "31 December 2099" };
   const [insertedListing] = await db.insert(p2pCommunityListings).values({
     ownerId: seller.id,
     title: "Synthetic rice portions",
@@ -45,7 +46,7 @@ async function fixture() {
     category: "Food & Groceries",
     itemCondition: "prepared",
     imageUrls: ["/api/p2p/media/synthetic-photo"],
-    foodSafety: { ingredients: "Rice, soy", allergens: "Soy", storageInstructions: "Keep chilled", useByDate: "31 December 2099" },
+    foodSafety,
     attestationData: { rulesAccepted: true, truthfulListing: true, authorizedToOffer: true, notProhibitedRestricted: true, moderationAcknowledged: true },
     policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
     attestedAt: new Date(),
@@ -67,7 +68,7 @@ async function fixture() {
     disclosureRevision: offer.foodDisclosureRevision!,
     policyVersion: COMMUNITY_FOOD_ACKNOWLEDGEMENT_POLICY_VERSION,
   };
-  return { db, seller, buyer, otherBuyer, caller, api, offer, target };
+  return { db, seller, buyer, otherBuyer, caller, api, offer, target, foodSafety };
 }
 
 it("stores one receipt and one domain audit for concurrent identical acknowledgements", async () => {
@@ -96,9 +97,7 @@ it("limits public food details to the declared fields and preserves partial lega
   const f = await fixture();
   const listing = eq(p2pCommunityListings.id, f.target.listingId);
   const details = () => f.api.publicCommunityOffers({ zone: f.target.zone, listingId: f.target.listingId });
-  const clean = {
-    ingredients: "Rice, soy", allergens: "Soy", storageInstructions: "Keep chilled", useByDate: "31 December 2099",
-  };
+  const clean = f.foodSafety;
   const legacy = { ...clean, ingredients: " Rice, soy ", internalNote: "Synthetic non-public metadata" };
   await f.db.update(p2pCommunityListings).set({ foodSafety: legacy }).where(listing);
   const first = await details();
@@ -205,7 +204,7 @@ it("keeps receipts private and recovers a saved response after withdrawal withou
 
 it("rejects a stale disclosure revision and requires reviewing the changed stored food information", async () => {
   const f = await fixture();
-  await f.db.update(p2pCommunityListings).set({ foodSafety: { ...f.offer.foodSafety!, allergens: "Soy, peanuts" } }).where(eq(p2pCommunityListings.id, f.target.listingId));
+  await f.db.update(p2pCommunityListings).set({ foodSafety: { ...f.foodSafety, allergens: "Soy, peanuts" } }).where(eq(p2pCommunityListings.id, f.target.listingId));
   await expect(f.api.acknowledgeCommunityFood({ ...f.target, acknowledged: true })).rejects.toMatchObject({ code: "CONFLICT" });
   expect(await f.db.select().from(p2pFoodAcknowledgements).where(eq(p2pFoodAcknowledgements.listingId, f.target.listingId))).toHaveLength(0);
   const current = (await f.api.publicCommunityOffers({ zone: f.target.zone, listingId: f.target.listingId })).offers[0];
@@ -231,10 +230,10 @@ it("rechecks the persisted buyer after account, role or zone changes and rejects
 
 it("rejects incomplete or expired declarations without a receipt", async () => {
   const f = await fixture();
-  await f.db.update(p2pCommunityListings).set({ foodSafety: { ...f.offer.foodSafety!, useByDate: "" } }).where(eq(p2pCommunityListings.id, f.target.listingId));
+  await f.db.update(p2pCommunityListings).set({ foodSafety: { ...f.foodSafety, useByDate: "" } }).where(eq(p2pCommunityListings.id, f.target.listingId));
   expect((await f.api.publicCommunityOffers({ zone: f.target.zone, listingId: f.target.listingId })).offers[0].foodDisclosureRevision).toBeNull();
   await expect(f.api.acknowledgeCommunityFood({ ...f.target, acknowledged: true })).rejects.toMatchObject({ code: "CONFLICT" });
-  await f.db.update(p2pCommunityListings).set({ foodSafety: f.offer.foodSafety, expiresAt: new Date(Date.now() - 1000) }).where(eq(p2pCommunityListings.id, f.target.listingId));
+  await f.db.update(p2pCommunityListings).set({ foodSafety: f.foodSafety, expiresAt: new Date(Date.now() - 1000) }).where(eq(p2pCommunityListings.id, f.target.listingId));
   await expect(f.api.acknowledgeCommunityFood({ ...f.target, acknowledged: true })).rejects.toMatchObject({ code: "CONFLICT" });
   expect(await f.db.select().from(p2pFoodAcknowledgements).where(eq(p2pFoodAcknowledgements.listingId, f.target.listingId))).toHaveLength(0);
 });
