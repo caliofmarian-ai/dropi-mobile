@@ -1097,6 +1097,33 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await db.update(stores).set({ zone }).where(reviewStoreFilter);
   await db.update(products).set({ zone }).where(reviewProductFilter);
   const savedDraft = await outsider.api.product.getOwnedById.query(draftDetails);
+  const reviewMerchant = await getUserById(outsider.id);
+  if (!reviewMerchant) throw new Error("Missing isolated product review merchant");
+  const reviewCaller = appRouter.createCaller({
+    user: reviewMerchant, session: null, req: { headers: {} }, res: {},
+  } as TrpcContext);
+  const reviewMerchantFilter = eq(users.id, outsider.id);
+  const readStoredReviewDraft = () => db.select().from(products).where(reviewProductFilter);
+  const storedReviewDraft = await readStoredReviewDraft();
+  try {
+    for (const change of [
+      { isActive: false, dropiRole: "merchant", channel: "C1" },
+      { isActive: true, dropiRole: "customer", channel: "C1" },
+      { isActive: true, dropiRole: "merchant", channel: "C2" },
+    ] as const) {
+      await db.update(users).set(change).where(reviewMerchantFilter);
+      await expect(reviewCaller.product.submitForReview(reviewInput)).rejects.toMatchObject({
+        code: "FORBIDDEN", message: "Submitting a product for review requires an active C1 merchant account.",
+      });
+      await expect(readStoredReviewDraft()).resolves.toEqual(storedReviewDraft);
+      await expect(reviewSubmissionAudits()).resolves.toEqual([]);
+      expect(notifyOwner).not.toHaveBeenCalled();
+    }
+  } finally {
+    await db.update(users).set({
+      isActive: reviewMerchant.isActive, dropiRole: reviewMerchant.dropiRole, channel: reviewMerchant.channel,
+    }).where(reviewMerchantFilter);
+  }
   await expect(reviewSubmissionAudits()).resolves.toEqual([]);
   await db.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT marketplace_submission_qa_audit_failure

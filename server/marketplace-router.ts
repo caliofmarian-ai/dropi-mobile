@@ -520,6 +520,18 @@ export const storeRouter = router({
 // ===== PRODUCT ROUTER =====
 type OwnedStoreReader = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">;
 
+async function requireActiveCatalogueMerchant(tx: OwnedStoreReader, userId: number, message: string) {
+  // Keep the merchant role and channel current through the catalogue write.
+  const [account] = await tx.select({ id: users.id }).from(users).where(and(
+    eq(users.id, userId),
+    eq(users.role, "user"),
+    eq(users.dropiRole, "merchant"),
+    eq(users.channel, "C1"),
+    eq(users.isActive, true),
+  )).limit(1).for("share");
+  if (!account) throw new TRPCError({ code: "FORBIDDEN", message });
+}
+
 async function readActiveOwnerStoreId(db: OwnedStoreReader, ownerId: number) {
   const [owner] = await db.select({ storeId: stores.id }).from(users)
     .leftJoin(stores, eq(stores.ownerId, users.id))
@@ -802,6 +814,8 @@ export const productRouter = router({
         throw new TRPCError({ code: "FORBIDDEN", message: "This product submission belongs to another account." });
       }
       const { result, productName, storeName } = await db.transaction(async (tx) => {
+        await requireActiveCatalogueMerchant(tx, user.id, "Submitting a product for review requires an active C1 merchant account.");
+
         // Match Store Setup's store-before-product lock order during a zone change.
         const [store] = await tx.select().from(stores).where(eq(stores.ownerId, user.id)).limit(1).for("share");
         if (!store) throw new Error("Store not found");
@@ -943,17 +957,7 @@ export const productRouter = router({
 
       const user = ctx.user!;
       return db.transaction(async (tx) => {
-        // Keep the merchant role and channel current through the listing write.
-        const [account] = await tx.select({ id: users.id }).from(users).where(and(
-          eq(users.id, user.id),
-          eq(users.role, "user"),
-          eq(users.dropiRole, "merchant"),
-          eq(users.channel, "C1"),
-          eq(users.isActive, true),
-        )).limit(1).for("share");
-        if (!account) {
-          throw new TRPCError({ code: "FORBIDDEN", message: "Withdrawing a product requires an active C1 merchant account." });
-        }
+        await requireActiveCatalogueMerchant(tx, user.id, "Withdrawing a product requires an active C1 merchant account.");
 
         const ownedStore = tx.select({ id: stores.id }).from(stores).where(and(
           eq(stores.id, products.storeId), eq(stores.ownerId, user.id),
