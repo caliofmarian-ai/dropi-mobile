@@ -715,8 +715,15 @@ export const p2pRouter = router({
       return {
         offers: offers.map((offer) => {
           const foodDisclosureRevision = communityFoodDisclosure(offer, asOf)?.revision ?? null;
-          const { ownerId, status, attestedAt, attestationData, imageUrls, ...publicOffer } = offer;
-          return { ...publicOffer, imageUrls: publicCommunityOfferPhotoUris(imageUrls, ""), foodDisclosureRevision };
+          const { ownerId, status, attestedAt, attestationData, imageUrls, foodSafety, ...publicOffer } = offer;
+          const fields = foodSafetySchema.shape;
+          const declarations = foodSafety && offer.category && isFoodMarketplaceCategory(offer.category) ? {
+            ingredients: fields.ingredients.safeParse(foodSafety.ingredients).data ?? null,
+            allergens: fields.allergens.safeParse(foodSafety.allergens).data ?? null,
+            storageInstructions: fields.storageInstructions.safeParse(foodSafety.storageInstructions).data ?? null,
+            useByDate: fields.useByDate.safeParse(foodSafety.useByDate).data || null,
+          } : null;
+          return { ...publicOffer, imageUrls: publicCommunityOfferPhotoUris(imageUrls, ""), foodSafety: declarations, foodDisclosureRevision };
         }),
         total,
       };

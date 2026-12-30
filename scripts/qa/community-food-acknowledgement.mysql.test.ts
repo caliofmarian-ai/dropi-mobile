@@ -92,6 +92,31 @@ it("stores one receipt and one domain audit for concurrent identical acknowledge
   expect(f.offer).not.toHaveProperty("attestationData");
 });
 
+it("limits public food details to the declared fields and preserves partial legacy information", async () => {
+  const f = await fixture();
+  const listing = eq(p2pCommunityListings.id, f.target.listingId);
+  const details = () => f.api.publicCommunityOffers({ zone: f.target.zone, listingId: f.target.listingId });
+  const clean = {
+    ingredients: "Rice, soy", allergens: "Soy", storageInstructions: "Keep chilled", useByDate: "31 December 2099",
+  };
+  const legacy = { ...clean, ingredients: " Rice, soy ", internalNote: "Synthetic non-public metadata" };
+  await f.db.update(p2pCommunityListings).set({ foodSafety: legacy }).where(listing);
+  const first = await details();
+  expect(first).toMatchObject({ offers: [{ id: f.target.listingId, foodDisclosureRevision: f.target.disclosureRevision }], total: 1 });
+  expect(first.offers[0].foodSafety).toEqual(clean);
+
+  const partial = { ...legacy, allergens: " ", useByDate: "x".repeat(41) };
+  await f.db.update(p2pCommunityListings).set({ foodSafety: partial }).where(listing);
+  const second = await details();
+  expect(second).toMatchObject({ offers: [{ id: f.target.listingId, foodDisclosureRevision: null }], total: 1 });
+  expect(second.offers[0].foodSafety).toEqual({ ...clean, allergens: null, useByDate: null });
+
+  await f.db.update(p2pCommunityListings).set({ category: "Other" }).where(listing);
+  expect((await details()).offers[0].foodSafety).toBeNull();
+  const [stored] = await f.db.select({ foodSafety: p2pCommunityListings.foodSafety }).from(p2pCommunityListings).where(listing);
+  expect(stored.foodSafety).toEqual(partial);
+});
+
 it("keeps receipts private and recovers a saved response after withdrawal without accepting a new buyer", async () => {
   const f = await fixture();
   const recover = () => f.api.myCommunityFoodAcknowledgement(f.target);

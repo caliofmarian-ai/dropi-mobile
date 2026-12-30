@@ -70,7 +70,7 @@ describe("Public Community Offer discovery availability", () => {
     db.getDb.mockResolvedValueOnce({ transaction: async (run: (tx: { select: typeof select }) => unknown) => run({ select }) });
 
     await expect(api.publicCommunityOffers({ zone: "QA zone", listingId: 37 })).resolves.toEqual({
-      offers: [{ id: 37, category: "Other", imageUrls: valid.slice(0, 3), foodDisclosureRevision: null }],
+      offers: [{ id: 37, category: "Other", imageUrls: valid.slice(0, 3), foodSafety: null, foodDisclosureRevision: null }],
       total: 1,
     });
   });

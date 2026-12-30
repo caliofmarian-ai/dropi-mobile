@@ -5,6 +5,12 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Validate the fields in public Community Offer food details (#364)
+
+- The discovery contract checks the public response shape. The isolated MySQL regression checks that extra keys on a legacy record stay private, a valid disclosure keeps its revision, and incomplete records preserve valid fields while the acknowledgement remains unavailable.
+- The MySQL test also checks that nonfood offers return no food declarations and that the public read leaves the stored declaration as-is.
+- On the retained Android APK, compare **Food declarations** for a complete and an incomplete synthetic approved food offer. Record physical Android evidence separately.
+
 ## M1 — Check the current merchant before saving product edits (#71)
 
 - Focused router coverage checks the shared account lock before reading or writing a product. In isolated MySQL, both draft measurements and rejected listing corrections are denied after deactivation, role changes or channel changes, with product rows and delivery badges unchanged.
