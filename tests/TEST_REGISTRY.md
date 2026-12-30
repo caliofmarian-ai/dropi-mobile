@@ -721,6 +721,7 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ## M1 — Approved Community Offer details and seller photos (#364)
 
+- In isolated MySQL, clear an approved food offer's operating zone after disclosure. The original zone's detail returns an empty result. A second buyer's stale save receives **NOT_FOUND**, with no receipt or domain audit. The original authorized buyer can still recover their saved receipt. The existing Android client offers **Check offer again**. Record physical Android acceptance separately.
 - `tests/c1-checkout-p2p-contract.test.ts` checks the account and zone selection, fresh detail read, hide-on-refresh behavior, expiry, retry and food acknowledgement placement.
 - `tests/p2p-db-media-storage-contract.test.ts` checks first-party photo URL filtering, deduplication, the photo count limit and the existing public media access conditions.
 - On the exact installed Android build, open **Marketplace → Community offers → View offer details** using authorized approved food and nonfood fixtures. Verify the description and photos, then simulate an unavailable photo and recover with Retry. Verify food declarations and the existing receipt. Reopen a withdrawn or expired fixture and confirm its content is no longer shown. Record the device, account role and outcome.

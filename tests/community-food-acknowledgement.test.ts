@@ -69,6 +69,8 @@ describe("community food disclosure revisions", () => {
       { ...listing, status: "closed" as const },
       { ...listing, status: "pending_review" as const },
       { ...listing, category: "Other" },
+      { ...listing, zone: "" },
+      { ...listing, zone: " \t\u00a0 " },
       { ...listing, expiresAt: new Date("2020-01-01T00:00:00Z") },
       { ...listing, foodSafety: null },
       { ...listing, foodSafety: { ...listing.foodSafety, allergens: " " } },
@@ -134,6 +136,23 @@ describe("community food acknowledgement routes", () => {
     }
     await expect(caller({ isAIAgent: true }, direct).myCommunityFoodAcknowledgement(target)).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(select).not.toHaveBeenCalled();
+  });
+
+  it.each(["", " \t\u00a0 "])("requests an offer recheck for a blank locked zone (%j)", async (zone) => {
+    const forUpdate = vi.fn()
+      .mockResolvedValueOnce([{ id: target.viewerId, dropiRole: "customer", channel: "C1", isActive: true, zone: target.zone }])
+      .mockResolvedValueOnce([{ ...listing, zone }]);
+    const select = vi.fn(() => ({ from: () => ({ where: () => ({ limit: () => ({ for: forUpdate }) }) }) }));
+    const insert = vi.fn();
+    const tx = { select, insert };
+    dbMock.getDb.mockResolvedValue({ transaction: (write: (connection: typeof tx) => unknown) => write(tx) });
+
+    await expect(caller().acknowledgeCommunityFood({ ...target, acknowledged: true })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      message: "This community offer is unavailable in your operating zone.",
+    });
+    expect(forUpdate.mock.calls).toEqual([["update"], ["update"]]);
+    expect(insert).not.toHaveBeenCalled();
   });
 
   it("rejects outdated acknowledgement wording before a transaction", async () => {

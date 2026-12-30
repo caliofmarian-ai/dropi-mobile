@@ -42,7 +42,7 @@ export function communityFoodDisclosure(listing: DisclosureListing, now: Date = 
   revision: string;
   snapshot: CommunityFoodDisclosureSnapshot;
 } | null {
-  if (listing.status !== "approved" || !listing.category
+  if (listing.status !== "approved" || !listing.zone.trim() || !listing.category
     || getMarketplaceCategoryPolicy(listing.category)?.id !== "food-groceries"
     || !hasValidCommunityOfferPrice(listing)
     || communityOfferApprovalBlock(listing, now)) return null;
@@ -157,7 +157,7 @@ export async function saveCommunityFoodAcknowledgement(db: Database, user: Buyer
     requireBuyer(buyer, target);
     requirePersonalSession(session, buyer);
     const [listing] = await tx.select().from(p2pCommunityListings).where(eq(p2pCommunityListings.id, target.listingId)).limit(1).for("update");
-    if (!listing || !sameMarketplaceZone(listing.zone, target.zone)) {
+    if (!listing?.zone.trim() || !sameMarketplaceZone(listing.zone, target.zone)) {
       throw new TRPCError({ code: "NOT_FOUND", message: "This community offer is unavailable in your operating zone." });
     }
     if (listing.ownerId === buyer.id) {
