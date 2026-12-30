@@ -6,6 +6,7 @@ import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
 import { MARKETPLACE_MAX_IMAGE_BYTES } from "../shared/marketplace-policy";
 import { sdk } from "./_core/sdk";
 import { getDb } from "./db";
+import { normalizedMarketplaceZoneColumn } from "./marketplace-zone-sql";
 import { communityOfferCategoryEligible, hasValidCommunityOfferPrice } from "./p2p-policy";
 import { evaluateRbacAccess } from "./rbac-policy";
 
@@ -66,6 +67,7 @@ export function registerP2pMediaRoutes(app: Express): void {
           dataBase64: p2pListingMedia.dataBase64,
           listingStatus: p2pCommunityListings.status,
           categoryEligible: communityOfferCategoryEligible,
+          hasOperatingZone: gt(sql<number>`char_length(${normalizedMarketplaceZoneColumn(p2pCommunityListings.zone)})`, 0).mapWith(Number),
           offerType: p2pCommunityListings.offerType,
           fixedPrice: p2pCommunityListings.fixedPrice,
           currency: p2pCommunityListings.currency,
@@ -82,7 +84,7 @@ export function registerP2pMediaRoutes(app: Express): void {
       }
 
       const publicReadable = row.listingStatus === "approved" && row.categoryEligible === 1 &&
-        row.unexpired === 1 &&
+        row.hasOperatingZone === 1 && row.unexpired === 1 &&
         hasValidCommunityOfferPrice(row) &&
         publicCommunityOfferPhotoUris(row.imageUrls, "").some(
           (path) => path.toLowerCase() === p2pMediaPath(row.mediaUid).toLowerCase(),

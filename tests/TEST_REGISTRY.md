@@ -648,6 +648,8 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ## M1 — Community Offer moderation requirements (#364)
 
+- In the existing isolated MySQL moderation flow, a blank legacy zone keeps the approval pending without a decision audit. An older approved row with a blank zone is absent from both public list and detail, and its photo is private. Restoring its actual fixture zone makes it discoverable again. The isolated HTTP photo test checks that seller and moderator preview still works.
+
 - On the seller's offer history, check **Pending review**, the transition to **Approved** or **Rejected**, and the recorded decision time. Return from the background while results are pending and verify that cached status and closure actions disappear until the read succeeds. Check that the retry works and the draft stays intact.
 - On an approved offer, the buyer's details show its recorded item condition after a successful scoped read. Verify a known condition, an unavailable historical value and the absence of the condition when the offer is withdrawn.
 - Open and close **Read Community Offer rules** on a synthetic draft. Verify that the policy is visible next to the explicit acknowledgement, that opening it does not check the box, and that toggling it after acknowledgement preserves that choice. Verify the expand/collapse announcement on an authorized physical Android.
