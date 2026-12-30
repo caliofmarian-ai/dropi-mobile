@@ -171,6 +171,7 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ## M1 — Record a Marketplace submission with the review queue change (#71)
 
+- In isolated HTTP/MySQL, remove the store zone, leave a whitespace-only product zone, and set a different product zone. A submission returns the operating-zone correction in each case and preserves the exact draft, review audit count and moderator notice count. Restore the matching zones and reuse the concurrent submission test to verify exactly one review record and notice. The focused service test checks the store lock is acquired before the product lock.
 - Isolated HTTP/MySQL verifies a failed audit write preserves the draft and skips the moderator notice. Concurrent current and earlier requests produce one pending product, one submission event and one notification call.
 - Check **Merchant → Products → Product Details → Submit for Review** and the moderation queue separately on an authorized physical Android device.
 
