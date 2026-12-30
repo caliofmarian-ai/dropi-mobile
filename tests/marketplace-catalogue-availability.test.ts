@@ -134,7 +134,14 @@ it("distinguishes a failed merchant store read from a confirmed first-store stat
   await expect(merchant.getMyStore({ viewerId: 11 })).rejects.toMatchObject({ code: "FORBIDDEN" });
 });
 
-it.each([
+const approvalCases: {
+  status: string;
+  zone: string;
+  productZone?: string;
+  images?: string[] | null;
+  code: string | null;
+  message: string | null;
+}[] = [
   { status: "suspended", zone: "Synthetic catalogue zone", code: "CONFLICT", message: "The store is no longer active." },
   { status: "active", zone: "A different zone", code: "CONFLICT", message: "The product no longer matches the store's zone." },
   ...["", " \t\u00a0 "].flatMap(blank => [
@@ -147,7 +154,9 @@ it.each([
   { status: "active", zone: "Synthetic catalogue zone", images: [], code: "BAD_REQUEST", message: "At least one product image is required" },
   { status: "active", zone: "Synthetic catalogue zone", images: ["   "], code: "BAD_REQUEST", message: "At least one product image is required" },
   { status: "active", zone: "Synthetic catalogue zone", code: null, message: null },
-])("checks locked store and product eligibility for approval ($status / $zone / $productZone / $code)", async ({
+];
+
+it.each(approvalCases)("checks locked store and product eligibility for approval ($status / $zone / $productZone / $code)", async ({
   status, zone, productZone = "Synthetic catalogue zone", images = ["https://example.test/notebook.jpg"], code, message,
 }) => {
   const identity = { id: 11, role: "admin", dropiRole: "system_administrator", channel: "ADMIN", isActive: true };
