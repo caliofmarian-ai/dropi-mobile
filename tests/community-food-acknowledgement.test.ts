@@ -23,7 +23,7 @@ const listing = {
   policyVersion: "marketplace-listing-v1-2026-09-05",
   attestedAt: new Date("2026-01-01T00:00:00Z"),
   attestationData: { rulesAccepted: true, truthfulListing: true, authorizedToOffer: true, notProhibitedRestricted: true, moderationAcknowledged: true },
-  imageUrls: ["/api/p2p/media/synthetic-photo"],
+  imageUrls: ["/api/p2p-media/00000000-0000-0000-0000-000000000001"],
   foodSafety: { ingredients: "Rice, soy", allergens: "Soy", storageInstructions: "Keep chilled", useByDate: "31 December 2099" },
   expiresAt: new Date("2100-01-01T00:00:00Z"),
 };
@@ -75,6 +75,7 @@ describe("community food disclosure revisions", () => {
       { ...listing, foodSafety: null },
       { ...listing, foodSafety: { ...listing.foodSafety, allergens: " " } },
       { ...listing, foodSafety: { ...listing.foodSafety, useByDate: " " } },
+      { ...listing, imageUrls: ["https://example.test/legacy-item.jpg", "/unsupported-photo.png"] },
       { ...listing, attestedAt: new Date(NaN) },
       { ...listing, attestationData: { ...listing.attestationData, truthfulListing: false } },
       { ...listing, offerType: "fixed_price" as const, fixedPrice: null, currency: "EUR" },

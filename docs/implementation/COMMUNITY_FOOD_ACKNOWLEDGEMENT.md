@@ -10,7 +10,7 @@ The acknowledgement is a reading receipt under DROPi product policy. It is separ
 
 `shared/community-food-acknowledgement.ts` owns the acknowledgement wording and its independent version. `server/community-food-acknowledgement.ts` builds the persisted snapshot from the current listing, normalizing the displayed food text in the same way as the panel. Its SHA-256 revision includes the offer context, seller policy/version, attestation time and internal seller identity.
 
-The public Community Offer response adds only `foodDisclosureRevision`. It does not disclose the seller's account ID, private attestation record or buyer receipts. Incomplete, unavailable and nonfood offers have no eligible disclosure revision.
+The public Community Offer response adds only `foodDisclosureRevision`. It does not disclose the seller's account ID, private attestation record or buyer receipts. Incomplete, unavailable and nonfood offers have no eligible disclosure revision. To publish a revision and accept a new acknowledgement, the existing public gallery filter must accept at least one stored photo path. A buyer can still recover an earlier receipt if the gallery later becomes ineligible.
 
 The client submits the revision it displayed, the acknowledgement version, an explicit `true`, and its account/zone context. It never submits authoritative food text or an acknowledgement time.
 
@@ -50,6 +50,6 @@ The isolated MariaDB regressions are:
 - `scripts/qa/community-food-acknowledgement.mysql.test.ts`: concurrent duplicate requests, one durable domain audit, buyer isolation, recovery after closure, changed disclosures, persisted account changes, invalid offers, audit rollback, expiry during a delayed write and concurrent withdrawal.
 - `scripts/qa/community-food-privacy.mysql.test.ts`: real acknowledgement writes, private export, buyer erasure, seller erasure and preservation of unrelated records.
 
-Both SQL scripts reject any database outside the explicit local QA endpoint `127.0.0.1:33437/dropi_food_ack_qa`. They must run serially because the failure-injection test temporarily creates an audit-table trigger in that disposable database.
+Both SQL scripts require a loopback QA database. They accept the local endpoint `127.0.0.1:33437/dropi_food_ack_qa` or the disposable MySQL service schema `dropi_privacy_qa` in the Privacy rights reporting workflow. The workflow runs them serially because the failure-injection test temporarily creates an audit-table trigger.
 
 Android acceptance uses an existing authorized human customer and an approved synthetic food offer: open Marketplace → Community offers → View offer details, read the Food declarations section, select the acknowledgement and save. Reopen the panel to verify the server timestamp, then test an interrupted response and a changed or expired fixture. Record the exact APK/runtime and device separately. Source, browser and emulator checks do not establish physical-device acceptance.

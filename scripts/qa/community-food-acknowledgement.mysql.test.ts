@@ -45,7 +45,7 @@ async function fixture() {
     zone,
     category: "Food & Groceries",
     itemCondition: "prepared",
-    imageUrls: ["/api/p2p/media/synthetic-photo"],
+    imageUrls: [`/api/p2p-media/${randomUUID()}`],
     foodSafety,
     attestationData: { rulesAccepted: true, truthfulListing: true, authorizedToOffer: true, notProhibitedRestricted: true, moderationAcknowledged: true },
     policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
@@ -236,6 +236,24 @@ it("rejects incomplete or expired declarations without a receipt", async () => {
   await f.db.update(p2pCommunityListings).set({ foodSafety: f.foodSafety, expiresAt: new Date(Date.now() - 1000) }).where(eq(p2pCommunityListings.id, f.target.listingId));
   await expect(f.api.acknowledgeCommunityFood({ ...f.target, acknowledged: true })).rejects.toMatchObject({ code: "CONFLICT" });
   expect(await f.db.select().from(p2pFoodAcknowledgements).where(eq(p2pFoodAcknowledgements.listingId, f.target.listingId))).toHaveLength(0);
+});
+
+it("prevents a new acknowledgement without a public photo path and preserves the earlier receipt", async () => {
+  const f = await fixture();
+  const saved = await f.api.acknowledgeCommunityFood({ ...f.target, acknowledged: true });
+  const listing = eq(p2pCommunityListings.id, f.target.listingId);
+  await f.db.update(p2pCommunityListings).set({ imageUrls: ["https://example.test/legacy-item.jpg"] }).where(listing);
+
+  await expect(f.api.publicCommunityOffers({ zone: f.target.zone, listingId: f.target.listingId }))
+    .resolves.toMatchObject({ offers: [{ id: f.target.listingId, imageUrls: [], foodDisclosureRevision: null }], total: 1 });
+  await expect(f.caller(f.otherBuyer).acknowledgeCommunityFood({
+    ...f.target, viewerId: f.otherBuyer.id, acknowledged: true,
+  })).rejects.toMatchObject({ code: "CONFLICT" });
+  await expect(f.api.myCommunityFoodAcknowledgement(f.target)).resolves.toEqual(saved);
+
+  const receipts = await f.db.select({ buyerId: p2pFoodAcknowledgements.buyerId })
+    .from(p2pFoodAcknowledgements).where(eq(p2pFoodAcknowledgements.listingId, f.target.listingId));
+  expect(receipts).toEqual([{ buyerId: f.buyer.id }]);
 });
 
 it("rolls back the receipt when the required domain audit insert fails", async () => {
