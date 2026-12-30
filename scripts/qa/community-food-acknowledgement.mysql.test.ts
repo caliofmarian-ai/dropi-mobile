@@ -1,7 +1,8 @@
 /** Real router + migrated SQL tests. Authenticated contexts use isolated synthetic identities. */
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { and, eq, sql } from "drizzle-orm";
-import { MySqlSelectBase } from "drizzle-orm/mysql-core";
+import { MySqlInsertBase, MySqlSelectBase, type AnyMySqlInsert } from "drizzle-orm/mysql-core";
 import { beforeAll, expect, it, vi } from "vitest";
 import { p2pCommunityListings, p2pFoodAcknowledgements } from "../../drizzle/p2p-schema";
 import { auditLogs, users } from "../../drizzle/schema";
@@ -258,27 +259,44 @@ it("prevents a new acknowledgement without a public photo path and preserves the
 
 it("rolls back the receipt when the required domain audit insert fails", async () => {
   const f = await fixture();
-  await f.db.execute(sql.raw(`CREATE TRIGGER food_ack_qa_audit_failure BEFORE INSERT ON auditLogs FOR EACH ROW BEGIN IF NEW.action = 'p2p.community_food.acknowledged' AND NEW.userId = ${f.buyer.id} THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Synthetic acknowledgement audit failure'; END IF; END`));
+  await f.db.execute(sql.raw(`
+    ALTER TABLE auditLogs ADD CONSTRAINT food_ack_qa_audit_failure
+      CHECK (action <> 'p2p.community_food.acknowledged' OR userId <> ${f.buyer.id})
+  `));
   try {
     await expect(f.api.acknowledgeCommunityFood({ ...f.target, acknowledged: true })).rejects.toThrow();
     expect(await f.db.select().from(p2pFoodAcknowledgements).where(eq(p2pFoodAcknowledgements.listingId, f.target.listingId))).toHaveLength(0);
   } finally {
-    await f.db.execute(sql.raw("DROP TRIGGER food_ack_qa_audit_failure"));
+    await f.db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT food_ack_qa_audit_failure`);
   }
 });
 
 it("rolls back receipt and domain audit if the offer expires while the writes run", async () => {
   const f = await fixture();
-  const expiry = new Date(Math.floor(Date.now() / 1000) * 1000 + 2000);
-  await f.db.update(p2pCommunityListings).set({ expiresAt: expiry }).where(eq(p2pCommunityListings.id, f.target.listingId));
-  const offer = (await f.api.publicCommunityOffers({ zone: f.target.zone, listingId: f.target.listingId })).offers[0];
-  await f.db.execute(sql.raw(`CREATE TRIGGER food_ack_qa_audit_delay BEFORE INSERT ON auditLogs FOR EACH ROW BEGIN IF NEW.action = 'p2p.community_food.acknowledged' AND NEW.userId = ${f.buyer.id} THEN DO SLEEP(2.1); END IF; END`));
+  const prepareInsert = MySqlInsertBase.prototype.prepare;
+  const slowAudit = vi.spyOn(MySqlInsertBase.prototype, "prepare").mockImplementation(function (this: AnyMySqlInsert) {
+    const prepared = prepareInsert.call(this);
+    const { sql: statement, params } = this.toSQL();
+    if (statement.startsWith("insert into `auditLogs`") && params.includes("p2p.community_food.acknowledged")) {
+      const execute = prepared.execute.bind(prepared);
+      vi.spyOn(prepared, "execute").mockImplementation(async (values) => {
+        const result = await execute(values);
+        await delay(4100);
+        return result;
+      });
+    }
+    return prepared;
+  });
   try {
-    await expect(f.api.acknowledgeCommunityFood({ ...f.target, disclosureRevision: offer.foodDisclosureRevision!, acknowledged: true })).rejects.toMatchObject({ code: "CONFLICT" });
+    await f.db.update(p2pCommunityListings).set({ expiresAt: sql`DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 4 SECOND)` })
+      .where(eq(p2pCommunityListings.id, f.target.listingId));
+    const offer = (await f.api.publicCommunityOffers({ zone: f.target.zone, listingId: f.target.listingId })).offers[0];
+    await expect(f.api.acknowledgeCommunityFood({ ...f.target, disclosureRevision: offer.foodDisclosureRevision!, acknowledged: true }))
+      .rejects.toMatchObject({ code: "CONFLICT", message: "This offer expired while saving. The acknowledgement was not recorded." });
     expect(await f.db.select().from(p2pFoodAcknowledgements).where(eq(p2pFoodAcknowledgements.listingId, f.target.listingId))).toHaveLength(0);
     expect(await f.db.select().from(auditLogs).where(and(eq(auditLogs.action, "p2p.community_food.acknowledged"), eq(auditLogs.userId, f.buyer.id)))).toHaveLength(0);
   } finally {
-    await f.db.execute(sql.raw("DROP TRIGGER food_ack_qa_audit_delay"));
+    slowAudit.mockRestore();
   }
 }, 20_000);
 
