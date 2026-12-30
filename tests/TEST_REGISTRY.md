@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Reject visually empty private parcel fields (#362)
+
+- Unit coverage distinguishes invisible-only input from text containing real address characters and Unicode formatting. Isolated HTTP/MySQL sends an invisible value for each required text field through both submission endpoints. Each rejection returns the expected correction and leaves no parcel, receipt or creation audit.
+- On the retained Android APK, **Shop → P2P → Private parcel** displays the existing rejection alert with the field-specific message and keeps the draft open. Record physical Android evidence separately.
+
 ## M1 — Reject equivalent duplicate labels in Saved addresses (#362)
 
 - Isolated HTTP/MySQL verifies that an equivalent decomposed label is rejected on create and rename, while labels that differ in accents remain distinct. The regression checks that rejected writes preserve the account's existing rows and GPS points, and that lost-response recovery still works.

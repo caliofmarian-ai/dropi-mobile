@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Shop → P2P → Private parcel**, a pickup address, delivery address or description made only of invisible characters is rejected with a correction for that field. This leaves the draft available and creates no parcel, receipt or submission audit. Text with visible content keeps its original formatting. The retained Android APK handles the existing validation response. Physical acceptance remains tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
+
 In **Profile → Saved addresses**, adding or renaming an address checks labels for case and equivalent Unicode spellings. A visually identical label entered with a combined accent gets the existing duplicate-label message. Labels that actually differ in accents remain distinct, and stored labels and locations stay unchanged after refusal. The retained Android APK uses this server response. Physical acceptance remains tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
 
 In **Shop → P2P → Community Offer**, the server validates and records the expiry at the second precision used by the saved offer. A request with fractional seconds uses the same deadline for the offer and the submission audit. The Android calendar already submits whole seconds and uses the existing API. The wider expiry and physical acceptance criteria remain tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).

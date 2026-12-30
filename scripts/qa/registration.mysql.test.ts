@@ -4371,6 +4371,20 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const submitParcel = () => direct.p2p.createPrivateParcelWithReference.mutate(parcelAttempt);
   const parcelReceiptInput = { viewerId: customer.id, attemptId: parcelAttempt.attemptId };
   const readParcelReceipt = () => direct.p2p.myPrivateParcelReceipt.query(parcelReceiptInput);
+  for (const [field, message] of [
+    ["pickupAddress", "Enter a pickup address."],
+    ["deliveryAddress", "Enter a delivery address."],
+    ["packageDescription", "Enter a package description."],
+  ] as const) {
+    const visuallyEmpty = { ...parcel, [field]: " \u200b\u2060 " };
+    const rejection = { data: { code: "BAD_REQUEST", httpStatus: 400 }, message };
+    await expect(direct.p2p.createPrivateParcel.mutate(visuallyEmpty)).rejects.toMatchObject(rejection);
+    await expect(direct.p2p.createPrivateParcelWithReference.mutate({ ...visuallyEmpty, attemptId: parcelAttempt.attemptId }))
+      .rejects.toMatchObject(rejection);
+  }
+  await expect(readParcelReceipt()).resolves.toBeNull();
+  await expect(direct.p2p.myPrivateParcels.query({ viewerId: customer.id })).resolves.toEqual([]);
+  await expect(readParcelCreationAudit()).resolves.toEqual([]);
   await store.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT parcel_create_qa_audit_failure
       CHECK (action <> 'p2p.private_parcel.created' OR userId <> ${sql.raw(String(customer.id))})
