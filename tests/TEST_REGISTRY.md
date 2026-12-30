@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Reject equivalent duplicate labels in Saved addresses (#362)
+
+- Isolated HTTP/MySQL verifies that an equivalent decomposed label is rejected on create and rename, while labels that differ in accents remain distinct. The regression checks that rejected writes preserve the account's existing rows and GPS points, and that lost-response recovery still works.
+- On the retained Android APK, use **Profile → Saved addresses** with an authorized test account. The existing duplicate-label feedback applies to equivalent spellings. Record physical Android evidence separately.
+
 ## M1 — Keep Community Offer expiry consistent with its stored deadline (#362)
 
 - The unit test covers a fractional-second expiry and confirms that normalization never moves it forward.

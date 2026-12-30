@@ -4277,6 +4277,14 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const accentedAddress = afterAccentedSave.find(({ label }) => label === accentedDraft.label);
   expect(afterAccentedSave).toHaveLength(3);
   expect(accentedAddress).toBeDefined();
+  const equivalentLabel = "a\u0301LTERNATE";
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({
+    ...accentedDraft, label: equivalentLabel, address: "Synthetic other destination",
+  })).rejects.toMatchObject({ data: { code: "CONFLICT" }, message: "Use a different label for this address." });
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({
+    ...saveAddress, id: movedAddress.id, label: equivalentLabel, expectedAddress: movedAddress,
+  })).rejects.toMatchObject({ data: { code: "CONFLICT" } });
+  await expect(direct.dropiAuth.savedAddresses.query(targetScope)).resolves.toEqual(afterAccentedSave);
   const listOrderClauses: string[] = [];
   const inspectAddressOrder = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
     const sql = this.toSQL().sql;
