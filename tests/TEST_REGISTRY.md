@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Refresh and add products in the same cart zone (#71)
+
+- Run `tests/marketplace-cart-zone.test.ts` against a saved cart with padding, nonbreaking spaces and different case. Verify adding and merging products from the same store and zone, and check that another store or a zone with different diacritics leaves the cart intact. The checkout screen contract checks the normalized refresh request and preserved quantities.
+- On the compatible Android version, use a legacy cart in an isolated test zone. Add a second product from the same store, refresh prices and stock, and verify both quantities. Recheck a confirmed unavailable line and an interrupted refresh. Verify **Check previous order** remains available without placing a real order. Record physical acceptance separately.
+
 ## M1 — Read the original price in Community Offer details (#362)
 
 - Run `tests/community-offer-pricing.test.ts` with the Marketplace screen contract. The detail screen reads the selected and confirmed offer, uses the same localized amount formatter as the catalogue card and presents the offer type for donations and free transfers.

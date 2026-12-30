@@ -1,10 +1,12 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-12-29
+> Updated: 2026-12-30
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
+
+In **Shop → Marketplace**, a cart with an older zone label accepts another product from the same store and operating zone when the spacing or letter case differs. **Cart → Refresh prices and stock** saves the normalized spacing of each confirmed line and retains its saved letter case for checkout recovery. Distinct zones and stores still require separate carts. The change needs a compatible Android bundle. Physical acceptance remains tracked in [#71](https://github.com/caliofmarian-ai/dropi-mobile/issues/71).
 
 In **Shop → Marketplace → Community offers → View offer details**, a fixed-price offer shows the seller's recorded amount and currency after availability is confirmed. Free offers show **Donation** or **Free transfer**. Availability checks hide the price until the detail read succeeds. This screen is included in the standalone Android test APK below. Physical acceptance remains tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
 
