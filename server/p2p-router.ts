@@ -949,6 +949,12 @@ export const p2pRouter = router({
               message: "This offer uses a posting rules version that cannot be accepted for approval. Ask the seller to review the current rules and submit the offer again.",
             });
           }
+          if (!listing.zone.trim()) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "This offer has no operating zone. Ask the seller to submit the offer again in their operating zone.",
+            });
+          }
           if (!hasValidCommunityOfferPrice(listing)) {
             throw new TRPCError({
               code: "BAD_REQUEST",

@@ -96,6 +96,22 @@ it("requires the offer photos and records each moderation decision together with
   expect(await readDecisionAudits()).toHaveLength(0);
 
   const candidateFilter = eq(p2pCommunityListings.id, candidate.id);
+  const blankZone = " \t\u00a0 ";
+  await db.update(p2pCommunityListings).set({ zone: blankZone }).where(candidateFilter);
+  try {
+    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("This offer has no operating zone."),
+    });
+    expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
+      expect.objectContaining({ id: candidate.id, status: "pending_review", moderatedAt: null }),
+    );
+    await expect(confirmation()).resolves.toBeNull();
+    await expect(readDecisionAudits()).resolves.toEqual([]);
+  } finally {
+    await db.update(p2pCommunityListings).set({ zone }).where(candidateFilter);
+  }
+
   const unknownVersion = "unknown-policy-version";
   await db.update(p2pCommunityListings).set({ policyVersion: unknownVersion }).where(candidateFilter);
   try {
@@ -416,6 +432,17 @@ it("requires the offer photos and records each moderation decision together with
 
     await db.update(p2pCommunityListings).set({ offerType: "fixed_price", fixedPrice: "12.35", currency: "EUR" })
       .where(eq(p2pCommunityListings.id, candidate.id));
+    await db.update(p2pCommunityListings).set({ zone: blankZone }).where(candidateFilter);
+    try {
+      await expect(caller.publicCommunityOffers({ zone })).resolves.toEqual({ offers: [], total: 0 });
+      await expect(caller.publicCommunityOffers({ zone, listingId: candidate.id })).resolves.toEqual({ offers: [], total: 0 });
+      const unzonedPhoto = await fetch(url);
+      expect(unzonedPhoto.status).toBe(401);
+      expect(unzonedPhoto.headers.get("cache-control")).toBe("private, no-store");
+      expect(await unzonedPhoto.text()).toBe("");
+    } finally {
+      await db.update(p2pCommunityListings).set({ zone }).where(candidateFilter);
+    }
     for (const category of [null, "", "Unclassified legacy value", "Óther", "Clothİng & Fashion"]) {
       await db.update(p2pCommunityListings).set({ category }).where(eq(p2pCommunityListings.id, candidate.id));
       expect(await caller.publicCommunityOffers({ zone, limit: 1 })).toEqual({ offers: [], total: 0 });

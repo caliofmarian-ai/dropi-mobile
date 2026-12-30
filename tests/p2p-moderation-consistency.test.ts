@@ -28,6 +28,7 @@ const listing = {
   offerType: "donation",
   fixedPrice: null,
   currency: "RON",
+  zone: "QA operating zone",
   category: "Other",
   itemCondition: "used",
   policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
@@ -139,6 +140,17 @@ describe("Community Offer moderation consistency", () => {
       code: "BAD_REQUEST",
       message: "Complete seller declarations are required before approval.",
     });
+    expect(where).not.toHaveBeenCalled();
+    expect(where.insert).not.toHaveBeenCalled();
+  });
+
+  it.each(["", " \t\n\u00a0"])("keeps an offer without an operating zone pending (%j)", async (zone) => {
+    const where = mockListingStore({ ...listing, zone }, 1);
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("This offer has no operating zone."),
+    });
+    expect(where.photoFilter).not.toHaveBeenCalled();
     expect(where).not.toHaveBeenCalled();
     expect(where.insert).not.toHaveBeenCalled();
   });
