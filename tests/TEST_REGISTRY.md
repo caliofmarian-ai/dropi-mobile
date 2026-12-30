@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check the current merchant before submitting a product for review (#71)
+
+- Focused router tests check the shared account gate and the account-before-store-before-product lock order. Isolated MySQL verifies the draft, audit and moderator notice after changes to the merchant's role, channel or active state, then confirms one submission after access is restored.
+- On the retained Android APK, use an existing authorized C1 test merchant and an isolated draft. Check **Submit for Review** after a role change and after restoring eligibility, and record physical acceptance separately.
+
 ## M1 — Check the current merchant before withdrawing a product (#71)
 
 - The focused router test checks that the account is read under a shared lock before any product read or write. The isolated MySQL coverage checks role, channel and active-state changes, verifies that the public listing and audit remain intact, then verifies that the restored merchant can withdraw once and retry without a duplicate event.

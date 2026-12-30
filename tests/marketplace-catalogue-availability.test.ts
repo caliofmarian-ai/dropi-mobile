@@ -50,22 +50,21 @@ it.each(["", " \t\u00a0 "])("does not create a draft or delivery badges for a bl
   expect(insert).not.toHaveBeenCalled();
 });
 
-it("requires a current merchant account before withdrawing a catalogue listing", async () => {
+it.each([
+  { operation: "remove", message: "Withdrawing a product requires an active C1 merchant account." },
+  { operation: "submitForReview", message: "Submitting a product for review requires an active C1 merchant account." },
+] as const)("checks the current merchant before $operation", async ({ operation, message }) => {
   const merchant = productRouter.createCaller({
     ...context,
     user: { id: 11, role: "user", dropiRole: "merchant", channel: "C1", isActive: true } as TrpcContext["user"],
   });
   const forAccount = vi.fn(async () => []);
   const account = { from: () => account, where: () => account, limit: () => account, for: forAccount };
-  const listing = { from: () => listing, where: () => listing,
-    for: async () => [{ id: 7, storeId: 3, status: "draft", isActive: false }] };
-  const select = vi.fn().mockReturnValueOnce(account).mockReturnValueOnce(listing);
+  const select = vi.fn().mockReturnValueOnce(account);
   const tx = { select, insert: vi.fn(), update: vi.fn() };
   getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
 
-  await expect(merchant.remove({ productId: 7 })).rejects.toMatchObject({
-    code: "FORBIDDEN", message: "Withdrawing a product requires an active C1 merchant account.",
-  });
+  await expect(merchant[operation]({ productId: 7 })).rejects.toMatchObject({ code: "FORBIDDEN", message });
   expect(forAccount).toHaveBeenCalledWith("share");
   expect(select).toHaveBeenCalledTimes(1);
   expect(tx.update).not.toHaveBeenCalled();
@@ -261,7 +260,9 @@ it.each([
     limit: () => Object.assign(Promise.resolve(storeRows), { for: lockStore }) };
   const lockProduct = vi.fn(async () => [{ id: 8, storeId: 7, status: "draft", zone: productZone }]);
   const productRead = { from: () => productRead, where: () => productRead, for: lockProduct };
-  const select = vi.fn().mockReturnValueOnce(storeRead).mockReturnValueOnce(productRead);
+  const lockOwner = vi.fn(async () => [{ id: identity.id }]);
+  const ownerRead = { from: () => ownerRead, where: () => ownerRead, limit: () => ownerRead, for: lockOwner };
+  const select = vi.fn().mockReturnValueOnce(ownerRead).mockReturnValueOnce(storeRead).mockReturnValueOnce(productRead);
   const tx = { select, insert: vi.fn(), update: vi.fn() };
   getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
 
@@ -270,8 +271,10 @@ it.each([
       code: "BAD_REQUEST",
       message: "The store and product need the same recorded operating zone before submission.",
     });
+  expect(lockOwner).toHaveBeenCalledWith("share");
   expect(lockStore).toHaveBeenCalledWith("share");
   expect(lockProduct).toHaveBeenCalledWith("update");
+  expect(lockOwner.mock.invocationCallOrder[0]).toBeLessThan(lockStore.mock.invocationCallOrder[0]);
   expect(lockStore.mock.invocationCallOrder[0]).toBeLessThan(lockProduct.mock.invocationCallOrder[0]);
   expect(tx.insert).not.toHaveBeenCalled();
   expect(tx.update).not.toHaveBeenCalled();
