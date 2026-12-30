@@ -135,7 +135,17 @@ it("keeps receipts private and recovers a saved response after withdrawal withou
   const otherTarget = { ...f.target, viewerId: f.otherBuyer.id };
   expect(await f.caller(f.otherBuyer).myCommunityFoodAcknowledgement(otherTarget)).toBeNull();
   await expect(f.caller(f.otherBuyer).myCommunityFoodAcknowledgement(f.target)).rejects.toMatchObject({ code: "FORBIDDEN" });
-  await f.db.update(p2pCommunityListings).set({ status: "closed" }).where(eq(p2pCommunityListings.id, f.target.listingId));
+  const listingFilter = eq(p2pCommunityListings.id, f.target.listingId);
+  for (const zone of ["", " \t\u00a0 "]) {
+    await f.db.update(p2pCommunityListings).set({ zone }).where(listingFilter);
+    await expect(f.caller(f.otherBuyer).acknowledgeCommunityFood({ ...otherTarget, acknowledged: true }))
+      .rejects.toMatchObject({ code: "NOT_FOUND", message: "This community offer is unavailable in your operating zone." });
+    await expect(f.api.publicCommunityOffers({ zone: f.target.zone, listingId: f.target.listingId }))
+      .resolves.toEqual({ offers: [], total: 0 });
+    await expect(recover()).resolves.toEqual(saved);
+    await expect(f.caller(f.otherBuyer).myCommunityFoodAcknowledgement(otherTarget)).resolves.toBeNull();
+  }
+  await f.db.update(p2pCommunityListings).set({ zone: f.target.zone, status: "closed" }).where(listingFilter);
   expect(await f.api.myCommunityFoodAcknowledgement(f.target)).toEqual(saved);
   await expect(f.caller(f.buyer, f.otherBuyer.id).myCommunityFoodAcknowledgement(f.target))
     .rejects.toMatchObject({ code: "FORBIDDEN" });
