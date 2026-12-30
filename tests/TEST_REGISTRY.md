@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check the current merchant before withdrawing a product (#71)
+
+- The focused router test checks that the account is read under a shared lock before any product read or write. The isolated MySQL coverage checks role, channel and active-state changes, verifies that the public listing and audit remain intact, then verifies that the restored merchant can withdraw once and retry without a duplicate event.
+- On the retained Android APK, use an existing authorized C1 merchant QA role and an isolated Marketplace product. Check the withdrawal result and the availability of the product in Marketplace, and record physical acceptance separately.
+
 ## M1 — Check the current account zone at Community Offer submission (#364)
 
 - The focused router regressions check empty and whitespace-only values in both the current account context and the value read under the account lock. The isolated MySQL scenario checks both submission paths, the saved offer/photo/audit counts and recovery of a previously recorded receipt for the same personal account.

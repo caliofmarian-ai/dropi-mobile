@@ -943,6 +943,18 @@ export const productRouter = router({
 
       const user = ctx.user!;
       return db.transaction(async (tx) => {
+        // Keep the merchant role and channel current through the listing write.
+        const [account] = await tx.select({ id: users.id }).from(users).where(and(
+          eq(users.id, user.id),
+          eq(users.role, "user"),
+          eq(users.dropiRole, "merchant"),
+          eq(users.channel, "C1"),
+          eq(users.isActive, true),
+        )).limit(1).for("share");
+        if (!account) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Withdrawing a product requires an active C1 merchant account." });
+        }
+
         const ownedStore = tx.select({ id: stores.id }).from(stores).where(and(
           eq(stores.id, products.storeId), eq(stores.ownerId, user.id),
         ));
