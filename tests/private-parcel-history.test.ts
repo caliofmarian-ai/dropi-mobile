@@ -94,6 +94,8 @@ describe("Private parcel history", () => {
     ["role was changed", { isActive: true, dropiRole: "merchant", channel: "C1", zone: "Synthetic zone" }],
     ["channel was changed", { isActive: true, dropiRole: "customer", channel: "C2", zone: "Synthetic zone" }],
     ["operating zone was changed", { isActive: true, dropiRole: "customer", channel: "C1", zone: "Another zone" }],
+    ["saved operating zone is empty", { isActive: true, dropiRole: "customer", channel: "C1", zone: "" }],
+    ["saved operating zone is whitespace", { isActive: true, dropiRole: "customer", channel: "C1", zone: " \t\u00a0 " }],
   ])("rejects a parcel with precise locations if the %s after the request context was read", async (_reason, savedOwner) => {
     const caller = p2pRouter.createCaller({
       user: { id: 11, role: "user", dropiRole: "customer", channel: "C1", isActive: true },

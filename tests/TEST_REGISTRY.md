@@ -511,6 +511,7 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ## M1 — Check current customer eligibility when saving a private parcel (#362)
 
+- In the existing HTTP/MySQL receipt scenario, set the current customer's persisted zone to an empty string and to whitespace. Confirm the same original parcel and receipt for the original reference. Both a new reference and a legacy creation request return **FORBIDDEN**. The parcel history and creation audit contain a single original request. The Android denial message leaves the draft visible. Record physical Android acceptance separately.
 - Use the already-authorized customer snapshot in the isolated MySQL test, change its stored role before the save, and expect a forbidden result with no parcel or creation audit. Restore the stored customer role and verify the existing submission scenario. Unit coverage checks changes to role, channel, active status and operating zone after the initial authentication read.
 
 ## M1 — Save Community Offer withdrawal with its audit record (#364)

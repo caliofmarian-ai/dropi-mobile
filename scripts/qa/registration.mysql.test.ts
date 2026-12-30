@@ -4214,6 +4214,16 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .resolves.toEqual(saved);
   const differentZoneAttempt = { ...parcelAttempt, zone: "Outside the parcel QA zone" };
   try {
+    for (const zone of ["", " \t\u00a0 "]) {
+      await store.update(users).set({ zone }).where(currentOwner);
+      await expect(submitParcel()).resolves.toEqual(saved);
+      await expect(readParcelReceipt()).resolves.toEqual(saved);
+      await expect(direct.p2p.createPrivateParcelWithReference.mutate({ ...parcelAttempt, attemptId: randomUUID() }))
+        .rejects.toMatchObject({ data: { code: "FORBIDDEN" }, message: expect.stringContaining("in its operating zone") });
+      await expect(direct.p2p.createPrivateParcel.mutate(parcel))
+        .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+    }
+
     await store.update(users).set({ zone: null }).where(eq(users.id, customer.id));
     await expect(direct.p2p.createPrivateParcelWithReference.mutate(differentZoneAttempt))
       .rejects.toMatchObject({ data: { code: "CONFLICT" } });

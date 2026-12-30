@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Shop → P2P → Private parcel**, if an account's recorded operating zone is cleared to an empty or whitespace-only value while its parcel draft is open, a new submission receives **Parcel submission denied** and keeps the draft. The same saved attempt can still confirm its original receipt and status. This uses the current Android APK. Physical acceptance remains tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
+
 In **Admin → P2P moderation**, approving a legacy Community Offer with a blank operating zone shows a correction message and leaves the offer pending. The reviewer can still reject it with a reason. The gallery for an older approved offer with a blank zone stays available as an authorized preview. The current Android app uses these server checks. Physical acceptance remains tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
 
 In **Shop → Marketplace → Product details → Eligible delivery modes**, duplicate historical badges for a mode are resolved using the latest recorded calculation. When calculation times tie, the most recently inserted badge supplies the result. The public detail uses one result per mode and preserves the saved records. The current Android APK uses this response. Physical acceptance remains tracked in [#71](https://github.com/caliofmarian-ai/dropi-mobile/issues/71).
