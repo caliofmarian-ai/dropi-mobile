@@ -82,6 +82,7 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 ## M1 — Read Marketplace product details and badges together (#71)
 
 - In isolated HTTP/MySQL, remove a catalogue mode and change the weight between the detail queries while the saved badge remains eligible. Verify that one response uses the earlier snapshot and that the later read reports the historical badge as ineligible. Check preservation of the saved badge, a recorded ineligible badge for an allowed mode and a legacy listing with no mode list.
+- With isolated duplicate badges for one mode, verify the public detail returns one badge per mode. Check a backdated insert, a tie in calculation time, a separate eligible mode and preservation of the stored records.
 - Check the weight and delivery badges in **Marketplace → Product details** on an authorized physical Android device separately.
 - With a compatible Android bundle, reopen a product with saved eligible badges and check that a pending detail read hides them. Compare a confirmed result with badges, a confirmed result without badges, and an interrupted read that offers **Retry product**.
 

@@ -3362,6 +3362,36 @@ it("keeps account profiles consistent in the directory and when switching sessio
   });
   await store.delete(deliveryBadges).where(detailBadge);
 
+  const savedModes = ["drone", "terrestrial"];
+  const earlierCalculation = new Date("2026-01-01T10:00:00Z");
+  const latestCalculation = new Date("2026-01-01T11:00:00Z");
+  await store.update(products).set({ deliveryModes: savedModes }).where(eq(products.id, tiedProductId));
+  const [{ id: latestBadgeId }] = await store.insert(deliveryBadges).values({
+    productId: tiedProductId, mode: "drone", isEligible: false, calculatedAt: latestCalculation,
+  }).$returningId();
+  await store.insert(deliveryBadges).values([
+    { productId: tiedProductId, mode: "drone", isEligible: true, calculatedAt: earlierCalculation },
+    { productId: tiedProductId, mode: "terrestrial", isEligible: true, calculatedAt: earlierCalculation },
+  ]);
+  const latestBadges = (await readConcurrentDetail())?.deliveryBadges;
+  expect(latestBadges).toHaveLength(2);
+  expect(latestBadges).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: latestBadgeId, mode: "drone", isEligible: false }),
+    expect.objectContaining({ mode: "terrestrial", isEligible: true }),
+  ]));
+  const [{ id: tiedBadgeId }] = await store.insert(deliveryBadges).values({
+    productId: tiedProductId, mode: "drone", isEligible: true, calculatedAt: latestCalculation,
+  }).$returningId();
+  const tiedBadges = (await readConcurrentDetail())?.deliveryBadges;
+  expect(tiedBadges).toHaveLength(2);
+  expect(tiedBadges).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: tiedBadgeId, mode: "drone", isEligible: true }),
+    expect.objectContaining({ mode: "terrestrial", isEligible: true }),
+  ]));
+  expect(await store.select().from(deliveryBadges).where(detailBadge)).toHaveLength(3);
+  await store.delete(deliveryBadges).where(eq(deliveryBadges.productId, tiedProductId));
+  await store.update(products).set({ deliveryModes: null }).where(eq(products.id, tiedProductId));
+
   let changedStock = false;
   const sellOutBeforeCount = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
     const prepared: ReturnType<typeof prepareSelect> = Reflect.apply(prepareSelect, this, []);
