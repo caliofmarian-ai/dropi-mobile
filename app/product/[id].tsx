@@ -232,14 +232,22 @@ export default function ProductDetailScreen() {
 
           <View style={{ marginTop: 22 }}>
             <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>Eligible delivery modes</Text>
-            <Text style={{ fontSize: 11, color: colors.muted, marginTop: 4, marginBottom: 8 }}>Informational eligibility only. DROPi decides the final execution method.</Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-              {eligibleModes.map((mode) => (
-                <View key={mode} style={{ backgroundColor: colors.surface, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, marginRight: 8, marginBottom: 8 }}>
-                  <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "600" }}>{mode}</Text>
+            {checkingProduct ? (
+              <Text accessibilityLiveRegion="polite" className="mt-1 text-sm text-muted">Checking delivery eligibility…</Text>
+            ) : eligibleModes.length === 0 ? (
+              <Text accessibilityLiveRegion="polite" className="mt-1 text-sm text-muted">No eligible delivery modes are listed.</Text>
+            ) : (
+              <>
+                <Text style={{ fontSize: 11, color: colors.muted, marginTop: 4, marginBottom: 8 }}>Informational eligibility only. DROPi decides the final execution method.</Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+                  {eligibleModes.map((mode) => (
+                    <View key={mode} style={{ backgroundColor: colors.surface, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, marginRight: 8, marginBottom: 8 }}>
+                      <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "600" }}>{mode}</Text>
+                    </View>
+                  ))}
                 </View>
-              ))}
-            </View>
+              </>
+            )}
           </View>
         </View>
       </ScrollView>

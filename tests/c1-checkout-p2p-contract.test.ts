@@ -583,6 +583,14 @@ test("cart checks the trimmed delivery address with the order service's limits b
   assert.match(orderService, /const deliveryAddressError = getMarketplaceDeliveryAddressError\(deliveryAddress\);[\s\S]*?code: "BAD_REQUEST", message: deliveryAddressError[\s\S]*?await getDb\(\)/);
 });
 
+test("product detail shows delivery eligibility only after the current read", () => {
+  const screen = source("app/product/[id].tsx");
+  const modes = screen.slice(screen.indexOf(">Eligible delivery modes</Text>"), screen.indexOf("</ScrollView>"));
+  assert.match(screen, /product\?\.deliveryBadges \|\| \[\]\)\.filter\(\(badge\) => badge\.isEligible\)/);
+  assert.match(modes, /\{checkingProduct \? \([\s\S]*?accessibilityLiveRegion="polite"[\s\S]*?Checking delivery eligibility…[\s\S]*?\) : eligibleModes\.length === 0 \? \([\s\S]*?No eligible delivery modes are listed\.[\s\S]*?\) : \([\s\S]*?Informational eligibility only\.[\s\S]*?eligibleModes\.map/);
+  assert.match(screen, /if \(productReadUnavailable\) \{[\s\S]*?retryLabel="Retry product"/);
+});
+
 test("cart refreshes prices after a checkout conflict and waits for another tap", () => {
   const file = source("app/cart.tsx");
   const checkout = file.slice(file.indexOf("async function handleCheckout()"), file.indexOf("\n  return ("));
