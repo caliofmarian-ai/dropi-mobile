@@ -71,6 +71,29 @@ it.each([
   expect(tx.insert).not.toHaveBeenCalled();
 });
 
+it("checks the current merchant before removing a draft photo", async () => {
+  const merchant = productRouter.createCaller({
+    ...context,
+    user: { id: 11, role: "user", dropiRole: "merchant", channel: "C1", isActive: true } as TrpcContext["user"],
+  });
+  const forAccount = vi.fn(async () => []);
+  const account = { from: () => account, where: () => account, limit: () => account, for: forAccount };
+  const draft = { from: () => draft, innerJoin: () => draft, where: async () => [{ storeId: 3 }] };
+  const tx = { select: vi.fn(() => account), update: vi.fn(), delete: vi.fn(), insert: vi.fn() };
+  getDb.mockResolvedValueOnce({
+    select: () => draft, transaction: (run: (transaction: typeof tx) => unknown) => run(tx),
+  });
+
+  await expect(merchant.saveDraftPhoto({ productId: 7, viewerId: 11, fileBase64: null })).rejects.toMatchObject({
+    code: "FORBIDDEN", message: "Changing a product photo requires an active C1 merchant account.",
+  });
+  expect(forAccount).toHaveBeenCalledWith("share");
+  expect(tx.select).toHaveBeenCalledTimes(1);
+  expect(tx.update).not.toHaveBeenCalled();
+  expect(tx.delete).not.toHaveBeenCalled();
+  expect(tx.insert).not.toHaveBeenCalled();
+});
+
 it("distinguishes a failed product catalogue read from a confirmed empty result", async () => {
   const input = { zone: "Synthetic catalogue zone" };
   getDb.mockResolvedValueOnce(null);
