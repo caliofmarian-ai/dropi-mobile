@@ -69,6 +69,8 @@ export function normalizeP2pCommunityOffer(input: {
     throw new Error("Choose an expiry no later than 19 January 2038, 03:14:07 UTC.");
   }
 
+  // Match the second precision of the stored deadline before comparing it with the database clock.
+  const expiresAt = new Date(Math.floor(input.expiresAt.getTime() / 1000) * 1000);
   const currency = input.currency ? input.currency.trim().toUpperCase() : undefined;
   let fixedPrice: string | null = null;
   if (input.offerType === "fixed_price") {
@@ -98,7 +100,7 @@ export function normalizeP2pCommunityOffer(input: {
     fixedPrice,
     // The existing non-null column still needs a value for offers without a price.
     currency: currency ?? "RON",
-    expiresAt: input.expiresAt,
+    expiresAt,
   };
 }
 

@@ -385,7 +385,7 @@ async function createCommunityOffer(
           mediaStorage: "dropi_db",
           policyVersion,
           attestedAt: attestedAt.toISOString(),
-          expiresAt: input.expiresAt.toISOString(),
+          expiresAt: normalized.expiresAt.toISOString(),
           ...(attemptHash ? { attemptHash } : {}),
         },
         severity: "info",

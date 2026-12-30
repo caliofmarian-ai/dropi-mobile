@@ -5,6 +5,12 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Keep Community Offer expiry consistent with its stored deadline (#362)
+
+- The unit test covers a fractional-second expiry and confirms that normalization never moves it forward.
+- Isolated MySQL confirms that the saved offer and its submission audit record the same normalized instant. Existing database expiry, concurrency and rollback cases remain in the suite.
+- A compatible Android build continues to choose a future date and show the saved deadline in **Shop → P2P → Community Offer**. Record physical Android evidence separately.
+
 ## M1 — Align food acknowledgement with the public gallery (#364)
 
 - The disclosure unit test covers a legacy gallery with unsupported photo paths. Isolated MySQL confirms that the public details remain readable, the old revision cannot be used to save another receipt, and an earlier buyer receipt is recoverable.

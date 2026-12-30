@@ -105,6 +105,13 @@ test("Community Offer expiry stays within the stored timestamp range", () => {
   }), /Choose an expiry no later than 19 January 2038/);
 });
 
+test("Community Offer expiry normalizes to the stored second without rounding forward", () => {
+  const expiry = new Date("2030-01-01T00:00:00.999Z");
+  const offer = normalizeP2pCommunityOffer({ offerType: "donation", expiresAt: expiry });
+  assert.equal(offer.expiresAt.toISOString(), "2030-01-01T00:00:00.000Z");
+  assert.equal(expiry.getUTCMilliseconds(), 999);
+});
+
 test("community offer approval requires submission evidence, food declarations and a future expiry", () => {
   const now = new Date("2026-11-30T08:00:00Z");
   const listing = {
