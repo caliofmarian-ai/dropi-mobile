@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { users } from "../drizzle/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMarketplaceOrder } from "../server/order-management-service";
@@ -48,6 +49,30 @@ describe("Marketplace checkout account eligibility", () => {
     expect(from).toHaveBeenCalledWith(users);
     expect(lock).toHaveBeenCalledWith("update");
     expect(select).toHaveBeenCalledTimes(1);
+    expect(tx.insert).not.toHaveBeenCalled();
+    expect(tx.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { zone: "  synthetic\tZONE  ", cartMatches: true },
+    { zone: "Synthétic zone", cartMatches: false },
+    { zone: "Another zone", cartMatches: false },
+  ])("compares the recovered cart against the recorded checkout zone ($zone)", async ({ zone, cartMatches }) => {
+    const savedOrder = { id: 21, zone: checkout.zone };
+    const fingerprint = createHash("sha256").update(JSON.stringify([
+      attemptId, checkout.storeId, savedOrder.zone, checkout.deliveryAddress, [[checkout.items[0].productId, 1, null, null]],
+    ])).digest("hex");
+    const select = vi.fn()
+      .mockReturnValueOnce({ from: () => ({ where: () => ({ for: async () => [checkout.actor] }) }) })
+      .mockReturnValueOnce({ from: () => ({ where: () => ({ limit: async () => [savedOrder] }) }) })
+      .mockReturnValueOnce({ from: () => ({ where: () => ({ limit: async () => [{ fingerprint }] }) }) });
+    const tx = { select, insert: vi.fn(), update: vi.fn() };
+    getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
+
+    await expect(createMarketplaceOrder({ ...checkout, zone, checkoutAttemptId: attemptId })).resolves.toMatchObject({
+      orderId: savedOrder.id, recovery: { cartMatches },
+    });
+    expect(select).toHaveBeenCalledTimes(3);
     expect(tx.insert).not.toHaveBeenCalled();
     expect(tx.update).not.toHaveBeenCalled();
   });

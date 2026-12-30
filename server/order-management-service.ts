@@ -66,14 +66,14 @@ function marketplaceCheckoutOrderUid(customerId: number, attemptId: string): str
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-async function findMarketplaceCheckoutOrderId(
+async function findMarketplaceCheckoutOrder(
   db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
   customerId: number,
   orderUid: string,
 ) {
-  const [order] = await db.select({ id: orders.id }).from(orders)
+  const [order] = await db.select({ id: orders.id, zone: orders.zone }).from(orders)
     .where(and(eq(orders.orderUid, orderUid), eq(orders.customerId, customerId))).limit(1);
-  return order?.id ?? null;
+  return order ?? null;
 }
 
 export async function readMarketplaceCheckoutReceipt(customerId: number, attemptId: string) {
@@ -91,8 +91,8 @@ export async function readMarketplaceCheckoutReceipt(customerId: number, attempt
       throw new TRPCError({ code: "FORBIDDEN", message: "Checkout receipts require an active Marketplace customer account." });
     }
 
-    const orderId = await findMarketplaceCheckoutOrderId(tx, customerId, marketplaceCheckoutOrderUid(customerId, attemptId));
-    return orderId === null ? null : { orderId };
+    const order = await findMarketplaceCheckoutOrder(tx, customerId, marketplaceCheckoutOrderUid(customerId, attemptId));
+    return order === null ? null : { orderId: order.id };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
@@ -151,12 +151,13 @@ export async function createMarketplaceOrder(input: {
   const requestedZone = normalizeMarketplaceZone(input.zone);
   const attempt = input.checkoutAttemptId;
   const orderUid = attempt ? marketplaceCheckoutOrderUid(input.actor.id, attempt) : randomUUID();
-  const checkoutFingerprint = attempt ? createHash("sha256").update(JSON.stringify([
-    attempt, input.storeId, requestedZone, deliveryAddress,
+  const fingerprintForZone = (zone: string) => createHash("sha256").update(JSON.stringify([
+    attempt, input.storeId, zone, deliveryAddress,
     input.items.map(({ productId, quantity, acceptedPrice }) => [
       productId, quantity, acceptedPrice?.minor ?? null, acceptedPrice?.currency ?? null,
     ]),
-  ])).digest("hex") : undefined;
+  ])).digest("hex");
+  const checkoutFingerprint = attempt ? fingerprintForZone(requestedZone) : undefined;
   // Acquire product locks in the same order across overlapping carts.
   const stockUpdates = [...normalizedItems].sort((a, b) => a.productId - b.productId);
   const result = await db.transaction(async (tx) => {
@@ -168,12 +169,19 @@ export async function createMarketplaceOrder(input: {
     assertMarketplaceCheckoutCustomer(customer);
 
     if (checkoutFingerprint) {
-      const previousOrderId = await findMarketplaceCheckoutOrderId(tx, input.actor.id, orderUid);
-      if (previousOrderId !== null) {
+      const previousOrder = await findMarketplaceCheckoutOrder(tx, input.actor.id, orderUid);
+      if (previousOrder !== null) {
         const [audit] = await tx.select({ fingerprint: sql<string | null>`JSON_UNQUOTE(JSON_EXTRACT(${auditLogs.details}, '$.checkoutFingerprint'))` })
           .from(auditLogs).where(and(eq(auditLogs.userId, input.actor.id), eq(auditLogs.action, "order.created"),
-            eq(auditLogs.resourceType, "order"), eq(auditLogs.resourceId, String(previousOrderId)))).limit(1);
-        return { orderId: previousOrderId, recovery: { cartMatches: audit?.fingerprint === checkoutFingerprint } };
+            eq(auditLogs.resourceType, "order"), eq(auditLogs.resourceId, String(previousOrder.id)))).limit(1);
+
+        // A saved fingerprint uses the recorded zone spelling, even when the cart
+        // now expresses that same operating zone with different case or spacing.
+        const savedZone = previousOrder.zone;
+        const cartMatches = audit?.fingerprint === checkoutFingerprint ||
+          (savedZone !== null && savedZone.trim() !== "" && sameMarketplaceZone(savedZone, requestedZone) &&
+            audit?.fingerprint === fingerprintForZone(savedZone));
+        return { orderId: previousOrder.id, recovery: { cartMatches } };
       }
     }
 

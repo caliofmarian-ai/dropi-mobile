@@ -3986,8 +3986,16 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(readCheckoutNotices()).resolves.toHaveLength(noticesBeforeRetry.length + 1);
   const recovered = await direct.operations.placeOrderWithRecovery.mutate(attempt);
   expect(recovered).toMatchObject({ orderId: savedOrderId, recovery: { cartMatches: true } });
-  await expect(direct.operations.placeOrderWithRecovery.mutate({ ...attempt, deliveryAddress: "Another synthetic destination" }))
+  const alternateZoneSpelling = "  isolated\tCHECKOUT  qa  ";
+  await expect(direct.operations.placeOrderWithRecovery.mutate({ ...attempt, zone: alternateZoneSpelling }))
+    .resolves.toMatchObject({ orderId: savedOrderId, recovery: { cartMatches: true } });
+  await expect(direct.operations.placeOrderWithRecovery.mutate({ ...attempt, zone: "Isoláted checkout QA" }))
     .resolves.toMatchObject({ orderId: savedOrderId, recovery: { cartMatches: false } });
+  await expect(direct.operations.placeOrderWithRecovery.mutate({
+    ...attempt, zone: alternateZoneSpelling, deliveryAddress: "Another synthetic destination",
+  })).resolves.toMatchObject({ orderId: savedOrderId, recovery: { cartMatches: false } });
+  await expect(customerOrders(true)).resolves.toEqual([savedOrderId]);
+  await expect(readCheckoutStock()).resolves.toEqual([{ stock: 0, orderCount: stockBeforeRetry[0].orderCount + 1 }]);
   await expect(readCheckoutAudits()).resolves.toHaveLength(auditsBeforeRetry.length + 1);
   await expect(readCheckoutNotices()).resolves.toHaveLength(noticesBeforeRetry.length + 1);
   const retryTimeline = await direct.operations.myOrderTimeline.query({ viewerId: customer.id, orderId: savedOrderId });
