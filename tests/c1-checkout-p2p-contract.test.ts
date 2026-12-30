@@ -598,7 +598,8 @@ test("cart lets the customer correct known stock without reordering or silently 
   const file = source("app/cart.tsx");
   const storage = source("lib/marketplace-cart.ts");
   const refresh = file.slice(file.indexOf("async function refreshCurrentCart"), file.indexOf("async function changeQuantity"));
-  assert.match(refresh, /return \{ \.\.\.item, unavailable: false, currency: product\.currency, unitPriceDisplay: Number\(product\.price\), stock: product\.stock \}/);
+  assert.match(refresh, /const zone = normalizeMarketplaceZone\(item\.zone\);[\s\S]*?getById\.fetch\(\s*\{ id: item\.productId, zone \}/);
+  assert.match(refresh, /return \{ \.\.\.item, unavailable: false, zone, currency: product\.currency, unitPriceDisplay: Number\(product\.price\), stock: product\.stock \}/);
   assert.doesNotMatch(refresh, /placeOrder|quantity:/);
   assert.match(file, /onPress=\{\(\) => void handleRefreshCart\(\)\}[\s\S]*?Refresh prices and stock/);
   assert.match(file, /needsStockCorrection = cart\.items\.some\(\(item\) => item\.stock !== null && item\.quantity > item\.stock\)/);

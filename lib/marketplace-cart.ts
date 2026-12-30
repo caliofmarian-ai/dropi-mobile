@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
+import { normalizeMarketplaceZone, sameMarketplaceZone } from "../shared/marketplace-policy";
 import {
   finishMarketplaceSubmissionAttempt,
   getMarketplaceSubmissionAttempt,
@@ -61,10 +62,11 @@ export async function addMarketplaceCartItem(item: MarketplaceCartItem) {
   }
   const existingStoreId = state.items[0]?.storeId;
   const existingZone = state.items[0]?.zone;
+  const zone = normalizeMarketplaceZone(item.zone);
   if (existingStoreId != null && existingStoreId !== item.storeId) {
     throw new Error("A Marketplace order can contain products from only one store.");
   }
-  if (existingZone && existingZone.toLowerCase() !== item.zone.toLowerCase()) {
+  if (existingZone && !sameMarketplaceZone(existingZone, zone)) {
     throw new Error("A Marketplace order can contain products from only one zone.");
   }
 
@@ -73,7 +75,7 @@ export async function addMarketplaceCartItem(item: MarketplaceCartItem) {
   if (item.stock != null && nextQuantity > item.stock) {
     throw new Error("Requested quantity exceeds the currently displayed stock.");
   }
-  const nextItem = { ...item, quantity: nextQuantity };
+  const nextItem = { ...item, zone: existingZone ? normalizeMarketplaceZone(existingZone) : zone, quantity: nextQuantity };
   state = {
     hydrated: true,
     items: current

@@ -16,7 +16,7 @@ import {
 } from "@/lib/marketplace-cart";
 import { safeGoBack } from "@/lib/safe-back";
 import { trpc } from "@/lib/trpc";
-import { getMarketplaceDeliveryAddressError } from "@/shared/marketplace-policy";
+import { getMarketplaceDeliveryAddressError, normalizeMarketplaceZone } from "@/shared/marketplace-policy";
 
 export default function CartScreen() {
   const colors = useColors();
@@ -108,14 +108,15 @@ export default function CartScreen() {
 
   async function refreshCurrentCart() {
     const refreshedItems = await Promise.all(cart.items.map(async (item) => {
+      const zone = normalizeMarketplaceZone(item.zone);
       const product = await utils.product.getById.fetch(
-        { id: item.productId, zone: item.zone },
+        { id: item.productId, zone },
         { staleTime: 0, retry: false, networkMode: "always" },
       );
       if (!product || product.storeId !== item.storeId) {
         return { ...item, unavailable: true };
       }
-      return { ...item, unavailable: false, currency: product.currency, unitPriceDisplay: Number(product.price), stock: product.stock };
+      return { ...item, unavailable: false, zone, currency: product.currency, unitPriceDisplay: Number(product.price), stock: product.stock };
     }));
     if (!isCurrentCheckoutSession()) return;
     await refreshMarketplaceCartPrices(cart.items, refreshedItems);
