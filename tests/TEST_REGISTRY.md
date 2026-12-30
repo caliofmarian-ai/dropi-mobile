@@ -99,6 +99,7 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ## M1 — Save a Marketplace store relocation with its catalogue (#71)
 
+- Correct a blank legacy store zone using the existing **Save Changes** action. Isolated HTTP/MySQL verifies that the repaired zone reaches the draft and previously approved item, which returns to pending review and is absent from public detail. A repeat save preserves the moderation revision. The focused service cases cover an empty string and whitespace.
 - In isolated HTTP/MySQL, fail an approved product write during a zone move and check rollback on the store, draft and approved listing. On retry, verify the new zone, pending review for the formerly approved item, unchanged draft status and one revision increment per listing. Repeating the same zone leaves the revision unchanged.
 - Verify **Store → Store Setup → Save Changes** on an authorized physical Android device separately.
 
