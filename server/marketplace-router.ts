@@ -18,8 +18,8 @@ import { dropiAccountMedia } from "../drizzle/account-media-schema";
 import { isMarketplaceProductPhotoPath, marketplaceProductPhotoKey, marketplaceProductPhotoPath } from "../shared/marketplace-product-photo";
 import { renderMarketplacePhoto } from "./marketplace-photo";
 import { prepareDropiMediaRow } from "./storage";
-import { auditLogs, stores, products, productReviews, sellerBadges, deliveryBadges, storeAnalytics, orders, users } from "../drizzle/schema";
-import { eq, and, desc, getTableColumns, sql, or, gt, gte, lte, isNull, inArray, exists, count, sum, lt, between, type SQL } from "drizzle-orm";
+import { auditLogs, stores, products, productReviews, sellerBadges, deliveryBadges, storeAnalytics, orders, users, type DeliveryBadge } from "../drizzle/schema";
+import { eq, and, asc, desc, getTableColumns, sql, or, gt, gte, lte, isNull, inArray, exists, count, sum, lt, between, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import crypto from "crypto";
@@ -1064,14 +1064,17 @@ export const productRouter = router({
           )).limit(1);
         if (!product) return null;
 
-        const badges = await tx.select().from(deliveryBadges).where(eq(deliveryBadges.productId, input.id));
+        const badges = await tx.select().from(deliveryBadges).where(eq(deliveryBadges.productId, input.id))
+          .orderBy(asc(deliveryBadges.calculatedAt), asc(deliveryBadges.id));
         const reviews = await tx.select(publicProductReview).from(productReviews).where(eq(productReviews.productId, input.id))
           .orderBy(...recentProductReviewOrder).limit(10);
         const catalogueModes = Array.isArray(product.deliveryModes) ? product.deliveryModes : [];
+        const latestBadgeByMode = new Map<DeliveryBadge["mode"], DeliveryBadge>();
+        for (const badge of badges) latestBadgeByMode.set(badge.mode, badge);
         return {
           ...product,
           category: normalizeMarketplaceCategory(product.category),
-          deliveryBadges: badges.map((badge) => ({
+          deliveryBadges: Array.from(latestBadgeByMode.values(), (badge) => ({
             ...badge,
             isEligible: badge.isEligible && catalogueModes.includes(badge.mode),
           })),
