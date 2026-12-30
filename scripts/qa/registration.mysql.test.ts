@@ -1259,8 +1259,38 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(normalized).toMatchObject({ format: "webp", width: 6, height: 4 });
   expect(normalized.exif).toBeUndefined();
 
+  const replacementPhoto = (await makePhoto("#112299")).toString("base64");
+  const photoMerchant = await getUserById(outsider.id);
+  if (!photoMerchant) throw new Error("Missing isolated product photo merchant");
+  const admittedPhotoEdit = appRouter.createCaller({
+    user: photoMerchant, session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).product;
+  const photoMerchantFilter = eq(users.id, outsider.id);
+  const readDraftPhoto = () => db.select({ images: products.images, status: products.status })
+    .from(products).where(eq(products.id, photoDraft.productId));
+  try {
+    for (const change of [
+      { isActive: false, dropiRole: "merchant", channel: "C1" },
+      { isActive: true, dropiRole: "customer", channel: "C1" },
+      { isActive: true, dropiRole: "merchant", channel: "C2" },
+    ] as const) {
+      await db.update(users).set(change).where(photoMerchantFilter);
+      for (const image of [replacementPhoto, null]) {
+        await expect(admittedPhotoEdit.saveDraftPhoto({ ...photoInput, fileBase64: image })).rejects.toMatchObject({
+          code: "FORBIDDEN", message: "Changing a product photo requires an active C1 merchant account.",
+        });
+      }
+      await expect(readDraftPhoto()).resolves.toEqual([{ images: [firstPhoto], status: "draft" }]);
+    }
+  } finally {
+    await db.update(users).set({
+      isActive: photoMerchant.isActive, dropiRole: photoMerchant.dropiRole, channel: photoMerchant.channel,
+    }).where(photoMerchantFilter);
+  }
+  expect((await fetchPhoto(firstPhoto, outsider.token)).status).toBe(200);
+
   const storedPhoto = (await outsider.api.product.saveDraftPhoto.mutate({
-    ...photoInput, fileBase64: (await makePhoto("#112299")).toString("base64"),
+    ...photoInput, fileBase64: replacementPhoto,
   })).photoUrl!;
   expect((await fetchPhoto(firstPhoto, outsider.token)).status).toBe(404);
   await expect(outsider.api.product.getOwnedById.query({ id: photoDraft.productId, viewerId: outsider.id }))

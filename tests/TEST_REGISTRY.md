@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check the current merchant before replacing or removing a draft photo (#71)
+
+- Focused router coverage checks the account lock before any product or media write. The isolated MySQL scenario checks role, channel and active-state changes for both replacement and removal, verifies that the saved photo remains attached and readable after restoring access, and retests replacement and removal as the eligible merchant.
+- On the retained Android APK, use an existing authorized merchant QA role and an isolated draft with a photo. Confirm the refusal from **Product photo**, then verify replacement and removal after restoring access. Record physical Android evidence separately.
+
 ## M1 — Recognize the same operating zone when recovering a checkout (#71)
 
 - Focused checkout tests use an existing recorded order and its stored fingerprint. They compare case and spacing variations, a different zone and a diacritic difference. The isolated MySQL HTTP regression recovers the original receipt, distinguishes a changed delivery address and verifies that the retry does not add orders, stock changes, audit events or merchant notices.

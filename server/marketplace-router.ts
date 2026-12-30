@@ -769,6 +769,8 @@ export const productRouter = router({
       }
 
       return db.transaction(async (tx) => {
+        await requireActiveCatalogueMerchant(tx, user.id, "Changing a product photo requires an active C1 merchant account.");
+
         const [product] = await tx.select({ status: products.status, images: products.images }).from(products)
           .where(and(eq(products.id, input.productId), eq(products.storeId, draft.storeId))).for("update");
         if (!product || product.status !== input.expectedStatus) {
