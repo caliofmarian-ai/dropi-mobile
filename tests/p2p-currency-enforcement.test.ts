@@ -28,22 +28,22 @@ const input = {
   } as const,
 };
 
-function customer() {
+function customer(zone: string | null = "QA zone") {
   return p2pRouter.createCaller({
-    user: { id: 11, role: "user", dropiRole: "customer", channel: "C1", isActive: true, zone: "QA zone" },
+    user: { id: 11, role: "user", dropiRole: "customer", channel: "C1", isActive: true, zone },
     req: { headers: {}, ip: "127.0.0.1" },
     res: {},
   } as TrpcContext);
 }
 
-function mockListingStore() {
+function mockListingStore(recordedZone: string | null = "QA zone") {
   const listingValues = vi.fn(() => ({ $returningId: async () => [{ id: 7 }] }));
   const select = (fields: Record<string, unknown>) => ({
     from: (table: unknown) => "epochSeconds" in fields
       ? Promise.resolve([{ epochSeconds: Math.floor(Date.now() / 1000) }])
       : ({
       where: () => table === users
-        ? { for: async () => [{ isActive: true, dropiRole: "customer", channel: "C1", zone: "QA zone" }] }
+        ? { for: async () => [{ isActive: true, dropiRole: "customer", channel: "C1", zone: recordedZone }] }
         : "id" in fields
           ? { limit: async () => [{ id: 7 }] }
           : Promise.resolve([{ count: 0 }]),
@@ -75,6 +75,24 @@ describe("Community Offer currency at submission", () => {
     });
     expect(transaction).not.toHaveBeenCalled();
     expect(db.createAuditLog).not.toHaveBeenCalled();
+  });
+
+  it.each(["", " \t\u00a0 "])("denies a new offer when the account zone is blank (%j)", async zone => {
+    const { transaction, listingValues } = mockListingStore();
+    await expect(customer(zone).createCommunityOffer({ ...input, currency: "PHP" })).rejects.toMatchObject({
+      code: "FORBIDDEN", message: expect.stringContaining("account operating zone"),
+    });
+    expect(transaction).not.toHaveBeenCalled();
+    expect(listingValues).not.toHaveBeenCalled();
+  });
+
+  it.each(["", " \t\u00a0 "])("denies a new offer when the zone read under lock is blank (%j)", async zone => {
+    const { transaction, listingValues } = mockListingStore(zone);
+    await expect(customer().createCommunityOffer({ ...input, currency: "PHP" })).rejects.toMatchObject({
+      code: "FORBIDDEN", message: expect.stringContaining("account operating zone"),
+    });
+    expect(transaction).toHaveBeenCalledOnce();
+    expect(listingValues).not.toHaveBeenCalled();
   });
 
   it("persists the selected currency and decimal amount", async () => {

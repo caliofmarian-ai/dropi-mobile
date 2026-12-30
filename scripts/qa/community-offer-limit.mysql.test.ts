@@ -247,6 +247,31 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   expect(existingHistory[0]).toMatchObject({ id: listingId, status: "closed" });
   const ownerFilter = eq(users.id, ownerId);
   const forbidden = { code: "FORBIDDEN" };
+  const blankZoneError = { ...forbidden, message: "Community offers must use the account operating zone." };
+  const newOffer = { ...draft, title: "Offer after clearing recorded zone", images: [...draft.images] };
+  const newAttempt = { viewerId: ownerId, attemptId: randomUUID() };
+  const ownerMedia = () => db.select().from(p2pListingMedia).where(eq(p2pListingMedia.ownerId, ownerId));
+  const ownerCreationAudit = () => db.select().from(auditLogs).where(and(
+    eq(auditLogs.userId, ownerId), eq(auditLogs.action, "p2p.community_offer.created"),
+  ));
+  const [mediaBefore, auditBefore] = await Promise.all([ownerMedia(), ownerCreationAudit()]);
+  try {
+    for (const blankZone of ["", " \t\u00a0 "]) {
+      await db.update(users).set({ zone: blankZone }).where(ownerFilter);
+      await expect(caller.createCommunityOffer(newOffer)).rejects.toMatchObject(blankZoneError);
+      await expect(personal.createCommunityOfferWithReceipt({ ...newOffer, ...newAttempt }))
+        .rejects.toMatchObject(blankZoneError);
+      await expect(personal.myCommunityOfferSubmissionReceipt(newAttempt)).resolves.toBeNull();
+      await expect(readReceipt()).resolves.toEqual({ ...receipt, status: "closed" });
+      await expect(submitWithReceipt()).resolves.toEqual({ ...receipt, status: "closed", recovered: true });
+    }
+  } finally {
+    await db.update(users).set({ zone }).where(ownerFilter);
+  }
+  await expect(readHistory()).resolves.toEqual(existingHistory);
+  await expect(ownerMedia()).resolves.toHaveLength(mediaBefore.length);
+  await expect(ownerCreationAudit()).resolves.toHaveLength(auditBefore.length);
+
   await db.update(users).set({ dropiRole: "merchant" }).where(ownerFilter);
   await expect(readHistory()).rejects.toMatchObject(forbidden);
   await db.update(users).set({ dropiRole: "customer", channel: "C2" }).where(ownerFilter);

@@ -93,6 +93,14 @@ function actorFromContext(user: any) {
   };
 }
 
+function assertCommunityOfferZone(recordedZone: string | null | undefined, requestedZone: string) {
+  // Retain compatibility for accounts with no historical zone value.
+  if (recordedZone === null || recordedZone === undefined) return;
+  if (!recordedZone.trim() || !sameMarketplaceZone(recordedZone, requestedZone)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Community offers must use the account operating zone." });
+  }
+}
+
 async function prepareListingImages(images: z.infer<typeof listingImageSchema>[]): Promise<PreparedListingImage[]> {
   const prepared: PreparedListingImage[] = [];
   for (const [index, image] of images.entries()) {
@@ -263,9 +271,7 @@ async function createCommunityOffer(
   const category = categoryPolicy.label;
   assertMarketplaceListingAttestation(input.attestation);
 
-  if (actor.zone && normalizeMarketplaceZone(actor.zone).toLowerCase() !== zone.toLowerCase()) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Community offers must use the account operating zone." });
-  }
+  assertCommunityOfferZone(actor.zone, zone);
   if (isFoodMarketplaceCategory(category)) {
     if (!input.foodSafety) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "Food and grocery listings require ingredients, allergen and storage information." });
@@ -294,8 +300,7 @@ async function createCommunityOffer(
       channel: users.channel,
       zone: users.zone,
     }).from(users).where(eq(users.id, actor.id)).for("update");
-    if (!owner?.isActive || owner.dropiRole !== "customer" || owner.channel !== "C1"
-      || (owner.zone && normalizeMarketplaceZone(owner.zone).toLowerCase() !== zone.toLowerCase())) {
+    if (!owner?.isActive || owner.dropiRole !== "customer" || owner.channel !== "C1") {
       throw new TRPCError({ code: "FORBIDDEN", message: "Community offers must use the active customer account and its operating zone." });
     }
 
@@ -306,6 +311,8 @@ async function createCommunityOffer(
       const saved = await findCommunityOfferSubmission(tx, actor.id, attemptHash);
       if (saved) return { ...saved, recovered: true };
     }
+
+    assertCommunityOfferZone(owner.zone, zone);
 
     // Use the same database cutoff for expiry, the offer limit and the attestation.
     const [clock] = await tx.select({ epochSeconds: sql<number>`UNIX_TIMESTAMP()`.mapWith(Number) }).from(sql`dual`);

@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check the current account zone at Community Offer submission (#364)
+
+- The focused router regressions check empty and whitespace-only values in both the current account context and the value read under the account lock. The isolated MySQL scenario checks both submission paths, the saved offer/photo/audit counts and recovery of a previously recorded receipt for the same personal account.
+- On the retained Android APK, use an existing authorized C1 test role with an isolated Community Offer fixture. Clear the stored zone while a valid draft is open, confirm **Offer submission denied** and the preserved draft, and check a previously recorded receipt. Record physical Android evidence separately.
+
 ## M1 — Recover product creation when the store has no recorded zone (#71)
 
 - Catalog availability tests check the targeted error after locking a store with an empty or whitespace-only zone and assert no insert. The isolated MySQL HTTP flow checks both legacy values, the absence of products and badge changes, and a successful draft with three badges after **Store Setup** repairs the zone.
