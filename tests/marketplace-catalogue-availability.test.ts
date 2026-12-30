@@ -38,7 +38,9 @@ it.each(["", " \t\u00a0 "])("does not create a draft or delivery badges for a bl
   const owned = { from: () => owned, where: () => owned, limit: async () => [{ id: 7 }] };
   const locked = { from: () => locked, where: () => locked,
     for: vi.fn(async () => [{ id: 7, type: "internal", status: "active", zone }]) };
-  const select = vi.fn().mockReturnValueOnce(owned).mockReturnValueOnce(locked);
+  const account = { from: () => account, where: () => account, limit: () => account,
+    for: vi.fn(async () => [{ id: 11 }]) };
+  const select = vi.fn().mockReturnValueOnce(account).mockReturnValueOnce(owned).mockReturnValueOnce(locked);
   const insert = vi.fn();
   const tx = { select, insert };
   getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
@@ -48,6 +50,26 @@ it.each(["", " \t\u00a0 "])("does not create a draft or delivery badges for a bl
   })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Set your operating zone in Store Setup before adding a product." });
   expect(locked.for).toHaveBeenCalledWith("update");
   expect(insert).not.toHaveBeenCalled();
+});
+
+it("checks the current merchant before creating a draft", async () => {
+  const merchant = productRouter.createCaller({
+    ...context,
+    user: { id: 11, role: "user", dropiRole: "merchant", channel: "C1", isActive: true } as TrpcContext["user"],
+  });
+  const forAccount = vi.fn(async () => []);
+  const account = { from: () => account, where: () => account, limit: () => account, for: forAccount };
+  const tx = { select: vi.fn(() => account), insert: vi.fn() };
+  getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
+
+  await expect(merchant.create({
+    name: "Synthetic catalogue product", category: "Other", currency: "EUR", price: 10, weight: 150,
+  })).rejects.toMatchObject({
+    code: "FORBIDDEN", message: "Adding a product requires an active C1 merchant account.",
+  });
+  expect(forAccount).toHaveBeenCalledWith("share");
+  expect(tx.select).toHaveBeenCalledTimes(1);
+  expect(tx.insert).not.toHaveBeenCalled();
 });
 
 it.each([

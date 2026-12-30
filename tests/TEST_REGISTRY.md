@@ -5,6 +5,12 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check the current merchant before creating a draft (#71)
+
+- Focused router coverage checks that a stale merchant session is rejected before the store read or draft insert. The existing blank-zone cases still check the store after a valid merchant read.
+- The isolated MySQL scenario checks deactivation, role changes and channel changes on the admitted session. Each denial creates zero products and zero delivery badges. The HTTP regression checks that saving still works after restoring access and fixing the store zone.
+- On the retained Android APK, use the authorized merchant QA role and an isolated storefront. Keep **Add New Product** open while test access changes, then check the alert and retained form with **Save as Draft** and **Submit for Review**. Restore access and confirm the draft saves. Record physical Android evidence separately.
+
 ## M1 — Check the current merchant before replacing or removing a draft photo (#71)
 
 - Focused router coverage checks the account lock before any product or media write. The isolated MySQL scenario checks role, channel and active-state changes for both replacement and removal, verifies that the saved photo remains attached and readable after restoring access, and retests replacement and removal as the eligible merchant.
