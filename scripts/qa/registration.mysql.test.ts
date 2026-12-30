@@ -1348,12 +1348,19 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   try {
     for (const blank of ["", " \t\u00a0 "]) {
       await db.update(stores).set({ zone: blank }).where(storeZoneFilter);
+      const beforeStoreZoneApproval = await readPhotoProduct();
       await expect(admin.api.product.moderate.mutate(photoDecision)).rejects.toMatchObject(missingApprovalZone);
-      await expect(readPhotoProduct()).resolves.toEqual(pendingProduct);
+      await expect(readPhotoProduct()).resolves.toEqual(beforeStoreZoneApproval);
       await db.update(stores).set({ zone }).where(storeZoneFilter);
       await db.update(products).set({ zone: blank }).where(productZoneFilter);
+      // The fixture update itself advances updatedAt. Compare against the locked
+      // record's committed state immediately before the approval attempt.
+      const beforeProductZoneApproval = await readPhotoProduct();
+      expect(beforeProductZoneApproval).toMatchObject({
+        zone: blank, status: "pending_review", isActive: false, moderationRevision: pendingProduct.moderationRevision,
+      });
       await expect(admin.api.product.moderate.mutate(photoDecision)).rejects.toMatchObject(missingApprovalZone);
-      await expect(readPhotoProduct()).resolves.toEqual({ ...pendingProduct, zone: blank });
+      await expect(readPhotoProduct()).resolves.toEqual(beforeProductZoneApproval);
       await expect(readPhotoDecisionAudits()).resolves.toEqual([]);
       await expect(client().product.getById.query({ id: photoDraft.productId, zone })).resolves.toBeNull();
       await db.update(products).set({ zone: pendingProduct.zone }).where(productZoneFilter);
