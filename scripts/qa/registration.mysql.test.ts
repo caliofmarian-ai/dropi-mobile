@@ -1339,6 +1339,36 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(readPhotoProduct()).resolves.toEqual(pendingProduct);
   await expect(readPhotoDecisionAudits()).resolves.toEqual([]);
   await db.update(stores).set({ type: "internal" }).where(eq(stores.id, currencyStore.id));
+  const storeZoneFilter = eq(stores.id, currencyStore.id);
+  const productZoneFilter = eq(products.id, photoDraft.productId);
+  const missingApprovalZone = {
+    data: { code: "BAD_REQUEST" },
+    message: "The store and product both need a recorded operating zone before approval.",
+  };
+  try {
+    for (const blank of ["", " \t\u00a0 "]) {
+      await db.update(stores).set({ zone: blank }).where(storeZoneFilter);
+      const beforeStoreZoneApproval = await readPhotoProduct();
+      await expect(admin.api.product.moderate.mutate(photoDecision)).rejects.toMatchObject(missingApprovalZone);
+      await expect(readPhotoProduct()).resolves.toEqual(beforeStoreZoneApproval);
+      await db.update(stores).set({ zone }).where(storeZoneFilter);
+      await db.update(products).set({ zone: blank }).where(productZoneFilter);
+      // The fixture update itself advances updatedAt. Compare against the locked
+      // record's committed state immediately before the approval attempt.
+      const beforeProductZoneApproval = await readPhotoProduct();
+      expect(beforeProductZoneApproval).toMatchObject({
+        zone: blank, status: "pending_review", isActive: false, moderationRevision: pendingProduct.moderationRevision,
+      });
+      await expect(admin.api.product.moderate.mutate(photoDecision)).rejects.toMatchObject(missingApprovalZone);
+      await expect(readPhotoProduct()).resolves.toEqual(beforeProductZoneApproval);
+      await expect(readPhotoDecisionAudits()).resolves.toEqual([]);
+      await expect(client().product.getById.query({ id: photoDraft.productId, zone })).resolves.toBeNull();
+      await db.update(products).set({ zone: pendingProduct.zone }).where(productZoneFilter);
+    }
+  } finally {
+    await db.update(stores).set({ zone }).where(storeZoneFilter);
+    await db.update(products).set({ zone: pendingProduct.zone }).where(productZoneFilter);
+  }
   for (const invalidPrice of [
     { price: "0.00", currency: pendingProduct.currency },
     { price: pendingProduct.price, currency: "BTC" },

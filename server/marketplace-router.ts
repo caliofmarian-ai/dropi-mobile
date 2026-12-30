@@ -1203,6 +1203,12 @@ export const productRouter = router({
           if (store.type !== "internal") {
             throw new TRPCError({ code: "BAD_REQUEST", message: INTERNAL_CATALOGUE_REQUIRED });
           }
+          if (!store.zone.trim() || !product.zone.trim()) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "The store and product both need a recorded operating zone before approval.",
+            });
+          }
           if (!sameMarketplaceZone(product.zone, store.zone)) {
             throw new TRPCError({ code: "CONFLICT", message: "The product no longer matches the store's zone. Refresh the review queue." });
           }
