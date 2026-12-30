@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Align food acknowledgement with the public gallery (#364)
+
+- The disclosure unit test covers a legacy gallery with unsupported photo paths. Isolated MySQL confirms that the public details remain readable, the old revision cannot be used to save another receipt, and an earlier buyer receipt is recoverable.
+- On the retained Android APK, compare **Food declarations** for approved synthetic food offers with and without a public gallery entry. The confirm action is available on an eligible offer with complete declarations. Record physical Android evidence separately.
+
 ## M1 — Validate the fields in public Community Offer food details (#364)
 
 - The discovery contract checks the public response shape. The isolated MySQL regression checks that extra keys on a legacy record stay private, a valid disclosure keeps its revision, and incomplete records preserve valid fields while the acknowledgement remains unavailable.

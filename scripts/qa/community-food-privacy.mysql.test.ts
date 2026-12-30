@@ -17,8 +17,8 @@ import { MARKETPLACE_LISTING_POLICY_VERSION } from "../../shared/marketplace-pol
 it("exports only the buyer's receipts and erases buyer or seller snapshots without affecting unrelated receipts", async () => {
   const database = new URL(process.env.DATABASE_URL || "");
   expect(database.hostname).toBe("127.0.0.1");
-  expect(database.port).toBe("33437");
-  expect(database.pathname).toBe("/dropi_food_ack_qa");
+  expect(["/dropi_food_ack_qa", "/dropi_privacy_qa"]).toContain(database.pathname);
+  if (database.pathname === "/dropi_food_ack_qa") expect(database.port).toBe("33437");
   const db = (await getDb())!;
   const password = randomUUID();
   const passwordHash = await bcrypt.hash(password, 4);
@@ -58,7 +58,7 @@ it("exports only the buyer's receipts and erases buyer or seller snapshots witho
       zone,
       category: "Food & Groceries",
       itemCondition: "new",
-      imageUrls: ["/synthetic-privacy-fixture.png"],
+      imageUrls: [`/api/p2p-media/${randomUUID()}`],
       foodSafety: { ingredients: "Rice", allergens: "None declared", storageInstructions: "Keep dry" },
       policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
       attestedAt: now,

@@ -59,14 +59,15 @@ jobs:
             scripts/qa/community-offer-limit.mysql.test.ts \
             scripts/qa/community-offer-moderation.mysql.test.ts \
             scripts/qa/marketplace-delivery-leg.mysql.test.ts
-      - name: Private food receipt recovery on MySQL
+      - name: Food acknowledgement and privacy on MySQL
         env:
           DATABASE_URL: mysql://qa:disposable-local-qa@127.0.0.1:${{ job.services.mysql.ports[3306] }}/dropi_privacy_qa
           JWT_SECRET: ci-privacy-erasure-secret
           VITE_APP_ID: dropi-privacy-qa
         run: >-
-          pnpm exec vitest run scripts/qa/community-food-acknowledgement.mysql.test.ts
-          -t "keeps receipts private and recovers a saved response after withdrawal"
+          pnpm exec vitest run --no-file-parallelism
+          scripts/qa/community-food-acknowledgement.mysql.test.ts
+          scripts/qa/community-food-privacy.mysql.test.ts
       - name: Operational regressions
         run: >-
           pnpm exec vitest run
