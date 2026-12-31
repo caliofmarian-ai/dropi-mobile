@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Recheck seller access before approving Community Offers (#364)
+
+- The focused router test checks the seller lock before the offer lock and verifies that a refusal skips photo processing and decision writes. Isolated MySQL covers seller deactivation, role change and channel change after submission. The offer stays pending, with no public listing, approval receipt or decision audit. The authorized moderator can still reject an offer from an inactive seller.
+- On the retained Android APK, use **Admin → Marketplace Overview → Review P2P Community Offers** with an authorized reviewer and an isolated pending offer whose seller lost C1 access. Verify **Moderation blocked**, the pending state and the available rejection action. Record physical Android evidence separately.
+
 ## M1 — Verify the saved Community Offer gallery attachments (#364)
 
 - The discovery test verifies the listing and seller association on each returned, bounded gallery path. Isolated MySQL covers an orphaned path, wrong seller, wrong listing and an invalid stored size. A valid attachment stays visible in a mixed gallery and supports the existing acknowledgement flow.

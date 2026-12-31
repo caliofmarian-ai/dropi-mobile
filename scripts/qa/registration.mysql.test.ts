@@ -4434,7 +4434,10 @@ it("keeps account profiles consistent in the directory and when switching sessio
       .resolves.toEqual([{ id: recordedParcel.id, pickupAddress: legacyPickupAddress }]);
     expect(await readParcelCreationAudit()).toHaveLength(1);
   } finally {
-    await store.update(p2pParcelRequests).set({ pickupAddress: recordedParcel.pickupAddress }).where(parcelRow);
+    await store.update(p2pParcelRequests).set({
+      pickupAddress: recordedParcel.pickupAddress,
+      updatedAt: recordedParcel.updatedAt,
+    }).where(parcelRow);
   }
   const parcelHistoryInput = { viewerId: customer.id, includeLocations: true };
   await expect(staleCaller.p2p.myPrivateParcels(parcelHistoryInput)).resolves.toEqual(historyAfterInterruptedReply);
