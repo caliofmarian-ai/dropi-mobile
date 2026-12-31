@@ -101,6 +101,25 @@ it("requires the offer photos and records each moderation decision together with
       await db.update(users).set({ isActive: true, dropiRole: "customer", channel: "C1" }).where(sellerFilter);
     }
   }
+  for (const changedZone of ["Another " + zone, " \t\u00a0 "]) {
+    await db.update(users).set({ zone: changedZone }).where(sellerFilter);
+    try {
+      await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+        code: "FORBIDDEN", message: "Community offers must use the account operating zone.",
+      });
+      expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
+        expect.objectContaining({ id: candidate.id, zone, status: "pending_review", moderatedAt: null }),
+      );
+      await expect(confirmation()).resolves.toBeNull();
+      for (const discoveryZone of [zone, changedZone.trim() || zone]) {
+        await expect(caller.publicCommunityOffers({ zone: discoveryZone, listingId: candidate.id }))
+          .resolves.toEqual({ offers: [], total: 0 });
+      }
+      await expect(readDecisionAudits()).resolves.toEqual([]);
+    } finally {
+      await db.update(users).set({ zone }).where(sellerFilter);
+    }
+  }
   for (const note of [undefined, "  \t\n  ", "\u200b\u2060", " \u0001\ufe0f "]) {
     const { note: _, ...decision } = reject;
     await expect(caller.moderateCommunityOffer(note === undefined ? decision : { ...decision, note })).rejects.toMatchObject({
@@ -339,6 +358,8 @@ it("requires the offer photos and records each moderation decision together with
   await db.update(p2pCommunityListings).set({ expiresAt: listing.expiresAt })
     .where(eq(p2pCommunityListings.id, candidate.id));
   const expectedApproval = { success: true, status: "approved" };
+  const equivalentZone = zone.toUpperCase().replace("OFFER QA", "OFFER\t QA");
+  await db.update(users).set({ zone: equivalentZone }).where(sellerFilter);
   try {
     vi.setSystemTime(new Date(listing.expiresAt.getTime() + 60_000));
     await expect(Promise.all([
@@ -347,11 +368,20 @@ it("requires the offer photos and records each moderation decision together with
     ])).resolves.toEqual([expectedApproval, expectedApproval]);
   } finally {
     vi.useRealTimers();
+    await db.update(users).set({ zone }).where(sellerFilter);
   }
   const [storedApproval] = await db.select({ approvedAt: p2pCommunityListings.moderatedAt })
     .from(p2pCommunityListings).where(eq(p2pCommunityListings.id, candidate.id));
   expect(storedApproval.approvedAt).toBeInstanceOf(Date);
   expect(storedApproval.approvedAt!.getTime()).toBeLessThan(listing.expiresAt.getTime());
+  await db.update(users).set({ zone: "Another " + zone }).where(sellerFilter);
+  try {
+    await expect(caller.moderateCommunityOffer(approve)).resolves.toEqual(expectedApproval);
+    await expect(confirmation()).resolves.toEqual(storedApproval);
+    expect(await readDecisionAudits()).toHaveLength(1);
+  } finally {
+    await db.update(users).set({ zone }).where(sellerFilter);
+  }
   await db.update(users).set({ isActive: false }).where(sellerFilter);
   try {
     await expect(caller.moderateCommunityOffer(approve)).resolves.toEqual(expectedApproval);

@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check the current seller zone before approving Community Offers (#364)
+
+- The focused router test covers a blank or different seller zone before photo processing or decision writes. Isolated MySQL verifies that an offer in a previous zone stays pending and receives no public result, approval receipt or decision audit. The same zone with different case and spacing permits approval and exact retry.
+- On the retained Android APK, verify the existing **Moderation blocked** alert in **Admin → Marketplace Overview → Review P2P Community Offers** with an isolated pending offer and a seller who has changed operating zones. Record physical Android evidence separately.
+
 ## M1 — Recheck seller access before approving Community Offers (#364)
 
 - The focused router test checks the seller lock before the offer lock and verifies that a refusal skips photo processing and decision writes. Isolated MySQL covers seller deactivation, role change and channel change after submission. The offer stays pending, with no public listing, approval receipt or decision audit. The authorized moderator can still reject an offer from an inactive seller.
