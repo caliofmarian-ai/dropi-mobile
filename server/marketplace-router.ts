@@ -1106,6 +1106,7 @@ export const productRouter = router({
         const reviews = await tx.select(publicProductReview).from(productReviews).where(eq(productReviews.productId, input.id))
           .orderBy(...recentProductReviewOrder).limit(10);
         const catalogueModes = Array.isArray(product.deliveryModes) ? product.deliveryModes : [];
+        const modesForRecordedParcel = calculateDeliveryModes(Number(product.weight), product.dimensions);
         const latestBadgeByMode = new Map<DeliveryBadge["mode"], DeliveryBadge>();
         for (const badge of badges) latestBadgeByMode.set(badge.mode, badge);
         return {
@@ -1113,7 +1114,7 @@ export const productRouter = router({
           category: normalizeMarketplaceCategory(product.category),
           deliveryBadges: Array.from(latestBadgeByMode.values(), (badge) => ({
             ...badge,
-            isEligible: badge.isEligible && catalogueModes.includes(badge.mode),
+            isEligible: badge.isEligible && catalogueModes.includes(badge.mode) && modesForRecordedParcel.includes(badge.mode),
           })),
           reviews,
         };

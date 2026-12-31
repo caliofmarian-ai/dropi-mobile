@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Verify recorded parcel measurements for public product badges (#71)
+
+- Isolated HTTP/MySQL tests that a parcel on the existing catalogue limit can show recorded drone and multimodal badges. Increasing a measured side or the parcel weight beyond the limit, or removing the dimensions, suppresses both from eligible modes and keeps the terrestrial badge. The read preserves the saved badge rows; restoring valid measurements restores eligibility.
+- On the retained Android APK, reopen **Marketplace → Product details → Eligible delivery modes** for an authorized isolated listing and record the result on a physical Android device separately.
+
 ## M1 — Check current merchant eligibility for internal storefronts (#71)
 
 - Isolated HTTP/MySQL verifies that deactivation, role changes and leaving C1 hide the internal storefront from the public detail, catalogue and total. The external partner storefront remains visible in its zone, and restoring eligibility restores the internal profile without changing its stored status.
