@@ -2,6 +2,7 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { savedAccountAddresses, users } from "../drizzle/schema";
 import { SAVED_ADDRESS_LABEL_MAX_LENGTH, SAVED_ADDRESS_LIMIT, SAVED_ADDRESS_MAX_LENGTH, sameSavedAddressSnapshot, type SavedAddressSnapshot } from "../shared/saved-account-address";
+import { hasVisibleMarketplaceText } from "./marketplace-visible-text";
 import { hasPersonalParcelSession, privateParcelLocationSchema } from "./p2p-policy";
 import { FIAT_CURRENCIES } from "../shared/fiat-currency";
 import { PROFILE_LANGUAGES } from "../shared/profile-language";
@@ -871,6 +872,17 @@ export const dropiAuthRouter = router({
             return addresses;
           }
           throw new TRPCError({ code: "CONFLICT", message: "Use a different label for this address." });
+        }
+
+        const labelIsVisible = hasVisibleMarketplaceText(desired.label);
+        const addressIsVisible = hasVisibleMarketplaceText(desired.address);
+        if (!labelIsVisible || !addressIsVisible) {
+          // A legacy save already reflected by the current row can still be confirmed.
+          if (sameSavedAddressSnapshot(original, desired)) return addresses;
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: labelIsVisible ? "Enter a readable street address." : "Enter a readable address label.",
+          });
         }
 
         if (input.id) {

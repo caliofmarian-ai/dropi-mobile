@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Require visible text in saved addresses (#362)
+
+- Isolated HTTP/MySQL refuses creation and edits with an invisible-only label or street and confirms the book is unchanged. Readable Romanian text retains internal spacing. Legacy entries can be read, recovered by exact retry, corrected and removed.
+- On the retained Android APK, verify the existing **Save address** form keeps the draft after refusal and accepts a readable label and street. Record authenticated physical acceptance separately.
+
 ## M1 — Require a visible delivery address at Marketplace checkout (#103)
 
 - Focused tests cover rejection before store or product reads on both checkout paths, and recovery of a legacy attempt with the same address. Isolated HTTP/MySQL verifies a field correction with no order, receipt, stock change, audit or notification. A readable multilingual address keeps its original formatting.

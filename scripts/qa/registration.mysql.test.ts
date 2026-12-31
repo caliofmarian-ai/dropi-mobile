@@ -4291,11 +4291,46 @@ it("keeps account profiles consistent in the directory and when switching sessio
   });
   await expect(lostSaveReply.dropiAuth.changeSavedAddress.mutate(saveWithoutPoint))
     .rejects.toThrow("Synthetic saved address creation response interrupted");
-  const accentedDraft = { ...saveAddress, label: "Álternate", address: "Synthetic lane 11" };
+  const accentedDraft = { ...saveAddress, label: "Álternate", address: "Strada Școlii  11, Brăila" };
   const afterAccentedSave = await direct.dropiAuth.changeSavedAddress.mutate(accentedDraft);
   const accentedAddress = afterAccentedSave.find(({ label }) => label === accentedDraft.label);
   expect(afterAccentedSave).toHaveLength(3);
-  expect(accentedAddress).toBeDefined();
+  expect(accentedAddress).toMatchObject({ label: accentedDraft.label, address: accentedDraft.address });
+  for (const [field, message] of [
+    ["label", "Enter a readable address label."],
+    ["address", "Enter a readable street address."],
+  ] as const) {
+    const unreadable = { [field]: " \u200b\u2060 " };
+    const refusal = { data: { code: "BAD_REQUEST", httpStatus: 400 }, message };
+    await expect(direct.dropiAuth.changeSavedAddress.mutate({
+      ...saveAddress, label: "New entry", ...unreadable,
+    })).rejects.toMatchObject(refusal);
+    await expect(direct.dropiAuth.changeSavedAddress.mutate({
+      ...saveAddress, id: movedAddress.id, label: movedAddress.label, address: movedAddress.address,
+      expectedAddress: movedAddress, ...unreadable,
+    })).rejects.toMatchObject(refusal);
+  }
+  await expect(direct.dropiAuth.savedAddresses.query(targetScope)).resolves.toEqual(afterAccentedSave);
+
+  const legacyInvisible = { id: randomUUID(), label: "\u200b", address: "\u2060", location: null };
+  await store.insert(savedAccountAddresses).values({ ...legacyInvisible, ownerId: customer.id });
+  const withLegacy = await direct.dropiAuth.savedAddresses.query(targetScope);
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({
+    ...saveAddress, label: legacyInvisible.label, address: legacyInvisible.address,
+  })).resolves.toEqual(withLegacy);
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({
+    ...saveAddress, id: legacyInvisible.id, label: legacyInvisible.label, address: legacyInvisible.address,
+    expectedAddress: legacyInvisible,
+  })).resolves.toEqual(withLegacy);
+  const repaired = { ...legacyInvisible, label: "Adresa veche", address: "Șoseaua Brăilei  12" };
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({
+    ...saveAddress, id: repaired.id, label: repaired.label, address: repaired.address,
+    expectedAddress: legacyInvisible,
+  })).resolves.toContainEqual(repaired);
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({
+    ...targetScope, action: "remove", id: repaired.id, expectedAddress: repaired,
+  })).resolves.toEqual(afterAccentedSave);
+
   const equivalentLabel = "a\u0301LTERNATE";
   await expect(direct.dropiAuth.changeSavedAddress.mutate({
     ...accentedDraft, label: equivalentLabel, address: "Synthetic other destination",
