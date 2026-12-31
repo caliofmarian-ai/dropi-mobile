@@ -160,6 +160,15 @@ function calculateDeliveryModes(storedWeightGrams: number, dimensions: unknown) 
     : ["terrestrial"];
 }
 
+const measuredDroneSide = {
+  type: "number", minimum: 0, exclusiveMinimum: true, maximum: MARKETPLACE_DRONE_PARCEL_LIMITS.sideCm,
+};
+const droneCatalogueDimensions = JSON.stringify({
+  type: "object",
+  required: ["l", "w", "h"],
+  properties: { l: measuredDroneSide, w: measuredDroneSide, h: measuredDroneSide },
+});
+
 // ===== STORE ROUTER =====
 // The stores.contactPhone column is VARCHAR(20).
 const STORE_CONTACT_PHONE_MAX_LENGTH = 20;
@@ -1159,7 +1168,14 @@ export const productRouter = router({
       if (input.search) conditions.push(productNameIncludes(input.search));
       if (input.minPrice !== undefined) conditions.push(gte(products.price, input.minPrice.toFixed(2)));
       if (input.maxPrice !== undefined) conditions.push(lte(products.price, input.maxPrice.toFixed(2)));
-      if (input.deliveryMode) conditions.push(sql`JSON_CONTAINS(${products.deliveryModes}, ${JSON.stringify(input.deliveryMode)})`);
+      if (input.deliveryMode) {
+        conditions.push(sql`JSON_TYPE(${products.deliveryModes}) = 'ARRAY'`);
+        conditions.push(sql`JSON_OVERLAPS(${products.deliveryModes}, ${JSON.stringify([input.deliveryMode])})`);
+        if (input.deliveryMode !== "terrestrial") {
+          conditions.push(lte(products.weight, String(MARKETPLACE_DRONE_PARCEL_LIMITS.weightGrams)));
+          conditions.push(sql`JSON_SCHEMA_VALID(${droneCatalogueDimensions}, ${products.dimensions})`);
+        }
+      }
 
       const where = and(...conditions);
       return db.transaction(async (tx) => {
@@ -1174,7 +1190,13 @@ export const productRouter = router({
           .where(where);
 
         return {
-          products: listings.map((product) => ({ ...product, category: normalizeMarketplaceCategory(product.category) })),
+          products: listings.map((product) => {
+            const parcelModes = calculateDeliveryModes(Number(product.weight), product.dimensions);
+            const deliveryModes = Array.isArray(product.deliveryModes)
+              ? product.deliveryModes.filter(mode => parcelModes.includes(mode))
+              : null;
+            return { ...product, category: normalizeMarketplaceCategory(product.category), deliveryModes };
+          }),
           total: countResult?.count || 0,
         };
       }, { isolationLevel: "repeatable read", accessMode: "read only" });

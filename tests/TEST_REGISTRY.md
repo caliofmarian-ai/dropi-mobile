@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Verify recorded parcel measurements for catalogue modes (#71)
+
+- Isolated HTTP/MySQL verifies that valid boundary measurements keep recorded catalogue modes. Excessive weight or size, missing measurements, zero sides and quoted numbers exclude drone and multimodal from catalogue cards and filtered totals. A nested legacy mode does not match the filter. Terrestrial selection and recovery still work.
+- The focused catalogue regression checks that paginated delivery-mode results and totals use the same filter. On the retained Android APK, reopen **Marketplace** or **View store → Available products** for the authorized fixture. Record physical Android evidence separately.
+
 ## M1 — Verify recorded parcel measurements for public product badges (#71)
 
 - Isolated HTTP/MySQL tests that a parcel on the existing catalogue limit can show recorded drone and multimodal badges. Increasing a measured side or the parcel weight beyond the limit, or removing the dimensions, suppresses both from eligible modes and keeps the terrestrial badge. The read preserves the saved badge rows; restoring valid measurements restores eligibility.
