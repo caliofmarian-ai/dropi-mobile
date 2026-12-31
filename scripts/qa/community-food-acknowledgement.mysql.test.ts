@@ -51,7 +51,7 @@ async function fixture() {
     foodSafety,
     attestationData: { rulesAccepted: true, truthfulListing: true, authorizedToOffer: true, notProhibitedRestricted: true, moderationAcknowledged: true },
     policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
-    attestedAt: new Date(),
+    attestedAt: sql`CURRENT_TIMESTAMP`,
     status: "approved",
     expiresAt: new Date(Date.now() + 3_600_000),
   }).$returningId();
@@ -129,6 +129,27 @@ it("limits public food details to the declared fields and preserves partial lega
   expect((await details()).offers[0].foodSafety).toBeNull();
   const [stored] = await f.db.select({ foodSafety: p2pCommunityListings.foodSafety }).from(p2pCommunityListings).where(listing);
   expect(stored.foodSafety).toEqual(partial);
+});
+
+it("blocks a new food acknowledgement when the seller attestation is in the future", async () => {
+  const f = await fixture();
+  const saved = await f.api.acknowledgeCommunityFood({ ...f.target, acknowledged: true });
+  const listing = eq(p2pCommunityListings.id, f.target.listingId);
+  await f.db.update(p2pCommunityListings).set({ attestedAt: sql`CURRENT_TIMESTAMP + INTERVAL 10 MINUTE` }).where(listing);
+
+  await expect(f.api.publicCommunityOffers({ zone: f.target.zone, listingId: f.target.listingId })).resolves.toMatchObject({
+    offers: [{ id: f.target.listingId, foodDisclosureRevision: null, foodSafety: f.foodSafety }], total: 1,
+  });
+  const otherTarget = { ...f.target, viewerId: f.otherBuyer.id };
+  await expect(f.caller(f.otherBuyer).acknowledgeCommunityFood({ ...otherTarget, acknowledged: true })).rejects.toMatchObject({
+    code: "CONFLICT",
+    message: "This offer is unavailable or its food declarations are incomplete. Refresh the offer.",
+  });
+  await expect(f.api.myCommunityFoodAcknowledgement(f.target)).resolves.toEqual(saved);
+  await expect(f.caller(f.otherBuyer).myCommunityFoodAcknowledgement(otherTarget)).resolves.toBeNull();
+  const rows = await f.db.select({ id: p2pFoodAcknowledgements.id }).from(p2pFoodAcknowledgements)
+    .where(eq(p2pFoodAcknowledgements.listingId, f.target.listingId));
+  expect(rows).toEqual([{ id: saved.id }]);
 });
 
 it("keeps receipts private and recovers a saved response after withdrawal without accepting a new buyer", async () => {

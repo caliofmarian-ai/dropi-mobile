@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import { p2pCommunityListings, p2pFoodAcknowledgements, p2pListingMedia } from "../../drizzle/p2p-schema";
 import { auditLogs, sessions, type Session } from "../../drizzle/schema";
@@ -62,7 +62,7 @@ it("exports only the buyer's receipts and erases buyer or seller snapshots witho
       imageUrls: [`/api/p2p-media/${mediaUid}`],
       foodSafety: { ingredients: "Rice", allergens: "None declared", storageInstructions: "Keep dry" },
       policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
-      attestedAt: now,
+      attestedAt: sql`CURRENT_TIMESTAMP`,
       attestationData: {
         rulesAccepted: true,
         truthfulListing: true,
@@ -79,7 +79,8 @@ it("exports only the buyer's receipts and erases buyer or seller snapshots witho
       byteLength: Buffer.from(dataBase64, "base64").length, dataBase64,
     });
     const [persisted] = await db.select().from(p2pCommunityListings).where(eq(p2pCommunityListings.id, listing.id));
-    const disclosure = communityFoodDisclosure(persisted);
+    const [clock] = await db.select({ epochSeconds: sql<number>`UNIX_TIMESTAMP()`.mapWith(Number) }).from(sql`dual`);
+    const disclosure = communityFoodDisclosure(persisted, new Date(clock.epochSeconds * 1000));
     expect(disclosure).not.toBeNull();
     return { id: listing.id, ...disclosure! };
   }

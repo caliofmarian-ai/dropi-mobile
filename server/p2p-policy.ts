@@ -113,6 +113,10 @@ export function assertP2pActiveListingLimit(activeCount: number) {
   }
 }
 
+export function hasRecordedCommunityOfferAttestation(attestedAt: Date | null, asOf: Date): attestedAt is Date {
+  return attestedAt !== null && attestedAt.getTime() <= asOf.getTime();
+}
+
 export function communityFoodTextProblem(
   declaration: NonNullable<typeof p2pCommunityListings.$inferSelect["foodSafety"]>,
   itemCondition: string | null,

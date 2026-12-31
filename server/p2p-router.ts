@@ -39,6 +39,7 @@ import {
   communityOfferTitleEligible,
   hasValidCommunityOfferPrice,
   hasPersonalParcelSession,
+  hasRecordedCommunityOfferAttestation,
   normalizeP2pCommunityOffer,
   privateParcelLocationSchema,
 } from "./p2p-policy";
@@ -988,6 +989,12 @@ export const p2pRouter = router({
           }
           const approvalBlock = communityOfferApprovalBlock(listing, approvalTime);
           if (approvalBlock) throw new TRPCError({ code: "BAD_REQUEST", message: approvalBlock });
+          if (!hasRecordedCommunityOfferAttestation(listing.attestedAt, approvalTime)) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "The seller attestation time is invalid. Ask the seller to submit the offer again.",
+            });
+          }
           if (!hasVisibleMarketplaceText(listing.title)) {
             throw new TRPCError({
               code: "BAD_REQUEST",
