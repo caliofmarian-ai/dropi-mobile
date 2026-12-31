@@ -491,7 +491,7 @@ it("requires the offer photos and records each moderation decision together with
       expect(readablePhoto.status).toBe(200);
       await readablePhoto.arrayBuffer();
     } finally {
-      await db.update(p2pCommunityListings).set({ title: listing.title }).where(candidateFilter);
+      await db.update(p2pCommunityListings).set({ title }).where(candidateFilter);
     }
     await expect(confirmation()).resolves.toEqual(storedApproval);
     expect(await readDecisionAudits()).toHaveLength(1);
