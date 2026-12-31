@@ -477,7 +477,7 @@ async function createPrivateParcel(ctx: TrpcContext, input: z.infer<typeof priva
       throw new TRPCError({ code: "FORBIDDEN", message: "Private parcel submissions require your own account session." });
     }
     // Legacy null is allowed. A stored blank value cannot authorize a new request.
-    const inOperatingZone = owner.zone === null || (owner.zone.trim() !== "" && sameMarketplaceZone(owner.zone, zone));
+    const inOperatingZone = owner.zone === null || (hasVisibleMarketplaceText(owner.zone) && sameMarketplaceZone(owner.zone, zone));
     // A matching saved draft is a receipt read. The current zone still gates new requests.
     if (attemptId) {
       const [saved] = await tx.select().from(p2pParcelRequests)
@@ -494,6 +494,9 @@ async function createPrivateParcel(ctx: TrpcContext, input: z.infer<typeof priva
           throw new TRPCError({ code: "CONFLICT", message: "This request reference belongs to a different parcel draft." });
         }
       }
+    }
+    if (!hasVisibleMarketplaceText(zone)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a readable operating zone for this private parcel." });
     }
     if (!inOperatingZone) {
       throw new TRPCError({ code: "FORBIDDEN", message: "Private parcels require an active Marketplace customer account in its operating zone." });
