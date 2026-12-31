@@ -13,6 +13,7 @@ import { createInAppNotification } from "./create-notification";
 import { buildAuditAttribution, type AuditSessionLike } from "./audit-policy";
 import { getDb } from "./db";
 import { hasVisibleMarketplaceText } from "./marketplace-visible-text";
+import { lockActiveCatalogueMerchant } from "./marketplace-merchant";
 import {
   assertOrderTransitionAuthorized,
   resolveOrderActorKind,
@@ -191,19 +192,21 @@ export async function createMarketplaceOrder(input: {
       throw new TRPCError({ code: "BAD_REQUEST", message: "Enter the delivery address before placing the order." });
     }
 
-    const storeRows = await tx
-      .select()
-      .from(stores)
-      .where(and(eq(stores.id, input.storeId), eq(stores.status, "active"), eq(stores.type, "internal")))
-      .limit(1)
-      .for("share");
-    const store = storeRows[0];
-    if (!store) {
-      throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: "This store is no longer available for DROPi orders. Choose another store in Marketplace.",
-      });
+    const availableStore = and(eq(stores.id, input.storeId), eq(stores.status, "active"), eq(stores.type, "internal"));
+    const unavailableStore = {
+      code: "BAD_REQUEST",
+      message: "This store is no longer available for DROPi orders. Choose another store in Marketplace.",
+    } as const;
+
+    // Keep the merchant eligible through the order write and lock accounts
+    // before stores, as catalogue writes do. Recheck ownership under lock.
+    const [target] = await tx.select({ ownerId: stores.ownerId }).from(stores).where(availableStore).limit(1);
+    if (!target || !await lockActiveCatalogueMerchant(tx, target.ownerId)) {
+      throw new TRPCError(unavailableStore);
     }
+    const [store] = await tx.select().from(stores)
+      .where(and(availableStore, eq(stores.ownerId, target.ownerId))).limit(1).for("share");
+    if (!store) throw new TRPCError(unavailableStore);
     if (!store.zone.trim() || !sameMarketplaceZone(requestedZone, store.zone)) {
       throw new TRPCError({
         code: "BAD_REQUEST",

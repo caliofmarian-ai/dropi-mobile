@@ -17,6 +17,7 @@ import { matchesMarketplaceZone, normalizedMarketplaceZoneColumn } from "./marke
 import { dropiAccountMedia } from "../drizzle/account-media-schema";
 import { isMarketplaceProductPhotoPath, marketplaceProductPhotoKey, marketplaceProductPhotoPath } from "../shared/marketplace-product-photo";
 import { renderMarketplacePhoto } from "./marketplace-photo";
+import { lockActiveCatalogueMerchant } from "./marketplace-merchant";
 import { prepareDropiMediaRow } from "./storage";
 import { auditLogs, stores, products, productReviews, sellerBadges, deliveryBadges, storeAnalytics, orders, users, type DeliveryBadge } from "../drizzle/schema";
 import { eq, and, asc, desc, getTableColumns, sql, or, gt, gte, lte, isNull, inArray, exists, count, sum, lt, between, type SQL } from "drizzle-orm";
@@ -522,14 +523,7 @@ type OwnedStoreReader = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "se
 
 async function requireActiveCatalogueMerchant(tx: OwnedStoreReader, userId: number, message: string) {
   // Keep the merchant role and channel current through the catalogue write.
-  const [account] = await tx.select({ id: users.id }).from(users).where(and(
-    eq(users.id, userId),
-    eq(users.role, "user"),
-    eq(users.dropiRole, "merchant"),
-    eq(users.channel, "C1"),
-    eq(users.isActive, true),
-  )).limit(1).for("share");
-  if (!account) throw new TRPCError({ code: "FORBIDDEN", message });
+  if (!await lockActiveCatalogueMerchant(tx, userId)) throw new TRPCError({ code: "FORBIDDEN", message });
 }
 
 async function readActiveOwnerStoreId(db: OwnedStoreReader, ownerId: number) {

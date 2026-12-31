@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check the current merchant before placing a Marketplace order (#103)
+
+- Isolated HTTP/MySQL verifies both checkout paths refuse a store when the owner is inactive, changes role or leaves C1. The cart attempt creates no receipt, order, stock change, decision audit or notice. An earlier saved order can still be recovered. The focused service test checks that refusal happens before catalogue locks or writes.
+- On the retained Android APK, verify the existing **Order could not be placed** alert and retained cart in **Cart → Place order** with an isolated checkout. Record authenticated physical acceptance separately.
+
 ## M1 — Check current merchant eligibility at product approval (#71)
 
 - The focused router test checks the merchant, store and product lock order and confirms there are no writes on refusal. Isolated HTTP/MySQL covers merchant deactivation, role and channel changes, retention of the pending product and its revision, no public listing or decision audit, and continued rejection and eligible approval.
