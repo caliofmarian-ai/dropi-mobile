@@ -68,7 +68,9 @@ function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSaf
   const clockRead = vi.fn(async () => [{ epochSeconds: Math.floor(Date.now() / 1000) }]);
   const listingLock = vi.fn(async (_mode: string) => [row]);
   const reviewerLock = vi.fn(async (_mode: string) => [{ dropiRole: "system_administrator", isAIAgent: false }]);
-  const sellerLock = vi.fn(async (_mode: string) => [{ id: row.ownerId }]);
+  const sellerLock = vi.fn(async (_mode: string): Promise<Array<{ id: number; zone: string | null }>> => [
+    { id: row.ownerId, zone: row.zone },
+  ]);
   const photoLock = vi.fn(async (_mode: string) => Array.from({ length: photoCount }, () => ({ byteLength, dataBase64 })));
   const photoFilter = vi.fn((_condition: SQL) => ({ for: photoLock }));
   const tx = {
@@ -122,6 +124,17 @@ describe("Community Offer moderation consistency", () => {
     });
     expect(store.sellerLock).toHaveBeenCalledWith("share");
     expect(store.sellerLock.mock.invocationCallOrder[0]).toBeLessThan(store.listingLock.mock.invocationCallOrder[0]);
+    expect(store.photoLock).not.toHaveBeenCalled();
+    expect(store.set).not.toHaveBeenCalled();
+    expect(store.insert).not.toHaveBeenCalled();
+  });
+
+  it.each(["Another operating zone", " \t\u00a0 "])("blocks new approval when the seller zone is %j", async (zone) => {
+    const store = mockListingStore();
+    store.sellerLock.mockResolvedValueOnce([{ id: listing.ownerId, zone }]);
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" })).rejects.toMatchObject({
+      code: "FORBIDDEN", message: "Community offers must use the account operating zone.",
+    });
     expect(store.photoLock).not.toHaveBeenCalled();
     expect(store.set).not.toHaveBeenCalled();
     expect(store.insert).not.toHaveBeenCalled();
