@@ -496,23 +496,29 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     recordedVehicleType: null,
   };
 
-  await expect(client().operations.myB2bTrackingStops.query(scope(owner.id)))
-    .rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
-  await expect(owner.api.operations.myB2bTrackingStops.query(scope(courier.id)))
-    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
-  await expect(read(admin)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await Promise.all([
+    expect(client().operations.myB2bTrackingStops.query(scope(owner.id)))
+      .rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } }),
+    expect(owner.api.operations.myB2bTrackingStops.query(scope(courier.id)))
+      .rejects.toMatchObject({ data: { code: "FORBIDDEN" } }),
+    expect(read(admin)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } }),
+  ]);
   const phantom = await admin.api.adminAuth.phantomLogin.mutate({ targetUserId: owner.id });
-  await expect(client(phantom.token).operations.myB2bTrackingStops.query(scope(owner.id)))
-    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
-  await expect(read(outsider)).resolves.toBeNull();
+  await Promise.all([
+    expect(client(phantom.token).operations.myB2bTrackingStops.query(scope(owner.id)))
+      .rejects.toMatchObject({ data: { code: "FORBIDDEN" } }),
+    expect(read(outsider)).resolves.toBeNull(),
+  ]);
   const ownerDeliveries = await owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "in_transit" });
   expect(ownerDeliveries.deliveries).toEqual([expect.objectContaining({
     id: mission.id, status: "in_transit", actualPickupAt: null, actualDeliveryAt: null,
   })]);
-  await expect(owner.api.b2bDelivery.list.query()).resolves.toEqual(ownerDeliveries);
-  await expect(outsider.api.b2bDelivery.list.query({ viewerId: outsider.id })).resolves.toEqual({ deliveries: [], total: 0 });
-  await expect(outsider.api.b2bDelivery.list.query({ viewerId: owner.id })).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
-  await expect(client(phantom.token).b2bDelivery.list.query({ viewerId: owner.id })).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await Promise.all([
+    expect(owner.api.b2bDelivery.list.query()).resolves.toEqual(ownerDeliveries),
+    expect(outsider.api.b2bDelivery.list.query({ viewerId: outsider.id })).resolves.toEqual({ deliveries: [], total: 0 }),
+    expect(outsider.api.b2bDelivery.list.query({ viewerId: owner.id })).rejects.toMatchObject({ data: { code: "FORBIDDEN" } }),
+    expect(client(phantom.token).b2bDelivery.list.query({ viewerId: owner.id })).rejects.toMatchObject({ data: { code: "FORBIDDEN" } }),
+  ]);
 
   const [original] = await db.select({ createdAt: b2bDeliveries.createdAt })
     .from(b2bDeliveries).where(eq(b2bDeliveries.id, mission.id));
@@ -624,9 +630,11 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     recordedDeliveryMode: null,
     recordedVehicleType: null,
   };
-  await expect(readMarketplace(owner)).resolves.toEqual(expectedMarketplace);
-  await expect(readMarketplace(courier)).resolves.toEqual(expectedMarketplace);
-  await expect(readMarketplace(outsider)).resolves.toBeNull();
+  await Promise.all([
+    expect(readMarketplace(owner)).resolves.toEqual(expectedMarketplace),
+    expect(readMarketplace(courier)).resolves.toEqual(expectedMarketplace),
+    expect(readMarketplace(outsider)).resolves.toBeNull(),
+  ]);
 
   const stopsOwner = (await getUserById(owner.id))!;
   const stopsSession = await sdk.getPersistedSessionForToken(owner.token);
@@ -714,14 +722,16 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     ...existingOrders.slice(0, 100).filter((_, index) => index % 2 === 1).map(({ id }) => id).reverse(),
   ]);
   expect(new Set(visibleDeliveries.map(({ status }) => status))).toEqual(new Set(deliveryStatuses));
-  await expect(owner.api.operations.myOrderById.query({ viewerId: owner.id, id: extraDeliveries[0].id }))
-    .resolves.toMatchObject({ status: "accepted", merchantId: owner.id });
-  await expect(owner.api.operations.myOrderById.query({ viewerId: owner.id, id: foreignDelivery.id }))
-    .resolves.toBeNull();
-  await expect(courier.api.operations.myOrders.query({ viewerId: courier.id, view: "merchant_delivery" }))
-    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
-  await expect(owner.api.operations.myOrders.query({ viewerId: outsider.id, view: "merchant_delivery" }))
-    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  await Promise.all([
+    expect(owner.api.operations.myOrderById.query({ viewerId: owner.id, id: extraDeliveries[0].id }))
+      .resolves.toMatchObject({ status: "accepted", merchantId: owner.id }),
+    expect(owner.api.operations.myOrderById.query({ viewerId: owner.id, id: foreignDelivery.id }))
+      .resolves.toBeNull(),
+    expect(courier.api.operations.myOrders.query({ viewerId: courier.id, view: "merchant_delivery" }))
+      .rejects.toMatchObject({ data: { code: "FORBIDDEN" } }),
+    expect(owner.api.operations.myOrders.query({ viewerId: outsider.id, view: "merchant_delivery" }))
+      .rejects.toMatchObject({ data: { code: "FORBIDDEN" } }),
+  ]);
 
   const storeDraft = { name: "Synthetic currency store", type: "internal" as const, zone, category: "Other" };
   await expect(courier.api.store.create.mutate(storeDraft)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
@@ -737,27 +747,31 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     .from(stores).where(eq(stores.ownerId, outsider.id));
   expect(savedStores).toEqual([expect.objectContaining({ name: competingDrafts[createdIndex].name, status: "pending" })]);
   const [currencyStore] = savedStores;
-  await expect(outsider.api.store.getMyStore.query()).resolves.toMatchObject(currencyStore);
-  await expect(outsider.api.store.getMyStore.query({ viewerId: outsider.id })).resolves.toMatchObject(currencyStore);
-  await expect(outsider.api.store.getMyStore.query({ viewerId: owner.id }))
-    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
-  await expect(courier.api.store.getMyStore.query({ viewerId: courier.id })).resolves.toBeNull();
+  await Promise.all([
+    expect(outsider.api.store.getMyStore.query()).resolves.toMatchObject(currencyStore),
+    expect(outsider.api.store.getMyStore.query({ viewerId: outsider.id })).resolves.toMatchObject(currencyStore),
+    expect(outsider.api.store.getMyStore.query({ viewerId: owner.id }))
+      .rejects.toMatchObject({ data: { code: "FORBIDDEN" } }),
+    expect(courier.api.store.getMyStore.query({ viewerId: courier.id })).resolves.toBeNull(),
+  ]);
   const reviewTime = new Date("2026-01-03T11:00:00Z");
   await db.update(stores).set({ createdAt: reviewTime }).where(inArray(stores.id, [store.id, currencyStore.id]));
   const storeQueueInput = { viewerId: admin.id, status: "pending" as const, limit: 1 };
-  await expect(client().store.adminList.query(storeQueueInput)).rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
-  await expect(outsider.api.store.adminList.query(storeQueueInput)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
-  await expect(admin.api.store.adminList.query({ ...storeQueueInput, viewerId: outsider.id }))
-    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
-  await expect(admin.api.store.adminList.query(storeQueueInput)).resolves.toEqual({
-    stores: [{ ...currencyStore, type: "internal", zone, category: "Other", trustScore: 0, createdAt: reviewTime }],
-    total: 2,
-  });
-  await expect(admin.api.store.adminList.query({ ...storeQueueInput, offset: 1 })).resolves.toMatchObject({
-    stores: [{ id: store.id, type: "external", status: "pending", zone }], total: 2,
-  });
-  await expect(admin.api.store.adminList.query({ ...storeQueueInput, status: "closed" }))
-    .resolves.toEqual({ stores: [], total: 0 });
+  await Promise.all([
+    expect(client().store.adminList.query(storeQueueInput)).rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } }),
+    expect(outsider.api.store.adminList.query(storeQueueInput)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } }),
+    expect(admin.api.store.adminList.query({ ...storeQueueInput, viewerId: outsider.id }))
+      .rejects.toMatchObject({ data: { code: "FORBIDDEN" } }),
+    expect(admin.api.store.adminList.query(storeQueueInput)).resolves.toEqual({
+      stores: [{ ...currencyStore, type: "internal", zone, category: "Other", trustScore: 0, createdAt: reviewTime }],
+      total: 2,
+    }),
+    expect(admin.api.store.adminList.query({ ...storeQueueInput, offset: 1 })).resolves.toMatchObject({
+      stores: [{ id: store.id, type: "external", status: "pending", zone }], total: 2,
+    }),
+    expect(admin.api.store.adminList.query({ ...storeQueueInput, status: "closed" }))
+      .resolves.toEqual({ stores: [], total: 0 }),
+  ]);
 
   const summaryScope = { viewerId: admin.id };
   await expect(client().store.adminSummary.query(summaryScope))
@@ -2187,11 +2201,13 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(JSON.parse(buyerReadyNotices[0].data ?? "null")).toMatchObject({
     orderId: readyOrderId, orderUid: readyOrderUid, status: "ready",
   });
-  await expect(buyer.api.operations.myOrderById.query({ viewerId: buyer.id, id: readyOrderId }))
-    .resolves.toMatchObject({ id: readyOrderId, status: "ready" });
-  await expect(courier.api.operations.myOrderById.query({ viewerId: courier.id, id: readyOrderId }))
-    .resolves.toBeNull();
-  await expect(readyCard()).resolves.toMatchObject({ id: readyOrderId, orderUid: readyOrderUid, status: "ready" });
+  await Promise.all([
+    expect(buyer.api.operations.myOrderById.query({ viewerId: buyer.id, id: readyOrderId }))
+      .resolves.toMatchObject({ id: readyOrderId, status: "ready" }),
+    expect(courier.api.operations.myOrderById.query({ viewerId: courier.id, id: readyOrderId }))
+      .resolves.toBeNull(),
+    expect(readyCard()).resolves.toMatchObject({ id: readyOrderId, orderUid: readyOrderUid, status: "ready" }),
+  ]);
   const participants = await db.select({ id: users.id, name: users.name }).from(users)
     .where(inArray(users.id, [owner.id, courier.id]));
   const participantNames = new Map(participants.map(({ id, name }) => [id, name]));
@@ -2891,13 +2907,15 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   } finally {
     await db.execute(sql`RENAME TABLE qa_unavailable_pilot_profiles TO pilotProfiles`);
   }
-  await expect(owner.api.operations.myOrderById.query({ viewerId: owner.id, id: secondOrderId }))
-    .resolves.toMatchObject({ status: "ready" });
-  await expect(owner.api.operations.myOrderTimeline.query({ viewerId: owner.id, orderId: secondOrderId }))
-    .resolves.toMatchObject({ events: [expect.objectContaining({
-      action: "order.status_transition",
-      details: expect.objectContaining({ previousStatus: "preparing", newStatus: "ready" }),
-    })] });
+  await Promise.all([
+    expect(owner.api.operations.myOrderById.query({ viewerId: owner.id, id: secondOrderId }))
+      .resolves.toMatchObject({ status: "ready" }),
+    expect(owner.api.operations.myOrderTimeline.query({ viewerId: owner.id, orderId: secondOrderId }))
+      .resolves.toMatchObject({ events: [expect.objectContaining({
+        action: "order.status_transition",
+        details: expect.objectContaining({ previousStatus: "preparing", newStatus: "ready" }),
+      })] }),
+  ]);
   const readyAfterLookupFailure = await courier.api.operations.availableMarketplaceOrders.query({ viewerId: courier.id });
   expect(readyAfterLookupFailure.orders).toEqual(expect.arrayContaining([
     expect.objectContaining({ id: secondOrderId, status: "ready" }),
