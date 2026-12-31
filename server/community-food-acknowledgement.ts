@@ -14,6 +14,7 @@ import { buildAuditAttribution } from "./audit-policy";
 import { readAttachedCommunityOfferGalleries } from "./p2p-media";
 import type { getDb } from "./db";
 import { assertP2pActor, communityFoodTextProblem, hasValidCommunityOfferPrice } from "./p2p-policy";
+import { hasVisibleMarketplaceText } from "./marketplace-visible-text";
 
 type Database = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 type Buyer = {
@@ -44,7 +45,7 @@ export function communityFoodDisclosure(listing: DisclosureListing, now: Date = 
   revision: string;
   snapshot: CommunityFoodDisclosureSnapshot;
 } | null {
-  if (listing.status !== "approved" || !listing.zone.trim() || !listing.category
+  if (listing.status !== "approved" || !hasVisibleMarketplaceText(listing.title) || !listing.zone.trim() || !listing.category
     || getMarketplaceCategoryPolicy(listing.category)?.id !== "food-groceries"
     || !hasValidCommunityOfferPrice(listing)
     || communityOfferApprovalBlock(listing, now)

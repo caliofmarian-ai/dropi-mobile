@@ -184,7 +184,16 @@ it("keeps receipts private and recovers a saved response after withdrawal withou
     await expect(recover()).resolves.toEqual(saved);
     await expect(f.caller(f.otherBuyer).myCommunityFoodAcknowledgement(otherTarget)).resolves.toBeNull();
   }
-  await f.db.update(p2pCommunityListings).set({ zone: f.target.zone, status: "closed" }).where(listingFilter);
+  await f.db.update(p2pCommunityListings).set({ zone: f.target.zone, title: "\u200b\u2060" }).where(listingFilter);
+  await expect(f.caller(f.otherBuyer).acknowledgeCommunityFood({ ...otherTarget, acknowledged: true }))
+    .rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "This offer is unavailable or its food declarations are incomplete. Refresh the offer.",
+    });
+  await expect(recover()).resolves.toEqual(saved);
+  await expect(f.caller(f.otherBuyer).myCommunityFoodAcknowledgement(otherTarget)).resolves.toBeNull();
+
+  await f.db.update(p2pCommunityListings).set({ title: f.offer.title, status: "closed" }).where(listingFilter);
   expect(await f.api.myCommunityFoodAcknowledgement(f.target)).toEqual(saved);
   await expect(f.caller(f.buyer, f.otherBuyer.id).myCommunityFoodAcknowledgement(f.target))
     .rejects.toMatchObject({ code: "FORBIDDEN" });

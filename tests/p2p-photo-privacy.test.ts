@@ -40,6 +40,7 @@ afterAll(async () => {
 function storedPhoto(buffer: Buffer, changes: {
   listingStatus?: string;
   categoryEligible?: number | null;
+  titleEligible?: number;
   hasOperatingZone?: number;
   unexpired?: number;
   byteLength?: number;
@@ -51,7 +52,7 @@ function storedPhoto(buffer: Buffer, changes: {
 } = {}) {
   const row = {
     mediaUid, byteLength: buffer.length, dataBase64: buffer.toString("base64"),
-    listingStatus: "approved", categoryEligible: 1, hasOperatingZone: 1, ownerId: 11, listingOwnerId: 11,
+    listingStatus: "approved", categoryEligible: 1, titleEligible: 1, hasOperatingZone: 1, ownerId: 11, listingOwnerId: 11,
     imageUrls: [`/api/p2p-media/${mediaUid}`], unexpired: 1,
     offerType: "donation", fixedPrice: null, currency: "RON", ...changes,
   };
@@ -137,7 +138,7 @@ it("uses the current seller and moderation roles for private previews", async ()
   await restoredModerator.arrayBuffer();
 });
 
-it("rechecks a previously public photo when its offer closes or expires", async () => {
+it("rechecks a previously public photo when its offer closes, expires or has an unreadable title", async () => {
   const source = await pixels().png().toBuffer();
   storedPhoto(source);
   const published = await fetch(url);
@@ -147,17 +148,19 @@ it("rechecks a previously public photo when its offer closes or expires", async 
   expect(etag).toBeTruthy();
   await published.arrayBuffer();
 
-  for (const change of [{ listingStatus: "closed" }, { unexpired: 0 }]) {
+  for (const change of [{ listingStatus: "closed" }, { unexpired: 0 }, { titleEligible: 0 }]) {
     storedPhoto(source, change);
     const signedOut = await fetch(url, { headers: { "If-None-Match": etag! } });
     expect(signedOut.status).toBe(401);
     expect(signedOut.headers.get("cache-control")).toBe("private, no-store");
     expect(await signedOut.text()).toBe("");
 
-    const seller = await fetch(url, { headers: { Authorization: "Bearer owner" } });
-    expect(seller.status).toBe(200);
-    expect(seller.headers.get("cache-control")).toBe("private, no-store");
-    await seller.arrayBuffer();
+    for (const role of ["owner", "reviewer"]) {
+      const preview = await fetch(url, { headers: { Authorization: `Bearer ${role}` } });
+      expect(preview.status).toBe(200);
+      expect(preview.headers.get("cache-control")).toBe("private, no-store");
+      await preview.arrayBuffer();
+    }
   }
 });
 
