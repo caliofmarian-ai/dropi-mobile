@@ -28,6 +28,7 @@ import type { TrpcContext } from "./_core/context";
 import { buildAuditAttribution } from "./audit-policy";
 import { getDb } from "./db";
 import { matchesMarketplaceZone } from "./marketplace-zone-sql";
+import { hasVisibleMarketplaceText } from "./marketplace-visible-text";
 import {
   assertP2pActiveListingLimit,
   assertP2pActor,
@@ -36,7 +37,6 @@ import {
   communityOfferCategoryEligible,
   communityOfferPriceEligible,
   hasValidCommunityOfferPrice,
-  hasVisibleP2pText,
   hasPersonalParcelSession,
   normalizeP2pCommunityOffer,
   privateParcelLocationSchema,
@@ -81,7 +81,7 @@ const foodSafetySchema = z.object({
 
 function readPublicFoodText(field: keyof typeof foodSafetySchema.shape, value: unknown): string | null {
   const result = foodSafetySchema.shape[field].safeParse(value);
-  return result.success && result.data !== undefined && hasVisibleP2pText(result.data) ? result.data : null;
+  return result.success && result.data !== undefined && hasVisibleMarketplaceText(result.data) ? result.data : null;
 }
 
 type PreparedListingImage = {
@@ -971,7 +971,7 @@ export const p2pRouter = router({
           }
           throw new TRPCError({ code: "CONFLICT", message: "This offer is no longer pending review." });
         }
-        if (input.action === "reject" && !hasVisibleP2pText(note)) {
+        if (input.action === "reject" && !hasVisibleMarketplaceText(note)) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a reason before rejecting this Community Offer." });
         }
         if (approvalTime) {

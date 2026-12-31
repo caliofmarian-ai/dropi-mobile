@@ -57,10 +57,13 @@ describe("Marketplace checkout account eligibility", () => {
     { zone: "  synthetic\tZONE  ", cartMatches: true },
     { zone: "Synthétic zone", cartMatches: false },
     { zone: "Another zone", cartMatches: false },
-  ])("compares the recovered cart against the recorded checkout zone ($zone)", async ({ zone, cartMatches }) => {
+    { zone: checkout.zone, cartMatches: true, deliveryAddress: "\u200b\u2060\u200d" },
+  ])("recovers a saved attempt and compares its cart and zone ($zone)", async ({
+    zone, cartMatches, deliveryAddress = checkout.deliveryAddress,
+  }) => {
     const savedOrder = { id: 21, zone: checkout.zone };
     const fingerprint = createHash("sha256").update(JSON.stringify([
-      attemptId, checkout.storeId, savedOrder.zone, checkout.deliveryAddress, [[checkout.items[0].productId, 1, null, null]],
+      attemptId, checkout.storeId, savedOrder.zone, deliveryAddress, [[checkout.items[0].productId, 1, null, null]],
     ])).digest("hex");
     const select = vi.fn()
       .mockReturnValueOnce({ from: () => ({ where: () => ({ for: async () => [checkout.actor] }) }) })
@@ -69,7 +72,7 @@ describe("Marketplace checkout account eligibility", () => {
     const tx = { select, insert: vi.fn(), update: vi.fn() };
     getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
 
-    await expect(createMarketplaceOrder({ ...checkout, zone, checkoutAttemptId: attemptId })).resolves.toMatchObject({
+    await expect(createMarketplaceOrder({ ...checkout, zone, deliveryAddress, checkoutAttemptId: attemptId })).resolves.toMatchObject({
       orderId: savedOrder.id, recovery: { cartMatches },
     });
     expect(select).toHaveBeenCalledTimes(3);
@@ -87,6 +90,21 @@ describe("Marketplace checkout account eligibility", () => {
         .rejects.toMatchObject({ code: "BAD_REQUEST", message });
     }
     expect(getDb).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, attemptId])("refuses a new order with an invisible-only address (%s)", async (checkoutAttemptId) => {
+    const select = vi.fn().mockReturnValueOnce({ from: () => ({ where: () => ({ for: async () => [checkout.actor] }) }) });
+    if (checkoutAttemptId) {
+      select.mockReturnValueOnce({ from: () => ({ where: () => ({ limit: async () => [] }) }) });
+    }
+    const tx = { select, insert: vi.fn(), update: vi.fn() };
+    getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
+
+    await expect(createMarketplaceOrder({ ...checkout, deliveryAddress: "\u200b\u2060\u200d", checkoutAttemptId }))
+      .rejects.toMatchObject({ code: "BAD_REQUEST", message: "Enter the delivery address before placing the order." });
+    expect(select).toHaveBeenCalledTimes(checkoutAttemptId ? 2 : 1);
+    expect(tx.insert).not.toHaveBeenCalled();
+    expect(tx.update).not.toHaveBeenCalled();
   });
 
   it.each([

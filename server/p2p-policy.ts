@@ -4,6 +4,7 @@ import { z } from "zod";
 import { p2pCommunityListings } from "../drizzle/p2p-schema";
 import { matchesMarketplaceCategories } from "./marketplace-category-sql";
 import type { TrpcContext } from "./_core/context";
+import { hasVisibleMarketplaceText } from "./marketplace-visible-text";
 import { MAX_COMMUNITY_OFFER_EXPIRY_MS } from "../lib/community-offer-expiry";
 import { COMMUNITY_OFFER_CURRENCIES } from "../lib/community-offer-pricing";
 import { parseFixedPrice, readFiatCurrency } from "../shared/fiat-currency";
@@ -111,19 +112,14 @@ export function assertP2pActiveListingLimit(activeCount: number) {
   }
 }
 
-// Preserve formatting inside real text while rejecting strings with no visible content.
-export function hasVisibleP2pText(value: unknown): boolean {
-  return typeof value === "string" && /[^\s\p{Cc}\p{Default_Ignorable_Code_Point}]/u.test(value);
-}
-
 export function communityFoodTextProblem(
   declaration: NonNullable<typeof p2pCommunityListings.$inferSelect["foodSafety"]>,
   itemCondition: string | null,
 ): string | null {
-  if (!hasVisibleP2pText(declaration.ingredients)) return "Enter the food ingredients.";
-  if (!hasVisibleP2pText(declaration.allergens)) return "Enter the food allergen information.";
-  if (!hasVisibleP2pText(declaration.storageInstructions)) return "Enter the food storage instructions.";
-  if (!hasVisibleP2pText(declaration.useByDate)) {
+  if (!hasVisibleMarketplaceText(declaration.ingredients)) return "Enter the food ingredients.";
+  if (!hasVisibleMarketplaceText(declaration.allergens)) return "Enter the food allergen information.";
+  if (!hasVisibleMarketplaceText(declaration.storageInstructions)) return "Enter the food storage instructions.";
+  if (!hasVisibleMarketplaceText(declaration.useByDate)) {
     if (itemCondition === "prepared") return "Prepared food listings require a use-by or consumption date.";
     if (declaration.useByDate?.trim()) return "Enter a readable use-by or consumption date, or leave it empty.";
   }
@@ -136,13 +132,13 @@ export function assertPrivateParcel(input: {
   packageDescription: string;
   weightGrams: number;
 }) {
-  if (!hasVisibleP2pText(input.pickupAddress)) {
+  if (!hasVisibleMarketplaceText(input.pickupAddress)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a pickup address." });
   }
-  if (!hasVisibleP2pText(input.deliveryAddress)) {
+  if (!hasVisibleMarketplaceText(input.deliveryAddress)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a delivery address." });
   }
-  if (!hasVisibleP2pText(input.packageDescription)) {
+  if (!hasVisibleMarketplaceText(input.packageDescription)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a package description." });
   }
   if (!isPrivateParcelWeightGrams(input.weightGrams)) {
