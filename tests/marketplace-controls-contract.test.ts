@@ -40,9 +40,13 @@ test("public store and product discovery are explicitly zone scoped", () => {
   assert.match(storefrontReads, /getById: publicProcedure[\s\S]*?where\(and\(\s*eq\(stores\.id, input\.id\),\s*publicStoreAvailability\(zone\)/);
   assert.match(storefrontReads, /listActive: publicProcedure[\s\S]*?const where = and\(\s*publicStoreAvailability\(zone\)/);
 
+  const productFilter = marketplaceRouter.match(/function publicProductAvailability\(zone: string,[\s\S]*?\n\}/)?.[0] ?? "";
+  assert.match(productFilter, /matchesMarketplaceZone\(products\.zone, zone\)/);
+  assert.match(productFilter, /matchesMarketplaceZone\(stores\.zone, zone\)/);
   const productReads = marketplaceRouter.slice(marketplaceRouter.indexOf("export const productRouter"));
-  assert.equal(productReads.match(/matchesMarketplaceZone\(products\.zone, zone\)/g)?.length, 2);
-  assert.equal(productReads.match(/matchesMarketplaceZone\(stores\.zone, zone\)/g)?.length, 2);
+  assert.match(productReads, /getById: publicProcedure[\s\S]*?eq\(products\.id, input\.id\),\s*publicProductAvailability\(zone\)/);
+  assert.match(productReads, /listActive: publicProcedure[\s\S]*?const conditions = \[publicProductAvailability\(zone, category\)\]/);
+  assert.match(productReads, /getForProduct: publicProcedure[\s\S]*?eq\(products\.id, input\.productId\), publicProductAvailability\(zone\)/);
 });
 
 test("public product discovery suppresses unstocked and uncontrolled listings", () => {

@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Scope public review reads to the current Marketplace listing (#71)
+
+- Isolated HTTP/MySQL verifies correct publication, requested and signed-in zones, no reviews for absent, pending, sold-out or ineligible merchant listings, and restoration when eligibility returns. A mismatched storefront review is omitted from both public responses and the authorized merchant product review list, which still shows the matching reviews. The existing concurrent removal test verifies the page and total use one snapshot.
+- On the retained Android APK, reopen **Manage store → Manage Products → Product details → Recent Reviews** on the authorized fixture. Record authenticated physical results separately.
+
 ## M1 — Require readable titles in public Community Offer discovery (#364)
 
 - MySQL verifies approved historical rows with empty, separator-only or invisible titles are excluded from the page, total, detail and public photo. A readable Romanian title with internal formatting restores discovery without editing the approval or audit.
