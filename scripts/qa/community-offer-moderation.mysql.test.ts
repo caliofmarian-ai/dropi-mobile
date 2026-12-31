@@ -96,6 +96,22 @@ it("requires the offer photos and records each moderation decision together with
   expect(await readDecisionAudits()).toHaveLength(0);
 
   const candidateFilter = eq(p2pCommunityListings.id, candidate.id);
+  await db.update(p2pCommunityListings).set({
+    category: "Food & Groceries", itemCondition: "prepared",
+    foodSafety: { ingredients: "Rice", allergens: "\u200b\u2060", storageInstructions: "Keep chilled", useByDate: "Tomorrow" },
+  }).where(candidateFilter);
+  try {
+    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+      code: "BAD_REQUEST", message: "Enter the food allergen information.",
+    });
+    expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
+      expect.objectContaining({ id: candidate.id, status: "pending_review", moderatedAt: null }),
+    );
+    await expect(confirmation()).resolves.toBeNull();
+    await expect(readDecisionAudits()).resolves.toEqual([]);
+  } finally {
+    await db.update(p2pCommunityListings).set({ category: "Other", itemCondition: "used", foodSafety: null }).where(candidateFilter);
+  }
   const blankZone = " \t\u00a0 ";
   await db.update(p2pCommunityListings).set({ zone: blankZone }).where(candidateFilter);
   try {

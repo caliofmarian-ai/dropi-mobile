@@ -105,11 +105,18 @@ it("limits public food details to the declared fields and preserves partial lega
   expect(first).toMatchObject({ offers: [{ id: f.target.listingId, foodDisclosureRevision: f.target.disclosureRevision }], total: 1 });
   expect(first.offers[0].foodSafety).toEqual(clean);
 
-  const partial = { ...legacy, allergens: " ", useByDate: "x".repeat(41) };
+  const partial = { ...legacy, allergens: "\u200b\u2060", useByDate: "x".repeat(41) };
   await f.db.update(p2pCommunityListings).set({ foodSafety: partial }).where(listing);
   const second = await details();
   expect(second).toMatchObject({ offers: [{ id: f.target.listingId, foodDisclosureRevision: null }], total: 1 });
   expect(second.offers[0].foodSafety).toEqual({ ...clean, allergens: null, useByDate: null });
+
+  // Even with a valid date, the legacy blank allergen declaration must not authorize a new acknowledgement.
+  await f.db.update(p2pCommunityListings).set({ foodSafety: { ...partial, useByDate: clean.useByDate } }).where(listing);
+  expect((await details()).offers[0]).toMatchObject({ foodDisclosureRevision: null, foodSafety: { allergens: null } });
+  await expect(f.api.acknowledgeCommunityFood({ ...f.target, acknowledged: true })).rejects.toMatchObject({ code: "CONFLICT" });
+  await expect(f.api.myCommunityFoodAcknowledgement(f.target)).resolves.toBeNull();
+  await f.db.update(p2pCommunityListings).set({ foodSafety: partial }).where(listing);
 
   await f.db.update(p2pCommunityListings).set({ category: "Other" }).where(listing);
   expect((await details()).offers[0].foodSafety).toBeNull();

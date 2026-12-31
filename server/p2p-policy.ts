@@ -111,21 +111,38 @@ export function assertP2pActiveListingLimit(activeCount: number) {
   }
 }
 
+// Preserve formatting inside real text while rejecting strings with no visible content.
+export function hasVisibleP2pText(value: unknown): boolean {
+  return typeof value === "string" && /[^\s\p{Cc}\p{Default_Ignorable_Code_Point}]/u.test(value);
+}
+
+export function communityFoodTextProblem(
+  declaration: NonNullable<typeof p2pCommunityListings.$inferSelect["foodSafety"]>,
+  itemCondition: string | null,
+): string | null {
+  if (!hasVisibleP2pText(declaration.ingredients)) return "Enter the food ingredients.";
+  if (!hasVisibleP2pText(declaration.allergens)) return "Enter the food allergen information.";
+  if (!hasVisibleP2pText(declaration.storageInstructions)) return "Enter the food storage instructions.";
+  if (!hasVisibleP2pText(declaration.useByDate)) {
+    if (itemCondition === "prepared") return "Prepared food listings require a use-by or consumption date.";
+    if (declaration.useByDate?.trim()) return "Enter a readable use-by or consumption date, or leave it empty.";
+  }
+  return null;
+}
+
 export function assertPrivateParcel(input: {
   pickupAddress: string;
   deliveryAddress: string;
   packageDescription: string;
   weightGrams: number;
 }) {
-  // Check for content without stripping formatting characters from real address text.
-  const visibleText = /[^\s\p{Cc}\p{Default_Ignorable_Code_Point}]/u;
-  if (!visibleText.test(input.pickupAddress)) {
+  if (!hasVisibleP2pText(input.pickupAddress)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a pickup address." });
   }
-  if (!visibleText.test(input.deliveryAddress)) {
+  if (!hasVisibleP2pText(input.deliveryAddress)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a delivery address." });
   }
-  if (!visibleText.test(input.packageDescription)) {
+  if (!hasVisibleP2pText(input.packageDescription)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a package description." });
   }
   if (!isPrivateParcelWeightGrams(input.weightGrams)) {

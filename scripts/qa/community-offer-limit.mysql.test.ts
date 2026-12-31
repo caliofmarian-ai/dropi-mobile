@@ -86,6 +86,24 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   await expect(caller.createCommunityOffer(invalidCategory)).rejects.toMatchObject(invalidCategoryError);
   await expect(personal.createCommunityOfferWithReceipt({ ...invalidCategory, ...attempt }))
     .rejects.toMatchObject(invalidCategoryError);
+
+  const foodDraft = {
+    ...draft, title: "Synthetic food draft", category: "Food & Groceries", itemCondition: "prepared" as const,
+    images: [...draft.images], foodSafety: {
+      ingredients: "Rice, soy", allergens: "Soy", storageInstructions: "Keep chilled", useByDate: "Tomorrow",
+    },
+  };
+  for (const [field, message] of [
+    ["ingredients", "Enter the food ingredients."],
+    ["allergens", "Enter the food allergen information."],
+    ["storageInstructions", "Enter the food storage instructions."],
+    ["useByDate", "Prepared food listings require a use-by or consumption date."],
+  ] as const) {
+    const unreadable = { ...foodDraft, foodSafety: { ...foodDraft.foodSafety, [field]: " \u200b\u2060 " } };
+    const error = { code: "BAD_REQUEST", message };
+    await expect(caller.createCommunityOffer(unreadable)).rejects.toMatchObject(error);
+    await expect(personal.createCommunityOfferWithReceipt({ ...unreadable, ...attempt })).rejects.toMatchObject(error);
+  }
   await expect(readReceipt()).resolves.toBeNull();
   expect(await caller.myCommunityOffers({ viewerId: ownerId })).toHaveLength(4);
   expect(await db.select().from(p2pListingMedia).where(eq(p2pListingMedia.ownerId, ownerId))).toHaveLength(0);

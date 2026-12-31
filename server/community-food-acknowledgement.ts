@@ -12,7 +12,7 @@ import { communityOfferApprovalBlock, getMarketplaceCategoryPolicy, normalizeMar
 import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
 import { buildAuditAttribution } from "./audit-policy";
 import type { getDb } from "./db";
-import { assertP2pActor, hasValidCommunityOfferPrice } from "./p2p-policy";
+import { assertP2pActor, communityFoodTextProblem, hasValidCommunityOfferPrice } from "./p2p-policy";
 
 type Database = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 type Buyer = {
@@ -47,11 +47,12 @@ export function communityFoodDisclosure(listing: DisclosureListing, now: Date = 
     || getMarketplaceCategoryPolicy(listing.category)?.id !== "food-groceries"
     || !hasValidCommunityOfferPrice(listing)
     || communityOfferApprovalBlock(listing, now)
+    || !listing.foodSafety || communityFoodTextProblem(listing.foodSafety, listing.itemCondition)
     || publicCommunityOfferPhotoUris(listing.imageUrls, "").length === 0) return null;
 
   const attestedAt = new Date(listing.attestedAt!);
   if (!Number.isFinite(attestedAt.getTime())) return null;
-  const declarations = listing.foodSafety!;
+  const declarations = listing.foodSafety;
   const snapshot: CommunityFoodDisclosureSnapshot = {
     schemaVersion: 1,
     listingId: listing.id,

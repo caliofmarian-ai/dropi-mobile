@@ -5,6 +5,12 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Require readable food declarations for Community Offers (#364)
+
+- Isolated MySQL verifies field-specific refusal through both submission paths, with no new offer, photo, receipt or creation audit. A legacy pending offer with an invisible allergen declaration stays pending and creates no approval receipt or decision audit.
+- An older approved offer exposes its invalid field as missing, keeps the readable declarations and cannot receive a new buyer acknowledgement. Existing receipt recovery remains available.
+- On the retained Android APK, verify **Shop → P2P → Community Offer → Submit for moderation**, **Admin → P2P moderation**, and **Shop → Marketplace → Community offers → View offer details → Food declarations** with isolated fixtures and authorized roles. Record physical Android evidence separately.
+
 ## M1 — Recover exact retries for older private parcels (#362)
 
 - Isolated HTTP/MySQL simulates a saved parcel from before visible address text was required. The exact retry and separate receipt lookup return the original reference and status. Reusing the reference with different details returns a conflict. The saved row and its single creation audit stay intact.

@@ -32,9 +32,11 @@ import {
   assertP2pActiveListingLimit,
   assertP2pActor,
   assertPrivateParcel,
+  communityFoodTextProblem,
   communityOfferCategoryEligible,
   communityOfferPriceEligible,
   hasValidCommunityOfferPrice,
+  hasVisibleP2pText,
   hasPersonalParcelSession,
   normalizeP2pCommunityOffer,
   privateParcelLocationSchema,
@@ -75,6 +77,11 @@ const foodSafetySchema = z.object({
   storageInstructions: z.string().trim().min(MARKETPLACE_FOOD_DECLARATION_LIMITS.minRequiredLength).max(MARKETPLACE_FOOD_DECLARATION_LIMITS.storageInstructions),
   useByDate: z.string().trim().max(MARKETPLACE_FOOD_DECLARATION_LIMITS.useByDate).optional(),
 });
+
+function readPublicFoodText(field: keyof typeof foodSafetySchema.shape, value: unknown): string | null {
+  const result = foodSafetySchema.shape[field].safeParse(value);
+  return result.success && result.data !== undefined && hasVisibleP2pText(result.data) ? result.data : null;
+}
 
 type PreparedListingImage = {
   mediaUid: string;
@@ -276,9 +283,8 @@ async function createCommunityOffer(
     if (!input.foodSafety) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "Food and grocery listings require ingredients, allergen and storage information." });
     }
-    if (input.itemCondition === "prepared" && !input.foodSafety.useByDate?.trim()) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "Prepared food listings require a use-by or consumption date." });
-    }
+    const textProblem = communityFoodTextProblem(input.foodSafety, input.itemCondition);
+    if (textProblem) throw new TRPCError({ code: "BAD_REQUEST", message: textProblem });
   }
 
   let normalized: ReturnType<typeof normalizeP2pCommunityOffer>;
@@ -717,12 +723,11 @@ export const p2pRouter = router({
         offers: offers.map((offer) => {
           const foodDisclosureRevision = communityFoodDisclosure(offer, asOf)?.revision ?? null;
           const { ownerId, status, attestedAt, attestationData, imageUrls, foodSafety, ...publicOffer } = offer;
-          const fields = foodSafetySchema.shape;
           const declarations = foodSafety && offer.category && isFoodMarketplaceCategory(offer.category) ? {
-            ingredients: fields.ingredients.safeParse(foodSafety.ingredients).data ?? null,
-            allergens: fields.allergens.safeParse(foodSafety.allergens).data ?? null,
-            storageInstructions: fields.storageInstructions.safeParse(foodSafety.storageInstructions).data ?? null,
-            useByDate: fields.useByDate.safeParse(foodSafety.useByDate).data || null,
+            ingredients: readPublicFoodText("ingredients", foodSafety.ingredients),
+            allergens: readPublicFoodText("allergens", foodSafety.allergens),
+            storageInstructions: readPublicFoodText("storageInstructions", foodSafety.storageInstructions),
+            useByDate: readPublicFoodText("useByDate", foodSafety.useByDate),
           } : null;
           return { ...publicOffer, imageUrls: publicCommunityOfferPhotoUris(imageUrls, ""), foodSafety: declarations, foodDisclosureRevision };
         }),
@@ -959,6 +964,10 @@ export const p2pRouter = router({
         if (approvalTime) {
           const approvalBlock = communityOfferApprovalBlock(listing, approvalTime);
           if (approvalBlock) throw new TRPCError({ code: "BAD_REQUEST", message: approvalBlock });
+          if (listing.foodSafety && listing.category && isFoodMarketplaceCategory(listing.category)) {
+            const textProblem = communityFoodTextProblem(listing.foodSafety, listing.itemCondition);
+            if (textProblem) throw new TRPCError({ code: "BAD_REQUEST", message: textProblem });
+          }
           if (listing.policyVersion !== MARKETPLACE_LISTING_POLICY_VERSION) {
             throw new TRPCError({
               code: "BAD_REQUEST",
