@@ -36,6 +36,7 @@ import {
   communityFoodTextProblem,
   communityOfferCategoryEligible,
   communityOfferPriceEligible,
+  communityOfferTitleEligible,
   hasValidCommunityOfferPrice,
   hasPersonalParcelSession,
   normalizeP2pCommunityOffer,
@@ -694,6 +695,7 @@ export const p2pRouter = router({
           gt(p2pCommunityListings.expiresAt, asOf),
           communityOfferCategoryEligible,
           communityOfferPriceEligible,
+          communityOfferTitleEligible,
           input.listingId === undefined ? undefined : eq(p2pCommunityListings.id, input.listingId),
         );
         const offers = await tx.select({

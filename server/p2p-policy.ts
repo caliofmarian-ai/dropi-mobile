@@ -4,7 +4,7 @@ import { z } from "zod";
 import { p2pCommunityListings } from "../drizzle/p2p-schema";
 import { matchesMarketplaceCategories } from "./marketplace-category-sql";
 import type { TrpcContext } from "./_core/context";
-import { hasVisibleMarketplaceText } from "./marketplace-visible-text";
+import { hasVisibleMarketplaceText, visibleMarketplaceText } from "./marketplace-visible-text";
 import { MAX_COMMUNITY_OFFER_EXPIRY_MS } from "../lib/community-offer-expiry";
 import { COMMUNITY_OFFER_CURRENCIES } from "../lib/community-offer-pricing";
 import { parseFixedPrice, readFiatCurrency } from "../shared/fiat-currency";
@@ -19,6 +19,7 @@ export const P2P_MAX_ACTIVE_COMMUNITY_LISTINGS = 3 as const;
 
 // The discovery query and public photo route use the same eligibility rule.
 export const communityOfferCategoryEligible = matchesMarketplaceCategories(p2pCommunityListings.category).mapWith(Number);
+export const communityOfferTitleEligible = sql<number>`REGEXP_LIKE(${p2pCommunityListings.title}, ${visibleMarketplaceText.source}, 'c')`.mapWith(Number);
 
 export type P2pOfferType = "donation" | "free_transfer" | "fixed_price";
 

@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Require readable titles in public Community Offer discovery (#364)
+
+- MySQL verifies approved historical rows with empty, separator-only or invisible titles are excluded from the page, total, detail and public photo. A readable Romanian title with internal formatting restores discovery without editing the approval or audit.
+- The food acknowledgement test checks that new acknowledgement is unavailable for an unreadable title and earlier receipts remain recoverable. On the retained Android APK, reopen **Shop → Marketplace → Community offers** for an authorized fixture. Record physical Android evidence separately.
+
 ## M1 — Verify recorded parcel measurements for catalogue modes (#71)
 
 - Isolated HTTP/MySQL verifies that valid boundary measurements keep recorded catalogue modes. Excessive weight or size, missing measurements, zero sides and quoted numbers exclude drone and multimodal from catalogue cards and filtered totals. A nested legacy mode does not match the filter. Terrestrial selection and recovery still work.

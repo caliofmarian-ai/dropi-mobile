@@ -467,6 +467,35 @@ it("requires the offer photos and records each moderation decision together with
     expect(published.headers.get("content-type")).toBe("image/webp");
     await published.arrayBuffer();
 
+    try {
+      for (const title of ["", " \t\u00a0\u202f", "\u0001\u200b\u2060\ufe0f"]) {
+        await db.update(p2pCommunityListings).set({ title }).where(candidateFilter);
+        await Promise.all([
+          expect(caller.publicCommunityOffers({ zone, limit: 1 })).resolves.toEqual({ offers: [], total: 0 }),
+          expect(caller.publicCommunityOffers({ zone, listingId: candidate.id })).resolves.toEqual({ offers: [], total: 0 }),
+        ]);
+        const hiddenPhoto = await fetch(url, { headers: { "If-None-Match": published.headers.get("etag")! } });
+        expect(hiddenPhoto.status).toBe(401);
+        expect(hiddenPhoto.headers.get("cache-control")).toBe("private, no-store");
+        expect(await hiddenPhoto.text()).toBe("");
+        const [saved] = await db.select({ title: p2pCommunityListings.title, status: p2pCommunityListings.status })
+          .from(p2pCommunityListings).where(candidateFilter);
+        expect(saved).toEqual({ title, status: "approved" });
+      }
+      const readableTitle = "Cărți  \u200bpentru școală";
+      await db.update(p2pCommunityListings).set({ title: readableTitle }).where(candidateFilter);
+      await expect(caller.publicCommunityOffers({ zone, limit: 1 })).resolves.toMatchObject({
+        offers: [{ id: candidate.id, title: readableTitle }], total: 1,
+      });
+      const readablePhoto = await fetch(url);
+      expect(readablePhoto.status).toBe(200);
+      await readablePhoto.arrayBuffer();
+    } finally {
+      await db.update(p2pCommunityListings).set({ title: listing.title }).where(candidateFilter);
+    }
+    await expect(confirmation()).resolves.toEqual(storedApproval);
+    expect(await readDecisionAudits()).toHaveLength(1);
+
     // Use the same database expiry boundary as the list even when the app clock differs.
     try {
       vi.setSystemTime(new Date(listing.expiresAt.getTime() + 60_000));
