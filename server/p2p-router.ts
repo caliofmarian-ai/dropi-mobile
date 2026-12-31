@@ -261,6 +261,9 @@ async function createCommunityOffer(
     const saved = await findCommunityOfferSubmission(db, actor.id, attemptHash);
     if (saved) return { ...saved, recovered: true };
   }
+  if (!hasVisibleMarketplaceText(input.title)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a readable title for this Community Offer." });
+  }
   const policyVersion = input.policyVersion ?? legacyCommunityOfferPolicyVersion;
   if (policyVersion !== MARKETPLACE_LISTING_POLICY_VERSION) {
     throw new TRPCError({
@@ -983,6 +986,12 @@ export const p2pRouter = router({
           }
           const approvalBlock = communityOfferApprovalBlock(listing, approvalTime);
           if (approvalBlock) throw new TRPCError({ code: "BAD_REQUEST", message: approvalBlock });
+          if (!hasVisibleMarketplaceText(listing.title)) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "This offer has no readable title. Ask the seller to submit the offer again with a readable title.",
+            });
+          }
           if (listing.foodSafety && listing.category && isFoodMarketplaceCategory(listing.category)) {
             const textProblem = communityFoodTextProblem(listing.foodSafety, listing.itemCondition);
             if (textProblem) throw new TRPCError({ code: "BAD_REQUEST", message: textProblem });

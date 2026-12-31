@@ -134,6 +134,22 @@ it("requires the offer photos and records each moderation decision together with
   expect(await readDecisionAudits()).toHaveLength(0);
 
   const candidateFilter = eq(p2pCommunityListings.id, candidate.id);
+  const title = "Cărți  pentru școală";
+  const invisibleTitle = "\u200b\u2060";
+  await db.update(p2pCommunityListings).set({ title: invisibleTitle }).where(candidateFilter);
+  try {
+    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+      code: "BAD_REQUEST", message: expect.stringContaining("This offer has no readable title."),
+    });
+    expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
+      expect.objectContaining({ id: candidate.id, status: "pending_review", moderatedAt: null }),
+    );
+    await expect(confirmation()).resolves.toBeNull();
+    await expect(caller.publicCommunityOffers({ zone, listingId: candidate.id })).resolves.toEqual({ offers: [], total: 0 });
+    await expect(readDecisionAudits()).resolves.toEqual([]);
+  } finally {
+    await db.update(p2pCommunityListings).set({ title }).where(candidateFilter);
+  }
   await db.update(p2pCommunityListings).set({
     category: "Food & Groceries", itemCondition: "prepared",
     foodSafety: { ingredients: "Rice", allergens: "\u200b\u2060", storageInstructions: "Keep chilled", useByDate: "Tomorrow" },
@@ -551,6 +567,7 @@ it("requires the offer photos and records each moderation decision together with
     await db.update(p2pListingMedia).set({ ownerId: seller.id }).where(eq(p2pListingMedia.mediaUid, photoId));
   }
   const expectedRejection = { success: true, status: "rejected" };
+  await db.update(p2pCommunityListings).set({ title: invisibleTitle }).where(eq(p2pCommunityListings.id, source.id));
   await db.update(users).set({ isActive: false }).where(sellerFilter);
   try {
     await expect(Promise.all([
