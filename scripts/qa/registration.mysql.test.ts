@@ -1341,14 +1341,15 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     user: photoMerchant, session: null, req: { headers: {} }, res: {},
   } as TrpcContext).product;
   const photoMerchantFilter = eq(users.id, outsider.id);
+  const ineligiblePhotoMerchantStates = [
+    { isActive: false, dropiRole: "merchant", channel: "C1" },
+    { isActive: true, dropiRole: "customer", channel: "C1" },
+    { isActive: true, dropiRole: "merchant", channel: "C2" },
+  ] as const;
   const readDraftPhoto = () => db.select({ images: products.images, status: products.status })
     .from(products).where(eq(products.id, photoDraft.productId));
   try {
-    for (const change of [
-      { isActive: false, dropiRole: "merchant", channel: "C1" },
-      { isActive: true, dropiRole: "customer", channel: "C1" },
-      { isActive: true, dropiRole: "merchant", channel: "C2" },
-    ] as const) {
+    for (const change of ineligiblePhotoMerchantStates) {
       await db.update(users).set(change).where(photoMerchantFilter);
       for (const image of [replacementPhoto, null]) {
         await expect(admittedPhotoEdit.saveDraftPhoto({ ...photoInput, fileBase64: image })).rejects.toMatchObject({
@@ -1480,8 +1481,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     message: "The store owner needs an active Channel 1 merchant account before this product can be approved.",
   };
   try {
-    for (const change of [{ isActive: false }, { isActive: true, dropiRole: "customer" },
-      { dropiRole: "merchant", channel: "C2" }] as const) {
+    for (const change of ineligiblePhotoMerchantStates) {
       await db.update(users).set(change).where(photoMerchantFilter);
       await expect(admin.api.product.moderate.mutate(photoDecision)).rejects.toMatchObject(inactiveMerchantError);
       await Promise.all([
@@ -1635,6 +1635,27 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect((await readModerationQueue("approved")).products).toContainEqual(
     expect.objectContaining({ id: photoDraft.productId, ...privateDecision }),
   );
+  try {
+    for (const change of ineligiblePhotoMerchantStates) {
+      await db.update(users).set(change).where(photoMerchantFilter);
+      await Promise.all([
+        expect(readPublicPhotoListing()).resolves.toBeNull(),
+        expect(readPublicPhotoCatalogue()).resolves.toEqual({ products: [], total: 0 }),
+        expect(fetchPhoto(attachedPhoto)).resolves.toHaveProperty("status", 401),
+        expect(fetchPhoto(attachedPhoto, admin.token)).resolves.toHaveProperty("status", 200),
+        expect(readDraftPhoto()).resolves.toEqual([{ images: [attachedPhoto], status: "approved" }]),
+      ]);
+    }
+  } finally {
+    await db.update(users).set({
+      isActive: photoMerchant.isActive, dropiRole: photoMerchant.dropiRole, channel: photoMerchant.channel,
+    }).where(photoMerchantFilter);
+  }
+  await Promise.all([
+    expect(readPublicPhotoListing()).resolves.toMatchObject(publicListing),
+    expect(readPublicPhotoCatalogue()).resolves.toMatchObject({ total: 1, products: [publicListing] }),
+    expect(fetchPhoto(attachedPhoto)).resolves.toHaveProperty("status", 200),
+  ]);
   for (const unsupported of [{ weight: "0.00" }, { weight: "-5.00" }, { price: "0.00" }, { currency: "BTC" }]) {
     await db.update(products).set(unsupported).where(eq(products.id, photoDraft.productId));
     await expect(readPublicPhotoListing()).resolves.toBeNull();

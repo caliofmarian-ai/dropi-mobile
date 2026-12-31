@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Apply current merchant eligibility to public Marketplace listings (#71)
+
+- Isolated HTTP/MySQL verifies that deactivation, role changes and leaving C1 hide an approved product from catalogue pages, totals, details and direct guest photo reads. Moderator photo access and the saved listing remain available. Restoring eligibility restores public access.
+- The focused catalogue test verifies that the page and total share the eligibility filter. On the retained Android APK, refresh **Shop → Marketplace** and revisit the product detail for the isolated listing. Record authenticated physical acceptance separately.
+
 ## M1 — Check the current merchant before placing a Marketplace order (#103)
 
 - Isolated HTTP/MySQL verifies both checkout paths refuse a store when the owner is inactive, changes role or leaves C1. The cart attempt creates no receipt, order, stock change, decision audit or notice. An earlier saved order can still be recovered. The focused service test checks that refusal happens before catalogue locks or writes.

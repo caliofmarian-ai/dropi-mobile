@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Shop → Marketplace**, approved products from a store whose owner no longer has active C1 merchant access are absent from refreshed search results, totals and product details. Their attached photos also require private access. Moderators can still review the saved listing and photo. Restoring eligibility makes a still-approved, otherwise eligible product visible again. Physical acceptance remains tracked in [#71](https://github.com/caliofmarian-ai/dropi-mobile/issues/71).
+
 In **Cart → Place order**, a store whose owner no longer has active C1 merchant access cannot receive a new Marketplace order. The existing Android alert directs the customer to another store and keeps the cart. A refused checkout leaves stock, orders, receipts, audits and merchant notices unchanged. The customer can still recover an earlier saved attempt. Physical acceptance remains tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 
 In **Admin → Product Moderation → Pending → Approve**, DROPi checks that the current store owner still has an active C1 merchant account. An ineligible owner leaves the product pending and absent from Marketplace, with no moderation decision or audit. The moderator can still record a rejection. The retained Android APK shows the reason in **Could not save decision**. Authenticated physical acceptance remains tracked in [#71](https://github.com/caliofmarian-ai/dropi-mobile/issues/71).

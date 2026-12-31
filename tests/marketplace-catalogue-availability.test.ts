@@ -173,6 +173,8 @@ it.each([
   const countFilter = dialect.sqlToQuery(count.where.mock.calls[0][0]);
   expect(countFilter).toEqual(pageFilter);
   expect(pageFilter.sql).toContain(filter);
+  expect(pageFilter.sql).toContain("exists (select 1 from `users` where (`users`.`id` = `stores`.`ownerId`");
+  expect(pageFilter.params).toEqual(expect.arrayContaining(["user", "merchant", "C1", true]));
   expect(pageFilter.sql).toContain("cast(lower(trim(regexp_replace(`products`.`zone`, ?, ' '))) as binary) = cast(lower(?) as binary)");
   expect(pageFilter.sql).toContain("cast(lower(trim(regexp_replace(`stores`.`zone`, ?, ' '))) as binary) = cast(lower(?) as binary)");
   expect(pageFilter.params).toContain(value);
