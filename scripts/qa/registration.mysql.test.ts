@@ -462,7 +462,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     await db.update(stores).set({ name: savedStops.merchantName }).where(eq(stores.id, store.id));
   }
 
-  await db.update(b2bDeliveries).set({ deliveryAddress: " \t " }).where(eq(b2bDeliveries.id, mission.id));
+  await db.update(b2bDeliveries).set({ deliveryAddress: " \u00a0\u200b\u2060 " }).where(eq(b2bDeliveries.id, mission.id));
   const missingDestination = { ...savedStops, deliveryZone: "" };
   await expect(missionList()).resolves.toMatchObject({ missions: [missingDestination] });
   await expect(missionDetails()).resolves.toMatchObject(missingDestination);
@@ -3061,10 +3061,11 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await db.update(orders).set({ createdAt: radarTimestamp }).where(eq(orders.id, secondOrderId));
   const radarOrder = { customerId: buyer.id, merchantId: owner.id, zone };
   const [sameSecondReady, earlierReady, firstAssigned, secondAssigned, reservedReady] = await db.insert(orders).values([
-    { ...radarOrder, orderUid: randomUUID(), status: "ready", createdAt: radarTimestamp },
+    { ...radarOrder, orderUid: randomUUID(), status: "ready", createdAt: radarTimestamp,
+      pickupAddress: "  Șoseaua Brăilei  12  ", deliveryAddress: " \u200b\u2060 " },
     { ...radarOrder, orderUid: randomUUID(), status: "ready", createdAt: earlierRadarTimestamp },
     { ...radarOrder, orderUid: randomUUID(), status: "accepted", pilotId: courier.id, updatedAt: radarTimestamp,
-      pickupAddress: " \t ", deliveryAddress: " Synthetic Marketplace destination " },
+      pickupAddress: " \u00a0\u200b\u2060 ", deliveryAddress: "  Strada Școlii  12  " },
     { ...radarOrder, orderUid: randomUUID(), status: "in_execution", pilotId: courier.id, updatedAt: radarTimestamp },
     { ...radarOrder, orderUid: randomUUID(), status: "ready", pilotId: courier.id, createdAt: radarTimestamp },
   ]).$returningId();
@@ -3074,6 +3075,10 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     .query({ viewerId: courier.id })).orders.map(({ id }) => id);
   const expectedReadyRadarIds = [sameSecondReady.id, secondOrderId, earlierReady.id];
   await expect(readyRadarIds()).resolves.toEqual([reservedReady.id, ...expectedReadyRadarIds]);
+  await expect(courier.api.operations.availableMarketplaceOrders.query({ viewerId: courier.id }))
+    .resolves.toMatchObject({ orders: expect.arrayContaining([
+      expect.objectContaining({ id: sameSecondReady.id, pickupZone: "Șoseaua Brăilei  12", deliveryZone: "" }),
+    ]) });
   const [{ name: originalRadarMerchant }] = await db.select({ name: users.name }).from(users).where(eq(users.id, owner.id));
   try {
     await db.update(users).set({ name: "  Synthetic radar merchant  " }).where(eq(users.id, owner.id));
@@ -3095,7 +3100,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(assignedRadarIds()).resolves.toEqual([secondAssigned.id, firstAssigned.id]);
   const assignedCards = (await courier.api.operations.myMarketplacePilotOrders.query({ viewerId: courier.id })).orders;
   expect(assignedCards).toContainEqual(expect.objectContaining({
-    id: firstAssigned.id, pickupZone: "", deliveryZone: "Synthetic Marketplace destination",
+    id: firstAssigned.id, pickupZone: "", deliveryZone: "Strada Școlii  12",
   }));
   await db.update(orders).set({ updatedAt: new Date("2026-01-03T12:00:00Z") }).where(eq(orders.id, firstAssigned.id));
   await expect(assignedRadarIds()).resolves.toEqual([firstAssigned.id, secondAssigned.id]);
@@ -3213,6 +3218,21 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     { id: legacyDelivered.id, status: "delivered", date: newer.toISOString(), completedAt: null, time: "—" },
   ]);
   expect(history.missions.map(({ merchantName }) => merchantName)).toEqual(Array(3).fill("Synthetic B2B store"));
+  const oldMission = eq(b2bDeliveries.id, legacyDelivered.id);
+  const unreadablePickup = " \u200b\u2060 ";
+  const readableDestination = "  Strada Școlii  12  ";
+  await db.update(b2bDeliveries).set({ pickupAddress: unreadablePickup, deliveryAddress: readableDestination }).where(oldMission);
+  try {
+    await expect(missionHistory()).resolves.toMatchObject({ missions: expect.arrayContaining([
+      expect.objectContaining({ id: legacyDelivered.id, pickupZone: "", deliveryZone: "Strada Școlii  12" }),
+    ]) });
+    await expect(db.select({ pickup: b2bDeliveries.pickupAddress, destination: b2bDeliveries.deliveryAddress })
+      .from(b2bDeliveries).where(oldMission)).resolves.toEqual([{ pickup: unreadablePickup, destination: readableDestination }]);
+  } finally {
+    await db.update(b2bDeliveries).set({
+      pickupAddress: "Synthetic pickup", deliveryAddress: "Synthetic destination", updatedAt: newer,
+    }).where(oldMission);
+  }
 
   const historyCourier = (await getUserById(courier.id))!;
   const admittedHistory = appRouter.createCaller({

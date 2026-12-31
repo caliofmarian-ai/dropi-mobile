@@ -153,7 +153,8 @@ test("completed B2B mission history separates recorded mode from concrete vehicl
   const history = router.split("myPilotMissionHistory: protectedProcedure")[1].split("orderStatusValues:")[0];
   assert.match(history, /eq\(b2bDeliveries.assignedPilotId, user.id\)[\s\S]*?eq\(b2bDeliveries.status, "delivered"\)/);
   assert.match(history, /const \{ recordedDeliveryMode, vehicleType \} = readB2bMissionTransport\(row.deliveryMode\)/);
-  assert.match(history, /deliveryZone: row.deliveryAddress,\s*recordedDeliveryMode,\s*vehicleType,/);
+  assert.match(history, /pickupZone: readRecordedStop\(row\.pickupAddress\) \?\? "",/);
+  assert.match(history, /deliveryZone: readRecordedStop\(row\.deliveryAddress\) \?\? "",\s*recordedDeliveryMode,\s*vehicleType,/);
   assert.match(router, /function readB2bMissionTransport[\s\S]*?vehicleType: null as MobileVehicleType/);
   assert.match(screen, /b2bDeliveryModeLabel\(item.recordedDeliveryMode\)/);
   assert.match(screen, /item.vehicleType && DELIVERY_MODE_INFO\[item.vehicleType\]\?\.label\) \|\| "Unavailable"/);

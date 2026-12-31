@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+For couriers, **Active → C1 Marketplace** and **Active → B2B Logistics** show **Unavailable** when the saved pickup or destination has no readable text. The Marketplace mission details and B2B delivery history use the same address check. Readable addresses keep their diacritics and internal spacing. The saved addresses and assignments stay intact. Physical Android acceptance is tracked in [#426](https://github.com/caliofmarian-ai/dropi-mobile/issues/426).
+
 In **My Deliveries → Order details**, a recorded pickup or delivery address made only of invisible characters shows **Unavailable**, consistently with **Live Tracking**. The order list and details use the same address check. A readable stop keeps its diacritics and internal spacing, and the saved order remains intact. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 
 In **Create Account**, an operating zone entered entirely as invisible characters prompts for a readable zone before account creation or verification mail. In **Shop → P2P → Private parcel**, a zone made only of invisible characters cannot create a request. The Android alert keeps the draft, and retrying an exact previously saved request can still recover its receipt. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
