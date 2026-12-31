@@ -1816,17 +1816,17 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const withdrawalAccount = eq(users.id, outsider.id);
   const readWithdrawalListing = () => client().product.getById.query({ id: correction.productId, zone });
   const publishedBeforeWithdrawal = await readWithdrawalListing();
+  const readWithdrawalRecord = () => db.select().from(products).where(eq(products.id, correction.productId));
+  const savedBeforeWithdrawal = await readWithdrawalRecord();
+  expect(publishedBeforeWithdrawal).toMatchObject({ id: correction.productId, status: "approved" });
   try {
-    for (const change of [
-      { isActive: false, dropiRole: "merchant", channel: "C1" },
-      { isActive: true, dropiRole: "customer", channel: "C1" },
-      { isActive: true, dropiRole: "merchant", channel: "C2" },
-    ] as const) {
+    for (const change of ineligiblePhotoMerchantStates) {
       await db.update(users).set(change).where(withdrawalAccount);
       await expect(withdrawalCaller.product.remove({ productId: correction.productId })).rejects.toMatchObject({
         code: "FORBIDDEN", message: "Withdrawing a product requires an active C1 merchant account.",
       });
-      await expect(readWithdrawalListing()).resolves.toEqual(publishedBeforeWithdrawal);
+      await expect(readWithdrawalListing()).resolves.toBeNull();
+      await expect(readWithdrawalRecord()).resolves.toEqual(savedBeforeWithdrawal);
       await expect(withdrawalAudits()).resolves.toEqual([]);
     }
   } finally {
@@ -1834,6 +1834,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
       isActive: currentMerchant.isActive, dropiRole: currentMerchant.dropiRole, channel: currentMerchant.channel,
     }).where(withdrawalAccount);
   }
+  await expect(readWithdrawalListing()).resolves.toEqual(publishedBeforeWithdrawal);
 
   const [suspendedListing] = await db.insert(products).values({
     storeId: currencyStore.id, name: "Synthetic suspended listing", zone, category: "Other",
