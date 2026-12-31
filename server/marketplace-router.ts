@@ -40,6 +40,7 @@ import {
   normalizeMarketplaceCategory,
   normalizeMarketplaceZone,
   sameMarketplaceZone,
+  type MarketplaceCategoryPolicy,
 } from "../shared/marketplace-policy";
 import { assertVerifiedMarketplaceReview } from "./marketplace-review-policy";
 import { updateStoreTrustScore } from "./trust-engine";
@@ -125,6 +126,25 @@ const commercialListingWhere = and(
   gt(products.weight, "0.00"),
   inArray(sql`cast(${publicProductCurrency} as binary)`, FIAT_CURRENCIES.map(({ code }) => code)),
 );
+
+function publicProductAvailability(zone: string, category?: MarketplaceCategoryPolicy) {
+  return and(
+    eq(products.status, "approved"),
+    eq(products.isActive, true),
+    eq(stores.status, "active"),
+    eq(stores.type, "internal"),
+    catalogueStoreHasActiveMerchant,
+    matchesMarketplaceZone(products.zone, zone),
+    matchesMarketplaceZone(stores.zone, zone),
+    category ? matchesMarketplaceCategories(products.category, [category]) : publicProductCategoryWhere,
+    or(isNull(products.stock), gt(products.stock, 0)),
+    commercialListingWhere,
+  );
+}
+
+function productReviewScope(product: { id: number; storeId: number }) {
+  return and(eq(productReviews.productId, product.id), eq(productReviews.storeId, product.storeId));
+}
 
 function productNameIncludes(search: string) {
   const pattern = `%${search.replace(/[!%_]/g, "!$&")}%`;
@@ -1078,7 +1098,7 @@ export const productRouter = router({
         if (!product) return null;
 
         const badges = await tx.select().from(deliveryBadges).where(eq(deliveryBadges.productId, product.id));
-        const reviews = await tx.select().from(productReviews).where(eq(productReviews.productId, product.id))
+        const reviews = await tx.select().from(productReviews).where(productReviewScope(product))
           .orderBy(...recentProductReviewOrder).limit(10);
         return { ...product, deliveryBadges: badges, reviews };
       }, { isolationLevel: "repeatable read", accessMode: "read only" });
@@ -1097,22 +1117,13 @@ export const productRouter = router({
           .innerJoin(stores, eq(products.storeId, stores.id))
           .where(and(
             eq(products.id, input.id),
-            eq(products.status, "approved"),
-            eq(products.isActive, true),
-            eq(stores.status, "active"),
-            eq(stores.type, "internal"),
-            catalogueStoreHasActiveMerchant,
-            matchesMarketplaceZone(products.zone, zone),
-            matchesMarketplaceZone(stores.zone, zone),
-            publicProductCategoryWhere,
-            or(isNull(products.stock), gt(products.stock, 0)),
-            commercialListingWhere,
+            publicProductAvailability(zone),
           )).limit(1);
         if (!product) return null;
 
         const badges = await tx.select().from(deliveryBadges).where(eq(deliveryBadges.productId, input.id))
           .orderBy(asc(deliveryBadges.calculatedAt), asc(deliveryBadges.id));
-        const reviews = await tx.select(publicProductReview).from(productReviews).where(eq(productReviews.productId, input.id))
+        const reviews = await tx.select(publicProductReview).from(productReviews).where(productReviewScope(product))
           .orderBy(...recentProductReviewOrder).limit(10);
         const catalogueModes = Array.isArray(product.deliveryModes) ? product.deliveryModes : [];
         const modesForRecordedParcel = calculateDeliveryModes(Number(product.weight), product.dimensions);
@@ -1152,18 +1163,7 @@ export const productRouter = router({
       if (category === null) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Category is not eligible for the controlled DROPi Marketplace." });
       }
-      const conditions: any[] = [
-        eq(products.status, "approved"),
-        eq(products.isActive, true),
-        eq(stores.status, "active"),
-        eq(stores.type, "internal"),
-        catalogueStoreHasActiveMerchant,
-        matchesMarketplaceZone(products.zone, zone),
-        matchesMarketplaceZone(stores.zone, zone),
-        category ? matchesMarketplaceCategories(products.category, [category]) : publicProductCategoryWhere,
-        or(isNull(products.stock), gt(products.stock, 0)),
-        commercialListingWhere,
-      ];
+      const conditions = [publicProductAvailability(zone, category)];
       if (input.storeId) conditions.push(eq(products.storeId, input.storeId));
       if (input.search) conditions.push(productNameIncludes(input.search));
       if (input.minPrice !== undefined) conditions.push(gte(products.price, input.minPrice.toFixed(2)));
@@ -1439,19 +1439,29 @@ export const reviewRouter = router({
       return { success: true, trustScore: trust.score, badge: trust.badge };
     }),
 
-  // Get reviews for a product
+  // Get public reviews only while the product is discoverable in the requested zone.
   getForProduct: publicProcedure
     .input(z.object({
       productId: z.number(),
+      zone: z.string().trim().min(1).max(100).optional(),
       limit: z.number().min(1).max(50).default(10),
       offset: z.number().min(0).default(0),
     }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      const requestedZone = input.zone ?? ctx.user?.zone?.trim();
+      if (!requestedZone) return { reviews: [], total: 0 };
+
       const db = await getDb();
       if (!db) return { reviews: [], total: 0 };
+      const zone = normalizeMarketplaceZone(requestedZone);
 
-      const where = eq(productReviews.productId, input.productId);
       return db.transaction(async (tx) => {
+        const [product] = await tx.select({ id: products.id, storeId: products.storeId }).from(products)
+          .innerJoin(stores, eq(products.storeId, stores.id))
+          .where(and(eq(products.id, input.productId), publicProductAvailability(zone))).limit(1);
+        if (!product) return { reviews: [], total: 0 };
+
+        const where = productReviewScope(product);
         const reviews = await tx.select(publicProductReview).from(productReviews).where(where)
           .orderBy(...recentProductReviewOrder)
           .limit(input.limit).offset(input.offset);

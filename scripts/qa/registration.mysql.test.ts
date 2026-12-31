@@ -1912,20 +1912,43 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const latestReviewForPublicListing = {
     ...reviewForPublicListing, overallRating: 4, comment: "Second synthetic catalogue review",
   };
-  const [firstListingReview, latestListingReview] = await db.insert(productReviews).values([
+  const [firstListingReview, latestListingReview, foreignStoreReview] = await db.insert(productReviews).values([
     { ...reviewForPublicListing, ...privateReviewLinks },
     { ...latestReviewForPublicListing, ...privateReviewLinks },
+    { ...reviewForPublicListing, ...privateReviewLinks, storeId: store.id, comment: "Synthetic mismatched storefront" },
   ]).$returningId();
   try {
     const first = { id: firstListingReview.id, ...reviewForPublicListing };
     const latest = { id: latestListingReview.id, ...latestReviewForPublicListing };
-    const listReviews = (offset: number) => client().review.getForProduct.query({
-      productId: listedProductId, limit: 1, offset,
+    const listReviews = (offset: number, requestedZone = zone) => client().review.getForProduct.query({
+      productId: listedProductId, zone: requestedZone, limit: 1, offset,
     });
     const detail = await client().product.getById.query({ id: listedProductId, zone });
     expect(detail?.reviews).toEqual([latest, first]);
     await expect(listReviews(0)).resolves.toEqual({ reviews: [latest], total: 2 });
     await expect(listReviews(1)).resolves.toEqual({ reviews: [first], total: 2 });
+    const emptyReviews = { reviews: [], total: 0 };
+    await expect(listReviews(0, newStoreZone)).resolves.toEqual(emptyReviews);
+    await expect(client().review.getForProduct.query({ productId: listedProductId })).resolves.toEqual(emptyReviews);
+    await expect(outsider.api.review.getForProduct.query({ productId: listedProductId, limit: 1 }))
+      .resolves.toEqual({ reviews: [latest], total: 2 });
+
+    const approvedProduct = eq(products.id, listedProductId);
+    try {
+      for (const change of [{ status: "pending_review", stock: 1 }, { status: "approved", stock: 0 }] as const) {
+        await db.update(products).set(change).where(approvedProduct);
+        await expect(listReviews(0)).resolves.toEqual(emptyReviews);
+      }
+    } finally {
+      await db.update(products).set({ status: "approved", stock: null }).where(approvedProduct);
+    }
+    await db.update(users).set({ isActive: false }).where(reviewOwnerScope);
+    try {
+      await expect(listReviews(0)).resolves.toEqual(emptyReviews);
+    } finally {
+      await db.update(users).set({ isActive: true }).where(reviewOwnerScope);
+    }
+    await expect(listReviews(0)).resolves.toEqual({ reviews: [latest], total: 2 });
     const owned = await readRelocationProduct(listedProductId);
     expect(owned?.reviews).toEqual([{ ...latest, ...privateReviewLinks }, { ...first, ...privateReviewLinks }]);
 
@@ -1951,7 +1974,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     await expect(listReviews(0)).resolves.toEqual({ reviews: [latest], total: 1 });
     await expect(listReviews(1)).resolves.toEqual({ reviews: [], total: 1 });
   } finally {
-    await db.delete(productReviews).where(inArray(productReviews.id, [firstListingReview.id, latestListingReview.id]));
+    await db.delete(productReviews).where(inArray(productReviews.id, [firstListingReview.id, latestListingReview.id, foreignStoreReview.id]));
   }
   const draftBeforeMove = await readRelocationProduct(legacy.productId);
   expect(draftBeforeMove).toMatchObject({ zone, status: "draft" });
