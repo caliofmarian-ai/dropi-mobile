@@ -4415,6 +4415,27 @@ it("keeps account profiles consistent in the directory and when switching sessio
   });
   expect(historyAfterInterruptedReply).toHaveLength(1);
   const [recordedParcel] = historyAfterInterruptedReply;
+  // Simulate a parcel persisted before visible address text was required.
+  const legacyPickupAddress = "\u200b\u2060";
+  const parcelRow = eq(p2pParcelRequests.id, recordedParcel.id);
+  await store.update(p2pParcelRequests).set({ pickupAddress: legacyPickupAddress }).where(parcelRow);
+  try {
+    const originalReceipt = {
+      requestId: recordedParcel.id, requestUid: recordedParcel.requestUid, status: "initiated",
+    };
+    const exactRetry = { ...parcelAttempt, pickupAddress: legacyPickupAddress };
+    await expect(direct.p2p.createPrivateParcelWithReference.mutate(exactRetry)).resolves.toEqual(originalReceipt);
+    await expect(readParcelReceipt()).resolves.toEqual(originalReceipt);
+    await expect(direct.p2p.createPrivateParcelWithReference.mutate({
+      ...exactRetry, packageDescription: "Different synthetic parcel",
+    })).rejects.toMatchObject({ data: { code: "CONFLICT" } });
+    await expect(store.select({ id: p2pParcelRequests.id, pickupAddress: p2pParcelRequests.pickupAddress })
+      .from(p2pParcelRequests).where(eq(p2pParcelRequests.ownerId, customer.id)))
+      .resolves.toEqual([{ id: recordedParcel.id, pickupAddress: legacyPickupAddress }]);
+    expect(await readParcelCreationAudit()).toHaveLength(1);
+  } finally {
+    await store.update(p2pParcelRequests).set({ pickupAddress: recordedParcel.pickupAddress }).where(parcelRow);
+  }
   const parcelHistoryInput = { viewerId: customer.id, includeLocations: true };
   await expect(staleCaller.p2p.myPrivateParcels(parcelHistoryInput)).resolves.toEqual(historyAfterInterruptedReply);
   const currentOwner = eq(users.id, customer.id);

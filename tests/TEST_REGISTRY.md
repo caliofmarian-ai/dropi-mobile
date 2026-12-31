@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Recover exact retries for older private parcels (#362)
+
+- Isolated HTTP/MySQL simulates a saved parcel from before visible address text was required. The exact retry and separate receipt lookup return the original reference and status. Reusing the reference with different details returns a conflict. The saved row and its single creation audit stay intact.
+- The existing private parcel validation regression covers both creation paths for new parcels. On the retained Android APK, verify the existing **Private parcel initiated** confirmation after an exact retry in an isolated legacy fixture. Record authenticated physical Android evidence separately.
+
 ## M1 — Reject visually empty private parcel fields (#362)
 
 - Unit coverage distinguishes invisible-only input from text containing real address characters and Unicode formatting. Isolated HTTP/MySQL sends an invisible value for each required text field through both submission endpoints. Each rejection returns the expected correction and leaves no parcel, receipt or creation audit.
