@@ -102,6 +102,10 @@ it.each([true, false])("registers and verifies a customer when first delivery su
       data: { code: "BAD_REQUEST" },
       message: "Marketplace zone exceeds 100 characters.",
     });
+    await expect(register.mutate({ ...details, zone: " \u00a0\u200b\u2060 " })).rejects.toMatchObject({
+      data: { code: "BAD_REQUEST" },
+      message: "Enter a readable operating zone.",
+    });
     expect(mail).not.toHaveBeenCalled();
     const database = (await getDb())!;
     expect(await database.select({ id: users.id }).from(users).where(eq(users.email, email))).toEqual([]);
@@ -4837,7 +4841,25 @@ it("keeps account profiles consistent in the directory and when switching sessio
         .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
     }
 
-    await store.update(users).set({ zone: null }).where(eq(users.id, customer.id));
+    const invisibleZone = "\u200b\u2060";
+    await store.update(users).set({ zone: invisibleZone }).where(currentOwner);
+    await expect(submitParcel()).resolves.toEqual(saved);
+    const invalidZone = { data: { code: "BAD_REQUEST" }, message: "Enter a readable operating zone for this private parcel." };
+    await expect(direct.p2p.createPrivateParcel.mutate({ ...parcel, zone: invisibleZone })).rejects.toMatchObject(invalidZone);
+    const unreadableDraft = { ...parcelAttempt, zone: invisibleZone, attemptId: randomUUID() };
+    await expect(direct.p2p.createPrivateParcelWithReference.mutate(unreadableDraft)).rejects.toMatchObject(invalidZone);
+    await expect(direct.p2p.myPrivateParcelReceipt.query({ viewerId: customer.id, attemptId: unreadableDraft.attemptId }))
+      .resolves.toBeNull();
+
+    await store.update(p2pParcelRequests).set({ zone: invisibleZone }).where(parcelRow);
+    try {
+      await expect(direct.p2p.createPrivateParcelWithReference.mutate({ ...parcelAttempt, zone: invisibleZone })).resolves.toEqual(saved);
+    } finally {
+      await store.update(p2pParcelRequests).set({ zone: recordedParcel.zone, updatedAt: recordedParcel.updatedAt }).where(parcelRow);
+    }
+
+    await store.update(users).set({ zone: null }).where(currentOwner);
+    await expect(direct.p2p.createPrivateParcelWithReference.mutate(unreadableDraft)).rejects.toMatchObject(invalidZone);
     await expect(direct.p2p.createPrivateParcelWithReference.mutate(differentZoneAttempt))
       .rejects.toMatchObject({ data: { code: "CONFLICT" } });
     await store.update(users).set({ zone: parcel.zone }).where(eq(users.id, customer.id));

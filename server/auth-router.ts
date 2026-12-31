@@ -302,6 +302,9 @@ export const dropiAuthRouter = router({
   register: publicProcedure.input(registerSchema).mutation(async ({ input, ctx }) => {
     let zone: string | undefined;
     if (input.zone?.trim()) {
+      if (!hasVisibleMarketplaceText(input.zone)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a readable operating zone." });
+      }
       try {
         zone = normalizeMarketplaceZone(input.zone);
       } catch (cause) {
