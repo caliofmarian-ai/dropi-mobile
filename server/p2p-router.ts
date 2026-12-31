@@ -958,7 +958,7 @@ export const p2pRouter = router({
           }
           throw new TRPCError({ code: "CONFLICT", message: "This offer is no longer pending review." });
         }
-        if (input.action === "reject" && !note) {
+        if (input.action === "reject" && !hasVisibleP2pText(note)) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a reason before rejecting this Community Offer." });
         }
         if (approvalTime) {
