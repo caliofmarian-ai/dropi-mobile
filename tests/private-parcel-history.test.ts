@@ -5,6 +5,7 @@ import { p2pParcelRequests, type InsertP2pParcelRequest } from "../drizzle/p2p-s
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrpcContext } from "../server/_core/context";
 import { p2pRouter } from "../server/p2p-router";
+import { visibleMarketplaceText } from "../server/marketplace-visible-text";
 
 const db = vi.hoisted(() => ({ getDb: vi.fn(), createAuditLog: vi.fn() }));
 vi.mock("../server/db", () => db);
@@ -65,7 +66,7 @@ describe("Private parcel history", () => {
       .toEqual(Array.from({ length: 3 }, () => ["`p2pParcelRequests`.`createdAt` desc", "`p2pParcelRequests`.`id` desc"]));
   });
 
-  it("only projects stored points for an opted-in personal session with a current non-agent account", async () => {
+  it("only projects points with readable addresses for an opted-in personal session with a current non-agent account", async () => {
     const select = vi.fn((_shape: { parcel: { pickupLocation: SQL; deliveryLocation: SQL } }) => ({
       from: () => ({ leftJoin: () => ({ where: () => ({ orderBy: async () => [{ parcel: null }] }) }) }),
     }));
@@ -80,9 +81,10 @@ describe("Private parcel history", () => {
     const [personal, ...restricted] = select.mock.calls.map(([{ parcel }]) =>
       [parcel.pickupLocation, parcel.deliveryLocation].map(point => project.sqlToQuery(point)),
     );
-    expect(personal).toEqual(["pickupLocation", "deliveryLocation"].map(column => expect.objectContaining({
-      sql: "JSON_EXTRACT(CASE WHEN `users`.`isAIAgent` = ? THEN `p2pParcelRequests`.`" + column + "` END, '$')",
-      params: [false],
+    expect(personal).toEqual(["pickup", "delivery"].map(endpoint => expect.objectContaining({
+      sql: "JSON_EXTRACT(CASE WHEN `users`.`isAIAgent` = ? AND REGEXP_LIKE(`p2pParcelRequests`.`" + endpoint
+        + "Address`, ?, 'c') THEN `p2pParcelRequests`.`" + endpoint + "Location` END, '$')",
+      params: [false, visibleMarketplaceText.source],
     })));
     expect(restricted).toEqual(Array.from({ length: 3 }, () => Array.from({ length: 2 }, () =>
       expect.objectContaining({ sql: "NULL", params: [] }),
