@@ -11,6 +11,7 @@ import {
 import { communityOfferApprovalBlock, getMarketplaceCategoryPolicy, normalizeMarketplaceZone, sameMarketplaceZone } from "../shared/marketplace-policy";
 import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
 import { buildAuditAttribution } from "./audit-policy";
+import { readAttachedCommunityOfferGalleries } from "./p2p-media";
 import type { getDb } from "./db";
 import { assertP2pActor, communityFoodTextProblem, hasValidCommunityOfferPrice } from "./p2p-policy";
 
@@ -178,6 +179,10 @@ export async function saveCommunityFoodAcknowledgement(db: Database, user: Buyer
     }
     if (disclosure.revision !== target.disclosureRevision) {
       throw new TRPCError({ code: "CONFLICT", message: "The seller's food declarations changed. Review the current information before continuing." });
+    }
+    const galleries = await readAttachedCommunityOfferGalleries(tx, [listing]);
+    if (!galleries.get(listing.id)?.length) {
+      throw new TRPCError({ code: "CONFLICT", message: "The offer's item photos are unavailable. Refresh the offer." });
     }
 
     const [saved] = await tx.select().from(p2pFoodAcknowledgements).where(receiptFilter(buyer.id, target)).limit(1);

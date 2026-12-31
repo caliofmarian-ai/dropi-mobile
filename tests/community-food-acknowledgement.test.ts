@@ -170,7 +170,12 @@ describe("community food acknowledgement routes", () => {
       if (reads === 2) return { from: () => ({ where: () => ({ orderBy: () => ({
         limit: () => ({ offset: async () => [listing] }),
       }) }) }) };
-      return { from: () => ({ where: async () => [{ count: 1 }] }) };
+      if (reads === 3) return { from: () => ({ where: async () => [{ count: 1 }] }) };
+      return { from: () => ({ where: async () => [{
+        mediaUid: listing.imageUrls[0].split("/").at(-1),
+        listingId: listing.id,
+        ownerId: listing.ownerId,
+      }] }) };
     };
     const transaction = vi.fn(async (read: (tx: { select: typeof select }) => Promise<unknown>) => read({ select }));
     dbMock.getDb.mockResolvedValue({ transaction });

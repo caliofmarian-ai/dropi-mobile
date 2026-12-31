@@ -45,6 +45,7 @@ import {
   COMMUNITY_OFFER_PHOTO_CONTENT_TYPE,
   decodeStoredCommunityOfferPhoto,
   p2pMediaPath,
+  readAttachedCommunityOfferGalleries,
   renderCommunityOfferPhoto,
 } from "./p2p-media";
 import { communityFoodDisclosure, readCommunityFoodAcknowledgement, saveCommunityFoodAcknowledgement } from "./community-food-acknowledgement";
@@ -677,7 +678,7 @@ export const p2pRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Community offers are unavailable." });
       const zone = normalizeMarketplaceZone(input.zone);
-      const { offers, total, asOf } = await db.transaction(async (tx) => {
+      const { offers, total, asOf, galleries } = await db.transaction(async (tx) => {
         // Use the moderation clock and keep one cutoff for the page, count and disclosure.
         const [clock] = await tx.select({ epochSeconds: sql<number>`UNIX_TIMESTAMP()`.mapWith(Number) }).from(sql`dual`);
         if (!clock || !Number.isSafeInteger(clock.epochSeconds)) {
@@ -717,11 +718,13 @@ export const p2pRouter = router({
           .orderBy(desc(p2pCommunityListings.createdAt), desc(p2pCommunityListings.id))
           .limit(input.limit).offset(input.offset);
         const [countRow] = await tx.select({ count: sql<number>`count(*)` }).from(p2pCommunityListings).where(where);
-        return { offers, total: Number(countRow?.count ?? 0), asOf };
+        const galleries = await readAttachedCommunityOfferGalleries(tx, offers);
+        return { offers, total: Number(countRow?.count ?? 0), asOf, galleries };
       }, { isolationLevel: "repeatable read", accessMode: "read only" });
       return {
         offers: offers.map((offer) => {
-          const foodDisclosureRevision = communityFoodDisclosure(offer, asOf)?.revision ?? null;
+          const gallery = galleries.get(offer.id) ?? [];
+          const foodDisclosureRevision = gallery.length ? communityFoodDisclosure(offer, asOf)?.revision ?? null : null;
           const { ownerId, status, attestedAt, attestationData, imageUrls, foodSafety, ...publicOffer } = offer;
           const declarations = foodSafety && offer.category && isFoodMarketplaceCategory(offer.category) ? {
             ingredients: readPublicFoodText("ingredients", foodSafety.ingredients),
@@ -729,7 +732,7 @@ export const p2pRouter = router({
             storageInstructions: readPublicFoodText("storageInstructions", foodSafety.storageInstructions),
             useByDate: readPublicFoodText("useByDate", foodSafety.useByDate),
           } : null;
-          return { ...publicOffer, imageUrls: publicCommunityOfferPhotoUris(imageUrls, ""), foodSafety: declarations, foodDisclosureRevision };
+          return { ...publicOffer, imageUrls: gallery, foodSafety: declarations, foodDisclosureRevision };
         }),
         total,
       };

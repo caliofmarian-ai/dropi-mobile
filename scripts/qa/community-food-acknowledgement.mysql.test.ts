@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { and, eq, sql } from "drizzle-orm";
 import { MySqlInsertBase, MySqlSelectBase, type AnyMySqlInsert } from "drizzle-orm/mysql-core";
 import { beforeAll, expect, it, vi } from "vitest";
-import { p2pCommunityListings, p2pFoodAcknowledgements } from "../../drizzle/p2p-schema";
+import { p2pCommunityListings, p2pFoodAcknowledgements, p2pListingMedia } from "../../drizzle/p2p-schema";
 import { auditLogs, users } from "../../drizzle/schema";
 import type { TrpcContext } from "../../server/_core/context";
 import { getDb } from "../../server/db";
@@ -38,6 +38,7 @@ async function fixture() {
   }));
   const [seller, buyer, otherBuyer] = identities;
   const foodSafety = { ingredients: "Rice, soy", allergens: "Soy", storageInstructions: "Keep chilled", useByDate: "31 December 2099" };
+  const mediaUid = randomUUID();
   const [insertedListing] = await db.insert(p2pCommunityListings).values({
     ownerId: seller.id,
     title: "Synthetic rice portions",
@@ -46,7 +47,7 @@ async function fixture() {
     zone,
     category: "Food & Groceries",
     itemCondition: "prepared",
-    imageUrls: [`/api/p2p-media/${randomUUID()}`],
+    imageUrls: [`/api/p2p-media/${mediaUid}`],
     foodSafety,
     attestationData: { rulesAccepted: true, truthfulListing: true, authorizedToOffer: true, notProhibitedRestricted: true, moderationAcknowledged: true },
     policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
@@ -54,6 +55,12 @@ async function fixture() {
     status: "approved",
     expiresAt: new Date(Date.now() + 3_600_000),
   }).$returningId();
+
+  const dataBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQmPYBAAJoAZ/uQxFeAAAAAElFTkSuQmCC";
+  await db.insert(p2pListingMedia).values({
+    mediaUid, listingId: insertedListing.id, ownerId: seller.id, contentType: "image/png",
+    byteLength: Buffer.from(dataBase64, "base64").length, dataBase64,
+  });
 
   function caller(user = buyer, delegatedBy: number | null = null) {
     const session = { userId: user.id, isPhantom: delegatedBy !== null, phantomAdminId: delegatedBy, expiresAt: new Date(Date.now() + 3_600_000) };
@@ -69,7 +76,7 @@ async function fixture() {
     disclosureRevision: offer.foodDisclosureRevision!,
     policyVersion: COMMUNITY_FOOD_ACKNOWLEDGEMENT_POLICY_VERSION,
   };
-  return { db, seller, buyer, otherBuyer, caller, api, offer, target, foodSafety };
+  return { db, seller, buyer, otherBuyer, caller, api, offer, target, foodSafety, mediaUid };
 }
 
 it("stores one receipt and one domain audit for concurrent identical acknowledgements", async () => {
@@ -246,18 +253,46 @@ it("rejects incomplete or expired declarations without a receipt", async () => {
   expect(await f.db.select().from(p2pFoodAcknowledgements).where(eq(p2pFoodAcknowledgements.listingId, f.target.listingId))).toHaveLength(0);
 });
 
-it("prevents a new acknowledgement without a public photo path and preserves the earlier receipt", async () => {
+it("requires a matching public photo attachment for a new acknowledgement and preserves the earlier receipt", async () => {
   const f = await fixture();
   const saved = await f.api.acknowledgeCommunityFood({ ...f.target, acknowledged: true });
   const listing = eq(p2pCommunityListings.id, f.target.listingId);
-  await f.db.update(p2pCommunityListings).set({ imageUrls: ["https://example.test/legacy-item.jpg"] }).where(listing);
 
-  await expect(f.api.publicCommunityOffers({ zone: f.target.zone, listingId: f.target.listingId }))
-    .resolves.toMatchObject({ offers: [{ id: f.target.listingId, imageUrls: [], foodDisclosureRevision: null }], total: 1 });
-  await expect(f.caller(f.otherBuyer).acknowledgeCommunityFood({
-    ...f.target, viewerId: f.otherBuyer.id, acknowledged: true,
-  })).rejects.toMatchObject({ code: "CONFLICT" });
-  await expect(f.api.myCommunityFoodAcknowledgement(f.target)).resolves.toEqual(saved);
+  const detail = () => f.api.publicCommunityOffers({ zone: f.target.zone, listingId: f.target.listingId });
+  const image = f.offer.imageUrls[0];
+  const missingImage = `/api/p2p-media/${randomUUID()}`;
+  await f.db.update(p2pCommunityListings).set({ imageUrls: [missingImage, image] }).where(listing);
+  await expect(detail()).resolves.toMatchObject({
+    offers: [{ imageUrls: [image], foodDisclosureRevision: f.target.disclosureRevision }], total: 1,
+  });
+
+  async function expectUnavailableGallery() {
+    await expect(detail()).resolves.toMatchObject({
+      offers: [{ id: f.target.listingId, imageUrls: [], foodDisclosureRevision: null, foodSafety: f.foodSafety }], total: 1,
+    });
+    await expect(f.caller(f.otherBuyer).acknowledgeCommunityFood({
+      ...f.target, viewerId: f.otherBuyer.id, acknowledged: true,
+    })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(f.api.myCommunityFoodAcknowledgement(f.target)).resolves.toEqual(saved);
+  }
+
+  for (const path of ["https://example.test/legacy-item.jpg", missingImage]) {
+    await f.db.update(p2pCommunityListings).set({ imageUrls: [path] }).where(listing);
+    await expectUnavailableGallery();
+  }
+
+  await f.db.update(p2pCommunityListings).set({ imageUrls: [image] }).where(listing);
+  const photo = eq(p2pListingMedia.mediaUid, f.mediaUid);
+  await f.db.update(p2pListingMedia).set({ ownerId: f.otherBuyer.id }).where(photo);
+  await expectUnavailableGallery();
+  const [unrelated] = await f.db.insert(p2pCommunityListings).values({
+    ownerId: f.seller.id, zone: f.target.zone, title: "Unrelated closed photo fixture", offerType: "donation",
+    status: "closed", expiresAt: new Date(Date.now() + 3_600_000),
+  }).$returningId();
+  await f.db.update(p2pListingMedia).set({ ownerId: f.seller.id, listingId: unrelated.id }).where(photo);
+  await expectUnavailableGallery();
+  await f.db.update(p2pListingMedia).set({ listingId: f.target.listingId, byteLength: 0 }).where(photo);
+  await expectUnavailableGallery();
 
   const receipts = await f.db.select({ buyerId: p2pFoodAcknowledgements.buyerId })
     .from(p2pFoodAcknowledgements).where(eq(p2pFoodAcknowledgements.listingId, f.target.listingId));

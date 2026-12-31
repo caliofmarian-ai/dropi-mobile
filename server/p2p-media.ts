@@ -1,5 +1,5 @@
 import type { Express, Request, Response } from "express";
-import { eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { renderMarketplacePhoto as renderCommunityOfferPhoto } from "./marketplace-photo";
 import { p2pCommunityListings, p2pListingMedia } from "../drizzle/p2p-schema";
 import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
@@ -12,6 +12,35 @@ import { evaluateRbacAccess } from "./rbac-policy";
 
 export function p2pMediaPath(mediaUid: string): string {
   return `/api/p2p-media/${mediaUid}`;
+}
+
+type OfferGallery = { id: number; ownerId: number; imageUrls: unknown };
+type GalleryDatabase = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">;
+
+export async function readAttachedCommunityOfferGalleries(database: GalleryDatabase, listings: readonly OfferGallery[]) {
+  const galleries = listings.map(({ id, ownerId, imageUrls }) => ({
+    id, ownerId, paths: publicCommunityOfferPhotoUris(imageUrls, ""),
+  }));
+  const prefix = p2pMediaPath("").length;
+  const mediaUids = [...new Set(galleries.flatMap(({ paths }) =>
+    paths.map((path) => path.slice(prefix).toLowerCase())))];
+  if (mediaUids.length === 0) return new Map<number, string[]>();
+
+  // Read only attachment metadata for the bounded paths on this page.
+  const attachments = await database.select({
+    mediaUid: p2pListingMedia.mediaUid,
+    listingId: p2pListingMedia.listingId,
+    ownerId: p2pListingMedia.ownerId,
+  }).from(p2pListingMedia).where(and(
+    inArray(p2pListingMedia.mediaUid, mediaUids),
+    gt(p2pListingMedia.byteLength, 0),
+    lte(p2pListingMedia.byteLength, MARKETPLACE_MAX_IMAGE_BYTES),
+  ));
+  const byPath = new Map(attachments.map((row) => [p2pMediaPath(row.mediaUid).toLowerCase(), row]));
+  return new Map(galleries.map(({ id, ownerId, paths }) => [id, paths.filter((path) => {
+    const attachment = byPath.get(path.toLowerCase());
+    return attachment?.listingId === id && attachment.ownerId === ownerId;
+  })]));
 }
 
 async function authenticateOptional(req: Request) {
