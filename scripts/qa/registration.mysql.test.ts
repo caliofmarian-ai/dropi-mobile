@@ -3745,22 +3745,50 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const publicEligibleModes = async () => (await readConcurrentDetail())?.deliveryBadges
     .filter((badge) => badge.isEligible).map((badge) => badge.mode).sort();
 
-  await expect(publicEligibleModes()).resolves.toEqual([...eligibleParcelModes].sort());
+  const browseParcel = (deliveryMode?: "drone" | "terrestrial" | "multimodal") => client().product.listActive.query({
+    zone: checkoutZone, storeId: checkoutStoreId, search: "Synthetic tied item", deliveryMode, limit: 1,
+  });
+  const expectedParcelPage = (deliveryModes: string[]) => ({
+    products: [expect.objectContaining({ id: tiedProductId, deliveryModes })], total: 1,
+  });
+  const emptyParcelPage = { products: [], total: 0 };
+
+  await Promise.all([
+    expect(publicEligibleModes()).resolves.toEqual([...eligibleParcelModes].sort()),
+    expect(browseParcel("drone")).resolves.toEqual(expectedParcelPage(eligibleParcelModes)),
+    expect(browseParcel("multimodal")).resolves.toEqual(expectedParcelPage(eligibleParcelModes)),
+  ]);
   try {
     for (const invalidParcel of [
       { ...boundaryParcel, weight: "2000.01" },
       { ...boundaryParcel, dimensions: { ...boundaryParcel.dimensions, h: 30.01 } },
+      { ...boundaryParcel, dimensions: { ...boundaryParcel.dimensions, l: 0 } },
+      { ...boundaryParcel, dimensions: { ...boundaryParcel.dimensions, w: "30" } },
       { ...boundaryParcel, dimensions: null },
     ]) {
       await store.update(products).set(invalidParcel).where(parcelProduct);
-      await expect(publicEligibleModes()).resolves.toEqual(["terrestrial"]);
+      await Promise.all([
+        expect(publicEligibleModes()).resolves.toEqual(["terrestrial"]),
+        expect(browseParcel()).resolves.toEqual(expectedParcelPage(["terrestrial"])),
+        expect(browseParcel("terrestrial")).resolves.toEqual(expectedParcelPage(["terrestrial"])),
+        expect(browseParcel("drone")).resolves.toEqual(emptyParcelPage),
+        expect(browseParcel("multimodal")).resolves.toEqual(emptyParcelPage),
+      ]);
     }
+    await store.update(products).set({ ...boundaryParcel, deliveryModes: [["drone"], "terrestrial"] }).where(parcelProduct);
+    await Promise.all([
+      expect(browseParcel()).resolves.toEqual(expectedParcelPage(["terrestrial"])),
+      expect(browseParcel("drone")).resolves.toEqual(emptyParcelPage),
+    ]);
     await expect(store.select().from(deliveryBadges).where(badgeRows).orderBy(deliveryBadges.id))
       .resolves.toEqual(savedBadgeRows);
   } finally {
-    await store.update(products).set(boundaryParcel).where(parcelProduct);
+    await store.update(products).set({ ...boundaryParcel, deliveryModes: eligibleParcelModes }).where(parcelProduct);
   }
-  await expect(publicEligibleModes()).resolves.toEqual([...eligibleParcelModes].sort());
+  await Promise.all([
+    expect(publicEligibleModes()).resolves.toEqual([...eligibleParcelModes].sort()),
+    expect(browseParcel("drone")).resolves.toEqual(expectedParcelPage(eligibleParcelModes)),
+  ]);
   await store.delete(deliveryBadges).where(badgeRows);
   await store.update(products).set({ weight: "300.00", dimensions: null, deliveryModes: null }).where(parcelProduct);
 

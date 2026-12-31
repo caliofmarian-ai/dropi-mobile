@@ -140,9 +140,10 @@ it("distinguishes a failed product catalogue read from a confirmed empty result"
 it.each([
   { scope: { category: "Electronics" }, filter: "cast(lower(convert(replace(regexp_replace(`products`.`category`", value: "electronics" },
   { scope: { storeId: 37 }, filter: "`products`.`storeId` = ?", value: 37 },
+  { scope: { deliveryMode: "drone" as const }, filter: "JSON_SCHEMA_VALID(", value: '["drone"]' },
 ])("preserves scope $scope and total beyond the first product page", async ({ scope, filter, value }) => {
   const zone = "Synthetic catalogue zone";
-  const lastProduct = { id: 501, category: " ELECTRONICS\t" };
+  const lastProduct = { id: 501, category: " ELECTRONICS\t", deliveryModes: null };
   const page = {
     from: () => page,
     innerJoin: () => page,

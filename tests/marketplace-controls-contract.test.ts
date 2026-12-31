@@ -49,7 +49,8 @@ test("public product discovery suppresses unstocked and uncontrolled listings", 
   assert.match(marketplaceRouter, /publicProductCategoryWhere = matchesMarketplaceCategories\(products\.category\)/);
   assert.match(marketplaceRouter, /category \? matchesMarketplaceCategories\(products\.category, \[category\]\) : publicProductCategoryWhere/);
   assert.match(marketplaceRouter, /or\(isNull\(products\.stock\), gt\(products\.stock, 0\)\)/);
-  assert.match(marketplaceRouter, /JSON_CONTAINS/);
+  assert.match(marketplaceRouter, /JSON_OVERLAPS/);
+  assert.match(marketplaceRouter, /JSON_SCHEMA_VALID/);
   assert.match(marketplaceRouter, /gte\(products\.price/);
   assert.match(marketplaceRouter, /lte\(products\.price/);
 });
