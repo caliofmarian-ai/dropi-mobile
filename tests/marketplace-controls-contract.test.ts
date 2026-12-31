@@ -33,9 +33,16 @@ test("unknown category becomes a critical moderation rejection", () => {
 test("public store and product discovery are explicitly zone scoped", () => {
   assert.match(marketplaceRouter, /getById: publicProcedure[\s\S]*zone: z\.string\(\)\.min\(1\)\.max\(100\)/);
   assert.match(marketplaceRouter, /listActive: publicProcedure[\s\S]*zone: z\.string\(\)\.min\(1\)\.max\(100\)/);
-  assert.match(marketplaceRouter, /eq\(stores\.status, "active"\)/);
-  assert.equal(marketplaceRouter.match(/matchesMarketplaceZone\(products\.zone, zone\)/g)?.length, 2);
-  assert.equal(marketplaceRouter.match(/matchesMarketplaceZone\(stores\.zone, zone\)/g)?.length, 4);
+  const storefrontFilter = marketplaceRouter.match(/function publicStoreAvailability\(zone: string\) \{[\s\S]*?\n\}/)?.[0] ?? "";
+  assert.match(storefrontFilter, /eq\(stores\.status, "active"\)/);
+  assert.match(storefrontFilter, /matchesMarketplaceZone\(stores\.zone, zone\)/);
+  const storefrontReads = marketplaceRouter.slice(marketplaceRouter.indexOf("export const storeRouter"), marketplaceRouter.indexOf("  adminSummary:"));
+  assert.match(storefrontReads, /getById: publicProcedure[\s\S]*?where\(and\(\s*eq\(stores\.id, input\.id\),\s*publicStoreAvailability\(zone\)/);
+  assert.match(storefrontReads, /listActive: publicProcedure[\s\S]*?const where = and\(\s*publicStoreAvailability\(zone\)/);
+
+  const productReads = marketplaceRouter.slice(marketplaceRouter.indexOf("export const productRouter"));
+  assert.equal(productReads.match(/matchesMarketplaceZone\(products\.zone, zone\)/g)?.length, 2);
+  assert.equal(productReads.match(/matchesMarketplaceZone\(stores\.zone, zone\)/g)?.length, 2);
 });
 
 test("public product discovery suppresses unstocked and uncontrolled listings", () => {

@@ -207,6 +207,36 @@ it("distinguishes a failed storefront read from an absent store", async () => {
   await expect(stores.getById(input)).resolves.toBeNull();
 });
 
+it("uses the same storefront filter for the page and total", async () => {
+  const page = {
+    from: () => page,
+    where: vi.fn((_condition: SQL) => page),
+    orderBy: vi.fn((..._conditions: SQL[]) => page),
+    limit: () => page,
+    offset: async () => [{ id: 8 }],
+  };
+  const total = {
+    from: () => total,
+    where: vi.fn(async (_condition: SQL) => [{ count: 2 }]),
+  };
+  const select = vi.fn().mockReturnValueOnce(page).mockReturnValueOnce(total);
+  const transaction = vi.fn(async (read: (tx: { select: typeof select }) => unknown) => read({ select }));
+  getDb.mockResolvedValueOnce({ transaction });
+
+  await expect(stores.listActive({ zone: "Synthetic catalogue zone", limit: 1, offset: 1 }))
+    .resolves.toEqual({ stores: [{ id: 8 }], total: 2 });
+  expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
+    isolationLevel: "repeatable read", accessMode: "read only",
+  });
+  const dialect = new MySqlDialect();
+  const storefrontFilter = dialect.sqlToQuery(page.where.mock.calls[0][0]);
+  expect(dialect.sqlToQuery(total.where.mock.calls[0][0])).toEqual(storefrontFilter);
+  expect(storefrontFilter.sql).toContain("`stores`.`type` = ? or exists (select 1 from `users` where");
+  expect(storefrontFilter.params).toEqual(expect.arrayContaining(["active", "external", "merchant", "C1", true]));
+  expect(page.orderBy.mock.calls[0].map(condition => dialect.sqlToQuery(condition).sql))
+    .toEqual(["`stores`.`trustScore` desc", "`stores`.`id` desc"]);
+});
+
 it("distinguishes a failed merchant store read from a confirmed first-store state", async () => {
   const merchant = storeRouter.createCaller({
     ...context,
