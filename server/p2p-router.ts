@@ -28,7 +28,7 @@ import type { TrpcContext } from "./_core/context";
 import { buildAuditAttribution } from "./audit-policy";
 import { getDb } from "./db";
 import { matchesMarketplaceZone } from "./marketplace-zone-sql";
-import { hasVisibleMarketplaceText } from "./marketplace-visible-text";
+import { hasVisibleMarketplaceText, visibleMarketplaceText } from "./marketplace-visible-text";
 import {
   assertP2pActiveListingLimit,
   assertP2pActor,
@@ -786,13 +786,17 @@ export const p2pRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Private parcels unavailable" });
       const includeLocations = input?.includeLocations && hasPersonalParcelSession(ctx);
-      const projectPoint = (column: typeof p2pParcelRequests.pickupLocation | typeof p2pParcelRequests.deliveryLocation) =>
-        includeLocations ? sql`JSON_EXTRACT(CASE WHEN ${eq(users.isAIAgent, false)} THEN ${column} END, '$')` : sql`NULL`;
+      const projectPoint = (
+        point: typeof p2pParcelRequests.pickupLocation | typeof p2pParcelRequests.deliveryLocation,
+        address: typeof p2pParcelRequests.pickupAddress | typeof p2pParcelRequests.deliveryAddress,
+      ) => includeLocations
+        ? sql`JSON_EXTRACT(CASE WHEN ${eq(users.isAIAgent, false)} AND REGEXP_LIKE(${address}, ${visibleMarketplaceText.source}, 'c') THEN ${point} END, '$')`
+        : sql`NULL`;
       const rows = await db.select({
         parcel: {
           ...getTableColumns(p2pParcelRequests),
-          pickupLocation: projectPoint(p2pParcelRequests.pickupLocation),
-          deliveryLocation: projectPoint(p2pParcelRequests.deliveryLocation),
+          pickupLocation: projectPoint(p2pParcelRequests.pickupLocation, p2pParcelRequests.pickupAddress),
+          deliveryLocation: projectPoint(p2pParcelRequests.deliveryLocation, p2pParcelRequests.deliveryAddress),
         },
       }).from(users)
         .leftJoin(p2pParcelRequests, eq(p2pParcelRequests.ownerId, users.id))
