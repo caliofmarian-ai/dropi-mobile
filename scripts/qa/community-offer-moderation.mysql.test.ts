@@ -182,6 +182,23 @@ it("requires the offer photos and records each moderation decision together with
     await db.update(p2pCommunityListings).set({ zone }).where(candidateFilter);
   }
 
+  await db.update(p2pCommunityListings)
+    .set({ attestedAt: sql`CURRENT_TIMESTAMP + INTERVAL 10 MINUTE` }).where(candidateFilter);
+  try {
+    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "The seller attestation time is invalid. Ask the seller to submit the offer again.",
+    });
+    expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
+      expect.objectContaining({ id: candidate.id, status: "pending_review", moderatedAt: null }),
+    );
+    await expect(confirmation()).resolves.toBeNull();
+    await expect(caller.publicCommunityOffers({ zone, listingId: candidate.id })).resolves.toEqual({ offers: [], total: 0 });
+    await expect(readDecisionAudits()).resolves.toEqual([]);
+  } finally {
+    await db.update(p2pCommunityListings).set({ attestedAt: listing.attestedAt }).where(candidateFilter);
+  }
+
   const unknownVersion = "unknown-policy-version";
   await db.update(p2pCommunityListings).set({ policyVersion: unknownVersion }).where(candidateFilter);
   try {

@@ -131,6 +131,27 @@ it("limits public food details to the declared fields and preserves partial lega
   expect(stored.foodSafety).toEqual(partial);
 });
 
+it("blocks a new food acknowledgement when the seller attestation is in the future", async () => {
+  const f = await fixture();
+  const saved = await f.api.acknowledgeCommunityFood({ ...f.target, acknowledged: true });
+  const listing = eq(p2pCommunityListings.id, f.target.listingId);
+  await f.db.update(p2pCommunityListings).set({ attestedAt: sql`CURRENT_TIMESTAMP + INTERVAL 10 MINUTE` }).where(listing);
+
+  await expect(f.api.publicCommunityOffers({ zone: f.target.zone, listingId: f.target.listingId })).resolves.toMatchObject({
+    offers: [{ id: f.target.listingId, foodDisclosureRevision: null, foodSafety: f.foodSafety }], total: 1,
+  });
+  const otherTarget = { ...f.target, viewerId: f.otherBuyer.id };
+  await expect(f.caller(f.otherBuyer).acknowledgeCommunityFood({ ...otherTarget, acknowledged: true })).rejects.toMatchObject({
+    code: "CONFLICT",
+    message: "This offer is unavailable or its food declarations are incomplete. Refresh the offer.",
+  });
+  await expect(f.api.myCommunityFoodAcknowledgement(f.target)).resolves.toEqual(saved);
+  await expect(f.caller(f.otherBuyer).myCommunityFoodAcknowledgement(otherTarget)).resolves.toBeNull();
+  const rows = await f.db.select({ id: p2pFoodAcknowledgements.id }).from(p2pFoodAcknowledgements)
+    .where(eq(p2pFoodAcknowledgements.listingId, f.target.listingId));
+  expect(rows).toEqual([{ id: saved.id }]);
+});
+
 it("keeps receipts private and recovers a saved response after withdrawal without accepting a new buyer", async () => {
   const f = await fixture();
   const recover = () => f.api.myCommunityFoodAcknowledgement(f.target);
