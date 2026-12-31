@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Verify the saved Community Offer gallery attachments (#364)
+
+- The discovery test verifies the listing and seller association on each returned, bounded gallery path. Isolated MySQL covers an orphaned path, wrong seller, wrong listing and an invalid stored size. A valid attachment stays visible in a mixed gallery and supports the existing acknowledgement flow.
+- When no matching attachment remains, public declarations are readable, a new acknowledgement is refused and an existing receipt remains recoverable. On the retained Android APK, compare **View offer details** for isolated offers with a mixed gallery and with no matching photos. Record physical Android evidence separately.
+
 ## M1 — Require visible text in Community Offer rejection reasons (#364)
 
 - Isolated MySQL verifies rejection attempts with omitted, whitespace-only and invisible-only reasons. They leave the offer pending with no decision, receipt or audit. A visible multilingual reason is saved with the existing trimming and exact-retry behavior. An identical retry of a legacy decision with an invisible reason still confirms the original decision without another audit.

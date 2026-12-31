@@ -52,7 +52,7 @@ describe("Public Community Offer discovery availability", () => {
     await expect(api.publicCommunityOffers({ zone: "QA zone" })).resolves.toEqual({ offers: [], total: 0 });
   });
 
-  it("returns only canonical, unique and bounded photo paths in public offer metadata", async () => {
+  it("returns only bounded first-party paths with matching listing and owner attachments", async () => {
     const valid = [1, 2, 3, 4].map((id) => `/api/p2p-media/00000000-0000-0000-0000-00000000000${id}`);
     const localPathWithQuery = `${valid[1]}?legacy=private`;
     const imageUrls = ["https://example.test/legacy-photo", valid[0], valid[0].toUpperCase(), localPathWithQuery, ...valid.slice(1)];
@@ -61,16 +61,21 @@ describe("Public Community Offer discovery availability", () => {
       where: () => offersQuery,
       orderBy: () => offersQuery,
       limit: () => offersQuery,
-      offset: async () => [{ id: 37, category: "Other", imageUrls }],
+      offset: async () => [{ id: 37, ownerId: 7, category: "Other", imageUrls }],
     };
     const countQuery = { from: () => countQuery, where: async () => [{ count: 1 }] };
+    const attachmentQuery = { from: () => attachmentQuery, where: vi.fn(async (_condition: SQL) => [
+      { mediaUid: valid[0].split("/").at(-1), listingId: 38, ownerId: 7 },
+      { mediaUid: valid[1].split("/").at(-1), listingId: 37, ownerId: 8 },
+      { mediaUid: valid[2].split("/").at(-1), listingId: 37, ownerId: 7 },
+    ]) };
     const select = vi.fn()
       .mockReturnValueOnce({ from: async () => [{ epochSeconds: 1797897600 }] })
-      .mockReturnValueOnce(offersQuery).mockReturnValueOnce(countQuery);
+      .mockReturnValueOnce(offersQuery).mockReturnValueOnce(countQuery).mockReturnValueOnce(attachmentQuery);
     db.getDb.mockResolvedValueOnce({ transaction: async (run: (tx: { select: typeof select }) => unknown) => run({ select }) });
 
     await expect(api.publicCommunityOffers({ zone: "QA zone", listingId: 37 })).resolves.toEqual({
-      offers: [{ id: 37, category: "Other", imageUrls: valid.slice(0, 3), foodSafety: null, foodDisclosureRevision: null }],
+      offers: [{ id: 37, category: "Other", imageUrls: [valid[2]], foodSafety: null, foodDisclosureRevision: null }],
       total: 1,
     });
   });

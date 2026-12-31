@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { and, eq, inArray } from "drizzle-orm";
 import { expect, it } from "vitest";
-import { p2pCommunityListings, p2pFoodAcknowledgements } from "../../drizzle/p2p-schema";
+import { p2pCommunityListings, p2pFoodAcknowledgements, p2pListingMedia } from "../../drizzle/p2p-schema";
 import { auditLogs, sessions, type Session } from "../../drizzle/schema";
 import type { TrpcContext } from "../../server/_core/context";
 import { communityFoodDisclosure } from "../../server/community-food-acknowledgement";
@@ -51,6 +51,7 @@ it("exports only the buyer's receipts and erases buyer or seller snapshots witho
   }
 
   async function createListing(ownerId: number, title: string) {
+    const mediaUid = randomUUID();
     const [listing] = await db.insert(p2pCommunityListings).values({
       ownerId,
       title,
@@ -58,7 +59,7 @@ it("exports only the buyer's receipts and erases buyer or seller snapshots witho
       zone,
       category: "Food & Groceries",
       itemCondition: "new",
-      imageUrls: [`/api/p2p-media/${randomUUID()}`],
+      imageUrls: [`/api/p2p-media/${mediaUid}`],
       foodSafety: { ingredients: "Rice", allergens: "None declared", storageInstructions: "Keep dry" },
       policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
       attestedAt: now,
@@ -72,6 +73,11 @@ it("exports only the buyer's receipts and erases buyer or seller snapshots witho
       status: "approved",
       expiresAt,
     }).$returningId();
+    const dataBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQmPYBAAJoAZ/uQxFeAAAAAElFTkSuQmCC";
+    await db.insert(p2pListingMedia).values({
+      mediaUid, listingId: listing.id, ownerId, contentType: "image/png",
+      byteLength: Buffer.from(dataBase64, "base64").length, dataBase64,
+    });
     const [persisted] = await db.select().from(p2pCommunityListings).where(eq(p2pCommunityListings.id, listing.id));
     const disclosure = communityFoodDisclosure(persisted);
     expect(disclosure).not.toBeNull();
