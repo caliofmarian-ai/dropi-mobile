@@ -445,7 +445,6 @@ async function createPrivateParcel(ctx: TrpcContext, input: z.infer<typeof priva
   }
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-  assertPrivateParcel(input);
   const zone = normalizeMarketplaceZone(input.zone);
   const requestUid = attemptId
     ? privateParcelRequestUid(actor.id, attemptId)
@@ -487,6 +486,8 @@ async function createPrivateParcel(ctx: TrpcContext, input: z.infer<typeof priva
     if (!inOperatingZone) {
       throw new TRPCError({ code: "FORBIDDEN", message: "Private parcels require an active Marketplace customer account in its operating zone." });
     }
+    // Validate new writes without invalidating the receipt for an exact retry of an older parcel.
+    assertPrivateParcel(input);
     const [inserted] = await tx.insert(p2pParcelRequests).values({
       requestUid,
       ownerId: actor.id,
