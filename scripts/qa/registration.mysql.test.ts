@@ -3652,6 +3652,7 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const [{ id: tiedProductId }] = await store.insert(products).values({
     storeId: checkoutStoreId, name: "Synthetic tied item", price: "15.00", weight: "300.00",
     category: "Other", zone: checkoutZone, status: "approved", isActive: true, stock: 1, orderCount: 4,
+    dimensions: { l: 30, w: 30, h: 30 },
     deliveryModes: ["drone", "terrestrial"],
   }).$returningId();
   const browse = (offset: number, storeId?: number) => client().product.listActive.query({
@@ -3733,8 +3734,35 @@ it("keeps account profiles consistent in the directory and when switching sessio
     expect.objectContaining({ mode: "terrestrial", isEligible: true }),
   ]));
   expect(await store.select().from(deliveryBadges).where(detailBadge)).toHaveLength(3);
-  await store.delete(deliveryBadges).where(eq(deliveryBadges.productId, tiedProductId));
-  await store.update(products).set({ deliveryModes: null }).where(eq(products.id, tiedProductId));
+
+  const boundaryParcel = { weight: "2000.00", dimensions: { l: 30, w: 30, h: 30 } };
+  const eligibleParcelModes = ["drone", "terrestrial", "multimodal"];
+  const badgeRows = eq(deliveryBadges.productId, tiedProductId);
+  const parcelProduct = eq(products.id, tiedProductId);
+  await store.update(products).set({ ...boundaryParcel, deliveryModes: eligibleParcelModes }).where(parcelProduct);
+  await store.insert(deliveryBadges).values({ productId: tiedProductId, mode: "multimodal", isEligible: true });
+  const savedBadgeRows = await store.select().from(deliveryBadges).where(badgeRows).orderBy(deliveryBadges.id);
+  const publicEligibleModes = async () => (await readConcurrentDetail())?.deliveryBadges
+    .filter((badge) => badge.isEligible).map((badge) => badge.mode).sort();
+
+  await expect(publicEligibleModes()).resolves.toEqual([...eligibleParcelModes].sort());
+  try {
+    for (const invalidParcel of [
+      { ...boundaryParcel, weight: "2000.01" },
+      { ...boundaryParcel, dimensions: { ...boundaryParcel.dimensions, h: 30.01 } },
+      { ...boundaryParcel, dimensions: null },
+    ]) {
+      await store.update(products).set(invalidParcel).where(parcelProduct);
+      await expect(publicEligibleModes()).resolves.toEqual(["terrestrial"]);
+    }
+    await expect(store.select().from(deliveryBadges).where(badgeRows).orderBy(deliveryBadges.id))
+      .resolves.toEqual(savedBadgeRows);
+  } finally {
+    await store.update(products).set(boundaryParcel).where(parcelProduct);
+  }
+  await expect(publicEligibleModes()).resolves.toEqual([...eligibleParcelModes].sort());
+  await store.delete(deliveryBadges).where(badgeRows);
+  await store.update(products).set({ weight: "300.00", dimensions: null, deliveryModes: null }).where(parcelProduct);
 
   let changedStock = false;
   const sellOutBeforeCount = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
