@@ -12,6 +12,7 @@ import {
 import { createInAppNotification } from "./create-notification";
 import { buildAuditAttribution, type AuditSessionLike } from "./audit-policy";
 import { getDb } from "./db";
+import { hasVisibleMarketplaceText } from "./marketplace-visible-text";
 import {
   assertOrderTransitionAuthorized,
   resolveOrderActorKind,
@@ -183,6 +184,11 @@ export async function createMarketplaceOrder(input: {
             audit?.fingerprint === fingerprintForZone(savedZone));
         return { orderId: previousOrder.id, recovery: { cartMatches } };
       }
+    }
+
+    // Current validation applies to new orders. An existing attempt can still recover its receipt.
+    if (!hasVisibleMarketplaceText(deliveryAddress)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Enter the delivery address before placing the order." });
     }
 
     const storeRows = await tx

@@ -3640,8 +3640,9 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(browse(0)).resolves.toMatchObject({ products: [{ id: checkoutProductId }], total: 1 });
   await expect(browse(1)).resolves.toEqual({ products: [], total: 1 });
 
+  const readableDestination = "Strada Școlii\u200b, nr. 5";
   const checkout = () => direct.operations.placeOrder.mutate({
-    storeId: checkoutStoreId, zone: checkoutZone, deliveryAddress: "Synthetic checkout destination",
+    storeId: checkoutStoreId, zone: checkoutZone, deliveryAddress: readableDestination,
     items: [{ productId: checkoutProductId, quantity: 1 }, { productId: checkoutProductId, quantity: 1 }],
   });
   const readCheckoutStock = () => store.select({ stock: products.stock, orderCount: products.orderCount })
@@ -3678,6 +3679,24 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(readCheckoutNotices()).resolves.toEqual([]);
   await expect(readCheckoutAudits()).resolves.toEqual([]);
   await store.delete(products).where(eq(products.id, tiedProductId));
+
+  const invisibleAddressAttempt = { id: randomUUID(), viewerId: customer.id };
+  const invisibleAddressCart = {
+    ...mixedCurrencyCart, deliveryAddress: "\u200b\u2060\u200d",
+    items: [{ productId: checkoutProductId, quantity: 1, acceptedPrice: { minor: 1750, currency: "RON" } }],
+  };
+  const addressCorrection = {
+    data: { code: "BAD_REQUEST" }, message: "Enter the delivery address before placing the order.",
+  };
+  await expect(direct.operations.placeOrder.mutate(invisibleAddressCart)).rejects.toMatchObject(addressCorrection);
+  await expect(direct.operations.placeOrderWithRecovery.mutate({
+    ...invisibleAddressCart, checkoutAttempt: invisibleAddressAttempt,
+  })).rejects.toMatchObject(addressCorrection);
+  await expect(direct.operations.myMarketplaceCheckoutReceipt.query(invisibleAddressAttempt)).resolves.toBeNull();
+  await expect(readCheckoutStock()).resolves.toEqual([{ stock: 2, orderCount: 4 }]);
+  await expect(customerOrders(true)).resolves.toEqual([]);
+  await expect(readCheckoutNotices()).resolves.toEqual([]);
+  await expect(readCheckoutAudits()).resolves.toEqual([]);
 
   const blankCheckoutZones = ["", " \t\u00a0 "];
   const checkoutStoreAvailabilityCases = [
@@ -3792,7 +3811,7 @@ it("keeps account profiles consistent in the directory and when switching sessio
     packageWeight: "0.60",
   });
   await expect(direct.operations.myOrderById.query({ viewerId: customer.id, id: placed.orderId }))
-    .resolves.toMatchObject({ pickupAddress: "", deliveryAddress: "Synthetic checkout destination" });
+    .resolves.toMatchObject({ pickupAddress: "", deliveryAddress: readableDestination });
   await expect(customerOrders(true)).resolves.toEqual([placed.orderId]);
   await expect(direct.operations.myOrderTimeline.query({ viewerId: customer.id, orderId: placed.orderId }))
     .resolves.toEqual({ events: [expect.objectContaining({

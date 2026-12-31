@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Require a visible delivery address at Marketplace checkout (#103)
+
+- Focused tests cover rejection before store or product reads on both checkout paths, and recovery of a legacy attempt with the same address. Isolated HTTP/MySQL verifies a field correction with no order, receipt, stock change, audit or notification. A readable multilingual address keeps its original formatting.
+- On the retained Android APK, verify the existing **Order could not be placed** alert and retained cart on **Cart → Place order** with an isolated cart and an invisible-only address. Record physical Android evidence separately.
+
 ## M1 — Check the current seller zone before approving Community Offers (#364)
 
 - The focused router test covers a blank or different seller zone before photo processing or decision writes. Isolated MySQL verifies that an offer in a previous zone stays pending and receives no public result, approval receipt or decision audit. The same zone with different case and spacing permits approval and exact retry.
