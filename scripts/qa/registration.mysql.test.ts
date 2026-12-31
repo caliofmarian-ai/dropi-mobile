@@ -1475,6 +1475,26 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     }).where(account);
   }
   await expect(readAdmittedQueue()).resolves.toEqual(pendingQueue);
+  const inactiveMerchantError = {
+    data: { code: "FORBIDDEN" },
+    message: "The store owner needs an active Channel 1 merchant account before this product can be approved.",
+  };
+  try {
+    for (const change of [{ isActive: false }, { isActive: true, dropiRole: "customer" },
+      { dropiRole: "merchant", channel: "C2" }] as const) {
+      await db.update(users).set(change).where(photoMerchantFilter);
+      await expect(admin.api.product.moderate.mutate(photoDecision)).rejects.toMatchObject(inactiveMerchantError);
+      await Promise.all([
+        expect(readPhotoProduct()).resolves.toEqual(pendingProduct),
+        expect(readPhotoDecisionAudits()).resolves.toEqual([]),
+        expect(client().product.getById.query({ id: photoDraft.productId, zone })).resolves.toBeNull(),
+      ]);
+    }
+  } finally {
+    await db.update(users).set({
+      isActive: photoMerchant.isActive, dropiRole: photoMerchant.dropiRole, channel: photoMerchant.channel,
+    }).where(photoMerchantFilter);
+  }
   for (const rejection of [
     { ...photoDecision, action: "reject" as const, note: " \t\n " },
     { productId: photoDraft.productId, action: "reject" as const },
@@ -1670,7 +1690,12 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const details = { id: correctionDraft.productId, viewerId: outsider.id };
   const readCorrection = () => outsider.api.product.getOwnedById.query(details);
   await db.update(products).set({ category: "Legacy unclassified" }).where(eq(products.id, correction.productId));
-  await admin.api.product.moderate.mutate({ productId: correction.productId, action: "reject", note: "Choose an eligible category." });
+  await db.update(users).set({ isActive: false }).where(photoMerchantFilter);
+  try {
+    await admin.api.product.moderate.mutate({ productId: correction.productId, action: "reject", note: "Choose an eligible category." });
+  } finally {
+    await db.update(users).set({ isActive: photoMerchant.isActive }).where(photoMerchantFilter);
+  }
   const failedCorrection = await outsider.api.product.submitForReview.mutate(correction);
   expect(failedCorrection).toMatchObject({
     success: false, action: "rejected",

@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check current merchant eligibility at product approval (#71)
+
+- The focused router test checks the merchant, store and product lock order and confirms there are no writes on refusal. Isolated HTTP/MySQL covers merchant deactivation, role and channel changes, retention of the pending product and its revision, no public listing or decision audit, and continued rejection and eligible approval.
+- On the retained Android APK, verify the existing **Could not save decision** alert from **Admin → Product Moderation → Pending → Approve** with an isolated pending product. Record authenticated physical acceptance separately.
+
 ## M1 — Identify unreadable addresses in Live Tracking (#426)
 
 - Isolated HTTP/MySQL verifies a missing Marketplace pickup and a missing B2B destination when the stored text has only invisible characters. The other stop preserves readable Romanian text and internal spacing. A nonparticipant still receives no stops.

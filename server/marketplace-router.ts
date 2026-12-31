@@ -1198,14 +1198,21 @@ export const productRouter = router({
         let approvalStoreId: number | undefined;
         let approvalStore: typeof stores.$inferSelect | undefined;
         if (input.action === "approve") {
-          const [target] = await tx.select({ storeId: products.storeId }).from(products)
+          const [target] = await tx.select({ storeId: stores.id, ownerId: stores.ownerId }).from(products)
+            .innerJoin(stores, eq(products.storeId, stores.id))
             .where(eq(products.id, input.productId)).limit(1);
           if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Product no longer available. Refresh the review queue." });
 
-          // Match Store Setup's store-before-product lock order. This locking
-          // read uses current store data even if the lookup saw an older snapshot.
+          // Match the catalogue write lock order: merchant, store, then product.
+          await requireActiveCatalogueMerchant(tx, target.ownerId,
+            "The store owner needs an active Channel 1 merchant account before this product can be approved.");
           approvalStoreId = target.storeId;
-          [approvalStore] = await tx.select().from(stores).where(eq(stores.id, approvalStoreId)).for("update");
+          [approvalStore] = await tx.select().from(stores).where(and(
+            eq(stores.id, approvalStoreId), eq(stores.ownerId, target.ownerId),
+          )).for("update");
+          if (!approvalStore) {
+            throw new TRPCError({ code: "CONFLICT", message: "The store changed. Refresh the review queue before approving this product." });
+          }
         }
 
         const [product] = await tx.select().from(products).where(and(
