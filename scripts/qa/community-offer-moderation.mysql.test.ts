@@ -29,9 +29,10 @@ it("requires the offer photos and records each moderation decision together with
     user, req: { headers: {}, ip: "127.0.0.1" }, res: {},
   } as TrpcContext);
   const photoId = randomUUID();
+  const [clock] = await db.select({ epochSeconds: sql<number>`UNIX_TIMESTAMP()`.mapWith(Number) }).from(sql`dual`);
   const listing = {
     title: "Synthetic item for review", zone, ownerId: seller.id, offerType: "donation", category: "Other",
-    itemCondition: "used", policyVersion: MARKETPLACE_LISTING_POLICY_VERSION, attestedAt: new Date(),
+    itemCondition: "used", policyVersion: MARKETPLACE_LISTING_POLICY_VERSION, attestedAt: new Date(clock.epochSeconds * 1000),
     expiresAt: new Date(Date.now() + 3_600_000),
     attestationData: {
       rulesAccepted: true, truthfulListing: true, authorizedToOffer: true,

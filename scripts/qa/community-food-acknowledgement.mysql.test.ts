@@ -51,7 +51,7 @@ async function fixture() {
     foodSafety,
     attestationData: { rulesAccepted: true, truthfulListing: true, authorizedToOffer: true, notProhibitedRestricted: true, moderationAcknowledged: true },
     policyVersion: MARKETPLACE_LISTING_POLICY_VERSION,
-    attestedAt: new Date(),
+    attestedAt: sql`CURRENT_TIMESTAMP`,
     status: "approved",
     expiresAt: new Date(Date.now() + 3_600_000),
   }).$returningId();
