@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Require visible text in Community Offer rejection reasons (#364)
+
+- Isolated MySQL verifies rejection attempts with omitted, whitespace-only and invisible-only reasons. They leave the offer pending with no decision, receipt or audit. A visible multilingual reason is saved with the existing trimming and exact-retry behavior. An identical retry of a legacy decision with an invisible reason still confirms the original decision without another audit.
+- On the retained Android APK, verify **Admin → Marketplace Overview → Review P2P Community Offers** with an authorized reviewer and an isolated pending offer. Check **Moderation blocked**, the retained reason input and the pending row. Then correct the reason and verify that the existing rejection produces one decision. Record physical Android evidence separately.
+
 ## M1 — Require readable food declarations for Community Offers (#364)
 
 - Isolated MySQL verifies field-specific refusal through both submission paths, with no new offer, photo, receipt or creation audit. A legacy pending offer with an invisible allergen declaration stays pending and creates no approval receipt or decision audit.

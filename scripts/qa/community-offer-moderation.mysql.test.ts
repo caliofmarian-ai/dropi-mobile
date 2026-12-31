@@ -64,7 +64,7 @@ it("requires the offer photos and records each moderation decision together with
   await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({ code: "BAD_REQUEST" });
 
   await db.update(p2pListingMedia).set({ ownerId: seller.id }).where(eq(p2pListingMedia.mediaUid, photoId));
-  const reject = { viewerId: reviewer.id, listingId: source.id, action: "reject", note: "  No photo.  " } as const;
+  const reject = { viewerId: reviewer.id, listingId: source.id, action: "reject", note: "  Lipsește fotografia.  " } as const;
   const readDecisionAudits = () => db.select().from(auditLogs).where(and(
     eq(auditLogs.resourceType, "p2p_community_offer"),
     eq(auditLogs.userId, reviewer.id),
@@ -83,7 +83,7 @@ it("requires the offer photos and records each moderation decision together with
   } finally {
     await db.update(users).set({ isActive: true }).where(reviewerFilter);
   }
-  for (const note of [undefined, "  \t\n  "]) {
+  for (const note of [undefined, "  \t\n  ", "\u200b\u2060", " \u0001\ufe0f "]) {
     const { note: _, ...decision } = reject;
     await expect(caller.moderateCommunityOffer(note === undefined ? decision : { ...decision, note })).rejects.toMatchObject({
       code: "BAD_REQUEST",
@@ -93,6 +93,7 @@ it("requires the offer photos and records each moderation decision together with
   expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
     expect.objectContaining({ id: source.id, status: "pending_review", moderatedBy: null, moderatedAt: null, moderationNote: null }),
   );
+  await expect(rejectionConfirmation()).resolves.toBeNull();
   expect(await readDecisionAudits()).toHaveLength(0);
 
   const candidateFilter = eq(p2pCommunityListings.id, candidate.id);
@@ -497,7 +498,7 @@ it("requires the offer photos and records each moderation decision together with
   const expectedRejection = { success: true, status: "rejected" };
   await expect(Promise.all([
     caller.moderateCommunityOffer(reject),
-    caller.moderateCommunityOffer({ ...reject, note: "No photo." }),
+    caller.moderateCommunityOffer({ ...reject, note: "Lipsește fotografia." }),
   ])).resolves.toEqual([expectedRejection, expectedRejection]);
   const readRejection = () => db.select({
     status: p2pCommunityListings.status,
@@ -506,7 +507,7 @@ it("requires the offer photos and records each moderation decision together with
     reviewedAt: p2pCommunityListings.moderatedAt,
   }).from(p2pCommunityListings).where(eq(p2pCommunityListings.id, source.id));
   const savedRejection = await readRejection();
-  expect(savedRejection).toEqual([{ status: "rejected", note: "No photo.", reviewerId: reviewer.id, reviewedAt: expect.any(Date) }]);
+  expect(savedRejection).toEqual([{ status: "rejected", note: "Lipsește fotografia.", reviewerId: reviewer.id, reviewedAt: expect.any(Date) }]);
   await expect(caller.moderateCommunityOffer(reject)).resolves.toEqual(expectedRejection);
   await expect(caller.moderateCommunityOffer({ ...reject, note: "Different reason." }))
     .rejects.toMatchObject({ code: "CONFLICT" });
@@ -518,11 +519,23 @@ it("requires the offer photos and records each moderation decision together with
   expect(await readDecisionAudits()).toEqual(expect.arrayContaining([
     expect.objectContaining({ action: "p2p.community_offer.approved", resourceId: String(candidate.id), channel: "C1" }),
     expect.objectContaining({ action: "p2p.community_offer.rejected", resourceId: String(source.id), channel: "C1",
-      details: { note: "No photo.", policyVersion: MARKETPLACE_LISTING_POLICY_VERSION } }),
+      details: { note: "Lipsește fotografia.", policyVersion: MARKETPLACE_LISTING_POLICY_VERSION } }),
   ]));
   expect(await readDecisionAudits()).toHaveLength(2);
-  const savedRejectionConfirmation = { rejectedAt: savedRejection[0].reviewedAt, reason: "No photo." };
+  const savedRejectionConfirmation = { rejectedAt: savedRejection[0].reviewedAt, reason: "Lipsește fotografia." };
   await expect(rejectionConfirmation()).resolves.toEqual(savedRejectionConfirmation);
+
+  // A retry can still confirm a decision recorded before visible text was required.
+  const legacyReason = "\u200b\u2060";
+  const sourceFilter = eq(p2pCommunityListings.id, source.id);
+  await db.update(p2pCommunityListings).set({ moderationNote: legacyReason }).where(sourceFilter);
+  try {
+    await expect(caller.moderateCommunityOffer({ ...reject, note: legacyReason })).resolves.toEqual(expectedRejection);
+    await expect(rejectionConfirmation()).resolves.toEqual({ ...savedRejectionConfirmation, reason: legacyReason });
+    expect(await readDecisionAudits()).toHaveLength(2);
+  } finally {
+    await db.update(p2pCommunityListings).set({ moderationNote: savedRejectionConfirmation.reason }).where(sourceFilter);
+  }
   await db.update(users).set({ role: "user", dropiRole: "customer", channel: "C1" }).where(reviewerFilter);
   try {
     await expect(confirmation()).rejects.toMatchObject(denied);
