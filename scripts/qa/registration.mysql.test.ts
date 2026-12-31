@@ -3560,8 +3560,15 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await store.delete(orders).where(inArray(orders.id, [...orderIds, ...recentActive].map(({ id }) => id)));
 
   const checkoutZone = "Isolated checkout QA";
+  const merchantEmail = "qa-checkout-" + randomUUID() + "@example.invalid";
+  const checkoutMerchant = await createUser({
+    email: merchantEmail, name: "Synthetic checkout merchant", passwordHash,
+    dropiRole: "merchant", channel: "C1", zone: checkoutZone,
+  });
+  const merchantLogin = await client().dropiAuth.login.mutate({ identifier: merchantEmail, password });
+  const merchantCheckoutClient = client(merchantLogin.token);
   const [{ id: checkoutStoreId }] = await store.insert(stores).values({
-    ownerId: login.user.id, name: "Synthetic checkout store", type: "internal",
+    ownerId: checkoutMerchant.id, name: "Synthetic checkout store", type: "internal",
     status: "active", zone: checkoutZone, category: "Other",
   }).$returningId();
   const [{ id: externalStoreId }] = await store.insert(stores).values({
@@ -3713,7 +3720,7 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const readCheckoutStock = () => store.select({ stock: products.stock, orderCount: products.orderCount })
     .from(products).where(eq(products.id, checkoutProductId));
   const readCheckoutNotices = () => store.select().from(inAppNotifications).where(and(
-    eq(inAppNotifications.userId, login.user.id), eq(inAppNotifications.title, "New Marketplace order"),
+    eq(inAppNotifications.userId, checkoutMerchant.id), eq(inAppNotifications.title, "New Marketplace order"),
   ));
   const readCheckoutAudits = () => store.select({ id: auditLogs.id }).from(auditLogs).where(and(
     eq(auditLogs.userId, customer.id), eq(auditLogs.action, "order.created"),
@@ -3762,6 +3769,37 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(customerOrders(true)).resolves.toEqual([]);
   await expect(readCheckoutNotices()).resolves.toEqual([]);
   await expect(readCheckoutAudits()).resolves.toEqual([]);
+
+  const merchantAccount = eq(users.id, checkoutMerchant.id);
+  const merchantAvailabilityError = {
+    data: { code: "BAD_REQUEST" },
+    message: "This store is no longer available for DROPi orders. Choose another store in Marketplace.",
+  };
+  const unavailableMerchantAttempt = { id: randomUUID(), viewerId: customer.id };
+  const newCheckoutForMerchant = {
+    storeId: checkoutStoreId, zone: checkoutZone, deliveryAddress: readableDestination,
+    items: [{ productId: checkoutProductId, quantity: 1 }],
+    checkoutAttempt: unavailableMerchantAttempt,
+  };
+  try {
+    for (const change of [
+      { isActive: false }, { isActive: true, dropiRole: "customer" }, { dropiRole: "merchant", channel: "C2" },
+    ] as const) {
+      await store.update(users).set(change).where(merchantAccount);
+      await expect(checkout()).rejects.toMatchObject(merchantAvailabilityError);
+      await expect(direct.operations.placeOrderWithRecovery.mutate(newCheckoutForMerchant))
+        .rejects.toMatchObject(merchantAvailabilityError);
+    }
+    await Promise.all([
+      expect(direct.operations.myMarketplaceCheckoutReceipt.query(unavailableMerchantAttempt)).resolves.toBeNull(),
+      expect(readCheckoutStock()).resolves.toEqual([{ stock: 2, orderCount: 4 }]),
+      expect(customerOrders(true)).resolves.toEqual([]),
+      expect(readCheckoutNotices()).resolves.toEqual([]),
+      expect(readCheckoutAudits()).resolves.toEqual([]),
+    ]);
+  } finally {
+    await store.update(users).set({ isActive: true, dropiRole: "merchant", channel: "C1" }).where(merchantAccount);
+  }
 
   const blankCheckoutZones = ["", " \t\u00a0 "];
   const checkoutStoreAvailabilityCases = [
@@ -3938,7 +3976,7 @@ it("keeps account profiles consistent in the directory and when switching sessio
       details: expect.objectContaining({ previousStatus: "initiated", newStatus: "cancelled", reason: cancellation.reason }),
     })]);
   await expect(store.select({ id: inAppNotifications.id }).from(inAppNotifications).where(and(
-    eq(inAppNotifications.userId, login.user.id),
+    eq(inAppNotifications.userId, checkoutMerchant.id),
     eq(inAppNotifications.body, `${placed.orderUid}: initiated → cancelled.`),
   ))).resolves.toHaveLength(1);
   await store.delete(orders).where(eq(orders.id, placed.orderId));
@@ -4034,8 +4072,8 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(store.select({ currency: products.currency }).from(products).where(eq(products.id, checkoutProductId)))
     .resolves.toEqual([{ currency: "rOn" }]);
   await store.update(products).set({ currency: "EUR" }).where(eq(products.id, checkoutProductId));
-  await expect(admin.store.update.mutate({ physicalAddress: null })).resolves.toEqual({ success: true });
-  await expect(admin.store.getMyStore.query()).resolves.toMatchObject({ id: checkoutStoreId, physicalAddress: null });
+  await expect(merchantCheckoutClient.store.update.mutate({ physicalAddress: null })).resolves.toEqual({ success: true });
+  await expect(merchantCheckoutClient.store.getMyStore.query()).resolves.toMatchObject({ id: checkoutStoreId, physicalAddress: null });
   await expect(direct.operations.myOrderById.query({ viewerId: customer.id, id: reviewedOrder.orderId }))
     .resolves.toMatchObject({ totalAmount: 21.25, totalCurrency: "RON", pickupAddress: "Synthetic pickup lane 7" });
   await expect(direct.operations.myOrders.query({ viewerId: customer.id, includeCompleted: true }))
@@ -4153,8 +4191,14 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(readCheckoutStock()).resolves.toEqual([{ stock: 0, orderCount: stockBeforeRetry[0].orderCount + 1 }]);
   await expect(readCheckoutAudits()).resolves.toHaveLength(auditsBeforeRetry.length + 1);
   await expect(readCheckoutNotices()).resolves.toHaveLength(noticesBeforeRetry.length + 1);
-  const recovered = await direct.operations.placeOrderWithRecovery.mutate(attempt);
-  expect(recovered).toMatchObject({ orderId: savedOrderId, recovery: { cartMatches: true } });
+  await store.update(users).set({ isActive: false }).where(merchantAccount);
+  try {
+    await expect(direct.operations.placeOrderWithRecovery.mutate(attempt))
+      .resolves.toMatchObject({ orderId: savedOrderId, recovery: { cartMatches: true } });
+    await expect(readCheckoutReceipt()).resolves.toEqual({ orderId: savedOrderId });
+  } finally {
+    await store.update(users).set({ isActive: true }).where(merchantAccount);
+  }
   const alternateZoneSpelling = "  isolated\tCHECKOUT  qa  ";
   await expect(direct.operations.placeOrderWithRecovery.mutate({ ...attempt, zone: alternateZoneSpelling }))
     .resolves.toMatchObject({ orderId: savedOrderId, recovery: { cartMatches: true } });

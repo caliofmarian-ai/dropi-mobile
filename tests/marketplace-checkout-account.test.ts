@@ -120,6 +120,8 @@ describe("Marketplace checkout account eligibility", () => {
     }]);
     const select = vi.fn()
       .mockReturnValueOnce({ from: () => ({ where: () => ({ for: customer }) }) })
+      .mockReturnValueOnce({ from: () => ({ where: () => ({ limit: async () => [{ ownerId: 25 }] }) }) })
+      .mockReturnValueOnce({ from: () => ({ where: () => ({ limit: () => ({ for: async () => [{ id: 25 }] }) }) }) })
       .mockReturnValueOnce({ from: () => ({ where: () => ({ limit: () => ({ for: storefront }) }) }) })
       .mockReturnValueOnce({ from: () => ({ where: () => ({ orderBy: () => ({ for: catalogue }) }) }) });
     const tx = { select, insert: vi.fn(), update: vi.fn() };
@@ -132,18 +134,40 @@ describe("Marketplace checkout account eligibility", () => {
     expect(tx.update).not.toHaveBeenCalled();
   });
 
+  it.each([undefined, attemptId])("stops a new checkout if the current merchant is unavailable (%s)", async (checkoutAttemptId) => {
+    const customer = vi.fn(async () => [checkout.actor]);
+    const merchant = vi.fn(async () => []);
+    const select = vi.fn().mockReturnValueOnce({ from: () => ({ where: () => ({ for: customer }) }) });
+    if (checkoutAttemptId) {
+      select.mockReturnValueOnce({ from: () => ({ where: () => ({ limit: async () => [] }) }) });
+    }
+    select.mockReturnValueOnce({ from: () => ({ where: () => ({ limit: async () => [{ ownerId: 25 }] }) }) })
+      .mockReturnValueOnce({ from: () => ({ where: () => ({ limit: () => ({ for: merchant }) }) }) });
+    const tx = { select, insert: vi.fn(), update: vi.fn() };
+    getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
+
+    await expect(createMarketplaceOrder({ ...checkout, checkoutAttemptId })).rejects.toMatchObject({
+      code: "BAD_REQUEST", message: expect.stringContaining("This store is no longer available"),
+    });
+    expect(merchant).toHaveBeenCalledWith("share");
+    expect(customer.mock.invocationCallOrder[0]).toBeLessThan(merchant.mock.invocationCallOrder[0]);
+    expect(select).toHaveBeenCalledTimes(checkoutAttemptId ? 4 : 3);
+    expect(tx.insert).not.toHaveBeenCalled();
+    expect(tx.update).not.toHaveBeenCalled();
+  });
+
   it.each(["  ABC  ", `  ${"A".repeat(1000)}  `])("accepts a trimmed boundary address", async (deliveryAddress) => {
     const customer = vi.fn(async () => [checkout.actor]);
     const store = vi.fn(async () => []);
     const select = vi.fn()
       .mockReturnValueOnce({ from: () => ({ where: () => ({ for: customer }) }) })
-      .mockReturnValueOnce({ from: () => ({ where: () => ({ limit: () => ({ for: store }) }) }) });
+      .mockReturnValueOnce({ from: () => ({ where: () => ({ limit: store }) }) });
     getDb.mockResolvedValueOnce({ transaction: (run: (tx: { select: typeof select }) => unknown) => run({ select }) });
 
     await expect(createMarketplaceOrder({ ...checkout, deliveryAddress })).rejects.toMatchObject({
       code: "BAD_REQUEST", message: expect.stringContaining("This store is no longer available"),
     });
     expect(customer).toHaveBeenCalledWith("update");
-    expect(store).toHaveBeenCalledWith("share");
+    expect(store).toHaveBeenCalledWith(1);
   });
 });
