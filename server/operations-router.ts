@@ -23,6 +23,7 @@ import {
   readMarketplaceTransportAssignment,
 } from "./marketplace-courier-transport";
 import { attestDeliveryProofWithDb, getOperationalTrace } from "./operational-trace-service";
+import { hasVisibleMarketplaceText } from "./marketplace-visible-text";
 import { hasPersonalParcelSession } from "./p2p-policy";
 import { readMarketplaceOrderCurrency } from "../shared/marketplace-policy";
 import { isStorableFixedPrice } from "../shared/fiat-currency";
@@ -89,6 +90,10 @@ async function readB2bMissionViewer(
     throw new TRPCError({ code: "FORBIDDEN", message: "The current account cannot open B2B missions." });
   }
   return viewer;
+}
+
+function readRecordedStop(address: string | null): string | null {
+  return address !== null && hasVisibleMarketplaceText(address) ? address.trim() : null;
 }
 
 function b2bStoreLabel(storeId: number, storeName: string | null) {
@@ -658,8 +663,8 @@ export const operationsRouter = router({
       if (!stops) return null;
       const assignment = readMarketplaceTransportAssignment(stops, stops.delivery ?? undefined);
       return {
-        pickup: stops.pickup?.trim() || null,
-        destination: stops.destination?.trim() || null,
+        pickup: readRecordedStop(stops.pickup),
+        destination: readRecordedStop(stops.destination),
         recordedDeliveryMode: assignment?.deliveryMode ?? null,
         recordedVehicleType: assignment?.vehicleType ?? null,
       };
@@ -699,8 +704,8 @@ export const operationsRouter = router({
       if (!stops) return null;
       const { recordedDeliveryMode, vehicleType } = readB2bMissionTransport(stops.recordedDeliveryMode);
       return {
-        pickup: stops.pickup?.trim() || null,
-        destination: stops.destination?.trim() || null,
+        pickup: readRecordedStop(stops.pickup),
+        destination: readRecordedStop(stops.destination),
         recordedDeliveryMode,
         recordedVehicleType: vehicleType,
       };

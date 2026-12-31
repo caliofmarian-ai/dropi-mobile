@@ -636,6 +636,28 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     expect(readMarketplace(outsider)).resolves.toBeNull(),
   ]);
 
+  const invisibleAddress = " \u200b\u2060 ";
+  const recordedAddress = " Șoseaua  Brăilei 12 ";
+  const readableAddress = recordedAddress.trim();
+  const trackingOrder = eq(orders.id, marketplaceOrder.id);
+  const trackingMission = eq(b2bDeliveries.id, mission.id);
+  try {
+    await Promise.all([
+      db.update(orders).set({ pickupAddress: invisibleAddress, deliveryAddress: recordedAddress }).where(trackingOrder),
+      db.update(b2bDeliveries).set({ pickupAddress: recordedAddress, deliveryAddress: invisibleAddress }).where(trackingMission),
+    ]);
+    await Promise.all([
+      expect(readMarketplace(owner)).resolves.toEqual({ ...expectedMarketplace, pickup: null, destination: readableAddress }),
+      expect(readMarketplace(outsider)).resolves.toBeNull(),
+      expect(read(courier)).resolves.toEqual({ ...expected, pickup: readableAddress, destination: null }),
+      expect(read(outsider)).resolves.toBeNull(),
+    ]);
+  } finally {
+    await Promise.all([
+      db.update(orders).set({ pickupAddress: expectedMarketplace.pickup, deliveryAddress: expectedMarketplace.destination }).where(trackingOrder),
+      db.update(b2bDeliveries).set({ pickupAddress: " Synthetic B2B pickup ", deliveryAddress: expected.destination }).where(trackingMission),
+    ]);
+  }
   const stopsOwner = (await getUserById(owner.id))!;
   const stopsSession = await sdk.getPersistedSessionForToken(owner.token);
   const admittedStops = appRouter.createCaller({

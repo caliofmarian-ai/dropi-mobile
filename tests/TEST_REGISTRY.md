@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Identify unreadable addresses in Live Tracking (#426)
+
+- Isolated HTTP/MySQL verifies a missing Marketplace pickup and a missing B2B destination when the stored text has only invisible characters. The other stop preserves readable Romanian text and internal spacing. A nonparticipant still receives no stops.
+- On the retained Android APK, verify the recorded address and the corresponding **Pickup not recorded** or **Destination not recorded** message in **Live Tracking → Delivery stops** for an isolated mission. Record authenticated physical acceptance separately.
+
 ## M1 — Require a visible Community Offer title (#364)
 
 - Isolated MySQL covers both submission routes, no new offer, attachment, receipt or audit on refusal, a readable title with diacritics and preserved spacing, and recovery of a previously recorded submission. An older pending offer with an invisible-only title cannot be published, receives no approval receipt or decision audit, and remains eligible for rejection.
