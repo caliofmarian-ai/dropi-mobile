@@ -873,7 +873,22 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
       .resolves.toMatchObject({ currency, price: "250.75", status: "draft", isActive: false });
     await expect(owner.api.product.getOwnedById.query({ id: saved.productId })).resolves.toBeNull();
   }
+  const invisibleProductName = "\u00a0\u200b\u2060";
+  const productNameError = { data: { code: "BAD_REQUEST" }, message: "Enter a readable product name." };
+  await expect(outsider.api.product.create.mutate({ ...catalogueItem, name: invisibleProductName }))
+    .rejects.toMatchObject(productNameError);
+  await expect(db.select({ id: products.id }).from(products).where(and(
+    eq(products.storeId, currencyStore.id), eq(products.name, invisibleProductName),
+  ))).resolves.toEqual([]);
+
   const legacy = await outsider.api.product.create.mutate(catalogueItem);
+  const readNameAndRevision = () => db.select({
+    name: products.name, revision: products.moderationRevision,
+  }).from(products).where(eq(products.id, legacy.productId));
+  const beforeInvalidRename = await readNameAndRevision();
+  await expect(outsider.api.product.update.mutate({ productId: legacy.productId, name: invisibleProductName }))
+    .rejects.toMatchObject(productNameError);
+  await expect(readNameAndRevision()).resolves.toEqual(beforeInvalidRename);
   await expect(outsider.api.product.getOwnedById.query({ id: legacy.productId }))
     .resolves.toMatchObject({ currency: "RON", price: "250.75" });
   await expect(outsider.api.product.update.mutate({ productId: legacy.productId, price: 0.001 }))
@@ -1730,13 +1745,13 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(outsider.api.product.update.mutate({ ...correction, price: 250.755 }))
     .rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
   await expect(outsider.api.product.update.mutate({
-    ...correction, name: "Synthetic corrected listing", description: "Synthetic corrections to the saved listing.",
+    ...correction, name: "Synthetic corrected listing – Ceai de măceșe", description: "Synthetic corrections to the saved listing.",
     category: "Other", price: 269.50, weight: 1500, dimensions: exactFit,
   })).resolves.toEqual({ success: true });
   const correctionPhoto = (await outsider.api.product.saveDraftPhoto.mutate({ ...correction, fileBase64 })).photoUrl!;
   expect((await fetchPhoto(correctionPhoto)).status).toBe(401);
   await expect(readCorrection()).resolves.toMatchObject({
-    name: "Synthetic corrected listing", category: "Other", currency: "PHP", price: "269.50",
+    name: "Synthetic corrected listing – Ceai de măceșe", category: "Other", currency: "PHP", price: "269.50",
     status: "rejected", moderationNote: "Choose an eligible category.", isActive: false,
     weight: "1500.00", dimensions: exactFit, images: [correctionPhoto],
   });

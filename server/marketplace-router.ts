@@ -12,6 +12,7 @@
 
 import { router, protectedProcedure, adminProcedure, publicProcedure } from "./_core/trpc";
 import { getDb } from "./db";
+import { hasVisibleMarketplaceText } from "./marketplace-visible-text";
 import { matchesMarketplaceCategories } from "./marketplace-category-sql";
 import { matchesMarketplaceZone, normalizedMarketplaceZoneColumn } from "./marketplace-zone-sql";
 import { dropiAccountMedia } from "../drizzle/account-media-schema";
@@ -149,6 +150,12 @@ function productReviewScope(product: { id: number; storeId: number }) {
 function productNameIncludes(search: string) {
   const pattern = `%${search.replace(/[!%_]/g, "!$&")}%`;
   return sql`${products.name} LIKE ${pattern} ESCAPE '!'`;
+}
+
+function assertReadableProductName(name: string | undefined) {
+  if (name !== undefined && !hasVisibleMarketplaceText(name)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a readable product name." });
+  }
 }
 
 const productPriceSchema = z.number()
@@ -594,6 +601,7 @@ export const productRouter = router({
       cancellationPolicy: z.any().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
+      assertReadableProductName(input.name);
       assertProductStock(input.stock);
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
@@ -684,6 +692,7 @@ export const productRouter = router({
       cancellationPolicy: z.any().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
+      assertReadableProductName(input.name);
       assertProductStock(input.stock);
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
