@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Express, Request, Response } from "express";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { dropiAccountMedia } from "../drizzle/account-media-schema";
 import { products, stores } from "../drizzle/schema";
 import { isStorableFixedPrice, readFiatCurrency } from "../shared/fiat-currency";
@@ -8,6 +8,7 @@ import { evaluateMarketplaceListingVisibility, isStorableMarketplaceWeight, MARK
 import { isMarketplaceProductPhotoKey, marketplaceProductPhotoId, marketplaceProductPhotoPath } from "../shared/marketplace-product-photo";
 import { sdk } from "./_core/sdk";
 import { getDb } from "./db";
+import { catalogueStoreHasActiveMerchant } from "./marketplace-merchant";
 import { evaluateRbacAccess } from "./rbac-policy";
 import type { DropiMediaPurpose } from "./storage";
 
@@ -126,6 +127,7 @@ export function registerDropiMediaRoutes(app: Express): void {
           storeStatus: stores.status,
           storeType: stores.type,
           ownerId: stores.ownerId,
+          hasActiveMerchant: sql`${catalogueStoreHasActiveMerchant}`.mapWith(Number),
         }).from(products).innerJoin(stores, eq(stores.id, products.storeId))
           .where(eq(products.id, productId)).limit(1);
 
@@ -139,7 +141,7 @@ export function registerDropiMediaRoutes(app: Express): void {
 
         const zone = typeof req.query.zone === "string" ? req.query.zone.trim() : "";
         publicReadable = Boolean(zone && zone.length <= 100 && record.productZone.trim() && record.storeZone.trim() &&
-          record.storeStatus === "active" && record.storeType === "internal" &&
+          record.storeStatus === "active" && record.storeType === "internal" && record.hasActiveMerchant === 1 &&
           isStorableMarketplaceWeight(Number(record.weight)) &&
           isStorableFixedPrice(Number(record.price)) && readFiatCurrency(record.currency) &&
           evaluateMarketplaceListingVisibility({ ...record, requestedZone: zone }).visible);

@@ -17,7 +17,7 @@ import { matchesMarketplaceZone, normalizedMarketplaceZoneColumn } from "./marke
 import { dropiAccountMedia } from "../drizzle/account-media-schema";
 import { isMarketplaceProductPhotoPath, marketplaceProductPhotoKey, marketplaceProductPhotoPath } from "../shared/marketplace-product-photo";
 import { renderMarketplacePhoto } from "./marketplace-photo";
-import { lockActiveCatalogueMerchant } from "./marketplace-merchant";
+import { catalogueStoreHasActiveMerchant, lockActiveCatalogueMerchant } from "./marketplace-merchant";
 import { prepareDropiMediaRow } from "./storage";
 import { auditLogs, stores, products, productReviews, sellerBadges, deliveryBadges, storeAnalytics, orders, users, type DeliveryBadge } from "../drizzle/schema";
 import { eq, and, asc, desc, getTableColumns, sql, or, gt, gte, lte, isNull, inArray, exists, count, sum, lt, between, type SQL } from "drizzle-orm";
@@ -1082,6 +1082,7 @@ export const productRouter = router({
             eq(products.isActive, true),
             eq(stores.status, "active"),
             eq(stores.type, "internal"),
+            catalogueStoreHasActiveMerchant,
             matchesMarketplaceZone(products.zone, zone),
             matchesMarketplaceZone(stores.zone, zone),
             publicProductCategoryWhere,
@@ -1136,6 +1137,7 @@ export const productRouter = router({
         eq(products.isActive, true),
         eq(stores.status, "active"),
         eq(stores.type, "internal"),
+        catalogueStoreHasActiveMerchant,
         matchesMarketplaceZone(products.zone, zone),
         matchesMarketplaceZone(stores.zone, zone),
         category ? matchesMarketplaceCategories(products.category, [category]) : publicProductCategoryWhere,
