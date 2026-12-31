@@ -4413,13 +4413,28 @@ it("keeps account profiles consistent in the directory and when switching sessio
   expect(await readStops()).toBeNull();
   await store.update(orders).set({ customerId: customer.id, pilotId: null, status: "completed" }).where(eq(orders.id, tracked.id));
   expect(await readStops()).toBeNull();
-  await store.update(orders).set({ status: "in_execution", deliveryAddress: "  " }).where(eq(orders.id, tracked.id));
-  expect(await readStops()).toEqual({
-    pickup: "Synthetic pickup",
-    destination: null,
-    recordedDeliveryMode: null,
-    recordedVehicleType: null,
-  });
+  const trackedOrder = eq(orders.id, tracked.id);
+  const unreadableStop = " \u00a0\u200b\u2060 ";
+  const readableStop = "Strada Școlii  12";
+  const detail = () => direct.operations.myOrderById.query({ viewerId: customer.id, id: tracked.id });
+  for (const [pickupAddress, deliveryAddress, expectedPickup, expectedDelivery] of [
+    [unreadableStop, readableStop, "", readableStop],
+    [readableStop, unreadableStop, readableStop, ""],
+  ]) {
+    await store.update(orders).set({ status: "in_execution", pickupAddress, deliveryAddress }).where(trackedOrder);
+    const expected = { id: tracked.id, pickupAddress: expectedPickup, deliveryAddress: expectedDelivery };
+    await expect(detail()).resolves.toMatchObject(expected);
+    const list = await direct.operations.myOrders.query({ viewerId: customer.id, includeCompleted: false });
+    expect(list.orders).toContainEqual(expect.objectContaining(expected));
+    await expect(readStops()).resolves.toEqual({
+      pickup: expectedPickup || null,
+      destination: expectedDelivery || null,
+      recordedDeliveryMode: null,
+      recordedVehicleType: null,
+    });
+    await expect(store.select({ pickupAddress: orders.pickupAddress, deliveryAddress: orders.deliveryAddress })
+      .from(orders).where(trackedOrder)).resolves.toEqual([{ pickupAddress, deliveryAddress }]);
+  }
   const subscription = { token: directLogin.token, target: "order", resourceId: tracked.id, mode: "subscriber" } as const;
   const tracking = await authorizeTrackingSession(subscription);
   expect(tracking.mode).toBe("subscriber");
