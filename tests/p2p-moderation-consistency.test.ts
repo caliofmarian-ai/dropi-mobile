@@ -68,6 +68,7 @@ function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSaf
   const clockRead = vi.fn(async () => [{ epochSeconds: Math.floor(Date.now() / 1000) }]);
   const listingLock = vi.fn(async (_mode: string) => [row]);
   const reviewerLock = vi.fn(async (_mode: string) => [{ dropiRole: "system_administrator", isAIAgent: false }]);
+  const sellerLock = vi.fn(async (_mode: string) => [{ id: row.ownerId }]);
   const photoLock = vi.fn(async (_mode: string) => Array.from({ length: photoCount }, () => ({ byteLength, dataBase64 })));
   const photoFilter = vi.fn((_condition: SQL) => ({ for: photoLock }));
   const tx = {
@@ -78,7 +79,9 @@ function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSaf
         where: table === p2pListingMedia ? photoFilter
           : () => ({
             for: table === users ? reviewerLock : listingLock,
-            limit: fields && "epochSeconds" in fields ? clockRead : approvalRead,
+            limit: fields && "ownerId" in fields ? async () => [{ ownerId: row.ownerId }]
+              : table === users && fields && "id" in fields ? () => ({ for: sellerLock })
+              : fields && "epochSeconds" in fields ? clockRead : approvalRead,
           }),
       }),
     }),
@@ -86,7 +89,7 @@ function mockListingStore(row: Omit<typeof listing, "attestationData" | "foodSaf
   dbMock.getDb.mockResolvedValue({
     transaction: (callback: (connection: typeof tx) => unknown) => callback(tx),
   });
-  return Object.assign(where, { set, listingLock, reviewerLock, photoFilter, photoLock, auditValues, approvalRead, clockRead, insert: tx.insert });
+  return Object.assign(where, { set, listingLock, reviewerLock, sellerLock, photoFilter, photoLock, auditValues, approvalRead, clockRead, insert: tx.insert });
 }
 
 describe("Community Offer moderation consistency", () => {
@@ -108,6 +111,20 @@ describe("Community Offer moderation consistency", () => {
     await expect(moderator(1).pendingCommunityOffers()).resolves.toEqual([]);
     orderBy.mockResolvedValueOnce([]);
     await expect(moderator(1).pendingCommunityOffers()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("checks the active seller before locking the offer for a new approval", async () => {
+    const store = mockListingStore();
+    store.sellerLock.mockResolvedValueOnce([]);
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: "The seller needs an active Channel 1 customer account before this Community Offer can be approved.",
+    });
+    expect(store.sellerLock).toHaveBeenCalledWith("share");
+    expect(store.sellerLock.mock.invocationCallOrder[0]).toBeLessThan(store.listingLock.mock.invocationCallOrder[0]);
+    expect(store.photoLock).not.toHaveBeenCalled();
+    expect(store.set).not.toHaveBeenCalled();
+    expect(store.insert).not.toHaveBeenCalled();
   });
 
   it("blocks a first approval for an unrecognized seller policy before touching photos or writing", async () => {

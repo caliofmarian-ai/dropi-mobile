@@ -939,6 +939,17 @@ export const p2pRouter = router({
         if (!reviewer) {
           throw new TRPCError({ code: "FORBIDDEN", message: "Recording a decision requires current administrator access." });
         }
+        let activeSellerId: number | undefined;
+        if (input.action === "approve") {
+          const [target] = await tx.select({ ownerId: p2pCommunityListings.ownerId })
+            .from(p2pCommunityListings).where(eq(p2pCommunityListings.id, input.listingId)).limit(1);
+          // Submission, withdrawal and erasure lock the seller before the offer.
+          if (target) {
+            const [seller] = await tx.select({ id: users.id }).from(users)
+              .where(currentP2pAccount(target.ownerId)).limit(1).for("share");
+            activeSellerId = seller?.id;
+          }
+        }
         const [listing] = await tx.select().from(p2pCommunityListings)
           .where(eq(p2pCommunityListings.id, input.listingId)).for("update");
         if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "Community offer not found" });
@@ -965,6 +976,12 @@ export const p2pRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a reason before rejecting this Community Offer." });
         }
         if (approvalTime) {
+          if (activeSellerId !== listing.ownerId) {
+            throw new TRPCError({
+              code: "FORBIDDEN",
+              message: "The seller needs an active Channel 1 customer account before this Community Offer can be approved.",
+            });
+          }
           const approvalBlock = communityOfferApprovalBlock(listing, approvalTime);
           if (approvalBlock) throw new TRPCError({ code: "BAD_REQUEST", message: approvalBlock });
           if (listing.foodSafety && listing.category && isFoodMarketplaceCategory(listing.category)) {
