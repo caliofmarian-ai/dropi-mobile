@@ -3613,6 +3613,30 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const storefronts = (zone: string) => client().store.listActive.query({ zone, limit: 1 });
   await expect(storefront(checkoutZone)).resolves.toEqual(publicPartner);
   await expect(storefronts(checkoutZone)).resolves.toEqual({ stores: [publicPartner], total: 2 });
+  const internalStorefront = () => client().store.getById.query({ zone: checkoutZone, id: checkoutStoreId });
+  const internalStoreProfile = await internalStorefront();
+  expect(internalStoreProfile).toMatchObject({ id: checkoutStoreId, type: "internal", status: "active" });
+  const storefrontOwner = eq(users.id, checkoutMerchant.id);
+  try {
+    for (const change of [
+      { isActive: false, dropiRole: "merchant", channel: "C1" },
+      { isActive: true, dropiRole: "customer", channel: "C1" },
+      { isActive: true, dropiRole: "merchant", channel: "C2" },
+    ] as const) {
+      await store.update(users).set(change).where(storefrontOwner);
+      await Promise.all([
+        expect(internalStorefront()).resolves.toBeNull(),
+        expect(storefront(checkoutZone)).resolves.toEqual(publicPartner),
+        expect(storefronts(checkoutZone)).resolves.toEqual({ stores: [publicPartner], total: 1 }),
+      ]);
+    }
+    await expect(store.select({ status: stores.status }).from(stores).where(eq(stores.id, checkoutStoreId)))
+      .resolves.toEqual([{ status: "active" }]);
+  } finally {
+    await store.update(users).set({ isActive: true, dropiRole: "merchant", channel: "C1" }).where(storefrontOwner);
+  }
+  await expect(internalStorefront()).resolves.toEqual(internalStoreProfile);
+  await expect(storefronts(checkoutZone)).resolves.toEqual({ stores: [publicPartner], total: 2 });
   const differentZone = "Synthetic unrelated storefront zone";
   await expect(storefront(differentZone)).resolves.toBeNull();
   await expect(storefronts(differentZone)).resolves.toEqual({ stores: [], total: 0 });

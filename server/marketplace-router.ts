@@ -69,6 +69,14 @@ const publicStoreProfile = {
   physicalAddress: stores.physicalAddress,
 };
 
+function publicStoreAvailability(zone: string) {
+  return and(
+    eq(stores.status, "active"),
+    matchesMarketplaceZone(stores.zone, zone),
+    or(eq(stores.type, "external"), catalogueStoreHasActiveMerchant),
+  );
+}
+
 const publicProductCurrency = sql<string>`upper(trim(${products.currency}))`;
 
 const publicProductListing = {
@@ -360,7 +368,7 @@ export const storeRouter = router({
       return owner.store;
     }),
 
-  // Get store by ID (public marketplace view — active and zone-scoped only)
+  // Get a public storefront in the requested zone
   getById: publicProcedure
     .input(z.object({ id: z.number(), zone: z.string().min(1).max(100) }))
     .query(async ({ input }) => {
@@ -370,13 +378,12 @@ export const storeRouter = router({
 
       const [store] = await db.select(publicStoreProfile).from(stores).where(and(
         eq(stores.id, input.id),
-        eq(stores.status, "active"),
-        matchesMarketplaceZone(stores.zone, zone),
+        publicStoreAvailability(zone),
       )).limit(1);
       return store || null;
     }),
 
-  // List all active stores (public - for marketplace browsing)
+  // List public storefronts in the requested zone
   listActive: publicProcedure
     .input(z.object({
       zone: z.string().min(1).max(100),
@@ -389,15 +396,18 @@ export const storeRouter = router({
       if (!db) return { stores: [], total: 0 };
 
       const zone = normalizeMarketplaceZone(input.zone);
-      const conditions = [eq(stores.status, "active"), matchesMarketplaceZone(stores.zone, zone)];
-      if (input.category) conditions.push(eq(stores.category, normalizeMarketplaceCategory(input.category)));
+      const where = and(
+        publicStoreAvailability(zone),
+        input.category ? eq(stores.category, normalizeMarketplaceCategory(input.category)) : undefined,
+      );
 
-      const where = conditions.length === 1 ? conditions[0] : and(...conditions);
-      const results = await db.select(publicStoreProfile).from(stores)
-        .where(where).orderBy(desc(stores.trustScore)).limit(input.limit).offset(input.offset);
-      const [countResult] = await db.select({ count: sql<number>`count(*)` }).from(stores).where(where!);
+      return db.transaction(async (tx) => {
+        const results = await tx.select(publicStoreProfile).from(stores)
+          .where(where).orderBy(desc(stores.trustScore), desc(stores.id)).limit(input.limit).offset(input.offset);
+        const [countResult] = await tx.select({ count: sql<number>`count(*)` }).from(stores).where(where);
 
-      return { stores: results, total: countResult?.count || 0 };
+        return { stores: results, total: countResult?.count || 0 };
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
 
   adminSummary: adminProcedure

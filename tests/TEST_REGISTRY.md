@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Check current merchant eligibility for internal storefronts (#71)
+
+- Isolated HTTP/MySQL verifies that deactivation, role changes and leaving C1 hide the internal storefront from the public detail, catalogue and total. The external partner storefront remains visible in its zone, and restoring eligibility restores the internal profile without changing its stored status.
+- The focused storefront regression verifies one read snapshot and the same filter for the page and count. On the retained Android APK, reopen **View store** for the isolated fixture and verify **Store unavailable in this zone** when access is revoked. Record physical Android acceptance separately.
+
 ## M1 — Apply current merchant eligibility to public Marketplace listings (#71)
 
 - Isolated HTTP/MySQL verifies that deactivation, role changes and leaving C1 hide an approved product from catalogue pages, totals, details and direct guest photo reads. Moderator photo access and the saved listing remain available. Restoring eligibility restores public access.
