@@ -285,7 +285,11 @@ it("requires a matching public photo attachment for a new acknowledgement and pr
   const photo = eq(p2pListingMedia.mediaUid, f.mediaUid);
   await f.db.update(p2pListingMedia).set({ ownerId: f.otherBuyer.id }).where(photo);
   await expectUnavailableGallery();
-  await f.db.update(p2pListingMedia).set({ ownerId: f.seller.id, listingId: f.target.listingId + 1 }).where(photo);
+  const [unrelated] = await f.db.insert(p2pCommunityListings).values({
+    ownerId: f.seller.id, zone: f.target.zone, title: "Unrelated closed photo fixture", offerType: "donation",
+    status: "closed", expiresAt: new Date(Date.now() + 3_600_000),
+  }).$returningId();
+  await f.db.update(p2pListingMedia).set({ ownerId: f.seller.id, listingId: unrelated.id }).where(photo);
   await expectUnavailableGallery();
   await f.db.update(p2pListingMedia).set({ listingId: f.target.listingId, byteLength: 0 }).where(photo);
   await expectUnavailableGallery();
