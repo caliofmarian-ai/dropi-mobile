@@ -60,11 +60,19 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   } as const;
 
   const attempt = { viewerId: ownerId, attemptId: randomUUID() };
-  const submitWithReceipt = (policyVersion: string = MARKETPLACE_LISTING_POLICY_VERSION) => personal.createCommunityOfferWithReceipt({
-    ...draft, ...attempt, title: "Recover missing response", offerType: "fixed_price",
+  const title = "Cărți  pentru școală";
+  const submitWithReceipt = (policyVersion: string = MARKETPLACE_LISTING_POLICY_VERSION, offerTitle = title) => personal.createCommunityOfferWithReceipt({
+    ...draft, ...attempt, title: offerTitle, offerType: "fixed_price",
     fixedPrice: 15.75, currency: "RON", images: [...draft.images], policyVersion,
   });
   const readReceipt = () => personal.myCommunityOfferSubmissionReceipt(attempt);
+
+  const invisibleTitle = "\u200b\u2060";
+  const titleError = { code: "BAD_REQUEST", message: "Enter a readable title for this Community Offer." };
+  await expect(caller.createCommunityOffer({
+    ...draft, title: invisibleTitle, images: [...draft.images],
+  })).rejects.toMatchObject(titleError);
+  await expect(submitWithReceipt(MARKETPLACE_LISTING_POLICY_VERSION, invisibleTitle)).rejects.toMatchObject(titleError);
 
   const staleVersion = "marketplace-listing-historical-qa";
   const versionError = {
@@ -238,6 +246,7 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   const { listingId } = receipts[0];
   const receipt = { listingId, status: "pending_review", policyVersion: MARKETPLACE_LISTING_POLICY_VERSION, savedPrice: { amount: "15.75", currency: "RON" } };
   expect(receipts).toEqual(expect.arrayContaining([receipt, { ...receipt, recovered: true }]));
+  await expect(readHistory()).resolves.toContainEqual(expect.objectContaining({ id: listingId, title }));
   await expect(readReceipt()).resolves.toEqual(receipt);
   await expect(submitWithReceipt()).resolves.toEqual({ ...receipt, recovered: true });
   await expect(submitWithReceipt(staleVersion)).resolves.toEqual({ ...receipt, recovered: true });
@@ -304,8 +313,9 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   await db.update(users).set({ isActive: true }).where(ownerFilter);
   await expect(readHistory()).resolves.toEqual(existingHistory);
 
-  await db.update(p2pCommunityListings).set({ policyVersion: staleVersion }).where(eq(p2pCommunityListings.id, listingId));
+  await db.update(p2pCommunityListings).set({ policyVersion: staleVersion, title: invisibleTitle })
+    .where(eq(p2pCommunityListings.id, listingId));
   const historicalReceipt = { ...receipt, status: "closed", policyVersion: staleVersion };
   await expect(readReceipt()).resolves.toEqual(historicalReceipt);
-  await expect(submitWithReceipt()).resolves.toEqual({ ...historicalReceipt, recovered: true });
+  await expect(submitWithReceipt(staleVersion, invisibleTitle)).resolves.toEqual({ ...historicalReceipt, recovered: true });
 });

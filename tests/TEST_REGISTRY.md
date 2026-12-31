@@ -5,6 +5,11 @@ See `/docs/BLUEPRINT_TESTING_REQUIREMENTS.md` for the testing standard.
 
 ---
 
+## M1 — Require a visible Community Offer title (#364)
+
+- Isolated MySQL covers both submission routes, no new offer, attachment, receipt or audit on refusal, a readable title with diacritics and preserved spacing, and recovery of a previously recorded submission. An older pending offer with an invisible-only title cannot be published, receives no approval receipt or decision audit, and remains eligible for rejection.
+- On the retained Android APK, verify **Offer details rejected** in the seller form and **Moderation blocked** on approval of an isolated legacy pending offer. Record authenticated physical acceptance separately.
+
 ## M1 — Require visible text in saved addresses (#362)
 
 - Isolated HTTP/MySQL refuses creation and edits with an invisible-only label or street and confirms the book is unchanged. Readable Romanian text retains internal spacing. Legacy entries can be read, recovered by exact retry, corrected and removed.

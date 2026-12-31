@@ -24,6 +24,7 @@ const byteLength = Buffer.from(dataBase64, "base64").length;
 const listing = {
   id: 11,
   ownerId: 55,
+  title: "Cărți pentru școală",
   status: "pending_review",
   offerType: "donation",
   fixedPrice: null,
@@ -134,6 +135,17 @@ describe("Community Offer moderation consistency", () => {
     store.sellerLock.mockResolvedValueOnce([{ id: listing.ownerId, zone }]);
     await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" })).rejects.toMatchObject({
       code: "FORBIDDEN", message: "Community offers must use the account operating zone.",
+    });
+    expect(store.photoLock).not.toHaveBeenCalled();
+    expect(store.set).not.toHaveBeenCalled();
+    expect(store.insert).not.toHaveBeenCalled();
+  });
+
+  it("blocks approval of an invisible-only title before reading photos or writing", async () => {
+    const store = mockListingStore({ ...listing, title: "\u200b\u2060" });
+    await expect(moderator(1).moderateCommunityOffer({ listingId: 11, action: "approve" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("This offer has no readable title."),
     });
     expect(store.photoLock).not.toHaveBeenCalled();
     expect(store.set).not.toHaveBeenCalled();
