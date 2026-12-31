@@ -226,9 +226,12 @@ const approvalCases: {
   zone: string;
   productZone?: string;
   images?: string[] | null;
+  merchantActive?: boolean;
   code: string | null;
   message: string | null;
 }[] = [
+  { status: "active", zone: "Synthetic catalogue zone", merchantActive: false, code: "FORBIDDEN",
+    message: "The store owner needs an active Channel 1 merchant account before this product can be approved." },
   { status: "suspended", zone: "Synthetic catalogue zone", code: "CONFLICT", message: "The store is no longer active." },
   { status: "active", zone: "A different zone", code: "CONFLICT", message: "The product no longer matches the store's zone." },
   ...["", " \t\u00a0 "].flatMap(blank => [
@@ -244,7 +247,8 @@ const approvalCases: {
 ];
 
 it.each(approvalCases)("checks locked store and product eligibility for approval ($status / $zone / $productZone / $code)", async ({
-  status, zone, productZone = "Synthetic catalogue zone", images = ["https://example.test/notebook.jpg"], code, message,
+  status, zone, productZone = "Synthetic catalogue zone", images = ["https://example.test/notebook.jpg"],
+  merchantActive = true, code, message,
 }) => {
   const identity = { id: 11, role: "admin", dropiRole: "system_administrator", channel: "ADMIN", isActive: true };
   const moderator = productRouter.createCaller({
@@ -257,7 +261,11 @@ it.each(approvalCases)("checks locked store and product eligibility for approval
     currency: "EUR", category: "Books & Stationery", weight: "120", stock: 3, isFragile: false,
     requiresSpecialPackaging: false, images,
   };
-  const lookup = { from: () => lookup, where: () => lookup, limit: async () => [{ storeId: product.storeId }] };
+  const merchantId = 24;
+  const lookup = { from: () => lookup, innerJoin: () => lookup, where: () => lookup,
+    limit: async () => [{ storeId: product.storeId, ownerId: merchantId }] };
+  const lockMerchant = vi.fn(async () => merchantActive ? [{ id: merchantId }] : []);
+  const merchantRead = { from: () => merchantRead, where: () => merchantRead, limit: () => merchantRead, for: lockMerchant };
   const lockStore = vi.fn(async () => [{ id: 7, status, type: "internal", zone }]);
   const lockProduct = vi.fn(async () => [product]);
   const lockModerator = vi.fn(async () => [identity]);
@@ -265,8 +273,8 @@ it.each(approvalCases)("checks locked store and product eligibility for approval
   const storeRead = { from: () => storeRead, where: () => storeRead, for: lockStore };
   const productRead = { from: () => productRead, where: () => productRead, for: lockProduct };
   const count = { from: () => count, where: async () => [{ count: 0 }] };
-  const select = vi.fn().mockReturnValueOnce(moderatorRead).mockReturnValueOnce(lookup).mockReturnValueOnce(storeRead)
-    .mockReturnValueOnce(productRead).mockReturnValueOnce(count);
+  const select = vi.fn().mockReturnValueOnce(moderatorRead).mockReturnValueOnce(lookup)
+    .mockReturnValueOnce(merchantRead).mockReturnValueOnce(storeRead).mockReturnValueOnce(productRead).mockReturnValueOnce(count);
   const writeProduct = vi.fn(() => ({ where: async () => [{ affectedRows: 1 }] }));
   const writeAudit = vi.fn().mockResolvedValue(undefined);
   const update = vi.fn(() => ({ set: writeProduct }));
@@ -286,11 +294,18 @@ it.each(approvalCases)("checks locked store and product eligibility for approval
     expect(writeProduct).toHaveBeenCalledWith(expect.objectContaining({ status: "approved", isActive: true }));
     expect(writeAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "marketplace.product.moderation_decision" }));
   }
-  expect(lockStore).toHaveBeenCalledWith("update");
-  expect(lockProduct).toHaveBeenCalledWith("update");
   expect(lockModerator).toHaveBeenCalledWith("share");
-  expect(lockModerator.mock.invocationCallOrder[0]).toBeLessThan(lockStore.mock.invocationCallOrder[0]);
-  expect(lockStore.mock.invocationCallOrder[0]).toBeLessThan(lockProduct.mock.invocationCallOrder[0]);
+  expect(lockMerchant).toHaveBeenCalledWith("share");
+  expect(lockModerator.mock.invocationCallOrder[0]).toBeLessThan(lockMerchant.mock.invocationCallOrder[0]);
+  if (merchantActive) {
+    expect(lockStore).toHaveBeenCalledWith("update");
+    expect(lockProduct).toHaveBeenCalledWith("update");
+    expect(lockMerchant.mock.invocationCallOrder[0]).toBeLessThan(lockStore.mock.invocationCallOrder[0]);
+    expect(lockStore.mock.invocationCallOrder[0]).toBeLessThan(lockProduct.mock.invocationCallOrder[0]);
+  } else {
+    expect(lockStore).not.toHaveBeenCalled();
+    expect(lockProduct).not.toHaveBeenCalled();
+  }
 });
 
 it.each([
