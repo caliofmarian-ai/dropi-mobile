@@ -3,6 +3,7 @@ import { QueryBuilder } from "drizzle-orm/mysql-core";
 import { deliveries, type Delivery, type Order } from "../drizzle/schema";
 import { OWNER_QA_MISSION_UIDS, readOwnerQaMissionMetadata } from "../shared/owner-qa-mission-fixtures";
 import type { getDb } from "./db";
+import { hasVisibleMarketplaceText } from "./marketplace-visible-text";
 
 type CourierOrder = Pick<Order, "id" | "items" | "orderUid" | "pilotId" | "status">;
 type DeliveryAssignment = Pick<Delivery, "orderId" | "pilotId" | "droneId" | "status">;
@@ -18,8 +19,8 @@ export function readMarketplaceTransportAssignment(
   order: Pick<Order, "id" | "status" | "pilotId">,
   delivery?: DeliveryAssignment,
 ) {
-  const droneId = delivery?.droneId?.trim();
-  if (!delivery || delivery.orderId !== order.id || !droneId ||
+  const droneId = delivery?.droneId?.trim() ?? "";
+  if (!delivery || delivery.orderId !== order.id || !hasVisibleMarketplaceText(droneId) ||
       order.pilotId === null || delivery.pilotId !== order.pilotId) return null;
 
   const completedLeg = order.status === "completed" && delivery.status === "completed";

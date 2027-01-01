@@ -330,6 +330,7 @@ describe("Marketplace courier vehicle authority", () => {
   it("uses the legacy drone record only for the same order and assigned pilot", () => {
     expect(readCourierTransport(order)).toBeNull();
     expect(readCourierTransport(order, { ...delivery, droneId: " " })).toBeNull();
+    expect(readCourierTransport(order, { ...delivery, droneId: " \u200B\u2060\uFE0F " })).toBeNull();
     expect(readCourierTransport(order, { ...delivery, orderId: 72 })).toBeNull();
     expect(readCourierTransport(order, { ...delivery, pilotId: 42 })).toBeNull();
     for (const status of ["stopped", "fallback", "pre_flight", "completed"] as const) {
