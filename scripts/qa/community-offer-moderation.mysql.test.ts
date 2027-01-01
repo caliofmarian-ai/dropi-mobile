@@ -11,7 +11,8 @@ import type { TrpcContext } from "../../server/_core/context";
 import { getDb } from "../../server/db";
 import { p2pRouter } from "../../server/p2p-router";
 import { p2pMediaPath, registerP2pMediaRoutes } from "../../server/p2p-media";
-import { MARKETPLACE_LISTING_POLICY_VERSION, MARKETPLACE_MAX_LISTING_IMAGES } from "../../shared/marketplace-policy";
+import { communityOfferFoodFields } from "../../lib/community-offer-visibility";
+import { communityOfferApprovalBlock, MARKETPLACE_LISTING_POLICY_VERSION, MARKETPLACE_MAX_LISTING_IMAGES } from "../../shared/marketplace-policy";
 
 it("requires the offer photos and records each moderation decision together with its audit", async () => {
   const database = new URL(process.env.DATABASE_URL || "");
@@ -156,6 +157,12 @@ it("requires the offer photos and records each moderation decision together with
     foodSafety: { ingredients: "Rice", allergens: "\u200b\u2060", storageInstructions: "Keep chilled", useByDate: "Tomorrow" },
   }).where(candidateFilter);
   try {
+    const queue = () => caller.pendingCommunityOffers({ viewerId: reviewer.id });
+    const incomplete = (await queue()).find(({ id }) => id === candidate.id)!;
+    expect(communityOfferFoodFields(incomplete.foodSafety, incomplete.itemCondition)).toContainEqual(
+      { label: "Allergens", required: true, value: "" },
+    );
+    expect(communityOfferApprovalBlock(incomplete)).toBe("Food listings require complete ingredients, allergen and storage information before approval.");
     await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
       code: "BAD_REQUEST", message: "Enter the food allergen information.",
     });
@@ -164,6 +171,22 @@ it("requires the offer photos and records each moderation decision together with
     );
     await expect(confirmation()).resolves.toBeNull();
     await expect(readDecisionAudits()).resolves.toEqual([]);
+
+    const complete = { ingredients: "Orez", allergens: "Soia", storageInstructions: "Păstrați la rece", useByDate: "Tomorrow" };
+    for (const field of ["ingredients", "allergens", "storageInstructions", "useByDate"] as const) {
+      const foodSafety = { ...complete, [field]: "\u200b\u2060" };
+      await db.update(p2pCommunityListings).set({ foodSafety }).where(candidateFilter);
+      const queued = (await queue()).find(({ id }) => id === candidate.id)!;
+      expect(queued.foodSafety).toEqual({ ...complete, [field]: "" });
+      expect(communityOfferApprovalBlock(queued)).not.toBeNull();
+      const [stored] = await db.select({ foodSafety: p2pCommunityListings.foodSafety }).from(p2pCommunityListings)
+        .where(candidateFilter);
+      expect(stored.foodSafety).toEqual(foodSafety);
+    }
+    await db.update(p2pCommunityListings).set({ foodSafety: complete }).where(candidateFilter);
+    const reviewable = (await queue()).find(({ id }) => id === candidate.id)!;
+    expect(reviewable.foodSafety).toEqual(complete);
+    expect(communityOfferApprovalBlock(reviewable)).toBeNull();
   } finally {
     await db.update(p2pCommunityListings).set({ category: "Other", itemCondition: "used", foodSafety: null }).where(candidateFilter);
   }
