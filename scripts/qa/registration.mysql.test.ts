@@ -2667,6 +2667,26 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     await expect(buyer.api.operations.myMarketplacePilotOrders.query({ viewerId: buyer.id }))
       .resolves.toEqual({ orders: [] });
 
+    const invisibleAircraft = " \u200B\u2060\uFE0F ";
+    const assignedLeg = eq(deliveries.deliveryUid, assignedLegUid);
+    await db.update(deliveries).set({ droneId: invisibleAircraft }).where(assignedLeg);
+    try {
+      await expect(readAssignedCard()).resolves.toMatchObject({
+        status: "in_execution", vehicleType: null, vehicleId: null,
+      });
+      for (const viewer of [buyer, owner]) {
+        await expect(viewer.api.operations.myOrderById.query({ viewerId: viewer.id, id: readyOrderId }))
+          .resolves.toMatchObject({ transportAssignment: null, vehicleType: null, vehicleId: null });
+        await expect(viewer.api.operations.myMarketplaceTrackingStops.query({ viewerId: viewer.id, orderId: readyOrderId }))
+          .resolves.toMatchObject({ recordedDeliveryMode: null, recordedVehicleType: null });
+      }
+      await expect(loadMarketplacePilotVehicle(readyOrderId, courier.id)).resolves.toBeNull();
+      await expect(db.select({ droneId: deliveries.droneId }).from(deliveries).where(assignedLeg))
+        .resolves.toEqual([{ droneId: invisibleAircraft }]);
+    } finally {
+      await db.update(deliveries).set({ droneId: "Synthetic replacement aircraft" }).where(assignedLeg);
+    }
+
     const vehicleReads: string[] = [];
     const inspectVehicleRead = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
       const query = this.toSQL().sql;

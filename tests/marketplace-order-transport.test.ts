@@ -74,6 +74,7 @@ describe("Marketplace tracking context", () => {
   it.each([
     ["customer", { orderId: 7, pilotId: 21, droneId: "Synthetic asset", status: "in_flight" }, "drone", "drone"],
     ["merchant", null, null, null],
+    ["merchant", { orderId: 7, pilotId: 21, droneId: " \u200B\u2060\uFE0F ", status: "in_flight" }, null, null],
     ["delivery_partner", { orderId: 7, pilotId: 22, droneId: "Synthetic asset", status: "in_flight" }, null, null],
     ["customer", { orderId: 7, pilotId: 21, droneId: "Synthetic asset", status: "stopped" }, null, null],
   ] as const)("returns saved stops, recorded mode and a validated vehicle type for %s with delivery %j", async (role, delivery, recordedDeliveryMode, recordedVehicleType) => {
@@ -206,6 +207,7 @@ describe("Marketplace order transport authority", () => {
     { status: "ready", droneId: undefined, legacyMode: "auto" },
     { status: "accepted", droneId: null, legacyMode: "auto" },
     { status: "in_execution", droneId: " ", legacyMode: "drone" },
+    { status: "in_execution", droneId: " \u200B\u2060\uFE0F ", legacyMode: "drone" },
     { status: "fallback", droneId: null, legacyMode: "multimodal" },
   ])("keeps $status unassigned without persisted vehicle evidence", async ({ status, droneId, legacyMode }) => {
     useOrder(status, droneId);
