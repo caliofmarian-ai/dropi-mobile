@@ -983,16 +983,27 @@ export const b2bDeliveryRouter = router({
         .limit(1);
 
       if (delivery.length === 0) throw new Error("Delivery not found");
-      if (delivery[0].status !== "pending") throw new Error("Can only assign pilots to pending deliveries");
+      if (delivery[0].status !== "pending") {
+        throw new TRPCError({ code: "CONFLICT", message: "Can only assign pilots to pending deliveries" });
+      }
+
+      const previousAssignment = delivery[0].assignedPilotId;
 
       await db.transaction(async (tx) => {
-        await tx.update(b2bDeliveries)
+        const [write] = await tx.update(b2bDeliveries)
           .set({
             status: "assigned",
             assignedPilotId: input.pilotId,
             updatedAt: new Date(),
           })
-          .where(eq(b2bDeliveries.id, input.deliveryId));
+          .where(and(
+            eq(b2bDeliveries.id, input.deliveryId),
+            eq(b2bDeliveries.status, "pending"),
+            previousAssignment === null ? isNull(b2bDeliveries.assignedPilotId) : eq(b2bDeliveries.assignedPilotId, previousAssignment),
+          ));
+        if (write.affectedRows !== 1) {
+          throw new TRPCError({ code: "CONFLICT", message: "This B2B mission changed. Refresh its status and assignment before trying again." });
+        }
         await appendOperationalEventWithDb(tx, {
           channel: "C2",
           targetType: "b2b",
