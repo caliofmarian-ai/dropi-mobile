@@ -454,7 +454,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     const renamed = { ...savedStops, merchantName: "Renamed synthetic B2B store" };
     await expect(missionList()).resolves.toMatchObject({ missions: [renamed] });
     await expect(missionDetails()).resolves.toMatchObject(renamed);
-    await db.update(stores).set({ name: " " }).where(eq(stores.id, store.id));
+    await db.update(stores).set({ name: " \u00a0\u200b\u2060 " }).where(eq(stores.id, store.id));
     const unnamed = { ...savedStops, merchantName: `Store #${store.id}` };
     await expect(missionList()).resolves.toMatchObject({ missions: [unnamed] });
     await expect(missionDetails()).resolves.toMatchObject(unnamed);
@@ -2495,8 +2495,8 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     }
   };
   await readAssignedOrderNames(namedMerchant ?? null, namedCourier ?? null);
-  await db.update(users).set({ name: " " }).where(eq(users.id, owner.id));
-  await db.update(users).set({ name: null }).where(eq(users.id, courier.id));
+  await db.update(users).set({ name: " \u200b\u2060 " }).where(eq(users.id, owner.id));
+  await db.update(users).set({ name: "\u00a0\ufe0f" }).where(eq(users.id, courier.id));
   try {
     await readAssignedOrderNames(merchantFallback, null);
     await expect(courier.api.operations.myMarketplacePilotOrders.query({ viewerId: courier.id }))
@@ -3081,12 +3081,12 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     ]) });
   const [{ name: originalRadarMerchant }] = await db.select({ name: users.name }).from(users).where(eq(users.id, owner.id));
   try {
-    await db.update(users).set({ name: "  Synthetic radar merchant  " }).where(eq(users.id, owner.id));
+    await db.update(users).set({ name: "  Comerț  Brăila  " }).where(eq(users.id, owner.id));
     const renamed = await courier.api.operations.availableMarketplaceOrders.query({ viewerId: courier.id });
     expect(renamed.orders.map(({ id }) => id)).toEqual([reservedReady.id, ...expectedReadyRadarIds]);
-    expect(renamed.orders.every(({ merchantName }) => merchantName === "Synthetic radar merchant")).toBe(true);
+    expect(renamed.orders.every(({ merchantName }) => merchantName === "Comerț  Brăila")).toBe(true);
 
-    await db.update(users).set({ name: " " }).where(eq(users.id, owner.id));
+    await db.update(users).set({ name: " \u200b\u2060 " }).where(eq(users.id, owner.id));
     const unnamed = await courier.api.operations.availableMarketplaceOrders.query({ viewerId: courier.id });
     expect(unnamed.orders).toHaveLength(4);
     expect(unnamed.orders.every(({ merchantName }) => merchantName === `Merchant #${owner.id}`)).toBe(true);
@@ -3264,7 +3264,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     expect(renamed.missions).toEqual(history.missions.map((row) => ({
       ...row, merchantName: "Renamed synthetic history store",
     })));
-    await db.update(stores).set({ name: " " }).where(eq(stores.id, store.id));
+    await db.update(stores).set({ name: " \u00a0\u200b\u2060 " }).where(eq(stores.id, store.id));
     const unnamed = await missionHistory();
     expect(unnamed.missions).toEqual(history.missions.map((row) => ({ ...row, merchantName: `Store #${store.id}` })));
   } finally {

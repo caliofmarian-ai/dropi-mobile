@@ -92,12 +92,12 @@ async function readB2bMissionViewer(
   return viewer;
 }
 
-function readRecordedStop(address: string | null): string | null {
-  return address !== null && hasVisibleMarketplaceText(address) ? address.trim() : null;
+function readRecordedText(value: string | null): string | null {
+  return value !== null && hasVisibleMarketplaceText(value) ? value.trim() : null;
 }
 
 function b2bStoreLabel(storeId: number, storeName: string | null) {
-  return storeName?.trim() || `Store #${storeId}`;
+  return readRecordedText(storeName) ?? `Store #${storeId}`;
 }
 
 function toB2bPilotMission(row: typeof b2bDeliveries.$inferSelect & { storeName: string | null }) {
@@ -108,8 +108,8 @@ function toB2bPilotMission(row: typeof b2bDeliveries.$inferSelect & { storeName:
   return {
     id: row.id,
     orderId: row.id,
-    pickupZone: readRecordedStop(row.pickupAddress) ?? "",
-    deliveryZone: readRecordedStop(row.deliveryAddress) ?? "",
+    pickupZone: readRecordedText(row.pickupAddress) ?? "",
+    deliveryZone: readRecordedText(row.deliveryAddress) ?? "",
     packageWeight: row.packageWeight ? row.packageWeight / 1000 : 0,
     distance: 0,
     estimatedTime: 0,
@@ -156,7 +156,7 @@ function parseOrderItems(raw: unknown): Array<{ name: string; quantity: number; 
 
 async function readMarketplacePartyNames(db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">, userIds: number[]) {
   const people = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds));
-  return new Map(people.map(({ id, name }) => [id, name?.trim() || null]));
+  return new Map(people.map(({ id, name }) => [id, readRecordedText(name)]));
 }
 
 async function readMarketplaceOrderViewer(
@@ -190,8 +190,8 @@ function toMarketplacePilotCard(
     id: row.id,
     orderId: row.id,
     orderUid: row.orderUid,
-    pickupZone: readRecordedStop(row.pickupAddress) ?? "",
-    deliveryZone: readRecordedStop(row.deliveryAddress) ?? "",
+    pickupZone: readRecordedText(row.pickupAddress) ?? "",
+    deliveryZone: readRecordedText(row.deliveryAddress) ?? "",
     packageWeight: toNumber(row.packageWeight, 0),
     distance: 0,
     estimatedTime: row.estimatedTime ?? 0,
@@ -288,7 +288,7 @@ export const operationsRouter = router({
       const rows = await listReadyMarketplaceOrders(ctx.user!);
       return {
         orders: rows.map((row) => toMarketplacePilotCard(
-          row, row.merchantName?.trim() || `Merchant #${row.merchantId}`, readCourierTransport(row),
+          row, readRecordedText(row.merchantName) ?? `Merchant #${row.merchantId}`, readCourierTransport(row),
         )),
       };
     }),
@@ -552,8 +552,8 @@ export const operationsRouter = router({
             items: parseOrderItems(row.items),
             totalAmount,
             totalCurrency: isStorableFixedPrice(totalAmount) ? readMarketplaceOrderCurrency(row.items) : null,
-            deliveryAddress: readRecordedStop(row.deliveryAddress) ?? "",
-            pickupAddress: readRecordedStop(row.pickupAddress) ?? "",
+            deliveryAddress: readRecordedText(row.deliveryAddress) ?? "",
+            pickupAddress: readRecordedText(row.pickupAddress) ?? "",
             zone: row.zone || "",
             estimatedTime: row.estimatedTime ?? 0,
             packageWeight: toNumber(row.packageWeight, 0),
@@ -603,8 +603,8 @@ export const operationsRouter = router({
         items: parseOrderItems(orderRow.items),
         totalAmount,
         totalCurrency: isStorableFixedPrice(totalAmount) ? readMarketplaceOrderCurrency(orderRow.items) : null,
-        deliveryAddress: readRecordedStop(orderRow.deliveryAddress) ?? "",
-        pickupAddress: readRecordedStop(orderRow.pickupAddress) ?? "",
+        deliveryAddress: readRecordedText(orderRow.deliveryAddress) ?? "",
+        pickupAddress: readRecordedText(orderRow.pickupAddress) ?? "",
         zone: orderRow.zone || "",
         estimatedTime: orderRow.estimatedTime ?? 0,
         packageWeight: toNumber(orderRow.packageWeight, 0),
@@ -663,8 +663,8 @@ export const operationsRouter = router({
       if (!stops) return null;
       const assignment = readMarketplaceTransportAssignment(stops, stops.delivery ?? undefined);
       return {
-        pickup: readRecordedStop(stops.pickup),
-        destination: readRecordedStop(stops.destination),
+        pickup: readRecordedText(stops.pickup),
+        destination: readRecordedText(stops.destination),
         recordedDeliveryMode: assignment?.deliveryMode ?? null,
         recordedVehicleType: assignment?.vehicleType ?? null,
       };
@@ -704,8 +704,8 @@ export const operationsRouter = router({
       if (!stops) return null;
       const { recordedDeliveryMode, vehicleType } = readB2bMissionTransport(stops.recordedDeliveryMode);
       return {
-        pickup: readRecordedStop(stops.pickup),
-        destination: readRecordedStop(stops.destination),
+        pickup: readRecordedText(stops.pickup),
+        destination: readRecordedText(stops.destination),
         recordedDeliveryMode,
         recordedVehicleType: vehicleType,
       };
@@ -825,8 +825,8 @@ export const operationsRouter = router({
           return {
             id: row.id,
             merchantName: b2bStoreLabel(row.storeId, row.storeName),
-            pickupZone: readRecordedStop(row.pickupAddress) ?? "",
-            deliveryZone: readRecordedStop(row.deliveryAddress) ?? "",
+            pickupZone: readRecordedText(row.pickupAddress) ?? "",
+            deliveryZone: readRecordedText(row.deliveryAddress) ?? "",
             recordedDeliveryMode,
             vehicleType,
             completedAt: row.actualDeliveryAt?.toISOString() ?? null,
