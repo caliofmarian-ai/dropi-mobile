@@ -3939,6 +3939,52 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
       && push.data?.deliveryId === concurrentlyCancelled.id,
   );
   expect(cancellationPushes).toHaveLength(1);
+
+  const [competingDispatch, cancelledBeforeDispatch] = await db.insert(b2bDeliveries).values(
+    [1, 2].map(() => ({
+      storeId: store.id, externalOrderId: randomUUID(), trackingCode: randomUUID(), deliveryMode: "terrestrial" as const,
+      pickupAddress: "Synthetic dispatch pickup", deliveryAddress: "Synthetic dispatch destination",
+    })),
+  ).$returningId();
+
+  const candidates = [courier, crossChannel];
+  const dispatch = await Promise.allSettled(candidates.map(({ id }) =>
+    admin.api.b2bDelivery.assignPilot.mutate({ deliveryId: competingDispatch.id, pilotId: id }),
+  ));
+  const winningIndex = dispatch.findIndex((attempt) => attempt.status === "fulfilled");
+  expect(winningIndex).toBeGreaterThanOrEqual(0);
+  expect(dispatch[winningIndex]).toMatchObject({ status: "fulfilled", value: { success: true } });
+  expect(dispatch[1 - winningIndex]).toMatchObject({ status: "rejected", reason: { data: { code: "CONFLICT" } } });
+
+  const winner = candidates[winningIndex];
+  const other = candidates[1 - winningIndex];
+  const readDispatchEvidence = (id: number) => db.select({
+    actor: operationalEvidenceEvents.actorUserId, courier: operationalEvidenceEvents.custodyToUserId,
+  }).from(operationalEvidenceEvents).where(and(
+    eq(operationalEvidenceEvents.channel, "C2"),
+    eq(operationalEvidenceEvents.targetType, "b2b"),
+    eq(operationalEvidenceEvents.targetId, id),
+    eq(operationalEvidenceEvents.eventType, "assignment"),
+  ));
+  await expect(readDispatchEvidence(competingDispatch.id)).resolves.toEqual([{ actor: admin.id, courier: winner.id }]);
+  await expect(winner.api.operations.myPilotMissionById.query({ viewerId: winner.id, id: competingDispatch.id }))
+    .resolves.toMatchObject({ recordedDeliveryStatus: "assigned", recordedDeliveryMode: "terrestrial" });
+  await expect(other.api.operations.myPilotMissionById.query({ viewerId: other.id, id: competingDispatch.id })).resolves.toBeNull();
+
+  const cancelBeforeDispatch = vi.spyOn(db, "transaction").mockImplementationOnce(async (callback, config) => {
+    await owner.api.b2bDelivery.cancel.mutate({ deliveryId: cancelledBeforeDispatch.id, reason: "Synthetic dispatch race" });
+    return startB2bTransaction(callback, config);
+  });
+  try {
+    await expect(b2bAsAdmittedAdmin.assignPilot({ deliveryId: cancelledBeforeDispatch.id, pilotId: courier.id }))
+      .rejects.toMatchObject(staleAdminConflict);
+  } finally {
+    cancelBeforeDispatch.mockRestore();
+  }
+  await expect(readDispatchEvidence(cancelledBeforeDispatch.id)).resolves.toEqual([]);
+  await expect(db.select().from(b2bDeliveries).where(eq(b2bDeliveries.id, cancelledBeforeDispatch.id)))
+    .resolves.toMatchObject([{ status: "cancelled", assignedPilotId: null, cancellationReason: "Synthetic dispatch race" }]);
+
 }, 10_000); // This scenario includes real HTTP, MySQL and several authenticated role handoffs.
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {
