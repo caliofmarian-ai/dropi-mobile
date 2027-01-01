@@ -12,7 +12,7 @@
 
 import { router, protectedProcedure, adminProcedure, publicProcedure } from "./_core/trpc";
 import { getDb } from "./db";
-import { hasVisibleMarketplaceText } from "./marketplace-visible-text";
+import { hasVisibleMarketplaceText, visibleMarketplaceText } from "./marketplace-visible-text";
 import { matchesMarketplaceCategories } from "./marketplace-category-sql";
 import { matchesMarketplaceZone, normalizedMarketplaceZoneColumn } from "./marketplace-zone-sql";
 import { dropiAccountMedia } from "../drizzle/account-media-schema";
@@ -140,6 +140,7 @@ function publicProductAvailability(zone: string, category?: MarketplaceCategoryP
     category ? matchesMarketplaceCategories(products.category, [category]) : publicProductCategoryWhere,
     or(isNull(products.stock), gt(products.stock, 0)),
     commercialListingWhere,
+    sql`REGEXP_LIKE(${products.name}, ${visibleMarketplaceText.source}, 'c')`,
   );
 }
 
@@ -892,6 +893,8 @@ export const productRouter = router({
           });
         }
 
+        assertReadableProductName(product.name);
+
         // === AUTO-MODERATION ENGINE ===
         // Count previous rejections for this store
         const [rejCount] = await tx.select({ count: sql<number>`count(*)` })
@@ -1289,6 +1292,7 @@ export const productRouter = router({
           if (!sameMarketplaceZone(product.zone, store.zone)) {
             throw new TRPCError({ code: "CONFLICT", message: "The product no longer matches the store's zone. Refresh the review queue." });
           }
+          assertReadableProductName(product.name);
           const [rejCount] = await tx.select({ count: sql<number>`count(*)` }).from(products)
             .where(and(eq(products.storeId, store.id), eq(products.status, "rejected")));
           const policyCheck = moderateProduct({

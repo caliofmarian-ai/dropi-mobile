@@ -1431,7 +1431,17 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const approveFromLegacyClient = () => admin.api.product.moderate.mutate({
     productId: photoDraft.productId, action: "approve",
   });
+  const photoProductFilter = eq(products.id, photoDraft.productId);
   const draftBeforeReview = await outsider.api.product.getOwnedById.query({ id: photoDraft.productId });
+  await db.update(products).set({ name: invisibleProductName }).where(photoProductFilter);
+  try {
+    await expect(outsider.api.product.submitForReview.mutate({ ...photoInput, expectedStatus: "draft" }))
+      .rejects.toMatchObject(productNameError);
+    await expect(outsider.api.product.getOwnedById.query({ id: photoDraft.productId }))
+      .resolves.toMatchObject({ name: invisibleProductName, status: "draft", moderationRevision: draftBeforeReview!.moderationRevision });
+  } finally {
+    await db.update(products).set({ name: draftBeforeReview!.name, updatedAt: draftBeforeReview!.updatedAt }).where(photoProductFilter);
+  }
   await expect(approveFromLegacyClient()).rejects.toMatchObject({
     data: { code: "CONFLICT" }, message: "This product is no longer pending review.",
   });
@@ -1554,6 +1564,16 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await db.update(stores).set({ type: "internal" }).where(eq(stores.id, currencyStore.id));
   const storeZoneFilter = eq(stores.id, currencyStore.id);
   const productZoneFilter = eq(products.id, photoDraft.productId);
+  await db.update(products).set({ name: invisibleProductName }).where(productZoneFilter);
+  try {
+    await expect(admin.api.product.moderate.mutate(photoDecision)).rejects.toMatchObject(productNameError);
+    await expect(readPhotoProduct()).resolves.toMatchObject({
+      name: invisibleProductName, status: "pending_review", moderationRevision: pendingProduct.moderationRevision,
+    });
+    await expect(readPhotoDecisionAudits()).resolves.toEqual([]);
+  } finally {
+    await db.update(products).set({ name: pendingProduct.name, updatedAt: pendingProduct.updatedAt }).where(productZoneFilter);
+  }
   const missingApprovalZone = {
     data: { code: "BAD_REQUEST" },
     message: "The store and product both need a recorded operating zone before approval.",
@@ -1696,14 +1716,18 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     expect(readPublicPhotoCatalogue()).resolves.toMatchObject({ total: 1, products: [publicListing] }),
     expect(fetchPhoto(attachedPhoto)).resolves.toHaveProperty("status", 200),
   ]);
-  for (const unsupported of [{ weight: "0.00" }, { weight: "-5.00" }, { price: "0.00" }, { currency: "BTC" }]) {
+  for (const unsupported of [
+    { weight: "0.00" }, { weight: "-5.00" }, { price: "0.00" }, { currency: "BTC" }, { name: invisibleProductName },
+  ]) {
     await db.update(products).set(unsupported).where(eq(products.id, photoDraft.productId));
     await expect(readPublicPhotoListing()).resolves.toBeNull();
     await expect(readPublicPhotoCatalogue()).resolves.toEqual({ products: [], total: 0 });
     expect((await fetchPhoto(attachedPhoto)).status).toBe(401);
     expect((await fetchPhoto(attachedPhoto, outsider.token)).status).toBe(200);
     expect((await fetchPhoto(attachedPhoto, admin.token)).status).toBe(200);
-    await db.update(products).set({ weight: pendingProduct.weight, price: pendingProduct.price, currency: pendingProduct.currency })
+    await db.update(products).set({
+      weight: pendingProduct.weight, price: pendingProduct.price, currency: pendingProduct.currency, name: pendingProduct.name,
+    })
       .where(eq(products.id, photoDraft.productId));
   }
   await expect(readPublicPhotoListing()).resolves.toMatchObject({ id: photoDraft.productId, weight: pendingProduct.weight });
@@ -3769,6 +3793,19 @@ it("keeps account profiles consistent in the directory and when switching sessio
   await expect(browse(0)).resolves.toMatchObject({ products: [{ id: tiedProductId }], total: 2 });
   await expect(browse(1, checkoutStoreId)).resolves.toMatchObject({ products: [{ id: checkoutProductId }], total: 2 });
 
+  const tiedListing = eq(products.id, tiedProductId);
+  const unreadableCatalogueName = "\u00a0\u200b\u2060\ufe0f";
+  await store.update(products).set({ name: unreadableCatalogueName }).where(tiedListing);
+  try {
+    await expect(browse(0, checkoutStoreId)).resolves.toMatchObject({ products: [{ id: checkoutProductId }], total: 1 });
+    await expect(browse(1)).resolves.toEqual({ products: [], total: 1 });
+    await expect(client().product.getById.query({ zone: checkoutZone, id: tiedProductId })).resolves.toBeNull();
+    await expect(store.select({ name: products.name, status: products.status }).from(products).where(tiedListing))
+      .resolves.toEqual([{ name: unreadableCatalogueName, status: "approved" }]);
+  } finally {
+    await store.update(products).set({ name: "Synthetic tied item" }).where(tiedListing);
+  }
+
   const prepareSelect = MySqlSelectBase.prototype.prepare;
   const detailBadge = and(eq(deliveryBadges.productId, tiedProductId), eq(deliveryBadges.mode, "drone"));
   await store.insert(deliveryBadges).values({ productId: tiedProductId, mode: "drone", isEligible: true });
@@ -4057,6 +4094,10 @@ it("keeps account profiles consistent in the directory and when switching sessio
       listing: { status: "approved" as const, isActive: true, stock: 2, zone },
       message: "An item in your cart is no longer available. Remove unavailable items to continue.",
     })),
+    {
+      listing: { status: "approved" as const, isActive: true, stock: 2, zone: checkoutZone, name: "\u200b\u2060" },
+      message: "An item in your cart is no longer available. Remove unavailable items to continue.",
+    },
   ];
   for (const { listing, message } of checkoutAvailabilityCases) {
     await store.update(products).set(listing).where(eq(products.id, checkoutProductId));
@@ -4066,7 +4107,8 @@ it("keeps account profiles consistent in the directory and when switching sessio
     await expect(readCheckoutNotices()).resolves.toEqual([]);
     await expect(readCheckoutAudits()).resolves.toEqual([]);
   }
-  await store.update(products).set({ stock: 2, zone: checkoutZone }).where(eq(products.id, checkoutProductId));
+  await store.update(products).set({ stock: 2, zone: checkoutZone, name: "Synthetic final item" })
+    .where(eq(products.id, checkoutProductId));
 
   for (const invalidPrice of [{ price: "0.00", currency: "RON" }, { price: "17.50", currency: "BTC" }]) {
     await store.update(products).set(invalidPrice).where(eq(products.id, checkoutProductId));

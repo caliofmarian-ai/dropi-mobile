@@ -9,6 +9,7 @@ import { isMarketplaceProductPhotoKey, marketplaceProductPhotoId, marketplacePro
 import { sdk } from "./_core/sdk";
 import { getDb } from "./db";
 import { catalogueStoreHasActiveMerchant } from "./marketplace-merchant";
+import { hasVisibleMarketplaceText } from "./marketplace-visible-text";
 import { evaluateRbacAccess } from "./rbac-policy";
 import type { DropiMediaPurpose } from "./storage";
 
@@ -115,6 +116,7 @@ export function registerDropiMediaRoutes(app: Express): void {
         const productId = marketplaceProductPhotoId(row.sourceKey);
         const [record] = productId === null ? [] : await db.select({
           imageUrls: products.images,
+          name: products.name,
           status: products.status,
           isActive: products.isActive,
           stock: products.stock,
@@ -142,7 +144,7 @@ export function registerDropiMediaRoutes(app: Express): void {
         const zone = typeof req.query.zone === "string" ? req.query.zone.trim() : "";
         publicReadable = Boolean(zone && zone.length <= 100 && record.productZone.trim() && record.storeZone.trim() &&
           record.storeStatus === "active" && record.storeType === "internal" && record.hasActiveMerchant === 1 &&
-          isStorableMarketplaceWeight(Number(record.weight)) &&
+          hasVisibleMarketplaceText(record.name) && isStorableMarketplaceWeight(Number(record.weight)) &&
           isStorableFixedPrice(Number(record.price)) && readFiatCurrency(record.currency) &&
           evaluateMarketplaceListingVisibility({ ...record, requestedZone: zone }).visible);
       }
