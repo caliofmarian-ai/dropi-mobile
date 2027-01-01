@@ -782,6 +782,31 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
 
   const storeDraft = { name: "Synthetic currency store", type: "internal" as const, zone, category: "Other" };
   await expect(courier.api.store.create.mutate(storeDraft)).rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  const storeCreator = (await getUserById(outsider.id))!;
+  const admittedStoreCreator = appRouter.createCaller({
+    user: storeCreator, session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).store;
+  const storeCreatorFilter = eq(users.id, storeCreator.id);
+  const admittedMerchantState = {
+    role: storeCreator.role, dropiRole: storeCreator.dropiRole, channel: storeCreator.channel, isActive: storeCreator.isActive,
+  };
+  const ineligibleStoreStates = [
+    { ...admittedMerchantState, isActive: false },
+    { ...admittedMerchantState, dropiRole: "customer" },
+    { ...admittedMerchantState, channel: "C2" },
+  ] as const;
+  const creatorStoreRows = () => db.select({ id: stores.id }).from(stores).where(eq(stores.ownerId, storeCreator.id));
+  try {
+    for (const change of ineligibleStoreStates) {
+      await db.update(users).set(change).where(storeCreatorFilter);
+      await expect(admittedStoreCreator.create(storeDraft)).rejects.toMatchObject({
+        code: "FORBIDDEN", message: "Creating a store requires an active C1 merchant account.",
+      });
+      await expect(creatorStoreRows()).resolves.toEqual([]);
+    }
+  } finally {
+    await db.update(users).set(admittedMerchantState).where(storeCreatorFilter);
+  }
   const competingDrafts = [storeDraft, { ...storeDraft, name: "Synthetic competing store" }];
   const submissions = await Promise.allSettled(competingDrafts.map((draft) => outsider.api.store.create.mutate(draft)));
   const createdIndex = submissions.findIndex(({ status }) => status === "fulfilled");
@@ -2068,6 +2093,16 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     })).rejects.toMatchObject({ code: "FORBIDDEN" });
   } finally {
     await db.update(users).set({ isActive: true }).where(marketplaceOwner);
+  }
+  try {
+    for (const changedAccess of ineligibleStoreStates) {
+      await db.update(users).set(changedAccess).where(marketplaceOwner);
+      await expect(admittedStoreOwner.store.update({
+        zone: newStoreZone, physicalAddress: "Uncommitted synthetic pickup",
+      })).rejects.toMatchObject({ code: "FORBIDDEN", message: "Editing a store requires an active C1 merchant account." });
+    }
+  } finally {
+    await db.update(users).set(admittedMerchantState).where(marketplaceOwner);
   }
   await expect(readStore()).resolves.toEqual(storeBeforeDeactivation);
   await expect(readDraftPage(0)).resolves.toEqual(ownedCatalogueBeforeDeactivation);
