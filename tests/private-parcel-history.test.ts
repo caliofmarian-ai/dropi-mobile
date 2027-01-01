@@ -183,7 +183,14 @@ describe("Private parcel history", () => {
     expect(db.createAuditLog).not.toHaveBeenCalled();
   });
 
-  const activeCancellingAccount = { isActive: true, dropiRole: "customer", channel: "C1" };
+  it("requires a personal customer session before looking up a cancellation", async () => {
+    await expect(customer(11, true).cancelPrivateParcel({ requestId: 21, viewerId: 11 })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(db.getDb).not.toHaveBeenCalled();
+  });
+
+  const activeCancellingAccount = { isActive: true, isAIAgent: false, dropiRole: "customer", channel: "C1" };
 
   function mockCancellationReads(
     readRequest: (condition: SQL) => unknown,
@@ -200,6 +207,7 @@ describe("Private parcel history", () => {
 
   it.each([
     { ...activeCancellingAccount, isActive: false },
+    { ...activeCancellingAccount, isAIAgent: true },
     { ...activeCancellingAccount, dropiRole: "merchant" },
     { ...activeCancellingAccount, channel: "C2" },
     null,
