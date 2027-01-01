@@ -164,7 +164,10 @@ const savedAddressFields = {
 };
 
 function savedAddressForClient(row: SavedAddressSnapshot & { id: string }) {
-  return { ...row, location: privateParcelLocationSchema.safeParse(row.location).data ?? null };
+  const location = hasVisibleMarketplaceText(row.address)
+    ? privateParcelLocationSchema.safeParse(row.location).data ?? null
+    : null;
+  return { ...row, location };
 }
 
 async function readSavedAddresses(

@@ -5018,6 +5018,18 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .resolves.toEqual([{ ...movedAddress, location: replacementPoint }]);
   await direct.dropiAuth.changeSavedAddress.mutate({ ...moved, capturedLocation });
 
+  const unreadableStreet = " \u00a0\u200b\u2060 ";
+  await store.update(savedAccountAddresses).set({ address: unreadableStreet }).where(addressById);
+  const unreadableAddress = { ...movedAddress, address: unreadableStreet, location: null };
+  await expect(direct.dropiAuth.savedAddresses.query(targetScope)).resolves.toEqual([unreadableAddress]);
+  await expect(store.select({ address: savedAccountAddresses.address, location: savedAccountAddresses.location })
+    .from(savedAccountAddresses).where(addressById)).resolves.toEqual([{ address: unreadableStreet, location }]);
+
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({ ...moved, expectedAddress: unreadableAddress }))
+    .resolves.toEqual([{ ...movedAddress, location: null }]);
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({ ...moved, capturedLocation }))
+    .resolves.toEqual([movedAddress]);
+
   const savedAddressBook = await direct.dropiAuth.savedAddresses.query(targetScope);
   expect(savedAddressBook).toEqual([movedAddress]);
   expect(JSON.parse((await direct.privacy.subjectExport.query()).content).savedAddresses)
