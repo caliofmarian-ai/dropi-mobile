@@ -979,14 +979,20 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   const admittedReviewOwner = appRouter.createCaller({
     user: await getUserById(outsider.id), session: null, req: { headers: {} }, res: {},
   } as TrpcContext);
-  await db.update(users).set({ isActive: false }).where(reviewOwnerScope);
+  const privateStoreAccessError = {
+    code: "FORBIDDEN",
+    message: "Opening private store data requires an active C1 merchant account.",
+  };
   try {
-    await expect(admittedReviewOwner.review.myStoreReviews({ viewerId: outsider.id, limit: 1 }))
-      .rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(admittedReviewOwner.review.myStoreReviews({ limit: 1 }))
-      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    for (const changedAccess of ineligibleStoreStates) {
+      await db.update(users).set(changedAccess).where(reviewOwnerScope);
+      await expect(admittedReviewOwner.review.myStoreReviews({ viewerId: outsider.id, limit: 1 }))
+        .rejects.toMatchObject(privateStoreAccessError);
+      await expect(admittedReviewOwner.review.myStoreReviews({ limit: 1 }))
+        .rejects.toMatchObject(privateStoreAccessError);
+    }
   } finally {
-    await db.update(users).set({ isActive: true }).where(reviewOwnerScope);
+    await db.update(users).set(admittedMerchantState).where(reviewOwnerScope);
   }
   await expect(reviewPage(0)).resolves.toEqual(savedReviewPage);
   await expect(courier.api.review.myStoreReviews.query({ viewerId: courier.id }))
@@ -2085,12 +2091,6 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   try {
     await expect(admittedStoreOwner.store.getMyStore({ viewerId: outsider.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(admittedStoreOwner.store.getMyStore()).rejects.toMatchObject({ code: "FORBIDDEN" });
-    const catalogueScope = { viewerId: outsider.id, limit: 1 };
-    const productScope = { viewerId: outsider.id, id: legacy.productId };
-    await expect(admittedStoreOwner.product.myProducts(catalogueScope)).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(admittedStoreOwner.product.myProducts({ limit: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(admittedStoreOwner.product.getOwnedById(productScope)).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(admittedStoreOwner.product.getOwnedById({ id: legacy.productId })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(admittedStoreOwner.store.update({
       zone: newStoreZone, physicalAddress: "Uncommitted synthetic pickup",
     })).rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -2103,6 +2103,14 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
       const storeAccessError = { code: "FORBIDDEN", message: "Opening Store Setup requires an active C1 merchant account." };
       await expect(admittedStoreOwner.store.getMyStore({ viewerId: outsider.id })).rejects.toMatchObject(storeAccessError);
       await expect(admittedStoreOwner.store.getMyStore()).rejects.toMatchObject(storeAccessError);
+      await expect(admittedStoreOwner.product.myProducts({ viewerId: outsider.id, limit: 1 }))
+        .rejects.toMatchObject(privateStoreAccessError);
+      await expect(admittedStoreOwner.product.myProducts({ limit: 1 }))
+        .rejects.toMatchObject(privateStoreAccessError);
+      await expect(admittedStoreOwner.product.getOwnedById({ viewerId: outsider.id, id: legacy.productId }))
+        .rejects.toMatchObject(privateStoreAccessError);
+      await expect(admittedStoreOwner.product.getOwnedById({ id: legacy.productId }))
+        .rejects.toMatchObject(privateStoreAccessError);
       await expect(admittedStoreOwner.store.update({
         zone: newStoreZone, physicalAddress: "Uncommitted synthetic pickup",
       })).rejects.toMatchObject({ code: "FORBIDDEN", message: "Editing a store requires an active C1 merchant account." });

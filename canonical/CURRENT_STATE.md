@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Merchant → Order Queue → Manage store**, **Manage Products**, **Product Details** and **Customer Reviews** check the store owner's current C1 merchant access before returning private rows. If the role or channel changes, the existing retry states appear. Authorized owners can still open their saved catalogue and reviews. Physical Android acceptance is tracked in [#71](https://github.com/caliofmarian-ai/dropi-mobile/issues/71).
+
 In **Merchant → Order Queue → Manage store → Store Setup**, the store read checks the current active C1 merchant account before returning private details. If access changes, the existing **Retry store** state appears. An eligible merchant with no store still sees the first-store form. Physical Android acceptance is tracked in [#71](https://github.com/caliofmarian-ai/dropi-mobile/issues/71).
 
 In **Merchant → Order Queue → Manage store → Store Setup**, a save requires a current active C1 merchant account. If the role or channel changes while the form is open, the existing alert explains the refusal and the store and its catalogue stay as saved. The same check applies when creating the first store, and concurrent first saves can create only one store. Physical Android acceptance is tracked in [#71](https://github.com/caliofmarian-ai/dropi-mobile/issues/71).
