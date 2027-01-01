@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Profile → Saved addresses** and the saved address chooser in **Shop → P2P → Private parcel**, a legacy entry with an unreadable street address offers no reusable GPS point. The entry stays in the address book for correction or removal. Correcting its street saves the readable address, and attaching a new point uses the existing capture flow. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
+
 Marketplace assignment reads require a visible recorded aircraft identifier. An identifier made entirely of spaces and invisible characters leaves the vehicle unavailable in **Activ → C1 Marketplace**, order details and live tracking. The current delivery leg stays recorded, and a valid identifier still supplies the existing assignment. Physical Android acceptance is tracked in [#425](https://github.com/caliofmarian-ai/dropi-mobile/issues/425).
 
 The administrative B2B dispatch action checks the pending state and prior courier assignment in the same write that reserves the mission. Concurrent dispatch attempts save one courier and one assignment event. A partner cancellation committed first stays recorded, and **Active → B2B Logistics** opens the newly assigned mission only for the recorded courier. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
