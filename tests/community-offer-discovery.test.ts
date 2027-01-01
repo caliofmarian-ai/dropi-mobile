@@ -62,7 +62,7 @@ describe("Public Community Offer discovery availability", () => {
       where: () => offersQuery,
       orderBy: () => offersQuery,
       limit: () => offersQuery,
-      offset: async () => [{ id: 37, ownerId: 7, category: "Other", imageUrls }],
+      offset: async () => [{ id: 37, ownerId: 7, category: "Other", description: "\u200b\u2060", imageUrls }],
     };
     const countQuery = { from: () => countQuery, where: async () => [{ count: 1 }] };
     const attachmentQuery = { from: () => attachmentQuery, where: vi.fn(async (_condition: SQL) => [
@@ -76,7 +76,7 @@ describe("Public Community Offer discovery availability", () => {
     db.getDb.mockResolvedValueOnce({ transaction: async (run: (tx: { select: typeof select }) => unknown) => run({ select }) });
 
     await expect(api.publicCommunityOffers({ zone: "QA zone", listingId: 37 })).resolves.toEqual({
-      offers: [{ id: 37, category: "Other", imageUrls: [valid[2]], foodSafety: null, foodDisclosureRevision: null }],
+      offers: [{ id: 37, category: "Other", description: null, imageUrls: [valid[2]], foodSafety: null, foodDisclosureRevision: null }],
       total: 1,
     });
   });

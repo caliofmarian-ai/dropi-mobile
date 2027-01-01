@@ -154,7 +154,7 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(expiresAt.getTime() + 60_000);
   const results = await Promise.allSettled(["First draft", "Second draft", "Third draft"].map((title) =>
-    caller.createCommunityOffer({ ...draft, title, images: [...draft.images] }),
+    caller.createCommunityOffer({ ...draft, title, description: "\u200b\u2060", images: [...draft.images] }),
   )).finally(() => vi.useRealTimers());
   const saved = results.filter((result) => result.status === "fulfilled");
   const rejected = results.filter((result) => result.status === "rejected");
@@ -169,6 +169,7 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
     .where(eq(p2pCommunityListings.id, saved[0].value.listingId));
   expect(accepted.attestedAt!.getTime()).toBeLessThan(persistedExpiry.getTime());
   expect(accepted.expiresAt).toEqual(persistedExpiry);
+  expect(accepted.description).toBeNull();
   const photos = await db.select().from(p2pListingMedia).where(eq(p2pListingMedia.ownerId, ownerId));
   expect(photos.map((photo) => photo.listingId)).toEqual([saved[0].value.listingId]);
   const audit = await db.select().from(auditLogs).where(and(

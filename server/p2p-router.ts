@@ -81,6 +81,10 @@ const foodSafetySchema = z.object({
   useByDate: z.string().trim().max(MARKETPLACE_FOOD_DECLARATION_LIMITS.useByDate).optional(),
 });
 
+function visibleOfferDescription(value: string | null | undefined): string | null {
+  return typeof value === "string" && hasVisibleMarketplaceText(value) ? value : null;
+}
+
 function readPublicFoodText(field: keyof typeof foodSafetySchema.shape, value: unknown): string | null {
   const result = foodSafetySchema.shape[field].safeParse(value);
   return result.success && result.data !== undefined && hasVisibleMarketplaceText(result.data) ? result.data : null;
@@ -351,7 +355,7 @@ async function createCommunityOffer(
     const inserted = await tx.insert(p2pCommunityListings).values({
       ownerId: actor.id,
       title: input.title,
-      description: input.description || null,
+      description: visibleOfferDescription(input.description),
       offerType: input.offerType,
       fixedPrice: normalized.fixedPrice,
       currency: normalized.currency,
@@ -604,7 +608,7 @@ export const p2pRouter = router({
       if (rows.length === 0) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Offer history requires an active Channel 1 customer account." });
       }
-      return rows.flatMap(({ offer }) => offer ? [offer] : []);
+      return rows.flatMap(({ offer }) => offer ? [{ ...offer, description: visibleOfferDescription(offer.description) }] : []);
     }),
 
   closeCommunityOffer: protectedProcedure
@@ -741,7 +745,13 @@ export const p2pRouter = router({
             storageInstructions: readPublicFoodText("storageInstructions", foodSafety.storageInstructions),
             useByDate: readPublicFoodText("useByDate", foodSafety.useByDate),
           } : null;
-          return { ...publicOffer, imageUrls: gallery, foodSafety: declarations, foodDisclosureRevision };
+          return {
+            ...publicOffer,
+            description: visibleOfferDescription(offer.description),
+            imageUrls: gallery,
+            foodSafety: declarations,
+            foodDisclosureRevision,
+          };
         }),
         total,
       };
