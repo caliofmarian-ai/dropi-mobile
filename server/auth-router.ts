@@ -873,7 +873,7 @@ export const dropiAuthRouter = router({
         }
         const labelKey = input.label.normalize("NFC").toLowerCase();
         const duplicate = addresses.find(({ label, id }) =>
-          id !== input.id && label.normalize("NFC").toLowerCase() === labelKey);
+          id !== input.id && label.trim().normalize("NFC").toLowerCase() === labelKey);
         if (duplicate) {
           if (!input.id && sameSavedAddressSnapshot(duplicate, desired)) {
             return addresses;

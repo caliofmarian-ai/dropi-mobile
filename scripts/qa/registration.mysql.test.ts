@@ -5106,6 +5106,23 @@ it("keeps account profiles consistent in the directory and when switching sessio
     ...saveAddress, id: movedAddress.id, label: equivalentLabel, expectedAddress: movedAddress,
   })).rejects.toMatchObject({ data: { code: "CONFLICT" } });
   await expect(direct.dropiAuth.savedAddresses.query(targetScope)).resolves.toEqual(afterAccentedSave);
+  const paddedLabel = " \u00a0" + accentedDraft.label + "  ";
+  const accentedAddressById = eq(savedAccountAddresses.id, accentedAddress!.id);
+  await store.update(savedAccountAddresses).set({ label: paddedLabel, location }).where(accentedAddressById);
+  const bookWithPaddedLabel = await direct.dropiAuth.savedAddresses.query(targetScope);
+  expect(bookWithPaddedLabel).toContainEqual({ ...accentedAddress, label: paddedLabel, location });
+  try {
+    const duplicateLabel = { data: { code: "CONFLICT" }, message: "Use a different label for this address." };
+    await expect(direct.dropiAuth.changeSavedAddress.mutate({
+      ...accentedDraft, label: equivalentLabel, address: "Synthetic other destination",
+    })).rejects.toMatchObject(duplicateLabel);
+    await expect(direct.dropiAuth.changeSavedAddress.mutate({
+      ...moved, label: equivalentLabel, expectedAddress: movedAddress,
+    })).rejects.toMatchObject(duplicateLabel);
+    await expect(direct.dropiAuth.savedAddresses.query(targetScope)).resolves.toEqual(bookWithPaddedLabel);
+  } finally {
+    await store.update(savedAccountAddresses).set({ label: accentedDraft.label, location: null }).where(accentedAddressById);
+  }
   const listOrderClauses: string[] = [];
   const inspectAddressOrder = vi.spyOn(MySqlSelectBase.prototype, "prepare").mockImplementation(function (this: { toSQL: () => { sql: string } }) {
     const sql = this.toSQL().sql;
