@@ -8,6 +8,7 @@ import {
   products,
   stores,
   users,
+  verifications,
 } from "../drizzle/schema";
 import { createInAppNotification } from "./create-notification";
 import { buildAuditAttribution, type AuditSessionLike } from "./audit-policy";
@@ -21,6 +22,7 @@ import {
   type OrderStatus,
 } from "./order-state-machine";
 import { notifyOrderTransition } from "./order-transition-notifications";
+import { hasCurrentOperationalPilotVerification } from "./user-verification-policy";
 import { sendPreferenceAwarePush } from "./preference-aware-push";
 import { isStorableFixedPrice, readFiatCurrency } from "../shared/fiat-currency";
 import {
@@ -522,6 +524,19 @@ export async function transitionMarketplaceOrder(input: {
     // Authorize against the current row while other submissions wait for this transition.
     const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).limit(1).for("update");
     if (!order) throw new Error("Order not found.");
+
+    if (actorKind === "delivery_partner") {
+      // Check the reviewed evidence after waiting for the order lock. Hold it
+      // stable through the transition so a concurrent review cannot change it.
+      const evidence = await tx.select({
+        status: verifications.status,
+        documentType: verifications.documentType,
+        expiryDate: verifications.expiryDate,
+      }).from(verifications).where(eq(verifications.userId, input.actor.id)).for("share");
+      if (!input.actor.isVerified || !hasCurrentOperationalPilotVerification(evidence)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Marketplace delivery updates require current approved courier verification." });
+      }
+    }
 
     const previousStatus = order.status as OrderStatus;
     const ownerQaFixture = readOwnerQaMissionMetadata(order.items);

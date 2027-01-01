@@ -2452,7 +2452,28 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     await expect(readReadyTimeline()).resolves.toEqual(history);
   };
 
+  const licence = eq(verifications.id, courierLicenceId);
+  const verificationDenied = {
+    code: "FORBIDDEN",
+    message: "Marketplace delivery updates require current approved courier verification.",
+  };
+  const expiredLicence = new Date(Date.now() - 86_400_000);
+  const assertStaleCourierVerificationDenied = async (
+    input: Parameters<typeof admittedDeliveryPartner.transitionOrder>[0],
+    evidenceChange: Partial<Pick<typeof verifications.$inferInsert, "status" | "expiryDate">>,
+  ) => {
+    const history = await readReadyTimeline();
+    try {
+      await db.update(verifications).set(evidenceChange).where(licence);
+      await expect(admittedDeliveryPartner.transitionOrder(input)).rejects.toMatchObject(verificationDenied);
+    } finally {
+      await db.update(verifications).set({ status: "approved", expiryDate: courierLicenceExpiry }).where(licence);
+    }
+    await expect(readReadyTimeline()).resolves.toEqual(history);
+  };
+
   await assertStaleCourierDenied({ orderId: readyOrderId, newStatus: "accepted" }, { dropiRole: "merchant" });
+  await assertStaleCourierVerificationDenied({ orderId: readyOrderId, newStatus: "accepted" }, { expiryDate: expiredLicence });
   await expect(readReadyOrder()).resolves.toMatchObject({ status: "ready", pilotId: null });
   const acceptOrder = () => courier.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "accepted" });
   expect(await Promise.all([acceptOrder(), acceptOrder()])).toEqual(expect.arrayContaining([
@@ -2685,6 +2706,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     eventType: "assignment", custodyToUserId: courier.id,
   })]);
   await assertStaleCourierDenied({ orderId: readyOrderId, newStatus: "in_execution" }, { isActive: false });
+  await assertStaleCourierVerificationDenied({ orderId: readyOrderId, newStatus: "in_execution" }, { status: "rejected" });
   await expect(readReadyOrder()).resolves.toMatchObject({ status: "accepted" });
   const startDelivery = () =>
     courier.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "in_execution" });
@@ -2694,10 +2716,12 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   ]));
   await expect(buyer.api.operations.transitionOrder.mutate({ orderId: readyOrderId, newStatus: "in_execution" }))
     .rejects.toThrow("Transition in_execution → in_execution is not allowed.");
-  const licence = eq(verifications.id, courierLicenceId);
-  await db.update(verifications).set({ expiryDate: new Date(Date.now() - 86_400_000) }).where(licence);
+  await db.update(verifications).set({ expiryDate: expiredLicence }).where(licence);
   try {
-    await expect(startDelivery()).rejects.toThrow("Transition in_execution → in_execution is not allowed.");
+    await expect(startDelivery()).rejects.toMatchObject({
+      data: { code: verificationDenied.code },
+      message: verificationDenied.message,
+    });
     await expect(canPilotKeepBroadcasting(courier.id)).resolves.toBe(false);
   } finally {
     await db.update(verifications).set({ expiryDate: courierLicenceExpiry }).where(licence);
@@ -2726,6 +2750,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     orderId: readyOrderId, newStatus: "completed", completionProof: proof,
   });
   await assertStaleCourierDenied({ orderId: readyOrderId, newStatus: "completed", completionProof }, { channel: "C2" });
+  await assertStaleCourierVerificationDenied({ orderId: readyOrderId, newStatus: "completed", completionProof }, { expiryDate: expiredLicence });
   await expect(readReadyOrder()).resolves.toMatchObject({ status: "in_execution" });
   const readCourierProofs = async () => (await courier.api.operations.myOrderTrace.query({
     viewerId: courier.id, orderId: readyOrderId,
@@ -2737,6 +2762,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   ]);
   const proofId = completions[0].proofId!;
   expect(proofId).toBeGreaterThan(0);
+  await assertStaleCourierVerificationDenied({ orderId: readyOrderId, newStatus: "completed", completionProof }, { status: "rejected" });
   expect(completions).toEqual(expect.arrayContaining([
     expect.objectContaining({ previousStatus: "in_execution", status: "completed", proofId }),
     expect.objectContaining({ previousStatus: "completed", status: "completed", proofId }),
