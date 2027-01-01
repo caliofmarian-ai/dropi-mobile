@@ -568,11 +568,18 @@ async function requireActiveCatalogueMerchant(tx: OwnedStoreReader, userId: numb
   if (!await lockActiveCatalogueMerchant(tx, userId)) throw new TRPCError({ code: "FORBIDDEN", message });
 }
 
-async function readActiveOwnerStoreId(db: OwnedStoreReader, ownerId: number) {
+async function readPrivateCatalogueStoreId(db: OwnedStoreReader, ownerId: number) {
   const [owner] = await db.select({ storeId: stores.id }).from(users)
     .leftJoin(stores, eq(stores.ownerId, users.id))
-    .where(and(eq(users.id, ownerId), eq(users.isActive, true))).limit(1);
-  if (!owner) throw new TRPCError({ code: "FORBIDDEN", message: "An active account is required to open this store." });
+    .where(and(
+      eq(users.id, ownerId),
+      eq(users.isActive, true),
+      // Preserve the empty response for active accounts that have no store.
+      or(isNull(stores.id), activeCatalogueMerchantWhere(ownerId)),
+    )).limit(1);
+  if (!owner) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Opening private store data requires an active C1 merchant account." });
+  }
   return owner.storeId;
 }
 
@@ -1072,7 +1079,7 @@ export const productRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable." });
 
       return db.transaction(async (tx) => {
-        const storeId = await readActiveOwnerStoreId(tx, user.id);
+        const storeId = await readPrivateCatalogueStoreId(tx, user.id);
         if (storeId === null) return { products: [], total: 0 };
 
         const where = and(
@@ -1098,7 +1105,7 @@ export const productRouter = router({
         throw new TRPCError({ code: "FORBIDDEN", message: "This product view belongs to another account." });
       }
       return db.transaction(async (tx) => {
-        const storeId = await readActiveOwnerStoreId(tx, user.id);
+        const storeId = await readPrivateCatalogueStoreId(tx, user.id);
         if (storeId === null) return null;
         const [product] = await tx.select().from(products)
           .where(and(eq(products.id, input.id), eq(products.storeId, storeId))).limit(1);
@@ -1494,7 +1501,7 @@ export const reviewRouter = router({
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Store reviews could not be loaded." });
 
       return db.transaction(async (tx) => {
-        const storeId = await readActiveOwnerStoreId(tx, user.id);
+        const storeId = await readPrivateCatalogueStoreId(tx, user.id);
         if (storeId === null) {
           return { reviews: [], total: 0, summary: { averageRating: null, ratedTotal: 0, ratingCounts: [] } };
         }
