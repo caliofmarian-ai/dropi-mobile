@@ -703,10 +703,12 @@ it("keeps offer ordering stable and places expired moderation entries last", asy
     expiresAt: new Date(sameSecond.getTime() + 3_600_000),
   } as const;
 
+  const invisibleDescription = " \u0001\u200b\u2060\ufe0f ";
+  const readableDescription = "Cărți  pentru școală.\nRidicare locală.";
   const [first, second, oldest, firstPending, secondPending, oldestPending, expiredPending] =
     await db.insert(p2pCommunityListings).values([
-      { ...offer, status: "approved", moderatedAt: earlier, moderatedBy: reviewer.id, moderationNote: "Internal QA note" },
-      { ...offer, status: "approved" },
+      { ...offer, description: readableDescription, status: "approved", moderatedAt: earlier, moderatedBy: reviewer.id, moderationNote: "Internal QA note" },
+      { ...offer, description: invisibleDescription, status: "approved" },
       { ...offer, status: "approved", createdAt: earlier },
       { ...offer, status: "pending_review" },
       { ...offer, status: "pending_review" },
@@ -719,13 +721,20 @@ it("keeps offer ordering stable and places expired moderation entries last", asy
   expect(firstPage.offers.map(({ id }) => id)).toEqual([second.id]);
   expect(secondPage.offers.map(({ id }) => id)).toEqual([first.id, oldest.id]);
   expect([firstPage.total, secondPage.total]).toEqual([3, 3]);
+  expect(firstPage.offers[0].description).toBeNull();
+  expect(secondPage.offers[0].description).toBe(readableDescription);
+  const publicDetail = await sellerCaller.publicCommunityOffers({ zone, listingId: second.id });
+  expect(publicDetail.offers).toMatchObject([{ id: second.id, description: null }]);
 
   const history = await sellerCaller.myCommunityOffers({ viewerId: seller.id });
   expect(history.map(({ id }) => id)).toEqual([
     secondPending.id, firstPending.id, second.id, first.id, expiredPending.id, oldestPending.id, oldest.id,
   ]);
   const decidedOffer = history.find(({ id }) => id === first.id);
-  expect(decidedOffer).toMatchObject({ status: "approved", moderatedAt: earlier });
+  expect(decidedOffer).toMatchObject({ status: "approved", moderatedAt: earlier, description: readableDescription });
+  expect(history.find(({ id }) => id === second.id)?.description).toBeNull();
+  await expect(db.select({ description: p2pCommunityListings.description }).from(p2pCommunityListings)
+    .where(eq(p2pCommunityListings.id, second.id))).resolves.toEqual([{ description: invisibleDescription }]);
   expect(decidedOffer).not.toHaveProperty("moderationNote");
   expect(decidedOffer).not.toHaveProperty("moderatedBy");
   expect(await sellerCaller.myCommunityOffers()).toEqual(history);
