@@ -71,6 +71,7 @@ describe("community food disclosure revisions", () => {
       { ...listing, category: "Other" },
       { ...listing, zone: "" },
       { ...listing, zone: " \t\u00a0 " },
+      { ...listing, zone: " \u200b\u2060 " },
       { ...listing, expiresAt: new Date("2020-01-01T00:00:00Z") },
       { ...listing, foodSafety: null },
       { ...listing, foodSafety: { ...listing.foodSafety, allergens: " " } },

@@ -168,19 +168,22 @@ it("requires the offer photos and records each moderation decision together with
     await db.update(p2pCommunityListings).set({ category: "Other", itemCondition: "used", foodSafety: null }).where(candidateFilter);
   }
   const blankZone = " \t\u00a0 ";
-  await db.update(p2pCommunityListings).set({ zone: blankZone }).where(candidateFilter);
-  try {
-    await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
-      code: "BAD_REQUEST",
-      message: expect.stringContaining("This offer has no operating zone."),
-    });
-    expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
-      expect.objectContaining({ id: candidate.id, status: "pending_review", moderatedAt: null }),
-    );
-    await expect(confirmation()).resolves.toBeNull();
-    await expect(readDecisionAudits()).resolves.toEqual([]);
-  } finally {
-    await db.update(p2pCommunityListings).set({ zone }).where(candidateFilter);
+  const invisibleZone = "\u200b\u2060";
+  for (const unreadableZone of [blankZone, invisibleZone]) {
+    await db.update(p2pCommunityListings).set({ zone: unreadableZone }).where(candidateFilter);
+    try {
+      await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: expect.stringContaining("This offer has no operating zone."),
+      });
+      expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
+        expect.objectContaining({ id: candidate.id, status: "pending_review", moderatedAt: null }),
+      );
+      await expect(confirmation()).resolves.toBeNull();
+      await expect(readDecisionAudits()).resolves.toEqual([]);
+    } finally {
+      await db.update(p2pCommunityListings).set({ zone }).where(candidateFilter);
+    }
   }
 
   await db.update(p2pCommunityListings)
@@ -567,16 +570,20 @@ it("requires the offer photos and records each moderation decision together with
 
     await db.update(p2pCommunityListings).set({ offerType: "fixed_price", fixedPrice: "12.35", currency: "EUR" })
       .where(eq(p2pCommunityListings.id, candidate.id));
-    await db.update(p2pCommunityListings).set({ zone: blankZone }).where(candidateFilter);
-    try {
-      await expect(caller.publicCommunityOffers({ zone })).resolves.toEqual({ offers: [], total: 0 });
-      await expect(caller.publicCommunityOffers({ zone, listingId: candidate.id })).resolves.toEqual({ offers: [], total: 0 });
-      const unzonedPhoto = await fetch(url);
-      expect(unzonedPhoto.status).toBe(401);
-      expect(unzonedPhoto.headers.get("cache-control")).toBe("private, no-store");
-      expect(await unzonedPhoto.text()).toBe("");
-    } finally {
-      await db.update(p2pCommunityListings).set({ zone }).where(candidateFilter);
+    for (const unreadableZone of [blankZone, invisibleZone]) {
+      await db.update(p2pCommunityListings).set({ zone: unreadableZone }).where(candidateFilter);
+      try {
+        await expect(caller.publicCommunityOffers({ zone })).resolves.toEqual({ offers: [], total: 0 });
+        await expect(caller.publicCommunityOffers({ zone, listingId: candidate.id })).resolves.toEqual({ offers: [], total: 0 });
+        await expect(caller.publicCommunityOffers({ zone: invisibleZone, listingId: candidate.id }))
+          .resolves.toEqual({ offers: [], total: 0 });
+        const unzonedPhoto = await fetch(url);
+        expect(unzonedPhoto.status).toBe(401);
+        expect(unzonedPhoto.headers.get("cache-control")).toBe("private, no-store");
+        expect(await unzonedPhoto.text()).toBe("");
+      } finally {
+        await db.update(p2pCommunityListings).set({ zone }).where(candidateFilter);
+      }
     }
     for (const category of [null, "", "Unclassified legacy value", "Óther", "Clothİng & Fashion"]) {
       await db.update(p2pCommunityListings).set({ category }).where(eq(p2pCommunityListings.id, candidate.id));

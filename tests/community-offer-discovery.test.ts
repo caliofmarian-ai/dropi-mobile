@@ -109,12 +109,13 @@ describe("Public Community Offer discovery availability", () => {
       expect(sql).toContain("`fixedPrice` > ?");
       expect(sql).toContain("cast(upper(trim(`p2pCommunityListings`.`currency`)) as binary) in");
       expect(sql).toContain("REGEXP_LIKE(`p2pCommunityListings`.`title`, ?, 'c')");
+      expect(sql).toContain("REGEXP_LIKE(`p2pCommunityListings`.`zone`, ?, 'c')");
       expect(sql).toContain("`id` = ?");
       expect(params).toEqual([
         "approved", expect.any(String), "QA zone", "2026-12-22 00:00:00.000",
         expect.any(String), expect.any(String), expect.any(String),
         ...MARKETPLACE_CATEGORY_POLICIES.flatMap(({ id, label }) => [id, label.toLowerCase()]),
-        "donation", "free_transfer", "fixed_price", "0.00", "PHP", "EUR", "USD", "RON", visibleMarketplaceText.source, 37,
+        "donation", "free_transfer", "fixed_price", "0.00", "PHP", "EUR", "USD", "RON", visibleMarketplaceText.source, visibleMarketplaceText.source, 37,
       ]);
     }
     expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
