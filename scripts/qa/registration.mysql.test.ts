@@ -3862,7 +3862,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   expect(custody.map(({ type }) => type).sort()).toEqual(["assignment", "delivery_completed"]);
   await expect(courier.api.operations.myPilotMissionHistory.query({ viewerId: courier.id }))
     .resolves.toMatchObject({ missions: expect.arrayContaining([expect.objectContaining({
-      id: adminMissionId, recordedDeliveryStatus: "delivered",
+      id: adminMissionId, status: "delivered", completedAt: expect.any(String),
     })]) });
   await expect(owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "delivered" }))
     .resolves.toMatchObject({ deliveries: expect.arrayContaining([expect.objectContaining({
