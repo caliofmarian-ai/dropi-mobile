@@ -735,16 +735,25 @@ it("keeps offer ordering stable and places expired moderation entries last", asy
 
   const invisibleDescription = " \u0001\u200b\u2060\ufe0f ";
   const readableDescription = "Cărți  pentru școală.\nRidicare locală.";
+  const firstPhoto = randomUUID();
+  const secondPhoto = randomUUID();
+  const legacyPhoto = "https://legacy.example/item.jpg";
+  const firstGallery = [p2pMediaPath(secondPhoto), p2pMediaPath(firstPhoto), p2pMediaPath(firstPhoto.toUpperCase()), legacyPhoto];
   const [first, second, oldest, firstPending, secondPending, oldestPending, expiredPending] =
     await db.insert(p2pCommunityListings).values([
-      { ...offer, description: readableDescription, status: "approved", moderatedAt: earlier, moderatedBy: reviewer.id, moderationNote: "Internal QA note" },
-      { ...offer, description: invisibleDescription, status: "approved" },
+      { ...offer, description: readableDescription, imageUrls: firstGallery, status: "approved", moderatedAt: earlier, moderatedBy: reviewer.id, moderationNote: "Internal QA note" },
+      { ...offer, description: invisibleDescription, imageUrls: [p2pMediaPath(randomUUID()), p2pMediaPath(secondPhoto)], status: "approved" },
       { ...offer, status: "approved", createdAt: earlier },
       { ...offer, status: "pending_review" },
       { ...offer, status: "pending_review" },
       { ...offer, status: "pending_review", createdAt: earlier },
       { ...offer, status: "pending_review", createdAt: earlier, expiresAt: earlier },
     ]).$returningId();
+  const dataBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQmPYBAAJoAZ/uQxFeAAAAAElFTkSuQmCC";
+  await db.insert(p2pListingMedia).values([
+    { mediaUid: firstPhoto, listingId: first.id, ownerId: seller.id, contentType: "image/png", byteLength: Buffer.from(dataBase64, "base64").length, dataBase64 },
+    { mediaUid: secondPhoto, listingId: second.id, ownerId: seller.id, contentType: "image/png", byteLength: Buffer.from(dataBase64, "base64").length, dataBase64 },
+  ]);
 
   const firstPage = await sellerCaller.publicCommunityOffers({ zone, limit: 1, offset: 0 });
   const secondPage = await sellerCaller.publicCommunityOffers({ zone, limit: 2, offset: 1 });
@@ -762,7 +771,10 @@ it("keeps offer ordering stable and places expired moderation entries last", asy
   ]);
   const decidedOffer = history.find(({ id }) => id === first.id);
   expect(decidedOffer).toMatchObject({ status: "approved", moderatedAt: earlier, description: readableDescription });
-  expect(history.find(({ id }) => id === second.id)?.description).toBeNull();
+  expect(decidedOffer?.imageUrls).toEqual([p2pMediaPath(firstPhoto), legacyPhoto]);
+  expect(history.find(({ id }) => id === second.id)).toMatchObject({ description: null, imageUrls: [p2pMediaPath(secondPhoto)] });
+  await expect(db.select({ imageUrls: p2pCommunityListings.imageUrls }).from(p2pCommunityListings)
+    .where(eq(p2pCommunityListings.id, first.id))).resolves.toEqual([{ imageUrls: firstGallery }]);
   await expect(db.select({ description: p2pCommunityListings.description }).from(p2pCommunityListings)
     .where(eq(p2pCommunityListings.id, second.id))).resolves.toEqual([{ description: invisibleDescription }]);
   expect(decidedOffer).not.toHaveProperty("moderationNote");
