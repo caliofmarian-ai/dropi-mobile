@@ -3388,19 +3388,34 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(owner.api.store.portfolioSummary.query()).resolves.toMatchObject({ completedOrderTotals: totals });
 
   const currentPortfolio = await readPortfolio();
+  const portfolioAccount = await getUserById(owner.id);
+  if (!portfolioAccount) throw new Error("Missing synthetic portfolio owner");
   const admittedMerchant = appRouter.createCaller({
-    user: await getUserById(owner.id), session: null, req: { headers: {} }, res: {},
+    user: portfolioAccount, session: null, req: { headers: {} }, res: {},
   } as TrpcContext);
   const portfolioOwner = eq(users.id, owner.id);
+  const eligiblePortfolioIdentity = {
+    isActive: portfolioAccount.isActive, dropiRole: portfolioAccount.dropiRole,
+    role: portfolioAccount.role, channel: portfolioAccount.channel,
+  };
+  await expect(admittedMerchant.store.portfolioSummary({ viewerId: buyer.id }))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
   try {
-    await db.update(users).set({ isActive: false }).where(portfolioOwner);
-    await expect(admittedMerchant.store.portfolioSummary()).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await db.update(users).set({ isActive: true, dropiRole: "customer" }).where(portfolioOwner);
-    await expect(admittedMerchant.store.portfolioSummary({ viewerId: owner.id }))
-      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    for (const change of [
+      { isActive: false },
+      { dropiRole: "customer" },
+      { channel: "C2" },
+      { role: "admin" },
+    ] as const) {
+      await db.update(users).set({ ...eligiblePortfolioIdentity, ...change }).where(portfolioOwner);
+      await expect(admittedMerchant.store.portfolioSummary({ viewerId: owner.id }))
+        .rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(admittedMerchant.store.portfolioSummary()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
   } finally {
-    await db.update(users).set({ isActive: true, dropiRole: "merchant" }).where(portfolioOwner);
+    await db.update(users).set(eligiblePortfolioIdentity).where(portfolioOwner);
   }
+  await expect(admittedMerchant.store.portfolioSummary({ viewerId: owner.id })).resolves.toEqual(currentPortfolio);
   await expect(readPortfolio()).resolves.toEqual(currentPortfolio);
 
   const [portfolioProduct] = await db.insert(products).values({
