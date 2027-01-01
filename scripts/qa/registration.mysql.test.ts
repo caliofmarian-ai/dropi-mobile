@@ -4980,6 +4980,8 @@ it("keeps account profiles consistent in the directory and when switching sessio
       .rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(staleCaller.p2p.createPrivateParcel(parcel))
       .rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(staleCaller.p2p.cancelPrivateParcel({ requestId: recordedParcel.id, viewerId: customer.id }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
   } finally {
     await store.update(users).set({ isAIAgent: false }).where(eq(users.id, customer.id));
   }
@@ -5061,6 +5063,12 @@ it("keeps account profiles consistent in the directory and when switching sessio
   expect(JSON.parse((await direct.privacy.subjectExport.query()).content).p2p.privateParcelRequests).toContainEqual(
     expect.objectContaining({ requestUid: saved.requestUid, pickupLocation: parcel.pickupLocation }),
   );
+  const cancel = { requestId: saved.requestId, viewerId: customer.id };
+  const readCancellationAudit = () => store.select({ id: auditLogs.id }).from(auditLogs).where(and(
+    eq(auditLogs.userId, customer.id),
+    eq(auditLogs.action, "p2p.private_parcel.cancelled"),
+    eq(auditLogs.resourceId, String(saved.requestId)),
+  ));
   const viewing = await admin.adminAuth.phantomLogin.mutate({ targetUserId: customer.id });
   expectAccountProfile(viewing.user, email);
   expect(viewing.user).toMatchObject({ id: customer.id, dropiRole: "customer", channel: "C1" });
@@ -5090,8 +5098,15 @@ it("keeps account profiles consistent in the directory and when switching sessio
     message: "Submission checks require your own account session.",
   });
   expect(await readParcelCreationAudit()).toEqual(creationAudit);
+  await expect(phantom.p2p.cancelPrivateParcel.mutate(cancel)).rejects.toMatchObject({
+    data: { code: "FORBIDDEN" },
+    message: "Cancel this private parcel from your own account session.",
+  });
+  await expect(phantom.p2p.cancelPrivateParcel.mutate({ requestId: saved.requestId }))
+    .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  expect(await readCancellationAudit()).toHaveLength(0);
   expect(await phantom.p2p.myPrivateParcels.query({ viewerId: customer.id, includeLocations: true })).toContainEqual(
-    expect.objectContaining({ requestUid: saved.requestUid, pickupLocation: null, deliveryLocation: null }),
+    expect.objectContaining({ requestUid: saved.requestUid, status: "initiated", pickupLocation: null, deliveryLocation: null }),
   );
   expect(JSON.parse((await phantom.privacy.subjectExport.query()).content).p2p.privateParcelRequests).toContainEqual(
     expect.objectContaining({ requestUid: saved.requestUid, pickupLocation: null, deliveryLocation: null }),
@@ -5103,12 +5118,6 @@ it("keeps account profiles consistent in the directory and when switching sessio
   const returned = await phantom.adminAuth.exitPhantom.mutate();
   expectAccountProfile(returned.user, adminEmail);
   expect(returned.user).toMatchObject({ id: login.user.id, dropiRole: "system_administrator", channel: "ADMIN" });
-  const cancel = { requestId: saved.requestId, viewerId: customer.id };
-  const readCancellationAudit = () => store.select({ id: auditLogs.id }).from(auditLogs).where(and(
-    eq(auditLogs.userId, customer.id),
-    eq(auditLogs.action, "p2p.private_parcel.cancelled"),
-    eq(auditLogs.resourceId, String(saved.requestId)),
-  ));
   await store.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT parcel_cancel_qa_audit_failure
       CHECK (action <> 'p2p.private_parcel.cancelled' OR userId <> ${sql.raw(String(customer.id))})
@@ -5126,7 +5135,7 @@ it("keeps account profiles consistent in the directory and when switching sessio
 
   expect(await Promise.all([
     direct.p2p.cancelPrivateParcel.mutate(cancel),
-    direct.p2p.cancelPrivateParcel.mutate(cancel),
+    direct.p2p.cancelPrivateParcel.mutate({ requestId: saved.requestId }),
   ])).toEqual([{ success: true }, { success: true }]);
   await expect(direct.p2p.cancelPrivateParcel.mutate(cancel)).resolves.toEqual({ success: true });
   expect(await readParcelReceipt()).toEqual({ ...saved, status: "cancelled" });

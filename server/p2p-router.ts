@@ -838,18 +838,24 @@ export const p2pRouter = router({
       if (input.viewerId !== undefined && input.viewerId !== actor.id) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Cancellation belongs to a different account." });
       }
+      if (!hasPersonalParcelSession(ctx)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Cancel this private parcel from your own account session." });
+      }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      const isAIAction = Boolean(ctx.user?.isAIAgent);
       const ownerFilter = and(eq(p2pParcelRequests.id, input.requestId), eq(p2pParcelRequests.ownerId, actor.id));
       return db.transaction(async (tx) => {
         // Match the account-first lock order used by submission and erasure.
         const [owner] = await tx.select({
           isActive: users.isActive,
+          isAIAgent: users.isAIAgent,
           dropiRole: users.dropiRole,
           channel: users.channel,
         }).from(users).where(eq(users.id, actor.id)).for("update");
         assertP2pActor(owner ?? {});
+        if (owner?.isAIAgent) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Cancel this private parcel from your own account session." });
+        }
 
         const [result] = await tx.update(p2pParcelRequests).set({ status: "cancelled" }).where(and(
           ownerFilter,
@@ -872,7 +878,7 @@ export const p2pRouter = router({
           resourceId: String(input.requestId),
           severity: "warning",
           retentionClass: "operational",
-          isAIAction,
+          isAIAction: false,
         });
         return { success: true };
       });
