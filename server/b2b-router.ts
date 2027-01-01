@@ -27,7 +27,7 @@ import { notifyOwner } from "./_core/notification";
 import { triggerWebhooks, buildWebhookPayload, getWebhookEvents } from "./webhook-trigger";
 import { onB2bDeliveryCompleted, onB2bDeliveryFailed } from "./pilot-rating-hooks";
 import { notifyB2bDeliveryTransition } from "./b2b-transition-notifications";
-import { appendOperationalEventWithDb, createDeliveryProofWithDb } from "./operational-trace-service";
+import { appendOperationalEventWithDb, createDeliveryProofWithDb, findMatchingCompletionProof } from "./operational-trace-service";
 import { RECEPTION_METHODS, assertB2bTransition } from "../shared/operational-trace-policy";
 import { validatePublicWebhookUrl } from "./outbound-url-policy";
 import { protectWebhookSigningSecret, revealWebhookSigningSecret } from "./webhook-secret-policy";
@@ -617,7 +617,7 @@ export const b2bDeliveryRouter = router({
         updateData.cancelledBy = "pilot";
       }
 
-      await db.transaction(async (tx) => {
+      const recoveredCompletion = await db.transaction(async (tx) => {
         const [account] = await tx.select({ id: users.id }).from(users).where(and(
           eq(users.id, user.id),
           eq(users.role, user.role),
@@ -630,9 +630,11 @@ export const b2bDeliveryRouter = router({
         }
 
         const previousAssignment = delivery[0].assignedPilotId;
-        const [current] = await tx.select({ id: b2bDeliveries.id }).from(b2bDeliveries).where(and(
+        const [current] = await tx.select({ status: b2bDeliveries.status }).from(b2bDeliveries).where(and(
           eq(b2bDeliveries.id, input.deliveryId),
-          eq(b2bDeliveries.status, previousStatus),
+          input.newStatus === "delivered"
+            ? inArray(b2bDeliveries.status, [previousStatus, "delivered"])
+            : eq(b2bDeliveries.status, previousStatus),
           previousAssignment === null ? isNull(b2bDeliveries.assignedPilotId) : eq(b2bDeliveries.assignedPilotId, previousAssignment),
         )).limit(1).for("update");
         if (!current) {
@@ -650,6 +652,17 @@ export const b2bDeliveryRouter = router({
           if (!hasCurrentOperationalPilotVerification(evidence)) {
             throw new TRPCError({ code: "FORBIDDEN", message: "B2B mission progress requires current approved courier verification." });
           }
+        }
+
+        if (current.status === "delivered" && input.newStatus === "delivered" && input.completionProof) {
+          const proofId = await findMatchingCompletionProof(tx, {
+            channel: "C2", targetType: "b2b", targetId: input.deliveryId,
+            courierId: user.id, recipientUserId: null,
+          }, input.completionProof);
+          if (proofId === null) {
+            throw new TRPCError({ code: "CONFLICT", message: "This B2B mission is already delivered. The saved completion could not be matched to this proof." });
+          }
+          return true;
         }
 
         await tx.update(b2bDeliveries).set(updateData).where(eq(b2bDeliveries.id, input.deliveryId));
@@ -702,7 +715,12 @@ export const b2bDeliveryRouter = router({
             },
           });
         }
+        return false;
       });
+
+      if (recoveredCompletion) {
+        return { success: true, message: "Delivery completion already recorded.", webhooksTriggered: 0 };
+      }
 
       // Trigger rating hooks based on status
       if (input.newStatus === "delivered" && delivery[0].assignedPilotId) {

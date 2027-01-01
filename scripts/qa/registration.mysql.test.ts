@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { and, eq, inArray, max, sql } from "drizzle-orm";
 import { MySqlSelectBase, MySqlUpdateBase } from "drizzle-orm/mysql-core";
 import { p2pParcelRequests } from "../../drizzle/p2p-schema";
-import { operationalEvidenceEvents } from "../../drizzle/operational-trace-schema";
+import { deliveryProofs, operationalEvidenceEvents } from "../../drizzle/operational-trace-schema";
 import {
   auditLogs, b2bDeliveries, deliveries, deliveryBadges, inAppNotifications, notificationPreferences, orders, pilotProfiles, productReviews, products,
   savedAccountAddresses, stores, users, verifications,
@@ -3774,6 +3774,43 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     await expect(owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "assigned" }))
       .resolves.toMatchObject({ deliveries: expect.arrayContaining([expect.objectContaining({ id, deliveryMode })]) });
   }
+
+  const completionId = assignedFixtures[0].id;
+  await db.update(b2bDeliveries).set({ status: "in_transit" }).where(eq(b2bDeliveries.id, completionId));
+  const proof = { receptionMethod: "personal_handover" as const, notes: "Synthetic B2B proof" };
+  const submitB2bCompletion = (notes: string) => courier.api.b2bDelivery.pilotUpdateStatus.mutate({
+    deliveryId: completionId, newStatus: "delivered", completionProof: { ...proof, notes },
+  });
+  const results = await Promise.all([submitB2bCompletion(proof.notes), submitB2bCompletion(` ${proof.notes} `)]);
+  expect(results.map(({ message }) => message)).toEqual(expect.arrayContaining([
+    "Status updated: in_transit → delivered",
+    "Delivery completion already recorded.",
+  ]));
+  const readB2bProof = () => db.select().from(deliveryProofs).where(and(
+    eq(deliveryProofs.channel, "C2"), eq(deliveryProofs.targetType, "b2b"), eq(deliveryProofs.targetId, completionId),
+  ));
+  const savedProof = await readB2bProof();
+  expect(savedProof).toMatchObject([{ recordedByUserId: courier.id, notes: proof.notes }]);
+  const readCompletedMission = () => db.select({
+    status: b2bDeliveries.status, actualDeliveryAt: b2bDeliveries.actualDeliveryAt,
+  }).from(b2bDeliveries).where(eq(b2bDeliveries.id, completionId));
+  const savedMission = await readCompletedMission();
+  expect(savedMission).toEqual([{ status: "delivered", actualDeliveryAt: expect.any(Date) }]);
+
+  await expect(submitB2bCompletion(proof.notes)).resolves.toEqual({
+    success: true, message: "Delivery completion already recorded.", webhooksTriggered: 0,
+  });
+  await expect(submitB2bCompletion("Different synthetic proof")).rejects.toMatchObject({
+    data: { code: "CONFLICT" },
+    message: "This B2B mission is already delivered. The saved completion could not be matched to this proof.",
+  });
+  await expect(readB2bProof()).resolves.toEqual(savedProof);
+  await expect(readCompletedMission()).resolves.toEqual(savedMission);
+  expect(await db.select({ id: operationalEvidenceEvents.id }).from(operationalEvidenceEvents).where(and(
+    eq(operationalEvidenceEvents.targetType, "b2b"),
+    eq(operationalEvidenceEvents.targetId, completionId),
+    eq(operationalEvidenceEvents.eventType, "delivery_completed"),
+  ))).toHaveLength(1);
 }, 10_000); // This scenario includes real HTTP, MySQL and several authenticated role handoffs.
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {

@@ -34,7 +34,7 @@ import {
 } from "../shared/marketplace-policy";
 import { canActorSeeOwnerQaMission, readOwnerQaMissionMetadata } from "../shared/owner-qa-mission-fixtures";
 import type { CompletionProofInput } from "../shared/operational-trace-policy";
-import { appendOperationalEventWithDb, createDeliveryProofWithDb, findMatchingMarketplaceCompletionProof } from "./operational-trace-service";
+import { appendOperationalEventWithDb, createDeliveryProofWithDb, findMatchingCompletionProof } from "./operational-trace-service";
 
 export type MarketplaceOrderLineInput = {
   productId: number;
@@ -560,9 +560,10 @@ export async function transitionMarketplaceOrder(input: {
     if (previousStatus === "completed" && input.newStatus === "completed" && input.completionProof &&
         input.actor.isActive && input.actor.isVerified && actorKind === "delivery_partner" &&
         order.pilotId === input.actor.id) {
-      const completionProofId = await findMatchingMarketplaceCompletionProof(
-        tx, order.id, input.actor.id, order.customerId, input.completionProof,
-      );
+      const completionProofId = await findMatchingCompletionProof(tx, {
+        channel: "C1", targetType: "order", targetId: order.id,
+        courierId: input.actor.id, recipientUserId: order.customerId,
+      }, input.completionProof);
       if (completionProofId === null) {
         throw new TRPCError({ code: "CONFLICT", message: "This order is already completed. Open the saved proof to review it." });
       }
