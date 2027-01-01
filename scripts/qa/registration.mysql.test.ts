@@ -3709,6 +3709,49 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     pickupAddress: "Synthetic B2B pickup", deliveryAddress: "Synthetic B2B destination",
     preferredMode, deliveryMode, status: "pending" as const,
   }))).$returningId();
+  const guardedAssignment = { deliveryId: assignedFixtures[0].id, newStatus: "assigned" as const };
+  const b2bAsAdmittedCourier = appRouter.createCaller({
+    user: await getUserById(courier.id), session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).b2bDelivery;
+  const readGuardedAssignment = async () => {
+    const [mission] = await db.select({
+      status: b2bDeliveries.status,
+      assignee: b2bDeliveries.assignedPilotId,
+    }).from(b2bDeliveries).where(eq(b2bDeliveries.id, guardedAssignment.deliveryId));
+    return mission;
+  };
+  await db.update(verifications).set({ expiryDate: expiredLicence }).where(licence);
+  try {
+    await expect(b2bAsAdmittedCourier.pilotUpdateStatus(guardedAssignment)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: "B2B mission progress requires current approved courier verification.",
+    });
+  } finally {
+    await db.update(verifications).set({ expiryDate: courierLicenceExpiry }).where(licence);
+  }
+  await expect(readGuardedAssignment()).resolves.toEqual({ status: "pending", assignee: null });
+
+  const guardedMissionFilter = eq(b2bDeliveries.id, guardedAssignment.deliveryId);
+  const startB2bTransaction = db.transaction.bind(db);
+  const assignBeforeWrite = vi.spyOn(db, "transaction").mockImplementationOnce(async (callback, config) => {
+    await db.update(b2bDeliveries).set({ status: "assigned", assignedPilotId: otherCourier.id }).where(guardedMissionFilter);
+    return startB2bTransaction(callback, config);
+  });
+  try {
+    await expect(b2bAsAdmittedCourier.pilotUpdateStatus(guardedAssignment)).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "This B2B mission changed. Refresh its status and assignment before trying again.",
+    });
+    await expect(readGuardedAssignment()).resolves.toEqual({ status: "assigned", assignee: otherCourier.id });
+  } finally {
+    assignBeforeWrite.mockRestore();
+    await db.update(b2bDeliveries).set({ status: "pending", assignedPilotId: null }).where(guardedMissionFilter);
+  }
+  expect(await db.select({ id: operationalEvidenceEvents.id }).from(operationalEvidenceEvents).where(and(
+    eq(operationalEvidenceEvents.targetType, "b2b"),
+    eq(operationalEvidenceEvents.targetId, guardedAssignment.deliveryId),
+  ))).toEqual([]);
+
   for (const [index, { preferredMode, deliveryMode, route }] of assignments.entries()) {
     const { id } = assignedFixtures[index];
     const request = { deliveryId: id, newStatus: "assigned" as const };

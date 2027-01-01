@@ -19,8 +19,8 @@
 import { router, protectedProcedure, adminProcedure } from "./_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "./db";
-import { stores, apiKeys, webhookEndpoints, b2bDeliveries, webhookLogs, apiRequestLogs, users } from "../drizzle/schema";
-import { eq, and, desc, sql, like, inArray } from "drizzle-orm";
+import { stores, apiKeys, webhookEndpoints, b2bDeliveries, webhookLogs, apiRequestLogs, users, verifications } from "../drizzle/schema";
+import { eq, and, desc, sql, like, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import crypto from "crypto";
 import { notifyOwner } from "./_core/notification";
@@ -32,6 +32,7 @@ import { RECEPTION_METHODS, assertB2bTransition } from "../shared/operational-tr
 import { validatePublicWebhookUrl } from "./outbound-url-policy";
 import { protectWebhookSigningSecret, revealWebhookSigningSecret } from "./webhook-secret-policy";
 import { hasPersonalParcelSession } from "./p2p-policy";
+import { hasCurrentOperationalPilotVerification } from "./user-verification-policy";
 
 // ===== HELPERS =====
 
@@ -562,7 +563,7 @@ export const b2bDeliveryRouter = router({
       }).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const user = ctx.user as any;
+      const user = ctx.user;
       if (!user) throw new Error("Authentication required");
       if (user.dropiRole !== "delivery_partner") {
         throw new Error("Only delivery partners can update delivery mission status.");
@@ -617,6 +618,40 @@ export const b2bDeliveryRouter = router({
       }
 
       await db.transaction(async (tx) => {
+        const [account] = await tx.select({ id: users.id }).from(users).where(and(
+          eq(users.id, user.id),
+          eq(users.role, user.role),
+          eq(users.channel, user.channel),
+          eq(users.dropiRole, "delivery_partner"),
+          eq(users.isActive, true),
+        )).limit(1).for("share");
+        if (!account) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "B2B mission updates require a current active delivery-partner account." });
+        }
+
+        const previousAssignment = delivery[0].assignedPilotId;
+        const [current] = await tx.select({ id: b2bDeliveries.id }).from(b2bDeliveries).where(and(
+          eq(b2bDeliveries.id, input.deliveryId),
+          eq(b2bDeliveries.status, previousStatus),
+          previousAssignment === null ? isNull(b2bDeliveries.assignedPilotId) : eq(b2bDeliveries.assignedPilotId, previousAssignment),
+        )).limit(1).for("update");
+        if (!current) {
+          throw new TRPCError({ code: "CONFLICT", message: "This B2B mission changed. Refresh its status and assignment before trying again." });
+        }
+
+        // Recheck the approved evidence after waiting for the mission lock.
+        // The existing incident-reporting route does not advance the delivery.
+        if (input.newStatus !== "failed") {
+          const evidence = await tx.select({
+            status: verifications.status,
+            documentType: verifications.documentType,
+            expiryDate: verifications.expiryDate,
+          }).from(verifications).where(eq(verifications.userId, user.id)).for("share");
+          if (!hasCurrentOperationalPilotVerification(evidence)) {
+            throw new TRPCError({ code: "FORBIDDEN", message: "B2B mission progress requires current approved courier verification." });
+          }
+        }
+
         await tx.update(b2bDeliveries).set(updateData).where(eq(b2bDeliveries.id, input.deliveryId));
         if (input.newStatus === "assigned") {
           await appendOperationalEventWithDb(tx, {

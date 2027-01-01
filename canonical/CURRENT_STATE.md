@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Active → B2B Logistics → Mission details**, courier progress requires current approved verification evidence before updating the recorded mission. If the mission's status or assigned courier changes before the update is recorded, DROPi asks the courier to refresh. Refused changes leave the mission and its evidence intact. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
+
 Marketplace order transitions recheck the courier's current approved verification evidence while recording acceptance, start or completion. When the evidence has expired or been rejected, the order and saved proof stay as recorded. **Complete order** uses the existing **Completion blocked** alert. A courier with current evidence can still confirm a valid transition and recover its saved result. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 
 In **Shop → P2P → My community offers**, **Close offer** requires the seller's own active C1 customer session. A refused confirmation displays **Offer closure denied** and leaves the offer's status and visibility as recorded. A successful closure removes the offer from discovery. Repeated personal confirmations return the same closure and record one audit event. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
