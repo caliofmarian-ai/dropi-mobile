@@ -248,10 +248,17 @@ it("distinguishes a failed merchant store read from a confirmed first-store stat
   await expect(merchant.getMyStore({ viewerId: 12 })).rejects.toMatchObject({ code: "FORBIDDEN" });
 
   const limit = vi.fn().mockResolvedValueOnce([{ store: null }]).mockResolvedValueOnce([]);
-  const query = { from: () => query, leftJoin: () => query, where: () => query, limit };
+  const where = vi.fn((_condition: SQL) => ({ limit }));
+  const query = { from: () => query, leftJoin: () => query, where };
   getDb.mockResolvedValueOnce({ select: () => query }).mockResolvedValueOnce({ select: () => query });
   await expect(merchant.getMyStore({ viewerId: 11 })).resolves.toBeNull();
-  await expect(merchant.getMyStore({ viewerId: 11 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(merchant.getMyStore()).rejects.toMatchObject({
+    code: "FORBIDDEN", message: "Opening Store Setup requires an active C1 merchant account.",
+  });
+  const dialect = new MySqlDialect();
+  for (const [condition] of where.mock.calls) {
+    expect(dialect.sqlToQuery(condition).params).toEqual([11, "user", "merchant", "C1", true]);
+  }
 });
 
 const approvalCases: {

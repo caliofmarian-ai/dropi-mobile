@@ -796,6 +796,7 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     { ...admittedMerchantState, channel: "C2" },
   ] as const;
   const creatorStoreRows = () => db.select({ id: stores.id }).from(stores).where(eq(stores.ownerId, storeCreator.id));
+  await expect(admittedStoreCreator.getMyStore({ viewerId: storeCreator.id })).resolves.toBeNull();
   try {
     for (const change of ineligibleStoreStates) {
       await db.update(users).set(change).where(storeCreatorFilter);
@@ -824,7 +825,9 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     expect(outsider.api.store.getMyStore.query({ viewerId: outsider.id })).resolves.toMatchObject(currencyStore),
     expect(outsider.api.store.getMyStore.query({ viewerId: owner.id }))
       .rejects.toMatchObject({ data: { code: "FORBIDDEN" } }),
-    expect(courier.api.store.getMyStore.query({ viewerId: courier.id })).resolves.toBeNull(),
+    expect(courier.api.store.getMyStore.query({ viewerId: courier.id })).rejects.toMatchObject({
+      data: { code: "FORBIDDEN" }, message: "Opening Store Setup requires an active C1 merchant account.",
+    }),
   ]);
   const reviewTime = new Date("2026-01-03T11:00:00Z");
   await db.update(stores).set({ createdAt: reviewTime }).where(inArray(stores.id, [store.id, currencyStore.id]));
@@ -2097,6 +2100,9 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   try {
     for (const changedAccess of ineligibleStoreStates) {
       await db.update(users).set(changedAccess).where(marketplaceOwner);
+      const storeAccessError = { code: "FORBIDDEN", message: "Opening Store Setup requires an active C1 merchant account." };
+      await expect(admittedStoreOwner.store.getMyStore({ viewerId: outsider.id })).rejects.toMatchObject(storeAccessError);
+      await expect(admittedStoreOwner.store.getMyStore()).rejects.toMatchObject(storeAccessError);
       await expect(admittedStoreOwner.store.update({
         zone: newStoreZone, physicalAddress: "Uncommitted synthetic pickup",
       })).rejects.toMatchObject({ code: "FORBIDDEN", message: "Editing a store requires an active C1 merchant account." });

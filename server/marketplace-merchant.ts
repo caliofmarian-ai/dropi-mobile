@@ -2,7 +2,7 @@ import { and, eq, sql, type SQLWrapper } from "drizzle-orm";
 import { stores, users } from "../drizzle/schema";
 import type { getDb } from "./db";
 
-function activeCatalogueMerchantWhere(userId: number | SQLWrapper) {
+export function activeCatalogueMerchantWhere(userId: number | SQLWrapper) {
   return and(
     eq(users.id, userId),
     eq(users.role, "user"),

@@ -18,7 +18,7 @@ import { matchesMarketplaceZone, normalizedMarketplaceZoneColumn } from "./marke
 import { dropiAccountMedia } from "../drizzle/account-media-schema";
 import { isMarketplaceProductPhotoPath, marketplaceProductPhotoKey, marketplaceProductPhotoPath } from "../shared/marketplace-product-photo";
 import { renderMarketplacePhoto } from "./marketplace-photo";
-import { catalogueStoreHasActiveMerchant, lockActiveCatalogueMerchant } from "./marketplace-merchant";
+import { activeCatalogueMerchantWhere, catalogueStoreHasActiveMerchant, lockActiveCatalogueMerchant } from "./marketplace-merchant";
 import { prepareDropiMediaRow } from "./storage";
 import { auditLogs, stores, products, productReviews, sellerBadges, deliveryBadges, storeAnalytics, orders, users, type DeliveryBadge } from "../drizzle/schema";
 import { eq, and, asc, desc, getTableColumns, sql, or, gt, gte, lte, isNull, inArray, exists, count, sum, lt, between, type SQL } from "drizzle-orm";
@@ -395,8 +395,8 @@ export const storeRouter = router({
 
       const [owner] = await db.select({ store: getTableColumns(stores) }).from(users)
         .leftJoin(stores, eq(stores.ownerId, users.id))
-        .where(and(eq(users.id, ownerId), eq(users.isActive, true))).limit(1);
-      if (!owner) throw new TRPCError({ code: "FORBIDDEN", message: "An active account is required to open this store." });
+        .where(activeCatalogueMerchantWhere(ownerId)).limit(1);
+      if (!owner) throw new TRPCError({ code: "FORBIDDEN", message: "Opening Store Setup requires an active C1 merchant account." });
       return owner.store;
     }),
 
