@@ -1,10 +1,12 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2026-12-31
+> Updated: 2027-01-01
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
+
+In **My Deliveries → Order details** and the courier order and mission views, a Marketplace merchant name made only of invisible characters shows its existing **Merchant #…** reference. A B2B store uses **Store #…** in the same case. An unreadable courier name is omitted. Readable names retain diacritics and internal spacing. The saved account names, stores and assignments remain intact. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 
 For couriers, **Active → C1 Marketplace** and **Active → B2B Logistics** show **Unavailable** when the saved pickup or destination has no readable text. The Marketplace mission details and B2B delivery history use the same address check. Readable addresses keep their diacritics and internal spacing. The saved addresses and assignments stay intact. Physical Android acceptance is tracked in [#426](https://github.com/caliofmarian-ai/dropi-mobile/issues/426).
 
