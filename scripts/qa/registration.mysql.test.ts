@@ -2505,6 +2505,31 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     await db.update(users).set({ name: namedMerchant }).where(eq(users.id, owner.id));
     await db.update(users).set({ name: namedCourier }).where(eq(users.id, courier.id));
   }
+  const assignedOrder = eq(orders.id, readyOrderId);
+  const loadAssignedItems = () => db.select({ items: orders.items }).from(orders).where(assignedOrder);
+  const [originalOrder] = await loadAssignedItems();
+  const recordedItems = [
+    { productId: checkoutProductId, name: " \u200b\u2060 ", quantity: 2, weight: 0.3 },
+    { name: "\ufe0f", quantity: 3, weight: 0.4 },
+    { productId: checkoutProductId, name: "Pâine  integrală", quantity: 1, weight: 0.5 },
+  ];
+  const displayedItems = [
+    { name: `Product #${checkoutProductId}`, quantity: 2, weight: 0.3 },
+    { name: "Product name unavailable", quantity: 3, weight: 0.4 },
+    { name: "Pâine  integrală", quantity: 1, weight: 0.5 },
+  ];
+  await db.update(orders).set({ items: recordedItems }).where(assignedOrder);
+  try {
+    for (const viewer of [buyer, owner]) {
+      await expect(viewer.api.operations.myOrderById.query({ viewerId: viewer.id, id: readyOrderId }))
+        .resolves.toMatchObject({ items: displayedItems });
+      const { orders: visibleOrders } = await viewer.api.operations.myOrders.query({ viewerId: viewer.id });
+      expect(visibleOrders.find(({ id }) => id === readyOrderId)?.items).toEqual(displayedItems);
+    }
+    await expect(loadAssignedItems()).resolves.toEqual([{ items: recordedItems }]);
+  } finally {
+    await db.update(orders).set({ items: originalOrder.items }).where(assignedOrder);
+  }
   const assignedLegUid = randomUUID();
   await db.insert(deliveries).values({
     deliveryUid: assignedLegUid, orderId: readyOrderId, pilotId: courier.id,

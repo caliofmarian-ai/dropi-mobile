@@ -145,8 +145,12 @@ function parseOrderItems(raw: unknown): Array<{ name: string; quantity: number; 
       if (!item || typeof item !== "object") return null;
       const obj = item as Record<string, unknown>;
       if (typeof obj.name !== "string") return null;
+      const productId = obj.productId;
+      const fallbackName = typeof productId === "number" && Number.isSafeInteger(productId) && productId > 0
+        ? `Product #${productId}`
+        : "Product name unavailable";
       return {
-        name: obj.name,
+        name: hasVisibleMarketplaceText(obj.name) ? obj.name : fallbackName,
         quantity: toNumber(obj.quantity, 1),
         weight: obj.weight != null ? toNumber(obj.weight, 0) : undefined,
       };
