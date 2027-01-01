@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import sharp from "sharp";
 import { and, eq, sql } from "drizzle-orm";
 import { expect, it, vi } from "vitest";
 import { p2pCommunityListings, p2pListingMedia } from "../../drizzle/p2p-schema";
@@ -59,11 +60,19 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
     },
   } as const;
 
+  const secondaryPhoto = await sharp({
+    create: { width: 3, height: 2, channels: 3, background: "#92400e" },
+  }).png().toBuffer();
+  const receiptPhotos = [
+    draft.images[0],
+    { ...draft.images[0], fileBase64: secondaryPhoto.toString("base64"), fileName: "secondary.png" },
+    { ...draft.images[0], fileName: "copy-of-primary.png" },
+  ];
   const attempt = { viewerId: ownerId, attemptId: randomUUID() };
   const title = "Cărți  pentru școală";
   const submitWithReceipt = (policyVersion: string = MARKETPLACE_LISTING_POLICY_VERSION, offerTitle = title) => personal.createCommunityOfferWithReceipt({
     ...draft, ...attempt, title: offerTitle, offerType: "fixed_price",
-    fixedPrice: 15.75, currency: "RON", images: [...draft.images], policyVersion,
+    fixedPrice: 15.75, currency: "RON", images: receiptPhotos, policyVersion,
   });
   const readReceipt = () => personal.myCommunityOfferSubmissionReceipt(attempt);
 
@@ -154,7 +163,9 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(expiresAt.getTime() + 60_000);
   const results = await Promise.allSettled(["First draft", "Second draft", "Third draft"].map((title) =>
-    caller.createCommunityOffer({ ...draft, title, description: "\u200b\u2060", images: [...draft.images] }),
+    caller.createCommunityOffer({
+      ...draft, title, description: "\u200b\u2060", images: [draft.images[0], { ...draft.images[0], fileName: "duplicate.png" }],
+    }),
   )).finally(() => vi.useRealTimers());
   const saved = results.filter((result) => result.status === "fulfilled");
   const rejected = results.filter((result) => result.status === "rejected");
@@ -274,7 +285,18 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   const anonymous = p2pRouter.createCaller({ ...personalContext, user: null, session: null });
   await expect(anonymous.myCommunityOfferSubmissionReceipt(attempt)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   await expect(caller.publicCommunityOffers({ zone, listingId })).resolves.toEqual({ offers: [], total: 0 });
-  expect(await db.select().from(p2pListingMedia).where(eq(p2pListingMedia.listingId, listingId))).toHaveLength(1);
+  const receiptMedia = await db.select().from(p2pListingMedia).where(eq(p2pListingMedia.listingId, listingId));
+  expect(receiptMedia).toHaveLength(2);
+  const recordedGallery = (await readHistory()).find((offer) => offer.id === listingId)?.imageUrls;
+  expect(recordedGallery).toHaveLength(2);
+  const mediaByPath = new Map(receiptMedia.map((photo) => [`/api/p2p-media/${photo.mediaUid}`, photo]));
+  const dimensions = await Promise.all(recordedGallery!.map((path) =>
+    sharp(Buffer.from(mediaByPath.get(path)!.dataBase64, "base64")).metadata(),
+  ));
+  expect(dimensions.map(({ width, height }) => ({ width, height }))).toEqual([
+    { width: 1, height: 1 },
+    { width: 3, height: 2 },
+  ]);
   expect(await db.select().from(auditLogs).where(and(
     eq(auditLogs.userId, ownerId), eq(auditLogs.action, "p2p.community_offer.created"),
   ))).toHaveLength(3);
