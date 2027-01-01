@@ -141,11 +141,14 @@ async function prepareListingImages(images: z.infer<typeof listingImageSchema>[]
     if (photo.length > MARKETPLACE_MAX_IMAGE_BYTES) {
       throw new TRPCError({ code: "BAD_REQUEST", message: `${label} is too large after processing. Choose a smaller photo.` });
     }
+    const dataBase64 = photo.toString("base64");
+    if (prepared.some((image) => image.dataBase64 === dataBase64)) continue;
+
     prepared.push({
       mediaUid: randomUUID(),
       contentType: COMMUNITY_OFFER_PHOTO_CONTENT_TYPE,
       byteLength: photo.length,
-      dataBase64: photo.toString("base64"),
+      dataBase64,
     });
   }
   return prepared;
