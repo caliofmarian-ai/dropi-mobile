@@ -23,8 +23,7 @@ import { getDb } from "./db";
 import { apiKeys, stores, b2bDeliveries, webhookEndpoints, apiRequestLogs } from "../drizzle/schema";
 import { eq, and, desc, sql } from "drizzle-orm";
 import crypto from "crypto";
-import { triggerWebhooks, buildWebhookPayload, getWebhookEvents } from "./webhook-trigger";
-import { notifyB2bDeliveryTransition } from "./b2b-transition-notifications";
+import { cancelB2bPartnerDelivery } from "./b2b-partner-cancellation";
 
 // ===== TYPES =====
 
@@ -378,49 +377,13 @@ export function createRestGateway(): Router {
       const { reason } = req.body;
       if (!reason) return errorResponse(res, 400, "VALIDATION_ERROR", "reason is required");
 
-      const store = req.store!;
-      const delivery = await db.select().from(b2bDeliveries)
-        .where(and(eq(b2bDeliveries.id, deliveryId), eq(b2bDeliveries.storeId, store.id)))
-        .limit(1);
-
-      if (delivery.length === 0) return errorResponse(res, 404, "NOT_FOUND", "Delivery not found");
-
-      const cancellableStatuses = ["pending", "assigned", "pickup_enroute"];
-      if (!cancellableStatuses.includes(delivery[0].status)) {
-        return errorResponse(res, 409, "INVALID_STATE", `Cannot cancel delivery in status "${delivery[0].status}". Only pending, assigned, or pickup_enroute deliveries can be cancelled.`);
+      const result = await cancelB2bPartnerDelivery(db, req.store!, deliveryId, reason);
+      if (result.kind === "not_found") {
+        return errorResponse(res, 404, "NOT_FOUND", result.message);
       }
-
-      const previousStatus = delivery[0].status;
-
-      await db.update(b2bDeliveries)
-        .set({
-          status: "cancelled",
-          cancelledBy: "partner",
-          cancellationReason: reason,
-        })
-        .where(eq(b2bDeliveries.id, deliveryId));
-
-      // Trigger webhooks
-      const events = getWebhookEvents("cancelled");
-      const payload = buildWebhookPayload(
-        "delivery.cancelled",
-        { id: deliveryId, externalOrderId: delivery[0].externalOrderId, trackingCode: delivery[0].trackingCode, status: "cancelled" },
-        previousStatus,
-        { cancelledBy: "partner", reason }
-      );
-      for (const event of events) {
-        triggerWebhooks(store.id, deliveryId, event, { ...payload, event });
+      if (result.kind === "invalid_state") {
+        return errorResponse(res, 409, "INVALID_STATE", result.message);
       }
-
-      await notifyB2bDeliveryTransition({
-        deliveryId: delivery[0].id,
-        trackingCode: delivery[0].trackingCode,
-        previousStatus,
-        newStatus: "cancelled",
-        storeOwnerId: store.ownerId,
-        assignedPilotId: delivery[0].assignedPilotId,
-        actorUserId: store.ownerId,
-      });
 
       res.json({
         success: true,

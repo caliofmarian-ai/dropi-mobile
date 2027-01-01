@@ -10,6 +10,7 @@ on:
       - drizzle/meta/_journal.json
       - drizzle/0024_email_verification_digest.sql
       - scripts/qa/registration.mysql.test.ts
+      - server/b2b-partner-cancellation.ts
       - server/account-lifecycle.ts
       - server/account-profile.ts
       - server/auth-router.ts
