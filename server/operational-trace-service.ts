@@ -132,19 +132,23 @@ function storedCompletionProofFields(proof: CompletionProofInput) {
   };
 }
 
-export async function findMatchingMarketplaceCompletionProof(
+type CompletionProofTarget =
+  | { channel: "C1"; targetType: "order"; recipientUserId: number }
+  | { channel: "C2"; targetType: "b2b"; recipientUserId: null };
+
+export async function findMatchingCompletionProof(
   db: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
-  orderId: number,
-  courierId: number,
-  recipientId: number,
+  target: CompletionProofTarget & { targetId: number; courierId: number },
   proof: CompletionProofInput,
 ): Promise<number | null> {
   const expected = storedCompletionProofFields(assertCompletionProof(proof));
   const [saved, extra] = await db.select().from(deliveryProofs).where(and(
-    eq(deliveryProofs.channel, "C1"), eq(deliveryProofs.targetType, "order"), eq(deliveryProofs.targetId, orderId),
+    eq(deliveryProofs.channel, target.channel),
+    eq(deliveryProofs.targetType, target.targetType),
+    eq(deliveryProofs.targetId, target.targetId),
   )).limit(2);
 
-  if (!saved || extra || saved.recordedByUserId !== courierId || saved.recipientUserId !== recipientId) {
+  if (!saved || extra || saved.recordedByUserId !== target.courierId || saved.recipientUserId !== target.recipientUserId) {
     return null;
   }
   return saved.receptionMethod === expected.receptionMethod &&
