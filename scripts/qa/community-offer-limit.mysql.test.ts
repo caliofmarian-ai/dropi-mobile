@@ -202,13 +202,27 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   }
   await expect(readReceipt()).resolves.toBeNull();
 
-  const closeOffer = () => caller.closeCommunityOffer({ listingId: first.id, viewerId: ownerId });
+  const closeOffer = () => personal.closeCommunityOffer({ listingId: first.id, viewerId: ownerId });
   const readPublicOffer = () => caller.publicCommunityOffers({ zone, listingId: first.id });
   const closeAudit = () => db.select().from(auditLogs).where(and(
     eq(auditLogs.userId, ownerId),
     eq(auditLogs.action, "p2p.community_offer.closed"),
     eq(auditLogs.resourceId, String(first.id)),
   ));
+  const closureDenied = { code: "FORBIDDEN", message: "Close this Community Offer from your own account session." };
+  await expect(phantom.closeCommunityOffer({ listingId: first.id, viewerId: ownerId }))
+    .rejects.toMatchObject(closureDenied);
+  await expect(phantom.closeCommunityOffer({ listingId: first.id })).rejects.toMatchObject(closureDenied);
+  try {
+    await db.update(users).set({ isAIAgent: true }).where(eq(users.id, ownerId));
+    await expect(closeOffer()).rejects.toMatchObject(closureDenied);
+  } finally {
+    await db.update(users).set({ isAIAgent: false }).where(eq(users.id, ownerId));
+  }
+  await expect(readHistory()).resolves.toContainEqual(expect.objectContaining({ id: first.id, status: "approved" }));
+  await expect(readPublicOffer()).resolves.toMatchObject({ offers: [{ id: first.id }], total: 1 });
+  expect(await closeAudit()).toHaveLength(0);
+
   await db.execute(sql`
     ALTER TABLE auditLogs ADD CONSTRAINT community_close_qa_audit_failure
     CHECK (userId <> ${sql.raw(String(ownerId))} OR action <> 'p2p.community_offer.closed')
@@ -226,7 +240,9 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
     await db.execute(sql`ALTER TABLE auditLogs DROP CONSTRAINT community_close_qa_audit_failure`);
   }
 
-  await expect(Promise.all([closeOffer(), closeOffer()])).resolves.toEqual([{ success: true }, { success: true }]);
+  await expect(Promise.all([
+    closeOffer(), personal.closeCommunityOffer({ listingId: first.id }),
+  ])).resolves.toEqual([{ success: true }, { success: true }]);
   await expect(closeOffer()).resolves.toEqual({ success: true });
   await expect(readPublicOffer()).resolves.toEqual({ offers: [], total: 0 });
   expect(await closeAudit()).toMatchObject([{ resourceId: String(first.id), retentionClass: "operational" }]);
@@ -241,7 +257,7 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   const history = await caller.myCommunityOffers({ viewerId: ownerId });
   expect(history.find((offer) => offer.id === first.id)?.status).toBe("closed");
   expect(history.find((offer) => offer.id === second.id)?.status).toBe("pending_review");
-  await caller.closeCommunityOffer({ listingId: second.id, viewerId: ownerId });
+  await personal.closeCommunityOffer({ listingId: second.id, viewerId: ownerId });
   await expect(readReceipt()).resolves.toBeNull();
   const receipts = await Promise.all([submitWithReceipt(), submitWithReceipt()]);
   const { listingId } = receipts[0];
@@ -262,7 +278,7 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
   expect(await db.select().from(auditLogs).where(and(
     eq(auditLogs.userId, ownerId), eq(auditLogs.action, "p2p.community_offer.created"),
   ))).toHaveLength(3);
-  await caller.closeCommunityOffer({ listingId, viewerId: ownerId });
+  await personal.closeCommunityOffer({ listingId, viewerId: ownerId });
   await expect(readReceipt()).resolves.toEqual({ ...receipt, status: "closed" });
   await expect(submitWithReceipt()).resolves.toEqual({ ...receipt, status: "closed", recovered: true });
 
