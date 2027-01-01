@@ -37,6 +37,7 @@ import {
 import { canPilotKeepBroadcasting } from "../../server/pilot-operational-verification";
 import { appRouter, type AppRouter } from "../../server/routers";
 import { registerDropiMediaRoutes } from "../../server/dropi-media";
+import { createRestGateway } from "../../server/rest-gateway";
 
 // Capture outbound test mail. HTTP, sessions, the router and the migrated SQL database are real.
 vi.mock("../../server/_core/mail", async (original) => ({
@@ -55,6 +56,7 @@ const mail = vi.mocked(sendPlatformEmail);
 const app = express();
 app.use(express.json());
 registerDropiMediaRoutes(app);
+app.use("/api/v1", createRestGateway());
 app.use("/api/trpc", createExpressMiddleware({ router: appRouter, createContext }));
 const server = createServer(app);
 
@@ -3868,6 +3870,75 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     .resolves.toMatchObject({ deliveries: expect.arrayContaining([expect.objectContaining({
       id: adminMissionId, status: "delivered",
     })]) });
+
+  await db.update(stores).set({ status: "active" }).where(eq(stores.id, store.id));
+  const { apiKey } = await owner.api.apiKey.generate.mutate({ name: "Synthetic cancellation test" });
+  const fixtures = ["pickup_enroute", "assigned"] as const;
+  const [pickedUpDuringCancellation, concurrentlyCancelled] = await db.insert(b2bDeliveries).values(
+    fixtures.map((status) => ({
+      storeId: store.id, externalOrderId: randomUUID(), trackingCode: randomUUID(),
+      pickupAddress: "Synthetic pickup address", deliveryAddress: "Synthetic destination",
+      status, assignedPilotId: courier.id,
+    })),
+  ).$returningId();
+
+  const cancelViaRest = async (id: number, reason: string) => {
+    const { port } = server.address() as AddressInfo;
+    const response = await fetch(`http://127.0.0.1:${port}/api/v1/delivery/${id}/cancel`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-dropi-api-key": apiKey },
+      body: JSON.stringify({ reason }),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  const restReason = "Synthetic REST cancellation";
+  const trpcReason = "Synthetic tRPC cancellation";
+
+  const pickupBeforeCancellation = vi.spyOn(db, "transaction").mockImplementationOnce(async (callback, config) => {
+    await courier.api.b2bDelivery.pilotUpdateStatus.mutate({
+      deliveryId: pickedUpDuringCancellation.id, newStatus: "picked_up",
+    });
+    return startB2bTransaction(callback, config);
+  });
+  try {
+    await expect(cancelViaRest(pickedUpDuringCancellation.id, restReason)).resolves.toMatchObject({
+      status: 409, body: { error: "INVALID_STATE", message: expect.stringContaining('"picked_up"') },
+    });
+  } finally {
+    pickupBeforeCancellation.mockRestore();
+  }
+
+  await expect(owner.api.b2bDelivery.cancel.mutate({ deliveryId: pickedUpDuringCancellation.id, reason: trpcReason }))
+    .rejects.toMatchObject({ data: { code: "CONFLICT" }, message: expect.stringContaining('"picked_up"') });
+  await expect(owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "picked_up" }))
+    .resolves.toMatchObject({ deliveries: expect.arrayContaining([expect.objectContaining({
+      id: pickedUpDuringCancellation.id, status: "picked_up", actualPickupAt: expect.any(String),
+    })]) });
+  await expect(db.select().from(b2bDeliveries).where(eq(b2bDeliveries.id, pickedUpDuringCancellation.id)))
+    .resolves.toMatchObject([{ status: "picked_up", cancellationReason: null, cancelledBy: null }]);
+
+  const [rest, trpc] = await Promise.allSettled([
+    cancelViaRest(concurrentlyCancelled.id, restReason),
+    owner.api.b2bDelivery.cancel.mutate({ deliveryId: concurrentlyCancelled.id, reason: trpcReason }),
+  ]);
+  if (rest.status !== "fulfilled") throw rest.reason;
+  if (trpc.status === "fulfilled") {
+    expect(trpc.value).toMatchObject({ success: true });
+    expect(rest.value).toMatchObject({ status: 409, body: { error: "INVALID_STATE" } });
+  } else {
+    expect(trpc.reason).toMatchObject({ data: { code: "CONFLICT" } });
+    expect(rest.value).toMatchObject({ status: 200, body: { success: true } });
+  }
+  await expect(db.select().from(b2bDeliveries).where(eq(b2bDeliveries.id, concurrentlyCancelled.id)))
+    .resolves.toMatchObject([{
+      status: "cancelled", cancelledBy: "partner", cancellationReason: rest.value.status === 200 ? restReason : trpcReason,
+    }]);
+
+  const cancellationPushes = vi.mocked(sendPushToUser).mock.calls.filter(
+    ([userId, push]) => userId === courier.id && push.data?.status === "cancelled"
+      && push.data?.deliveryId === concurrentlyCancelled.id,
+  );
+  expect(cancellationPushes).toHaveLength(1);
 }, 10_000); // This scenario includes real HTTP, MySQL and several authenticated role handoffs.
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {

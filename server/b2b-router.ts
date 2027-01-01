@@ -27,6 +27,7 @@ import { notifyOwner } from "./_core/notification";
 import { triggerWebhooks, buildWebhookPayload, getWebhookEvents } from "./webhook-trigger";
 import { onB2bDeliveryCompleted, onB2bDeliveryFailed } from "./pilot-rating-hooks";
 import { notifyB2bDeliveryTransition } from "./b2b-transition-notifications";
+import { cancelB2bPartnerDelivery } from "./b2b-partner-cancellation";
 import { appendOperationalEventWithDb, createDeliveryProofWithDb, findMatchingCompletionProof } from "./operational-trace-service";
 import { RECEPTION_METHODS, assertB2bTransition } from "../shared/operational-trace-policy";
 import { validatePublicWebhookUrl } from "./outbound-url-policy";
@@ -399,48 +400,13 @@ export const b2bDeliveryRouter = router({
 
       if (storeResult.length === 0) throw new Error("No external store found");
 
-      const delivery = await db.select().from(b2bDeliveries)
-        .where(and(eq(b2bDeliveries.id, input.deliveryId), eq(b2bDeliveries.storeId, storeResult[0].id)))
-        .limit(1);
-
-      if (delivery.length === 0) throw new Error("Delivery not found");
-
-      const cancellableStatuses = ["pending", "assigned", "pickup_enroute"];
-      if (!cancellableStatuses.includes(delivery[0].status)) {
-        throw new Error(`Cannot cancel delivery in status "${delivery[0].status}". Only pending, assigned, or pickup_enroute deliveries can be cancelled.`);
+      const result = await cancelB2bPartnerDelivery(db, storeResult[0], input.deliveryId, input.reason);
+      if (result.kind === "not_found") {
+        throw new TRPCError({ code: "NOT_FOUND", message: result.message });
       }
-
-      const previousStatus = delivery[0].status;
-
-      await db.update(b2bDeliveries)
-        .set({
-          status: "cancelled",
-          cancelledBy: "partner",
-          cancellationReason: input.reason,
-        })
-        .where(eq(b2bDeliveries.id, input.deliveryId));
-
-      // Trigger webhooks for cancellation
-      const events = getWebhookEvents("cancelled");
-      const payload = buildWebhookPayload(
-        "delivery.cancelled",
-        { id: input.deliveryId, externalOrderId: delivery[0].externalOrderId, trackingCode: delivery[0].trackingCode, status: "cancelled" },
-        previousStatus,
-        { cancelledBy: "partner", reason: input.reason }
-      );
-      for (const event of events) {
-        triggerWebhooks(storeResult[0].id, input.deliveryId, event, { ...payload, event });
+      if (result.kind === "invalid_state") {
+        throw new TRPCError({ code: "CONFLICT", message: result.message });
       }
-
-      await notifyB2bDeliveryTransition({
-        deliveryId: delivery[0].id,
-        trackingCode: delivery[0].trackingCode,
-        previousStatus,
-        newStatus: "cancelled",
-        storeOwnerId: storeResult[0].ownerId,
-        assignedPilotId: delivery[0].assignedPilotId,
-        actorUserId: storeResult[0].ownerId,
-      });
 
       return { success: true, message: "Delivery cancelled successfully" };
     }),

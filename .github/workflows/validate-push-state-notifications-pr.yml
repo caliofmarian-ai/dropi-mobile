@@ -11,6 +11,7 @@ on:
       - server/create-notification.ts
       - server/b2b-transition-notifications.ts
       - server/b2b-router.ts
+      - server/b2b-partner-cancellation.ts
       - server/rest-gateway.ts
       - server/push-notifications.ts
       - server/notification-router.ts
