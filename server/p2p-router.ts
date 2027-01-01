@@ -50,6 +50,7 @@ import {
   p2pMediaPath,
   readAttachedCommunityOfferGalleries,
   renderCommunityOfferPhoto,
+  sellerCommunityOfferPhotoUris,
 } from "./p2p-media";
 import { communityFoodDisclosure, readCommunityFoodAcknowledgement, saveCommunityFoodAcknowledgement } from "./community-food-acknowledgement";
 
@@ -598,37 +599,45 @@ export const p2pRouter = router({
         throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Offer history is unavailable." });
       }
       const listing = p2pCommunityListings;
-      const rows = await db.select({
-        offer: {
-          id: listing.id,
-          ownerId: listing.ownerId,
-          title: listing.title,
-          description: listing.description,
-          offerType: listing.offerType,
-          fixedPrice: listing.fixedPrice,
-          currency: listing.currency,
-          zone: listing.zone,
-          category: listing.category,
-          itemCondition: listing.itemCondition,
-          imageUrls: listing.imageUrls,
-          foodSafety: listing.foodSafety,
-          attestationData: listing.attestationData,
-          policyVersion: listing.policyVersion,
-          attestedAt: listing.attestedAt,
-          status: listing.status,
-          moderatedAt: listing.moderatedAt,
-          expiresAt: listing.expiresAt,
-          createdAt: listing.createdAt,
-          updatedAt: listing.updatedAt,
-        },
-      }).from(users)
-        .leftJoin(p2pCommunityListings, eq(p2pCommunityListings.ownerId, users.id))
-        .where(currentP2pAccount(actor.id))
-        .orderBy(desc(p2pCommunityListings.createdAt), desc(p2pCommunityListings.id));
-      if (rows.length === 0) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Offer history requires an active Channel 1 customer account." });
-      }
-      return rows.flatMap(({ offer }) => offer ? [{ ...offer, description: visibleOfferDescription(offer.description) }] : []);
+      return db.transaction(async (tx) => {
+        const rows = await tx.select({
+          offer: {
+            id: listing.id,
+            ownerId: listing.ownerId,
+            title: listing.title,
+            description: listing.description,
+            offerType: listing.offerType,
+            fixedPrice: listing.fixedPrice,
+            currency: listing.currency,
+            zone: listing.zone,
+            category: listing.category,
+            itemCondition: listing.itemCondition,
+            imageUrls: listing.imageUrls,
+            foodSafety: listing.foodSafety,
+            attestationData: listing.attestationData,
+            policyVersion: listing.policyVersion,
+            attestedAt: listing.attestedAt,
+            status: listing.status,
+            moderatedAt: listing.moderatedAt,
+            expiresAt: listing.expiresAt,
+            createdAt: listing.createdAt,
+            updatedAt: listing.updatedAt,
+          },
+        }).from(users)
+          .leftJoin(p2pCommunityListings, eq(p2pCommunityListings.ownerId, users.id))
+          .where(currentP2pAccount(actor.id))
+          .orderBy(desc(p2pCommunityListings.createdAt), desc(p2pCommunityListings.id));
+        if (rows.length === 0) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Offer history requires an active Channel 1 customer account." });
+        }
+        const offers = rows.flatMap(({ offer }) => offer ? [offer] : []);
+        const galleries = await readAttachedCommunityOfferGalleries(tx, offers);
+        return offers.map((offer) => ({
+          ...offer,
+          description: visibleOfferDescription(offer.description),
+          imageUrls: sellerCommunityOfferPhotoUris(offer.imageUrls, galleries.get(offer.id) ?? []),
+        }));
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
 
   closeCommunityOffer: protectedProcedure

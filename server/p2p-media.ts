@@ -2,8 +2,8 @@ import type { Express, Request, Response } from "express";
 import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { renderMarketplacePhoto as renderCommunityOfferPhoto } from "./marketplace-photo";
 import { p2pCommunityListings, p2pListingMedia } from "../drizzle/p2p-schema";
-import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
-import { MARKETPLACE_MAX_IMAGE_BYTES } from "../shared/marketplace-policy";
+import { p2pMediaSource, publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
+import { MARKETPLACE_MAX_IMAGE_BYTES, MARKETPLACE_MAX_LISTING_IMAGES } from "../shared/marketplace-policy";
 import { sdk } from "./_core/sdk";
 import { getDb } from "./db";
 import { communityOfferCategoryEligible, communityOfferTitleEligible, communityOfferZoneEligible, hasValidCommunityOfferPrice } from "./p2p-policy";
@@ -40,6 +40,17 @@ export async function readAttachedCommunityOfferGalleries(database: GalleryDatab
     const attachment = byPath.get(path.toLowerCase());
     return attachment?.listingId === id && attachment.ownerId === ownerId;
   })]));
+}
+
+export function sellerCommunityOfferPhotoUris(imageUrls: unknown, attachedPaths: readonly string[]) {
+  if (!Array.isArray(imageUrls)) return null;
+  const unusedAttachments = new Set(attachedPaths.map((path) => path.toLowerCase()));
+  return imageUrls.flatMap((url) => {
+    const source = p2pMediaSource(url, null, "");
+    if (!source) return [];
+    // Historical external photos continue to open without session credentials.
+    return /^https?:\/\//i.test(source.uri) || unusedAttachments.delete(source.uri.toLowerCase()) ? [source.uri] : [];
+  }).slice(0, MARKETPLACE_MAX_LISTING_IMAGES);
 }
 
 async function authenticateOptional(req: Request) {

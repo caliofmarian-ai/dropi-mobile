@@ -51,8 +51,9 @@ describe("Community Offer history", () => {
   it("uses the authenticated owner filter for both current and legacy clients", async () => {
     const where = vi.fn((_condition: SQL) => ({ orderBy: async () => [{ offer: null }] }));
     const leftJoin = vi.fn((_table: unknown, _condition: SQL) => ({ where }));
-    const database = { select: () => ({ from: () => ({ leftJoin }) }) };
-    db.getDb.mockResolvedValueOnce(database).mockResolvedValueOnce(database);
+    const tx = { select: () => ({ from: () => ({ leftJoin }) }) };
+    const transaction = vi.fn((run: (database: typeof tx) => Promise<unknown>) => run(tx));
+    db.getDb.mockResolvedValueOnce({ transaction }).mockResolvedValueOnce({ transaction });
     await expect(api.myCommunityOffers({ viewerId: 11 })).resolves.toEqual([]);
     await expect(api.myCommunityOffers()).resolves.toEqual([]);
     const dialect = new MySqlDialect();
@@ -66,6 +67,7 @@ describe("Community Offer history", () => {
       });
     }
     expect(where).toHaveBeenCalledTimes(2);
+    expect(transaction).toHaveBeenLastCalledWith(expect.any(Function), { isolationLevel: "repeatable read", accessMode: "read only" });
   });
 });
 

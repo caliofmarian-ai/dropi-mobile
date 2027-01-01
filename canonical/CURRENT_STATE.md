@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Shop → P2P → My community offers → View offer details**, the gallery verifies that each DROPi photo reference belongs to that offer and seller. Missing and repeated references are omitted, so a photo from another offer cannot replace the primary photo. Valid photos keep their saved order and historical external links still use the existing preview. The check leaves the saved offer intact. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
+
 In **Admin → Marketplace Overview → Review P2P Community Offers → View seller declarations**, a required food declaration made entirely of invisible characters shows **Not recorded**. Approval is unavailable for that offer and the reviewer can still reject it with a reason. The queue retains readable declarations and does not change the stored submission. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
 
 In **Shop → P2P → My community offers → View offer details**, newly submitted photos whose processed files are identical appear once. The first occurrence determines gallery placement and the primary photo, and different photos keep their submission order. The moderation queue reads the same saved gallery. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
