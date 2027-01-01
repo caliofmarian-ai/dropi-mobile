@@ -393,7 +393,8 @@ describe("Marketplace store details", () => {
   });
 
   it.each(["", " \t\u00a0 "])("repairs a blank stored zone through catalogue relocation (%j)", async (zone) => {
-    const owner = { from: () => owner, where: () => owner, for: async () => [{ id: 11 }] };
+    const lockOwner = vi.fn(async () => [{ id: 11 }]);
+    const owner = { from: () => owner, where: () => owner, limit: () => owner, for: lockOwner };
     const lockedStore = { from: () => lockedStore, where: () => lockedStore, limit: () => lockedStore,
       for: async () => [{ id: 7, zone }] };
     const select = vi.fn().mockReturnValueOnce(owner).mockReturnValueOnce(lockedStore);
@@ -402,6 +403,7 @@ describe("Marketplace store details", () => {
     getDb.mockResolvedValueOnce({ transaction: (run: (transaction: typeof tx) => unknown) => run(tx) });
 
     await expect(merchant.update({ zone: "  Synthetic corrected zone  " })).resolves.toEqual({ success: true });
+    expect(lockOwner).toHaveBeenCalledWith("share");
     expect(set).toHaveBeenNthCalledWith(1, { zone: "Synthetic corrected zone" });
     expect(set).toHaveBeenNthCalledWith(2, expect.objectContaining({ zone: "Synthetic corrected zone" }));
     expect(set).toHaveBeenNthCalledWith(3, expect.objectContaining({
@@ -424,7 +426,8 @@ describe("Marketplace store details", () => {
   });
 
   it("normalizes the operating zone and contact phone before storing a new store", async () => {
-    const owner = { from: () => owner, where: () => owner, for: async () => [{ isActive: true, dropiRole: "merchant" }] };
+    const lockOwner = vi.fn(async () => [{ id: 11 }]);
+    const owner = { from: () => owner, where: () => owner, limit: () => owner, for: lockOwner };
     const existing = { from: () => existing, where: () => existing, limit: async () => [] };
     const select = vi.fn().mockReturnValueOnce(owner).mockReturnValueOnce(existing);
     const values = vi.fn().mockResolvedValue(undefined);
@@ -435,6 +438,7 @@ describe("Marketplace store details", () => {
     const zonePrefix = "Z".repeat(95);
     await expect(merchant.create({ ...storeDraft, contactPhone: `  ${phone}  `, zone: `  ${zonePrefix}   West  ` }))
       .resolves.toMatchObject({ success: true });
+    expect(lockOwner).toHaveBeenCalledWith("update");
     expect(values).toHaveBeenCalledWith(expect.objectContaining({ contactPhone: phone, zone: `${zonePrefix} West` }));
   });
 

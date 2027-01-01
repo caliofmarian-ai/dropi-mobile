@@ -284,10 +284,8 @@ export const storeRouter = router({
 
       await db.transaction(async (tx) => {
         // Serialize first-store saves on the owner row, even before a store exists.
-        const [owner] = await tx.select({ isActive: users.isActive, dropiRole: users.dropiRole })
-          .from(users).where(eq(users.id, user.id)).for("update");
-        if (!owner?.isActive || owner.dropiRole !== "merchant") {
-          throw new TRPCError({ code: "FORBIDDEN", message: "An active merchant account is required to create a store." });
+        if (!await lockActiveCatalogueMerchant(tx, user.id, "update")) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Creating a store requires an active C1 merchant account." });
         }
 
         const [existing] = await tx.select({ id: stores.id })
@@ -355,10 +353,7 @@ export const storeRouter = router({
 
       try {
         await db.transaction(async (tx) => {
-          // Keep the account active through the store and catalogue writes.
-          const [owner] = await tx.select({ id: users.id }).from(users)
-            .where(and(eq(users.id, ownerId), eq(users.isActive, true))).for("share");
-          if (!owner) throw new TRPCError({ code: "FORBIDDEN", message: "An active account is required to edit this store." });
+          await requireActiveCatalogueMerchant(tx, ownerId, "Editing a store requires an active C1 merchant account.");
 
           const [store] = await tx.select({ id: stores.id, zone: stores.zone }).from(stores)
             .where(eq(stores.ownerId, ownerId)).limit(1).for("update");

@@ -17,8 +17,9 @@ export const catalogueStoreHasActiveMerchant = sql`exists (select 1 from ${users
 export async function lockActiveCatalogueMerchant(
   tx: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">,
   userId: number,
+  lock: "share" | "update" = "share",
 ): Promise<boolean> {
   const [account] = await tx.select({ id: users.id }).from(users)
-    .where(activeCatalogueMerchantWhere(userId)).limit(1).for("share");
+    .where(activeCatalogueMerchantWhere(userId)).limit(1).for(lock);
   return account !== undefined;
 }
