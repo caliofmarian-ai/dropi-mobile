@@ -14,11 +14,13 @@ vi.mock("../server/db", () => db);
 vi.mock("../server/_core/sdk", () => ({ sdk: {} }));
 vi.mock("../server/audit-middleware", () => ({ logProcedureCall: vi.fn().mockResolvedValue(undefined) }));
 
-const api = p2pRouter.createCaller({
+const context = {
   user: { id: 11, role: "user", dropiRole: "customer", channel: "C1", isActive: true },
+  session: { userId: 11, isPhantom: false, phantomAdminId: null },
   req: { headers: {} },
   res: {},
-} as TrpcContext);
+} as TrpcContext;
+const api = p2pRouter.createCaller(context);
 
 describe("Community Offer history", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -70,7 +72,7 @@ describe("Community Offer history", () => {
 describe("Community Offer closure from owner history", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  const activeOwner = { isActive: true, dropiRole: "customer", channel: "C1" };
+  const activeOwner = { isActive: true, isAIAgent: false, dropiRole: "customer", channel: "C1" };
 
   function mockClosure(
     affectedRows: number,
@@ -99,8 +101,19 @@ describe("Community Offer closure from owner history", () => {
     expect(db.getDb).not.toHaveBeenCalled();
   });
 
+  it("requires a personal seller session before reading a listing for closure", async () => {
+    const phantom = p2pRouter.createCaller({
+      ...context, session: { ...context.session!, isPhantom: true, phantomAdminId: 1 },
+    });
+    await expect(phantom.closeCommunityOffer({ listingId: 7, viewerId: 11 })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(db.getDb).not.toHaveBeenCalled();
+  });
+
   it.each([
     { ...activeOwner, isActive: false },
+    { ...activeOwner, isAIAgent: true },
     { ...activeOwner, dropiRole: "merchant" },
     { ...activeOwner, channel: "C2" },
     null,

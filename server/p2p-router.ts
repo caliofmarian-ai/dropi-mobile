@@ -623,6 +623,9 @@ export const p2pRouter = router({
       if (input.viewerId !== undefined && input.viewerId !== actor.id) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Offer closure belongs to the account that confirmed it." });
       }
+      if (!hasPersonalParcelSession(ctx)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Close this Community Offer from your own account session." });
+      }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const ownerFilter = and(eq(p2pCommunityListings.id, input.listingId), eq(p2pCommunityListings.ownerId, actor.id));
@@ -630,10 +633,14 @@ export const p2pRouter = router({
         // Recheck the account under the same lock order as submission and account erasure.
         const [owner] = await tx.select({
           isActive: users.isActive,
+          isAIAgent: users.isAIAgent,
           dropiRole: users.dropiRole,
           channel: users.channel,
         }).from(users).where(eq(users.id, actor.id)).for("update");
         assertP2pActor(owner ?? {});
+        if (owner?.isAIAgent) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Close this Community Offer from your own account session." });
+        }
 
         const [result] = await tx.update(p2pCommunityListings).set({ status: "closed" }).where(and(
           ownerFilter,
@@ -658,7 +665,7 @@ export const p2pRouter = router({
             resourceId: String(input.listingId),
             severity: "info",
             retentionClass: "operational",
-            isAIAction: Boolean(ctx.user?.isAIAgent),
+            isAIAction: false,
           });
         } catch (cause) {
           throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The offer closure could not be recorded. Try again.", cause });
