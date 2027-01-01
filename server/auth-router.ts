@@ -858,8 +858,9 @@ export const dropiAuthRouter = router({
         const original = addresses.find(({ id }) => id === input.id);
         // A retry derives the requested point from the same address the user edited.
         const previous = input.expectedAddress ?? original;
+        // The save input trims street text. A legacy row can still have outer spaces.
         const location = input.capturedLocation === undefined
-          ? (previous?.address === input.address ? previous.location : null)
+          ? (previous?.address.trim() === input.address ? previous.location : null)
           : input.capturedLocation;
         const desired = { label: input.label, address: input.address, location };
 

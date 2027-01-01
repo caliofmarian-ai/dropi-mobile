@@ -4999,6 +4999,21 @@ it("keeps account profiles consistent in the directory and when switching sessio
     .toEqual([{ ...movedAddress, location: null }]);
   await direct.dropiAuth.changeSavedAddress.mutate({ ...moved, capturedLocation });
   const addressById = eq(savedAccountAddresses.id, bookAddress.id);
+  const paddedStreet = "  " + updatedAddress + " \u00a0 ";
+  await store.update(savedAccountAddresses).set({ address: paddedStreet }).where(addressById);
+  const [paddedAddress] = await direct.dropiAuth.savedAddresses.query(targetScope);
+  expect(paddedAddress).toEqual({ ...movedAddress, address: paddedStreet });
+  const renamePaddedAddress = {
+    ...moved, label: "Renamed padded address", address: paddedAddress.address, expectedAddress: paddedAddress,
+  };
+  const renamedAddress = { ...movedAddress, label: renamePaddedAddress.label };
+  await expect(direct.dropiAuth.changeSavedAddress.mutate(renamePaddedAddress)).resolves.toEqual([renamedAddress]);
+  await expect(direct.dropiAuth.changeSavedAddress.mutate(renamePaddedAddress)).resolves.toEqual([renamedAddress]);
+  await expect(store.select({ address: savedAccountAddresses.address, location: savedAccountAddresses.location })
+    .from(savedAccountAddresses).where(addressById)).resolves.toEqual([{ address: updatedAddress, location }]);
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({ ...moved, expectedAddress: renamedAddress }))
+    .resolves.toEqual([movedAddress]);
+
   await store.update(savedAccountAddresses).set({ location: sql`JSON_OBJECT('latitude', '10.12346', 'longitude', 20.65432)` })
     .where(addressById);
   const [legacyAddress] = await direct.dropiAuth.savedAddresses.query(targetScope);
