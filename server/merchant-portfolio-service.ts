@@ -1,9 +1,10 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { orders, products, stores, users } from "../drizzle/schema";
 import { isStorableFixedPrice } from "../shared/fiat-currency";
 import { readMarketplaceOrderCurrency } from "../shared/marketplace-policy";
 import { getDb } from "./db";
+import { activeCatalogueMerchantWhere } from "./marketplace-merchant";
 
 export type MerchantPortfolioProduct = {
   status: string;
@@ -123,7 +124,7 @@ export async function getMerchantPortfolioSummary(ownerId: number) {
       },
     }).from(users)
       .leftJoin(stores, eq(stores.ownerId, users.id))
-      .where(and(eq(users.id, ownerId), eq(users.isActive, true), eq(users.dropiRole, "merchant"))).limit(1);
+      .where(activeCatalogueMerchantWhere(ownerId)).limit(1);
     if (!merchant) throw new TRPCError({ code: "FORBIDDEN", message: "Store statistics require an active merchant account." });
     const { store } = merchant;
     if (!store) return null;
