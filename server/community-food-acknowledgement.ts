@@ -45,7 +45,7 @@ export function communityFoodDisclosure(listing: DisclosureListing, now: Date = 
   revision: string;
   snapshot: CommunityFoodDisclosureSnapshot;
 } | null {
-  if (listing.status !== "approved" || !hasVisibleMarketplaceText(listing.title) || !listing.zone.trim() || !listing.category
+  if (listing.status !== "approved" || !hasVisibleMarketplaceText(listing.title) || !hasVisibleMarketplaceText(listing.zone) || !listing.category
     || getMarketplaceCategoryPolicy(listing.category)?.id !== "food-groceries"
     || !hasValidCommunityOfferPrice(listing)
     || communityOfferApprovalBlock(listing, now)

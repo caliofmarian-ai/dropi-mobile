@@ -6,8 +6,7 @@ import { publicCommunityOfferPhotoUris } from "../lib/p2p-media-url";
 import { MARKETPLACE_MAX_IMAGE_BYTES } from "../shared/marketplace-policy";
 import { sdk } from "./_core/sdk";
 import { getDb } from "./db";
-import { normalizedMarketplaceZoneColumn } from "./marketplace-zone-sql";
-import { communityOfferCategoryEligible, communityOfferTitleEligible, hasValidCommunityOfferPrice } from "./p2p-policy";
+import { communityOfferCategoryEligible, communityOfferTitleEligible, communityOfferZoneEligible, hasValidCommunityOfferPrice } from "./p2p-policy";
 import { evaluateRbacAccess } from "./rbac-policy";
 
 export function p2pMediaPath(mediaUid: string): string {
@@ -97,7 +96,7 @@ export function registerP2pMediaRoutes(app: Express): void {
           listingStatus: p2pCommunityListings.status,
           categoryEligible: communityOfferCategoryEligible,
           titleEligible: communityOfferTitleEligible,
-          hasOperatingZone: gt(sql<number>`char_length(${normalizedMarketplaceZoneColumn(p2pCommunityListings.zone)})`, 0).mapWith(Number),
+          hasOperatingZone: communityOfferZoneEligible,
           offerType: p2pCommunityListings.offerType,
           fixedPrice: p2pCommunityListings.fixedPrice,
           currency: p2pCommunityListings.currency,

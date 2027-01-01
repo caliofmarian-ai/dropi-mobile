@@ -286,8 +286,16 @@ it("keeps the active Community Offer limit and rolls back submission or withdraw
     eq(auditLogs.userId, ownerId), eq(auditLogs.action, "p2p.community_offer.created"),
   ));
   const [mediaBefore, auditBefore] = await Promise.all([ownerMedia(), ownerCreationAudit()]);
+  const invisibleZone = "\u200b\u2060";
+  const invalidRequestedZone = {
+    code: "BAD_REQUEST", message: "Enter a readable operating zone for this Community Offer.",
+  };
+  await expect(caller.createCommunityOffer({ ...newOffer, zone: invisibleZone })).rejects.toMatchObject(invalidRequestedZone);
+  await expect(personal.createCommunityOfferWithReceipt({ ...newOffer, ...newAttempt, zone: invisibleZone }))
+    .rejects.toMatchObject(invalidRequestedZone);
+  await expect(personal.myCommunityOfferSubmissionReceipt(newAttempt)).resolves.toBeNull();
   try {
-    for (const blankZone of ["", " \t\u00a0 "]) {
+    for (const blankZone of ["", " \t\u00a0 ", invisibleZone]) {
       await db.update(users).set({ zone: blankZone }).where(ownerFilter);
       await expect(caller.createCommunityOffer(newOffer)).rejects.toMatchObject(blankZoneError);
       await expect(personal.createCommunityOfferWithReceipt({ ...newOffer, ...newAttempt }))

@@ -20,6 +20,7 @@ export const P2P_MAX_ACTIVE_COMMUNITY_LISTINGS = 3 as const;
 // The discovery query and public photo route use the same eligibility rule.
 export const communityOfferCategoryEligible = matchesMarketplaceCategories(p2pCommunityListings.category).mapWith(Number);
 export const communityOfferTitleEligible = sql<number>`REGEXP_LIKE(${p2pCommunityListings.title}, ${visibleMarketplaceText.source}, 'c')`.mapWith(Number);
+export const communityOfferZoneEligible = sql<number>`REGEXP_LIKE(${p2pCommunityListings.zone}, ${visibleMarketplaceText.source}, 'c')`.mapWith(Number);
 
 export type P2pOfferType = "donation" | "free_transfer" | "fixed_price";
 

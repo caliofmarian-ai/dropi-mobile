@@ -37,6 +37,7 @@ import {
   communityOfferCategoryEligible,
   communityOfferPriceEligible,
   communityOfferTitleEligible,
+  communityOfferZoneEligible,
   hasValidCommunityOfferPrice,
   hasPersonalParcelSession,
   hasRecordedCommunityOfferAttestation,
@@ -110,7 +111,7 @@ function actorFromContext(user: any) {
 function assertCommunityOfferZone(recordedZone: string | null | undefined, requestedZone: string) {
   // Retain compatibility for accounts with no historical zone value.
   if (recordedZone === null || recordedZone === undefined) return;
-  if (!recordedZone.trim() || !sameMarketplaceZone(recordedZone, requestedZone)) {
+  if (!hasVisibleMarketplaceText(recordedZone) || !sameMarketplaceZone(recordedZone, requestedZone)) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Community offers must use the account operating zone." });
   }
 }
@@ -276,6 +277,9 @@ async function createCommunityOffer(
       code: "BAD_REQUEST",
       message: "Marketplace posting rules changed. Update DROPi and review the current rules before submitting.",
     });
+  }
+  if (!hasVisibleMarketplaceText(input.zone)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a readable operating zone for this Community Offer." });
   }
   const zone = normalizeMarketplaceZone(input.zone);
   const categoryPolicy = getMarketplaceCategoryPolicy(input.category);
@@ -704,6 +708,7 @@ export const p2pRouter = router({
           communityOfferCategoryEligible,
           communityOfferPriceEligible,
           communityOfferTitleEligible,
+          communityOfferZoneEligible,
           input.listingId === undefined ? undefined : eq(p2pCommunityListings.id, input.listingId),
         );
         const offers = await tx.select({
@@ -1028,7 +1033,7 @@ export const p2pRouter = router({
               message: "This offer uses a posting rules version that cannot be accepted for approval. Ask the seller to review the current rules and submit the offer again.",
             });
           }
-          if (!listing.zone.trim()) {
+          if (!hasVisibleMarketplaceText(listing.zone)) {
             throw new TRPCError({
               code: "BAD_REQUEST",
               message: "This offer has no operating zone. Ask the seller to submit the offer again in their operating zone.",
