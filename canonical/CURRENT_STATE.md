@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+An administrative B2B status update verifies the mission's recorded status and assigned courier as part of the write. A concurrent courier completion or assignment change is preserved when a stale administrative update is refused. The existing courier **History → Mission History** reads the recorded completion, and the merchant's **B2B Orders** reads the same delivery status. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
+
 In **Active → B2B Logistics → B2B Proof of Delivery**, an identical retry from the courier confirms the proof already recorded for that mission. A second proof and custody event are avoided, and the original completion time is preserved. Conflicting proof details display **Completion blocked** and preserve the recorded completion. Current account, assignment and verification checks still apply. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).
 
 In **Active → B2B Logistics → Mission details**, courier progress requires current approved verification evidence before updating the recorded mission. If the mission's status or assigned courier changes before the update is recorded, DROPi asks the courier to refresh. Refused changes leave the mission and its evidence intact. Physical Android acceptance is tracked in [#103](https://github.com/caliofmarian-ai/dropi-mobile/issues/103).

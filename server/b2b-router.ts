@@ -854,7 +854,15 @@ export const b2bDeliveryRouter = router({
       if (input.newStatus === "delivered") updateData.actualDeliveryAt = new Date();
 
       await db.transaction(async (tx) => {
-        await tx.update(b2bDeliveries).set(updateData).where(eq(b2bDeliveries.id, input.deliveryId));
+        const previousAssignment = delivery[0].assignedPilotId;
+        const [write] = await tx.update(b2bDeliveries).set(updateData).where(and(
+          eq(b2bDeliveries.id, input.deliveryId),
+          eq(b2bDeliveries.status, previousStatus),
+          previousAssignment === null ? isNull(b2bDeliveries.assignedPilotId) : eq(b2bDeliveries.assignedPilotId, previousAssignment),
+        ));
+        if (write.affectedRows !== 1) {
+          throw new TRPCError({ code: "CONFLICT", message: "This B2B mission changed. Refresh its status and assignment before trying again." });
+        }
         const actorId = ctx.user!.id;
         const actorRole = ctx.user!.dropiRole || "system_administrator";
         if (input.newStatus === "assigned") {

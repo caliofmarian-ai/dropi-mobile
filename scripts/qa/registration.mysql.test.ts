@@ -3811,6 +3811,63 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     eq(operationalEvidenceEvents.targetId, completionId),
     eq(operationalEvidenceEvents.eventType, "delivery_completed"),
   ))).toHaveLength(1);
+
+  const adminMissionId = assignedFixtures[1].id;
+  const adminMissionFilter = eq(b2bDeliveries.id, adminMissionId);
+  const adminCancellation = {
+    deliveryId: adminMissionId, newStatus: "cancelled" as const, cancellationReason: "Synthetic dispatch cancellation",
+  };
+  const b2bAsAdmittedAdmin = appRouter.createCaller({
+    user: await getUserById(admin.id), session: null, req: { headers: {} }, res: {},
+  } as TrpcContext).b2bDelivery;
+  const staleAdminConflict = {
+    code: "CONFLICT",
+    message: "This B2B mission changed. Refresh its status and assignment before trying again.",
+  };
+
+  const reassignBeforeAdminWrite = vi.spyOn(db, "transaction").mockImplementationOnce(async (callback, config) => {
+    await db.update(b2bDeliveries).set({ assignedPilotId: otherCourier.id }).where(adminMissionFilter);
+    return startB2bTransaction(callback, config);
+  });
+  try {
+    await expect(b2bAsAdmittedAdmin.updateStatus(adminCancellation)).rejects.toMatchObject(staleAdminConflict);
+    await expect(db.select().from(b2bDeliveries).where(adminMissionFilter)).resolves.toMatchObject([
+      { status: "assigned", assignedPilotId: otherCourier.id, cancellationReason: null },
+    ]);
+  } finally {
+    reassignBeforeAdminWrite.mockRestore();
+  }
+
+  await db.update(b2bDeliveries).set({ status: "in_transit", assignedPilotId: courier.id }).where(adminMissionFilter);
+  const finishBeforeAdminWrite = vi.spyOn(db, "transaction").mockImplementationOnce(async (callback, config) => {
+    await courier.api.b2bDelivery.pilotUpdateStatus.mutate({
+      deliveryId: adminMissionId, newStatus: "delivered", completionProof: proof,
+    });
+    return startB2bTransaction(callback, config);
+  });
+  try {
+    await expect(b2bAsAdmittedAdmin.updateStatus(adminCancellation)).rejects.toMatchObject(staleAdminConflict);
+  } finally {
+    finishBeforeAdminWrite.mockRestore();
+  }
+
+  await expect(db.select().from(b2bDeliveries).where(adminMissionFilter)).resolves.toMatchObject([
+    { status: "delivered", assignedPilotId: courier.id, cancellationReason: null, actualDeliveryAt: expect.any(Date) },
+  ]);
+  const custody = await db.select({ type: operationalEvidenceEvents.eventType }).from(operationalEvidenceEvents).where(and(
+    eq(operationalEvidenceEvents.channel, "C2"),
+    eq(operationalEvidenceEvents.targetType, "b2b"),
+    eq(operationalEvidenceEvents.targetId, adminMissionId),
+  ));
+  expect(custody.map(({ type }) => type).sort()).toEqual(["assignment", "delivery_completed"]);
+  await expect(courier.api.operations.myPilotMissionHistory.query({ viewerId: courier.id }))
+    .resolves.toMatchObject({ missions: expect.arrayContaining([expect.objectContaining({
+      id: adminMissionId, recordedDeliveryStatus: "delivered",
+    })]) });
+  await expect(owner.api.b2bDelivery.list.query({ viewerId: owner.id, status: "delivered" }))
+    .resolves.toMatchObject({ deliveries: expect.arrayContaining([expect.objectContaining({
+      id: adminMissionId, status: "delivered",
+    })]) });
 }, 10_000); // This scenario includes real HTTP, MySQL and several authenticated role handoffs.
 
 it("keeps account profiles consistent in the directory and when switching sessions", async () => {
