@@ -6,6 +6,8 @@
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
 
+In **Admin → Marketplace Overview → Review P2P Community Offers → View seller declarations**, a required food declaration made entirely of invisible characters shows **Not recorded**. Approval is unavailable for that offer and the reviewer can still reject it with a reason. The queue retains readable declarations and does not change the stored submission. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
+
 In **Shop → P2P → My community offers → View offer details**, newly submitted photos whose processed files are identical appear once. The first occurrence determines gallery placement and the primary photo, and different photos keep their submission order. The moderation queue reads the same saved gallery. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
 
 In **Profile → Saved addresses** and the saved address chooser in **Shop → P2P → Private parcel**, a legacy entry with an unreadable street address offers no reusable GPS point. The entry stays in the address book for correction or removal. Correcting its street saves the readable address, and attaching a new point uses the existing capture flow. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).

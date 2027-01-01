@@ -91,6 +91,19 @@ function readPublicFoodText(field: keyof typeof foodSafetySchema.shape, value: u
   return result.success && result.data !== undefined && hasVisibleMarketplaceText(result.data) ? result.data : null;
 }
 
+function foodDeclarationsForModeration(offer: typeof p2pCommunityListings.$inferSelect) {
+  const declarations = offer.foodSafety;
+  if (!declarations || !offer.category || !isFoodMarketplaceCategory(offer.category)) return declarations;
+  const readableOrEmpty = (value: string | null | undefined) =>
+    value && hasVisibleMarketplaceText(value) ? value : "";
+  return {
+    ingredients: readableOrEmpty(declarations.ingredients),
+    allergens: readableOrEmpty(declarations.allergens),
+    storageInstructions: readableOrEmpty(declarations.storageInstructions),
+    useByDate: offer.itemCondition === "prepared" ? readableOrEmpty(declarations.useByDate) : declarations.useByDate,
+  };
+}
+
 type PreparedListingImage = {
   mediaUid: string;
   contentType: typeof COMMUNITY_OFFER_PHOTO_CONTENT_TYPE;
@@ -914,7 +927,10 @@ export const p2pRouter = router({
       if (rows.length === 0) {
         throw new TRPCError({ code: "FORBIDDEN", message: "The moderation queue requires current administrator access." });
       }
-      return rows.flatMap(({ offer }) => offer ? [offer] : []);
+      return rows.flatMap(({ offer }) => offer ? [{
+        ...offer,
+        foodSafety: foodDeclarationsForModeration(offer),
+      }] : []);
     }),
 
   myCommunityOfferApproval: adminProcedure
