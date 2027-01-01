@@ -241,7 +241,7 @@ export async function createMarketplaceOrder(input: {
     let totalWeightHundredthsOfGram = 0;
     const snapshotItems = normalizedItems.map((line) => {
       const product = productsById.get(line.productId)!;
-      if (!product.zone.trim()) throw new TRPCError(unavailableItem);
+      if (!product.zone.trim() || !hasVisibleMarketplaceText(product.name)) throw new TRPCError(unavailableItem);
       const visibility = evaluateMarketplaceListingVisibility({
         status: product.status,
         isActive: product.isActive,
