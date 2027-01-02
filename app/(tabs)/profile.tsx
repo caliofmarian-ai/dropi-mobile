@@ -331,7 +331,7 @@ function ProfileContent() {
         {token && !isDemo && !isPhantom && (
           <View key={`${user.id}:${token}`}>
             <AccountDisplayCurrency userId={user.id} language={selectedLanguage} />
-            <AccountSavedAddresses userId={user.id} />
+            <AccountSavedAddresses userId={user.id} language={selectedLanguage} />
           </View>
         )}
 
