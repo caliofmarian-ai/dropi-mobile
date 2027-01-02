@@ -599,6 +599,7 @@ export const p2pRouter = router({
         throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Offer history is unavailable." });
       }
       const listing = p2pCommunityListings;
+      const personalOwner = hasPersonalParcelSession(ctx);
       return db.transaction(async (tx) => {
         const rows = await tx.select({
           offer: {
@@ -619,6 +620,10 @@ export const p2pRouter = router({
             attestedAt: listing.attestedAt,
             status: listing.status,
             moderatedAt: listing.moderatedAt,
+            rejectionReason: sql<string | null>`case
+              when ${personalOwner} and ${eq(users.isAIAgent, false)}
+                and ${eq(listing.status, "rejected")} and ${eq(listing.shareRejectionReason, true)}
+              then ${listing.moderationNote} else null end`,
             expiresAt: listing.expiresAt,
             createdAt: listing.createdAt,
             updatedAt: listing.updatedAt,
@@ -635,6 +640,7 @@ export const p2pRouter = router({
         return offers.map((offer) => ({
           ...offer,
           description: visibleOfferDescription(offer.description),
+          rejectionReason: visibleOfferDescription(offer.rejectionReason),
           imageUrls: sellerCommunityOfferPhotoUris(offer.imageUrls, galleries.get(offer.id) ?? []),
         }));
       }, { isolationLevel: "repeatable read", accessMode: "read only" });
@@ -974,6 +980,7 @@ export const p2pRouter = router({
       const [rejection] = await db.select({
         rejectedAt: p2pCommunityListings.moderatedAt,
         reason: p2pCommunityListings.moderationNote,
+        sharedWithSeller: p2pCommunityListings.shareRejectionReason,
       }).from(users).leftJoin(p2pCommunityListings, and(
         eq(p2pCommunityListings.id, input.listingId),
         eq(p2pCommunityListings.status, "rejected"),
@@ -982,7 +989,11 @@ export const p2pRouter = router({
       if (!rejection) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Confirming a decision requires current administrator access." });
       }
-      return rejection.rejectedAt && rejection.reason ? rejection : null;
+      return rejection.rejectedAt && rejection.reason ? {
+        rejectedAt: rejection.rejectedAt,
+        reason: rejection.reason,
+        ...(rejection.sharedWithSeller ? { sharedWithSeller: true as const } : {}),
+      } : null;
     }),
 
   moderateCommunityOffer: adminProcedure
@@ -991,6 +1002,7 @@ export const p2pRouter = router({
       listingId: z.number().int().positive(),
       action: z.enum(["approve", "reject"]),
       note: z.string().max(COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH).optional(),
+      shareReasonWithSeller: z.boolean().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       if (input.viewerId !== undefined && input.viewerId !== ctx.user?.id) {
@@ -1001,6 +1013,7 @@ export const p2pRouter = router({
       const status = input.action === "approve" ? "approved" : "rejected";
       const reviewerId = ctx.user!.id;
       const note = (input.action === "reject" ? input.note?.trim() : input.note) || null;
+      const shareReason = input.action === "reject" && input.shareReasonWithSeller === true;
 
       return db.transaction(async (tx) => {
         const [reviewer] = await tx.select({ dropiRole: users.dropiRole, isAIAgent: users.isAIAgent }).from(users)
@@ -1033,7 +1046,8 @@ export const p2pRouter = router({
         }
         if (listing.status !== "pending_review") {
           const sameRecordedDecision = listing.status === status && Boolean(listing.moderatedAt)
-            && listing.moderatedBy === reviewerId && listing.moderationNote === note;
+            && listing.moderatedBy === reviewerId && listing.moderationNote === note
+            && (input.shareReasonWithSeller === undefined || listing.shareRejectionReason === shareReason);
           const canConfirmDecision = approvalTime ? listing.expiresAt > approvalTime : note !== null;
           if (sameRecordedDecision && canConfirmDecision) {
             return { success: true, status };
@@ -1135,6 +1149,7 @@ export const p2pRouter = router({
         const [result] = await tx.update(p2pCommunityListings).set({
           status,
           moderationNote: note,
+          shareRejectionReason: shareReason,
           moderatedBy: reviewerId,
           moderatedAt: sql`CURRENT_TIMESTAMP`,
         }).where(and(
@@ -1154,7 +1169,7 @@ export const p2pRouter = router({
             action: `p2p.community_offer.${status}`,
             resourceType: "p2p_community_offer",
             resourceId: String(listing.id),
-            details: { note, policyVersion: listing.policyVersion || "legacy-missing" },
+            details: { note, policyVersion: listing.policyVersion || "legacy-missing", ...(shareReason ? { sharedWithSeller: true } : {}) },
             severity: input.action === "reject" ? "warning" : "info",
             retentionClass: "operational",
             isAIAction: reviewer.isAIAgent,

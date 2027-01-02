@@ -1,0 +1,1 @@
+ALTER TABLE `p2pCommunityListings` ADD `shareRejectionReason` boolean DEFAULT false NOT NULL;

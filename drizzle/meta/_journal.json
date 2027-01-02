@@ -33,6 +33,7 @@
     { "idx": 28, "version": "5", "when": 1796916600000, "tag": "0028_saved_account_addresses", "breakpoints": true },
     { "idx": 29, "version": "5", "when": 1796920633548, "tag": "0029_saved_address_location", "breakpoints": true },
     { "idx": 30, "version": "5", "when": 1797208560000, "tag": "0030_product_moderation_revision", "breakpoints": true },
-    { "idx": 31, "version": "5", "when": 1798331763146, "tag": "0031_account_profile_language", "breakpoints": true }
+    { "idx": 31, "version": "5", "when": 1798331763146, "tag": "0031_account_profile_language", "breakpoints": true },
+    {"idx": 32, "version": "5", "when": 1798849959872, "tag": "0032_community_offer_rejection_sharing", "breakpoints": true}
   ]
 }

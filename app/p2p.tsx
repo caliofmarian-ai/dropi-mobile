@@ -1799,6 +1799,12 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                 Moderation decision: {decisionAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
               </Text>
             )}
+            {viewedOfferId === offer.id && offer.status === "rejected" && !!offer.rejectionReason && (
+              <View className="mt-2">
+                <Text accessibilityRole="header" className="text-sm font-semibold text-foreground">Rejection reason</Text>
+                <Text className="text-sm text-foreground">{offer.rejectionReason}</Text>
+              </View>
+            )}
             <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>
               {expiry
                 ? `Offer expiry: ${formatCommunityOfferExpiry(expiry.date)}`

@@ -1,10 +1,12 @@
 # DROPi — Current Canonical Operational State
 
 > **STATUS: CANONIC CURRENT CHECKPOINT**
-> Updated: 2027-01-01
+> Updated: 2027-01-02
 > Repository: `caliofmarian-ai/dropi-mobile`
 >
 > This file is the compact current operational checkpoint. It does not erase historical handover material. When an older handover/status note conflicts with current repository state, current `main`, active canon and this checkpoint take precedence for continuation until the historical handover is compacted/reconciled.
+
+In **Admin → Marketplace Overview → Review P2P Community Offers**, a reviewer can choose **Share this reason with the seller** before confirming a rejection. Only an explicitly shared reason is shown to the seller in their personal session under **Shop → P2P → My community offers → View offer details**. The option starts unchecked, earlier decisions remain private in offer history, and the decision and its sharing choice are recorded together. An Android bundle containing this change is needed for both screens. Physical Android acceptance is tracked in [#364](https://github.com/caliofmarian-ai/dropi-mobile/issues/364).
 
 In **Profile → Saved addresses**, adding or renaming an address checks for a matching label even when a legacy label has surrounding whitespace. DROPi asks for a different label and keeps the original address and GPS point. This avoids duplicate-looking choices in **Shop → P2P → Private parcel**. The existing Android APK handles the conflict response. Physical Android acceptance is tracked in [#362](https://github.com/caliofmarian-ai/dropi-mobile/issues/362).
 

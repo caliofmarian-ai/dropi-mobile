@@ -221,7 +221,7 @@ test("the moderation views do not reuse another reviewer's pending queue or form
   const overview = readFileSync("app/admin/marketplace-overview.tsx", "utf8");
   assert.match(screen, /<ModerationQueue key=\{user.id\} viewerId=\{user.id\}/);
   assert.match(screen, /pendingCommunityOffers\.useQuery\(\{ viewerId \},\s*\{/);
-  assert.match(screen, /moderate\.mutateAsync\(\{ viewerId, listingId, action,/);
+  assert.match(screen, /moderate\.mutateAsync\(\{\s*viewerId, listingId, action,/);
   assert.match(overview, /pendingCommunityOffers\.useQuery\(\s*user \? \{ viewerId: user\.id \} : undefined,\s*\{ enabled: canReadMarketplaceOverview, retry: false, staleTime: 0, refetchOnMount: "always" \}/);
   assert.match(overview, /!canReadMarketplaceOverview \|\| pendingP2p\.isPaused\s*\? "Unavailable"\s*:\s*pendingP2p\.isFetching\s*\? "Checking…"/);
   assert.match(overview, /pendingP2p\.isSuccess && pendingP2p\.isFetchedAfterMount\s*\? String\(pendingP2p\.data\.length\)\s*:\s*"Unavailable"/);
@@ -231,7 +231,7 @@ test("the moderation views do not reuse another reviewer's pending queue or form
 
 test("moderation starts a new rejection draft for each offer and submits only its own reason", () => {
   const screen = readFileSync("app/admin/p2p-moderation.tsx", "utf8");
-  assert.match(screen, /setRejectionDraft\(\{ listingId: listing\.id, note: "" \}\)/);
+  assert.match(screen, /setRejectionDraft\(\{ listingId: listing\.id, note: "", shareWithSeller: false \}\)/);
   assert.match(screen, /rejectionDraft\?\.listingId === listing\.id \? rejectionDraft : null/);
   assert.match(screen, /current\?\.listingId === listing\.id \? \{ \.\.\.current, note \} : current/);
   assert.match(screen, /const rejectNote = rejectionDraft\?\.listingId === listingId \? rejectionDraft\.note\.trim\(\) : ""/);
@@ -239,6 +239,9 @@ test("moderation starts a new rejection draft for each offer and submits only it
   assert.match(screen, /if \(rejectNote\.length > COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH\) \{\s*return Alert\.alert\("Shorten the rejection reason"/);
   assert.match(screen, /const reasonLength = draft\?\.note\.trim\(\)\.length \?\? 0;/);
   assert.match(screen, /const rejectDisabled = isDeciding \|\| reasonLength === 0 \|\| reasonTooLong;/);
+  assert.match(screen, /accessibilityRole="checkbox"[\s\S]*?checked: draft\.shareWithSeller === true[\s\S]*?Share this reason with the seller/);
+  const sellerScreen = readFileSync("app/p2p.tsx", "utf8");
+  assert.match(sellerScreen, /viewedOfferId === offer\.id && offer\.status === "rejected" && !!offer\.rejectionReason[\s\S]*?Rejection reason[\s\S]*?\{offer\.rejectionReason\}/);
   assert.match(screen, /disabled=\{rejectDisabled\} onPress=\{\(\) => void moderateListing\(listing\.id, "reject"\)\}[\s\S]*?Confirm rejection/);
   assert.match(screen, /if \(decisionInFlight\.current \|\| !queueReady\) return;[\s\S]*?decisionInFlight\.current = true;[\s\S]*?await moderate\.mutateAsync[\s\S]*?finally \{\s*decisionInFlight\.current = false/);
 });
@@ -252,6 +255,6 @@ test("moderation reloads the queue before showing actions after an unconfirmed d
   assert.match(screen, /catch \(error\) \{[\s\S]*?setOfferIdNeedingRefresh\(listingId\);\s*refreshQueue\(\);[\s\S]*?Alert\.alert\("Decision could not be confirmed"/);
   assert.match(screen, /invalidateQueries\(\{\s*queryKey: getQueryKey\(trpc\.p2p\.pendingCommunityOffers, \{ viewerId \}, "query"\),\s*exact: true/);
   assert.match(screen, /if \(action === "approve"\) \{[\s\S]*?myCommunityOfferApproval\.query\(\{ viewerId, listingId \}\)[\s\S]*?if \(!canShowDecision\(\)\) return;[\s\S]*?Alert\.alert\("Approval recorded"\)/);
-  assert.match(screen, /myCommunityOfferRejection\.query\(\{ viewerId, listingId \}\)[\s\S]*?if \(!canShowDecision\(\)\) return;[\s\S]*?if \(rejection\?\.reason === rejectNote\)[\s\S]*?Alert\.alert\("Rejection recorded"\)/);
+  assert.match(screen, /myCommunityOfferRejection\.query\(\{ viewerId, listingId \}\)[\s\S]*?if \(!canShowDecision\(\)\) return;[\s\S]*?if \(rejection\?\.reason === rejectNote && Boolean\(rejection\.sharedWithSeller\) === shareReasonWithSeller\)[\s\S]*?Alert\.alert\("Rejection recorded"\)/);
   assert.equal((screen.match(/moderate\.mutateAsync\(/g) || []).length, 1);
 });
