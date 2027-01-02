@@ -274,6 +274,15 @@ describe("B2B delivery mode display", () => {
     }
   });
 
+  it("shows store totals from the B2B list contract instead of counting the displayed page", () => {
+    const orders = readFileSync("app/merchant/orders.tsx", "utf8");
+    expect(orders).toContain("includeStatusSummary: true");
+    expect(orders).toContain("orders?.statusSummary");
+    expect(orders).toContain("statusSummary.failedOrCancelled");
+    expect(orders).toContain("Order totals unavailable.");
+    expect(orders).not.toContain("deliveries.filter(");
+  });
+
   it("shows recorded merchant timestamps without deriving an assignment or event time from status", () => {
     const orders = readFileSync("app/merchant/orders.tsx", "utf8");
     expect(orders).toContain('["Pickup", item.actualPickupAt]');
