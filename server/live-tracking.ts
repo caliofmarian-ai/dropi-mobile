@@ -435,8 +435,8 @@ export function initLiveTracking(): WebSocketServer {
         pilotConnections.delete(ws);
         const delivery = activeDeliveries.get(pilot.streamKey);
         if (delivery && !hasPilotForStream(pilot.streamKey)) {
-          // A new Marketplace viewer should wait for a current broadcaster.
-          if (pilot.target === "order") delivery.lastPosition = null;
+          // Existing viewers keep their last known sample. New viewers wait for a fresh broadcast.
+          delivery.lastPosition = null;
           broadcastToSubscribers(delivery, {
             type: "pilot_disconnected",
             target: pilot.target,

@@ -108,6 +108,41 @@ it("keeps a pending sample out of replay and live updates after its broadcaster 
   }
 });
 
+it.each(["order", "b2b"] as const)("waits for a fresh %s sample after the last broadcaster disconnects", async (target) => {
+  const server = initLiveTracking();
+  const connect = async (mode: "pilot" | "subscriber") => {
+    const socket = new TrackingSocket();
+    sockets.push(socket);
+    server.emit("connection", socket, {
+      url: `/ws/tracking?target=${target}&deliveryId=5`,
+      headers: { host: "localhost" },
+    });
+    await socket.receive({ type: "authenticate", mode, token: mode });
+    return socket;
+  };
+
+  try {
+    const pilot = await connect("pilot");
+    await pilot.receive({ type: "position", lat: 1, lng: 2 });
+    const connectedViewer = await connect("subscriber");
+    expect(connectedViewer.messages[0]).toMatchObject({ type: "position", data: { lat: 1, lng: 2 } });
+
+    pilot.close();
+    expect(connectedViewer.messages.at(-1)).toMatchObject({ type: "pilot_disconnected", target, deliveryId: 5 });
+    const reopenedViewer = await connect("subscriber");
+    expect(reopenedViewer.messages.map(({ type }) => type)).toEqual(["waiting", "authenticated"]);
+    const returningPilot = await connect("pilot");
+    expect(reopenedViewer.messages.map(({ type }) => type)).toEqual(["waiting", "authenticated"]);
+
+    await returningPilot.receive({ type: "position", lat: 2, lng: 3 });
+    for (const viewer of [connectedViewer, reopenedViewer]) {
+      expect(viewer.messages.at(-1)).toMatchObject({ type: "position", data: { lat: 2, lng: 3 } });
+    }
+  } finally {
+    server.close();
+  }
+});
+
 it.each(["order", "b2b"] as const)("keeps %s tracking waiting until both coordinates are measured", async (target) => {
   const server = initLiveTracking();
   const connect = async (mode: "pilot" | "subscriber") => {
