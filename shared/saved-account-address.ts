@@ -10,6 +10,13 @@ export type SavedAddressSnapshot = {
   location: PrivateParcelLocation | null;
 };
 
+export function savedAddressStreetEdit(previousAddress: string, address: string) {
+  // The server trims the street before saving. Keep the point choice for the same street.
+  return previousAddress.trim() === address.trim()
+    ? { address }
+    : { address, location: null, capturedLocation: null };
+}
+
 export function sameSavedAddressSnapshot(current: SavedAddressSnapshot | undefined, expected: SavedAddressSnapshot): boolean {
   return !!current && current.label === expected.label && current.address === expected.address &&
     current.location?.latitude === expected.location?.latitude &&

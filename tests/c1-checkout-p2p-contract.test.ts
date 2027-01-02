@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { filterSavedParcelAddresses, parcelPointChange, planParcelAddressReuse, selectRecordedParcelPoints } from "../lib/private-parcel-addresses";
-import { sameSavedAddressSnapshot } from "../shared/saved-account-address";
+import { sameSavedAddressSnapshot, savedAddressStreetEdit } from "../shared/saved-account-address";
 import { getMarketplaceDeliveryAddressError } from "../shared/marketplace-policy";
 import { communityOfferConditionLabel, communityOfferExpiryLabel, communityOfferFoodFields, visibleCommunityOffers } from "../lib/community-offer-visibility";
 
@@ -1179,8 +1179,32 @@ test("address-book GPS capture belongs to the current draft and needs a separate
   assert.match(capture, /locationRequest.current === controller && isCurrentSession\(token\)/);
   assert.match(capture, /current.id === id && current.address === address/);
   assert.doesNotMatch(capture, /update\(|mutate/);
-  assert.match(editor, /stopLocationCapture\(\);[\s\S]*?address, location: null, capturedLocation: null/);
+  assert.match(editor, /stopLocationCapture\(\);[\s\S]*?savedAddressStreetEdit\(current.address, address\)/);
+  assert.match(editor, /stopLocationCapture\(\);[\s\S]*?location: null, capturedLocation: null/);
   assert.match(editor, /openDraft\(null\)/);
+});
+
+test("editing only outer street whitespace retains the draft GPS choice", () => {
+  const point = { latitude: 0, longitude: 10 };
+  const draft = { address: "  Main Street ", location: point, capturedLocation: undefined };
+  assert.deepEqual({ ...draft, ...savedAddressStreetEdit(draft.address, "Main Street") }, {
+    address: "Main Street", location: point, capturedLocation: undefined,
+  });
+
+  const withCapturedPoint = { ...draft, capturedLocation: point };
+  assert.deepEqual({ ...withCapturedPoint, ...savedAddressStreetEdit(draft.address, "Main Street  ") }, {
+    address: "Main Street  ", location: point, capturedLocation: point,
+  });
+  const removed = { ...draft, location: null, capturedLocation: null };
+  assert.deepEqual({ ...removed, ...savedAddressStreetEdit(draft.address, "Main Street") }, {
+    address: "Main Street", location: null, capturedLocation: null,
+  });
+
+  for (const address of ["", "Side Street", "Main  Street"]) {
+    assert.deepEqual({ ...withCapturedPoint, ...savedAddressStreetEdit(draft.address, address) }, {
+      address, location: null, capturedLocation: null,
+    });
+  }
 });
 
 test("P2P receipt checks distinguish a denied account from a retryable failure", () => {
