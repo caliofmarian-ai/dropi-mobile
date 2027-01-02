@@ -66,7 +66,7 @@ function MerchantOrders({ viewerId }: { viewerId: number }) {
   const [refreshing, setRefreshing] = useState(false);
 
   const deliveriesQuery = trpc.b2bDelivery.list.useQuery(
-    { viewerId, status: statusFilter === "all" ? undefined : statusFilter },
+    { viewerId, status: statusFilter === "all" ? undefined : statusFilter, includeStatusSummary: true },
     {
       enabled: isFocused,
       gcTime: 0,
@@ -93,10 +93,7 @@ function MerchantOrders({ viewerId }: { viewerId: number }) {
   const orders = isSuccess && !isPaused ? deliveriesQuery.data : undefined;
   const deliveries = orders?.deliveries ?? [];
 
-  // Stats
-  const activeCount = deliveries.filter((d) => ["assigned", "pickup_enroute", "picked_up", "in_transit"].includes(d.status)).length;
-  const completedCount = deliveries.filter((d) => d.status === "delivered").length;
-  const failedCount = deliveries.filter((d) => ["cancelled", "failed"].includes(d.status)).length;
+  const statusSummary = orders?.statusSummary;
 
   const renderDeliveryItem = ({ item }: { item: typeof deliveries[0] }) => {
     const config = STATUS_CONFIG[item.status as DeliveryStatus];
@@ -212,24 +209,31 @@ function MerchantOrders({ viewerId }: { viewerId: number }) {
             <Text className="text-primary text-base">← Back</Text>
           </TouchableOpacity>
           <Text className="text-lg font-bold text-foreground flex-1">B2B Orders</Text>
-          {orders && <Text className="text-xs text-muted">{orders.total} total</Text>}
+          {orders && <Text className="text-xs text-muted">{orders.total} {statusFilter === "all" ? "total" : "matching"}</Text>}
         </View>
 
         {/* Stats Row */}
-        {orders && <View className="flex-row px-4 gap-2 mb-3">
-          <View className="flex-1 bg-primary/10 rounded-xl p-3 items-center">
-            <Text style={{ fontSize: 18, fontWeight: "700", color: "#0a7ea4" }}>{activeCount}</Text>
-            <Text className="text-xs text-muted">Active</Text>
+        {statusSummary ? (
+          <View className="px-4 mb-3">
+            <Text className="mb-1 text-xs text-muted">Store totals</Text>
+            <View className="flex-row gap-2">
+              <View className="flex-1 bg-primary/10 rounded-xl p-3 items-center">
+                <Text style={{ fontSize: 18, fontWeight: "700", color: "#0a7ea4" }}>{statusSummary.active}</Text>
+                <Text className="text-xs text-muted text-center">Active</Text>
+              </View>
+              <View className="flex-1 bg-success/10 rounded-xl p-3 items-center">
+                <Text style={{ fontSize: 18, fontWeight: "700", color: "#22C55E" }}>{statusSummary.completed}</Text>
+                <Text className="text-xs text-muted text-center">Completed</Text>
+              </View>
+              <View className="flex-1 bg-error/10 rounded-xl p-3 items-center">
+                <Text style={{ fontSize: 18, fontWeight: "700", color: "#EF4444" }}>{statusSummary.failedOrCancelled}</Text>
+                <Text className="text-xs text-muted text-center">Failed or cancelled</Text>
+              </View>
+            </View>
           </View>
-          <View className="flex-1 bg-success/10 rounded-xl p-3 items-center">
-            <Text style={{ fontSize: 18, fontWeight: "700", color: "#22C55E" }}>{completedCount}</Text>
-            <Text className="text-xs text-muted">Completed</Text>
-          </View>
-          <View className="flex-1 bg-error/10 rounded-xl p-3 items-center">
-            <Text style={{ fontSize: 18, fontWeight: "700", color: "#EF4444" }}>{failedCount}</Text>
-            <Text className="text-xs text-muted">Failed</Text>
-          </View>
-        </View>}
+        ) : orders && (
+          <Text className="px-4 mb-3 text-xs text-muted">Order totals unavailable.</Text>
+        )}
 
         {/* Status Filter */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} className="px-4 mb-3" contentContainerStyle={{ gap: 6 }}>

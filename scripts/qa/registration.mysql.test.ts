@@ -609,6 +609,42 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
   await expect(orderPage(2)).resolves.toEqual({ deliveries: [], total: 1 });
   await db.delete(b2bDeliveries).where(eq(b2bDeliveries.id, tiedOrder.id));
 
+  const [outsideStore] = await db.insert(stores).values({
+    ownerId: outsider.id, name: "Synthetic other B2B store", type: "external", zone, category: "Other",
+  }).$returningId();
+  const summaryFixture = {
+    pickupAddress: "Synthetic summary pickup", deliveryAddress: "Synthetic summary destination",
+  };
+  const summaryRows = await db.insert(b2bDeliveries).values([
+    { storeId: store.id, status: "assigned" as const },
+    { storeId: store.id, status: "delivered" as const },
+    { storeId: store.id, status: "cancelled" as const },
+    { storeId: store.id, status: "failed" as const },
+    { storeId: outsideStore.id, status: "delivered" as const },
+  ].map((row) => ({
+    ...summaryFixture, ...row, externalOrderId: randomUUID(), trackingCode: randomUUID(),
+  }))).$returningId();
+  try {
+    const statusSummary = { active: 2, completed: 1, failedOrCancelled: 2 };
+    const summaryScope = { viewerId: owner.id, includeStatusSummary: true, limit: 1 };
+    const first = await owner.api.b2bDelivery.list.query(summaryScope);
+    expect(first.deliveries).toHaveLength(1);
+    expect(first).toMatchObject({ total: 5, statusSummary });
+    const filtered = await owner.api.b2bDelivery.list.query({ ...summaryScope, status: "delivered" });
+    expect(filtered).toMatchObject({ deliveries: [{ id: summaryRows[1].id }], total: 1, statusSummary });
+    await expect(owner.api.b2bDelivery.list.query({ ...summaryScope, status: "delivered", page: 2 }))
+      .resolves.toEqual({ deliveries: [], total: 1, statusSummary });
+    await expect(owner.api.b2bDelivery.list.query({ status: "delivered" })).resolves.not.toHaveProperty("statusSummary");
+    await expect(owner.api.b2bDelivery.list.query({ includeStatusSummary: true }))
+      .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+    await expect(client(phantom.token).b2bDelivery.list.query(summaryScope))
+      .rejects.toMatchObject({ data: { code: "FORBIDDEN" } });
+  } finally {
+    await db.delete(b2bDeliveries).where(inArray(b2bDeliveries.id, summaryRows.map(({ id }) => id)));
+    await db.delete(stores).where(eq(stores.id, outsideStore.id));
+  }
+
+
   await expect(read(owner)).resolves.toEqual(expected);
   await expect(read(courier)).resolves.toEqual(expected);
   const subscribe = (token: string, target: "order" | "b2b", resourceId: number) =>

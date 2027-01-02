@@ -34,6 +34,7 @@ import { validatePublicWebhookUrl } from "./outbound-url-policy";
 import { protectWebhookSigningSecret, revealWebhookSigningSecret } from "./webhook-secret-policy";
 import { hasPersonalParcelSession } from "./p2p-policy";
 import { hasCurrentOperationalPilotVerification } from "./user-verification-policy";
+import { B2B_IN_PROGRESS_STATUSES } from "../shared/b2b-delivery-status";
 
 // ===== HELPERS =====
 
@@ -439,14 +440,15 @@ export const b2bDeliveryRouter = router({
   list: protectedProcedure
     .input(z.object({
       viewerId: z.number().int().positive().optional(),
+      includeStatusSummary: z.boolean().optional(),
       status: z.enum(["pending", "assigned", "pickup_enroute", "picked_up", "in_transit", "delivered", "cancelled", "failed"]).optional(),
       page: z.number().min(1).optional(),
       limit: z.number().min(1).max(100).optional(),
     }).optional())
     .query(async ({ ctx, input }) => {
       const user = ctx.user!;
-      if (input?.viewerId !== undefined && (
-        input.viewerId !== user.id || user.channel !== "C1" || user.dropiRole !== "merchant" ||
+      if ((input?.viewerId !== undefined || input?.includeStatusSummary) && (
+        input?.viewerId !== user.id || user.channel !== "C1" || user.dropiRole !== "merchant" ||
         !hasPersonalParcelSession(ctx)
       )) {
         throw new TRPCError({ code: "FORBIDDEN", message: "B2B orders require the current personal merchant account" });
@@ -458,7 +460,7 @@ export const b2bDeliveryRouter = router({
       const limit = input?.limit || 20;
       const offset = (page - 1) * limit;
 
-      const { deliveries, total } = await db.transaction(async (tx) => {
+      const { deliveries, total, statusSummary } = await db.transaction(async (tx) => {
         const [account] = await tx.select({ id: users.id }).from(users).where(and(
           eq(users.id, user.id),
           eq(users.isActive, true),
@@ -472,10 +474,14 @@ export const b2bDeliveryRouter = router({
 
         const [store] = await tx.select({ id: stores.id }).from(stores)
           .where(and(eq(stores.ownerId, user.id), eq(stores.type, "external"))).limit(1);
-        if (!store) return { deliveries: [], total: 0 };
+        if (!store) return {
+          deliveries: [], total: 0,
+          statusSummary: input?.includeStatusSummary ? { active: 0, completed: 0, failedOrCancelled: 0 } : undefined,
+        };
 
+        const storeScope = eq(b2bDeliveries.storeId, store.id);
         const where = and(
-          eq(b2bDeliveries.storeId, store.id),
+          storeScope,
           input?.status ? eq(b2bDeliveries.status, input.status) : undefined,
         );
         const deliveries = await tx.select().from(b2bDeliveries)
@@ -483,8 +489,30 @@ export const b2bDeliveryRouter = router({
           .orderBy(desc(b2bDeliveries.createdAt), desc(b2bDeliveries.id))
           .limit(limit)
           .offset(offset);
+        if (input?.includeStatusSummary) {
+          const statusCounts = await tx.select({
+            status: b2bDeliveries.status,
+            count: sql<number>`count(*)`.mapWith(Number),
+          }).from(b2bDeliveries).where(storeScope).groupBy(b2bDeliveries.status);
+          const counts = new Map(statusCounts.map(({ status, count }) => [status, count]));
+          const total = input.status
+            ? counts.get(input.status) ?? 0
+            : statusCounts.reduce((sum, { count }) => sum + count, 0);
+          return {
+            deliveries,
+            total,
+            statusSummary: {
+              active: B2B_IN_PROGRESS_STATUSES.reduce(
+                (sum, status) => sum + (counts.get(status) ?? 0),
+                counts.get("assigned") ?? 0,
+              ),
+              completed: counts.get("delivered") ?? 0,
+              failedOrCancelled: (counts.get("failed") ?? 0) + (counts.get("cancelled") ?? 0),
+            },
+          };
+        }
         const [count] = await tx.select({ count: sql<number>`count(*)` }).from(b2bDeliveries).where(where);
-        return { deliveries, total: count?.count || 0 };
+        return { deliveries, total: count?.count || 0, statusSummary: undefined };
       }, { isolationLevel: "repeatable read", accessMode: "read only" });
 
       return {
@@ -505,6 +533,7 @@ export const b2bDeliveryRouter = router({
           updatedAt: d.updatedAt.toISOString(),
         })),
         total,
+        ...(statusSummary ? { statusSummary } : {}),
       };
     }),
 
