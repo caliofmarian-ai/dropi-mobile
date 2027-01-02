@@ -4,7 +4,7 @@ import { useDropiAuth } from "@/lib/auth-context";
 import { PrivateParcelLocationError, readPrivateParcelDeviceLocation } from "@/lib/private-parcel-location";
 import { trpc } from "@/lib/trpc";
 import type { PrivateParcelLocation } from "@/shared/private-parcel-policy";
-import { SAVED_ADDRESS_LABEL_MAX_LENGTH, SAVED_ADDRESS_LIMIT, SAVED_ADDRESS_MAX_LENGTH, type SavedAddressSnapshot } from "@/shared/saved-account-address";
+import { SAVED_ADDRESS_LABEL_MAX_LENGTH, SAVED_ADDRESS_LIMIT, SAVED_ADDRESS_MAX_LENGTH, savedAddressStreetEdit, type SavedAddressSnapshot } from "@/shared/saved-account-address";
 import { PROFILE_LABELS, type ProfileLanguage } from "@/shared/profile-language";
 import { SAVED_ADDRESS_LABELS } from "@/shared/saved-address-language";
 
@@ -160,7 +160,9 @@ export function AccountSavedAddresses({ userId, language }: { userId: number; la
                 multiline editable={!change.isPending} value={draft.address} onChangeText={(address) => {
                   stopLocationCapture();
                   setFeedback(undefined);
-                  setDraft((current) => current ? { ...current, address, location: null, capturedLocation: null } : current);
+                  setDraft((current) => current
+                    ? { ...current, ...savedAddressStreetEdit(current.address, address) }
+                    : current);
                 }}
                 className="text-foreground min-h-14 px-3 py-2 border border-border rounded-lg" />
               {Platform.OS !== "web" && (
