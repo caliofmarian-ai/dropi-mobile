@@ -5,6 +5,7 @@ import { useRefreshOnForeground } from "@/hooks/use-refresh-on-foreground";
 import { useDropiAuth } from "@/lib/auth-context";
 import { filterSavedParcelAddresses, parcelPointChange, replacesParcelAddress } from "@/lib/private-parcel-addresses";
 import { trpc } from "@/lib/trpc";
+import { hasVisibleMarketplaceText } from "@/shared/marketplace-visible-text";
 import type { PrivateParcelLocation } from "@/shared/private-parcel-policy";
 import { sameSavedAddressSnapshot, type SavedAddressSnapshot } from "@/shared/saved-account-address";
 
@@ -56,6 +57,7 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
   const addressesReady = addresses.isSuccess && !addresses.isFetching && !unavailable;
   const matches = addressesReady
     ? filterSavedParcelAddresses(addresses.data, query) : [];
+  const addressesNeedRepair = addressesReady && addresses.data.some(({ address }) => !hasVisibleMarketplaceText(address));
   const selected = selection && matches.find((item) => item.id === selection.id && sameSavedAddressSnapshot(item, selection));
   const selectionChanged = !!selection && addressesReady && !selected;
   // Keep the search mounted across refetches so Android retains the typed text and focus.
@@ -97,7 +99,7 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
     if (!selected || disabled || !isCurrentSession(token)) return;
     if (refreshingAddresses.current) return;
     const current = utils.dropiAuth.savedAddresses.getData(scope)?.find(({ id }) => id === selected.id);
-    if (!sameSavedAddressSnapshot(current, selected)) return;
+    if (!hasVisibleMarketplaceText(current?.address) || !sameSavedAddressSnapshot(current, selected)) return;
     if (includeLocation && !savedLocation) return;
     const pointChange = parcelPointChange(draftLocation, includeLocation ? savedLocation : undefined);
     if (confirmed && confirmation?.includeLocation !== includeLocation) return;
@@ -171,7 +173,12 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
             <Text className="text-muted">Add an address in Profile → Saved addresses.</Text>
           ) : (
             <>
-              {matches.length === 0 && (
+              {addressesNeedRepair && (
+                <Text accessibilityLiveRegion="polite" className="text-muted mt-2">
+                  A saved address has no readable street. Edit it in Profile → Saved addresses or enter the address manually.
+                </Text>
+              )}
+              {matches.length === 0 && query.trim().length > 0 && (
                 <View>
                   <Text accessibilityLiveRegion="polite" className="text-muted mt-2">No matching saved addresses.</Text>
                   <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE} disabled={disabled}
@@ -180,25 +187,28 @@ export function ParcelSavedAddressPicker({ userId, endpoint, disabled, allowLoca
                   </TouchableOpacity>
                 </View>
               )}
-              {matches.map((item) => (
-                <TouchableOpacity
-                  key={item.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${item.label}, ${item.address}`}
-                  accessibilityState={{ selected: selected?.id === item.id, disabled }}
-                  className={`${ACTION_STYLE} rounded-lg py-2 ${selected?.id === item.id ? "bg-primary/10" : ""}`}
-                  disabled={disabled}
-                  onPress={() => {
-                    setSelection(item);
-                    setNeedsReselection(false);
-                    setPendingUse(null);
-                    Keyboard.dismiss();
-                  }}
-                >
-                  <Text className="text-foreground font-semibold">{item.label}</Text>
-                  <Text className="text-muted">{item.address}</Text>
-                </TouchableOpacity>
-              ))}
+              {matches.map((item) => {
+                const label = hasVisibleMarketplaceText(item.label) ? item.label : "Saved address";
+                return (
+                  <TouchableOpacity
+                    key={item.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${label}, ${item.address}`}
+                    accessibilityState={{ selected: selected?.id === item.id, disabled }}
+                    className={`${ACTION_STYLE} rounded-lg py-2 ${selected?.id === item.id ? "bg-primary/10" : ""}`}
+                    disabled={disabled}
+                    onPress={() => {
+                      setSelection(item);
+                      setNeedsReselection(false);
+                      setPendingUse(null);
+                      Keyboard.dismiss();
+                    }}
+                  >
+                    <Text className="text-foreground font-semibold">{label}</Text>
+                    <Text className="text-muted">{item.address}</Text>
+                  </TouchableOpacity>
+                );
+              })}
               {confirmation ? (
                 <View className="gap-1">
                   <Text accessibilityLiveRegion="polite" className="font-semibold text-foreground">

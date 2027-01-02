@@ -1081,8 +1081,8 @@ test("a chosen saved address changes one editable private parcel field after con
   assert.match(picker, /const scope = \{ expectedUserId: userId \};[\s\S]*?savedAddresses\.useQuery\(\s*scope/);
   assert.match(picker, /if \(!selected \|\| disabled \|\| !isCurrentSession\(token\)\) return;/);
   const choices = picker.slice(picker.indexOf("{matches.map("), picker.indexOf("{confirmation ? ("));
-  assert.match(choices, /accessibilityLabel=\{`\$\{item\.label\}, \$\{item\.address\}`\}/);
-  assert.match(choices, /<Text className="text-foreground font-semibold">\{item\.label\}<\/Text>\s*<Text className="text-muted">\{item\.address\}<\/Text>/);
+  assert.match(choices, /accessibilityLabel=\{`\$\{label\}, \$\{item\.address\}`\}/);
+  assert.match(choices, /<Text className="text-foreground font-semibold">\{label\}<\/Text>\s*<Text className="text-muted">\{item\.address\}<\/Text>/);
   assert.match(choices, /accessibilityState=\{\{ selected: selected\?\.id === item\.id, disabled \}\}/);
   assert.match(picker, /onUse\(selected.address, includeLocation \? savedLocation \?\? undefined : undefined\)/);
   assert.match(picker, /const pointChange = parcelPointChange\(draftLocation, includeLocation \? savedLocation : undefined\)/);
@@ -1131,7 +1131,7 @@ test("the open saved address picker can return to editing the same endpoint befo
   const parcel = source("app/p2p.tsx");
   assert.match(picker, /\{unavailable \? !addresses\.isFetching && \([\s\S]*?accessibilityLiveRegion="polite"[\s\S]*?Saved addresses could not be loaded\./);
   assert.match(picker, /addresses\.data\.length === 0 \? \([\s\S]*?Add an address in Profile/);
-  assert.match(picker, /matches\.length === 0 && \([\s\S]*?No matching saved addresses[\s\S]*?Clear search/);
+  assert.match(picker, /matches\.length === 0 && query\.trim\(\)\.length > 0 && \([\s\S]*?No matching saved addresses[\s\S]*?Clear search/);
   const fallback = picker.slice(picker.indexOf("{open && token && ("), picker.indexOf("{(selectionChanged || needsReselection)"));
   assert.match(fallback, /<View[^>]*>\s*<TouchableOpacity\s+accessibilityRole="button"\s+accessibilityState=\{\{ disabled \}\}\s+disabled=\{disabled\}/);
   assert.match(fallback, /close\(\);\s*onEnterManually\(\);[\s\S]*?Edit \{endpoint\} address manually/);
@@ -1168,7 +1168,7 @@ test("refreshing a selected saved address requires reviewing any changed text or
   const picker = source("components/parcel-saved-address-picker.tsx");
   assert.match(picker, /matches\.find\(\(item\) => item.id === selection.id && sameSavedAddressSnapshot\(item, selection\)\)/);
   assert.match(picker, /setSelection\(item\);/);
-  assert.match(picker, /savedAddresses\.getData\(scope\)\?\.find[\s\S]*?if \(!sameSavedAddressSnapshot\(current, selected\)\) return;[\s\S]*?onUse\(/);
+  assert.match(picker, /savedAddresses\.getData\(scope\)\?\.find[\s\S]*?if \(!hasVisibleMarketplaceText\(current\?\.address\) \|\| !sameSavedAddressSnapshot\(current, selected\)\) return;[\s\S]*?onUse\(/);
   assert.match(picker, /if \(!selectionChanged\) return;\s*setSelection\(null\);\s*setNeedsReselection\(true\);/);
   assert.match(picker, /\(selectionChanged \|\| needsReselection\) && \([\s\S]*?Select an address again\./);
   assert.match(picker, /setSelection\(item\);\s*setNeedsReselection\(false\);/);
@@ -1198,7 +1198,23 @@ test("saved parcel addresses match terms across labels and streets without chang
   assert.deepEqual(filterSavedParcelAddresses(addresses, "SCOLII"), addresses.slice(0, 2));
   assert.equal(filterSavedParcelAddresses(addresses, "  14   acasa ")[0], addresses[0]);
   assert.deepEqual(filterSavedParcelAddresses(addresses, "birou unirii"), []);
-  assert.equal(filterSavedParcelAddresses(addresses, " "), addresses);
+  assert.deepEqual(filterSavedParcelAddresses(addresses, " "), addresses);
+});
+
+test("the private parcel saved address picker excludes an unreadable street", () => {
+  const hidden = { id: "one", label: "Birou", address: "\u200B\u2060", location: { latitude: 0, longitude: 10 } };
+  const usable = { id: "two", label: "\u2060", address: "Strada Școlii 32", location: null };
+  const addresses = [hidden, usable];
+  assert.deepEqual(filterSavedParcelAddresses(addresses, ""), [usable]);
+  assert.deepEqual(filterSavedParcelAddresses(addresses, "Birou"), []);
+  assert.deepEqual(filterSavedParcelAddresses(addresses, "scoLii"), [usable]);
+  assert.equal(addresses[0].address, "\u200B\u2060");
+
+  const picker = source("components/parcel-saved-address-picker.tsx");
+  assert.match(picker, /addressesNeedRepair = addressesReady && addresses.data.some\(\(\{ address \}\) => !hasVisibleMarketplaceText\(address\)\)/);
+  assert.match(picker, /\{addressesNeedRepair && \([\s\S]*?Edit it in Profile → Saved addresses or enter the address manually/);
+  assert.match(picker, /const label = hasVisibleMarketplaceText\(item.label\) \? item.label : "Saved address";/);
+  assert.match(picker, /if \(!hasVisibleMarketplaceText\(current\?\.address\) \|\| !sameSavedAddressSnapshot\(current, selected\)\) return;[\s\S]*?onUse\(selected.address,/);
 });
 
 test("address-book GPS capture belongs to the current draft and needs a separate save", () => {
