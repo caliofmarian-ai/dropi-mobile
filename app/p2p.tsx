@@ -44,6 +44,7 @@ import {
   MARKETPLACE_MAX_LISTING_IMAGES,
   type MarketplaceItemCondition,
 } from "@/shared/marketplace-policy";
+import { hasVisibleMarketplaceText } from "@/shared/marketplace-visible-text";
 import {
   parsePrivateParcelWeightGrams,
   PRIVATE_PARCEL_ADDRESS_MAX_LENGTH,
@@ -265,6 +266,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const router = useRouter();
   const utils = trpc.useUtils();
   const zone = user?.zone?.trim() || "";
+  const hasOperatingZone = hasVisibleMarketplaceText(zone);
 
   const [offerType, setOfferType] = useState<OfferType>("donation");
   const [title, setTitle] = useState("");
@@ -334,13 +336,13 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
   const parcelWeight = parsePrivateParcelWeightGrams(weightGrams);
   const parcelWeightMissing = weightGrams.trim().length === 0;
   const hasInvalidParcelWeight = !parcelWeightMissing && parcelWeight === undefined;
-  const missingParcelFields = [
-    !zone && "operating zone",
-    !pickupAddress.trim() && "pickup address",
-    !deliveryAddress.trim() && "delivery address",
-    !packageDescription.trim() && "package description",
-    parcelWeightMissing && "weight",
+  const missingParcelTextFields = [
+    !hasOperatingZone && "operating zone",
+    !hasVisibleMarketplaceText(pickupAddress) && "pickup address",
+    !hasVisibleMarketplaceText(deliveryAddress) && "delivery address",
+    !hasVisibleMarketplaceText(packageDescription) && "package description",
   ].filter(Boolean);
+  const missingParcelFields = parcelWeightMissing ? [...missingParcelTextFields, "weight"] : missingParcelTextFields;
   const [addressReplacement, setAddressReplacement] = useState<{ requestId: number; field?: ParcelAddressField; withLocation: boolean; pointChange?: "replace" | "remove" } | null>(null);
   const [expandedParcelId, setExpandedParcelId] = useState<number | null>(null);
   const [parcelHistorySearch, setParcelHistorySearch] = useState("");
@@ -921,7 +923,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
 
   async function attachParcelLocation(field: ParcelAddressField, address: string, previousPoint?: PrivateParcelLocation) {
     if (!user || !canAttachParcelLocation || !isCurrentSession(token) || !accountScreenActive.current
-      || !isFocused || parcelLocationRequest.current || parcelSubmissionInFlight.current || !address.trim()) return;
+      || !isFocused || parcelLocationRequest.current || parcelSubmissionInFlight.current || !hasVisibleMarketplaceText(address)) return;
 
     setAddressReplacement(null);
     setDevicePointReplacement(null);
@@ -1074,12 +1076,8 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     const isCurrent = () => accountScreenActive.current && isCurrentSession(token);
     if (!isCurrent() || !parcelHistoryInput || parcelSubmissionInFlight.current || parcelReceiptInFlight.current) return;
     if (parcelLocationRequest.current) return;
-    if (!zone) return Alert.alert("Operating zone required");
-    if (!pickupAddress.trim() || !deliveryAddress.trim()) {
-      return Alert.alert("Addresses required", "Enter both the pickup and delivery addresses.");
-    }
-    if (!packageDescription.trim()) {
-      return Alert.alert("Package description required", "Describe the contents of the parcel.");
+    if (missingParcelTextFields.length > 0) {
+      return Alert.alert("Parcel details required", `Readable text required for: ${missingParcelTextFields.join(", ")}.`);
     }
     if (parcelWeight === undefined) return Alert.alert("Invalid weight", PARCEL_WEIGHT_GUIDANCE);
     if (parcelTextTooLong) return Alert.alert("Parcel details are too long", "Shorten the marked fields before submitting.");
@@ -1159,7 +1157,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
     const capturing = capturingLocation === field;
     const location = parcelAddresses?.ownerId === user?.id
       ? parcelAddresses?.[PARCEL_LOCATION_FIELDS[field]] : undefined;
-    const addressMissing = !address.trim();
+    const addressMissing = !hasVisibleMarketplaceText(address);
     const disabled = createParcel.isPending || (!capturing && (!!capturingLocation || addressMissing));
     const confirmingReplacement = !!location && isFocused && devicePointReplacement?.field === field
       && devicePointReplacement.address === address && devicePointReplacement.point === location;
@@ -1192,7 +1190,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         </View>
         {addressMissing && (
           <Text style={{ color: colors.muted }}>
-            Enter a {endpoint} address to attach its GPS point.
+            Enter a readable {endpoint} address to attach its GPS point.
           </Text>
         )}
         {capturing && <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>Finding current location…</Text>}
@@ -1293,7 +1291,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
         <TouchableOpacity onPress={() => safeGoBack(router)}><Text style={{ color: colors.primary, fontWeight: "600" }}>← Marketplace</Text></TouchableOpacity>
         <Text style={{ fontSize: 26, fontWeight: "800", color: colors.foreground, marginTop: 14 }}>P2P — Channel 1</Text>
         <Text style={{ color: colors.muted, marginTop: 5 }}>Private parcels and occasional non-commercial community offers are separate from merchant commerce.</Text>
-        <Text style={{ color: colors.primary, marginTop: 8, fontWeight: "600" }}>Zone: {zone || "not configured"}</Text>
+        <Text style={{ color: colors.primary, marginTop: 8, fontWeight: "600" }}>Zone: {hasOperatingZone ? zone : "not configured"}</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16, marginTop: 4 }}>
           <TouchableOpacity
             accessibilityRole="button"

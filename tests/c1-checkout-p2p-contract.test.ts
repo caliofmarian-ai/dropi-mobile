@@ -29,9 +29,10 @@ test("Private parcel explains why GPS requires the address for that endpoint", (
   const screen = source("app/p2p.tsx");
   const view = screen.slice(screen.indexOf("function renderParcelLocation("), screen.indexOf("async function cancelPrivateParcel("));
   assert.match(view, /const endpoint = field === "pickupAddress" \? "pickup" : "delivery";/);
-  assert.match(view, /const addressMissing = !address\.trim\(\);/);
+  assert.match(screen, /if \([\s\S]*?parcelLocationRequest\.current \|\| parcelSubmissionInFlight\.current \|\| !hasVisibleMarketplaceText\(address\)\) return;/);
+  assert.match(view, /const addressMissing = !hasVisibleMarketplaceText\(address\);/);
   assert.match(view, /const disabled = createParcel\.isPending \|\| \(!capturing && \(!!capturingLocation \|\| addressMissing\)\);/);
-  assert.match(view, /\{addressMissing && \([\s\S]*?Enter a \{endpoint\} address to attach its GPS point\./);
+  assert.match(view, /\{addressMissing && \([\s\S]*?Enter a readable \{endpoint\} address to attach its GPS point\./);
 });
 
 test("Marketplace discovery uses live APIs and contains no product or merchant mocks", () => {
@@ -848,7 +849,7 @@ test("private parcel submission protects the draft during one outstanding reques
   const submit = screen.split("async function submitParcel(")[1].split("async function cancelPrivateParcel(")[0];
   assert.match(screen, /createPrivateParcelWithReference\.useMutation\(\{\s*networkMode: "always",\s*retry: false,/);
   assert.match(submit, /!parcelHistoryInput \|\| parcelSubmissionInFlight\.current/);
-  assert.match(submit, /!pickupAddress\.trim\(\) \|\| !deliveryAddress\.trim\(\)[\s\S]*?!packageDescription\.trim\(\)/);
+  assert.match(submit, /if \(missingParcelTextFields\.length > 0\) \{\s*return Alert\.alert\("Parcel details required"[\s\S]*?missingParcelTextFields\.join\(", "\)[\s\S]*?\}\s*if \(parcelWeight === undefined\)[\s\S]*?newMarketplaceSubmissionAttemptId\(\)/);
   assert.match(submit, /const draftKey = JSON\.stringify\(draft\);\s*const attemptId = parcelSubmissionAttempts\.get\(draftKey\) \?\? newMarketplaceSubmissionAttemptId\(\);/);
   assert.match(submit, /parcelSubmissionAttempts\.set\(draftKey, attemptId\);[\s\S]*?parcelSubmissionInFlight.current = true;\s*parcelAttemptRevision.current \+= 1;\s*try \{\s*const \{ requestId, requestUid, status \} = await createParcel\.mutateAsync\(\{ \.\.\.draft, attemptId \}\)/);
   assert.match(screen, /parcelSubmissionAttempts = useMemo\(\(\) => new Map<string, string>\(\), \[token\]\)/);
@@ -864,7 +865,11 @@ test("private parcel submission protects the draft during one outstanding reques
   assert.match(screen, /accessibilityLabel="Weight in grams"[\s\S]*?<Text accessibilityLiveRegion="polite"[\s\S]*?\{hasInvalidParcelWeight \? "Invalid weight\. " : ""\}\{PARCEL_WEIGHT_GUIDANCE\}/);
   assert.match(screen, /const parcelSubmitBusy = createParcel\.isPending \|\| checkingParcelReceipt \|\| capturingLocation !== null/);
   assert.match(screen, /const parcelSubmitDisabled = parcelSubmitBusy \|\| missingParcelFields\.length > 0 \|\| hasInvalidParcelWeight \|\| parcelTextTooLong/);
-  assert.match(screen, /const missingParcelFields = \[\s*!zone && "operating zone",\s*!pickupAddress\.trim\(\) && "pickup address",\s*!deliveryAddress\.trim\(\) && "delivery address",\s*!packageDescription\.trim\(\) && "package description",\s*parcelWeightMissing && "weight",\s*\]\.filter\(Boolean\)/);
+  assert.match(screen, /const missingParcelTextFields = \[\s*!hasOperatingZone && "operating zone",\s*!hasVisibleMarketplaceText\(pickupAddress\) && "pickup address",\s*!hasVisibleMarketplaceText\(deliveryAddress\) && "delivery address",\s*!hasVisibleMarketplaceText\(packageDescription\) && "package description",\s*\]\.filter\(Boolean\)/);
+  assert.match(screen, /import \{ hasVisibleMarketplaceText \} from "@\/shared\/marketplace-visible-text";/);
+  assert.match(screen, /const hasOperatingZone = hasVisibleMarketplaceText\(zone\);/);
+  assert.match(screen, /const missingParcelFields = parcelWeightMissing \? \[\.\.\.missingParcelTextFields, "weight"\] : missingParcelTextFields;/);
+  assert.match(screen, /Zone: \{hasOperatingZone \? zone : "not configured"\}/);
   assert.match(screen, /missingParcelFields\.length > 0 && \([\s\S]*?accessibilityLiveRegion="polite"[\s\S]*?Still required: \{missingParcelFields\.join\(", "\)\}/);
   assert.match(screen, /accessibilityState=\{\{ busy: parcelSubmitBusy, disabled: parcelSubmitDisabled \}\}\s*disabled=\{parcelSubmitDisabled\}\s*onPress=\{\(\) => void submitParcel\(\)\}/);
   assert.match(screen, /accessibilityLiveRegion="polite"[^>]*>\s*\{createParcel\.isPending \? "Sending request…"\s*: capturingLocation === "pickupAddress" \? "Waiting for pickup location…"\s*: capturingLocation === "deliveryAddress" \? "Waiting for delivery location…"\s*: "Initiate private parcel"\}/);
