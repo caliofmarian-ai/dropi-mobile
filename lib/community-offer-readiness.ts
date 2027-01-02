@@ -6,6 +6,7 @@ import {
   type MarketplaceItemCondition,
   type MarketplaceListingAttestation,
 } from "../shared/marketplace-policy";
+import { hasVisibleMarketplaceText } from "../shared/marketplace-visible-text";
 import { isFutureCommunityOfferExpiry, isSelectableCommunityOfferExpiry } from "./community-offer-expiry";
 import type { CommunityOfferCurrency } from "./community-offer-pricing";
 import { communityOfferPhotoLabel } from "./p2p-media-url";
@@ -50,9 +51,17 @@ export function communityOfferPhotoReadIssue(fileBase64: string, position: numbe
 export function communityOfferRequirements(draft: CommunityOfferDraft, now: Date): string[] {
   const requirements: string[] = [];
   const titleLength = draft.title.trim().length;
-  if (titleLength < 2 || titleLength > 200) requirements.push("Enter an offer title with 2 to 200 characters.");
+  if (titleLength < 2 || titleLength > 200) {
+    requirements.push("Enter an offer title with 2 to 200 characters.");
+  } else if (!hasVisibleMarketplaceText(draft.title)) {
+    requirements.push("Enter a readable offer title.");
+  }
   if (draft.description.trim().length > 2000) requirements.push("Shorten the description to 2,000 characters.");
-  if (!draft.zone) requirements.push("An operating zone is required.");
+  if (!draft.zone.trim()) {
+    requirements.push("An operating zone is required.");
+  } else if (!hasVisibleMarketplaceText(draft.zone)) {
+    requirements.push("Check that your operating zone contains readable text.");
+  }
   if (draft.offerType === "fixed_price") {
     if (draft.price === undefined) requirements.push("Enter a valid positive price.");
     if (!draft.currency) requirements.push("Choose a currency for the offer.");
@@ -68,12 +77,16 @@ export function communityOfferRequirements(draft: CommunityOfferDraft, now: Date
       const length = draft[field].trim().length;
       if (length < limits.minRequiredLength || length > limits[field]) {
         requirements.push(`Provide ${label} (${limits.minRequiredLength} to ${limits[field]} characters).`);
+      } else if (!hasVisibleMarketplaceText(draft[field])) {
+        requirements.push(`Enter readable ${label}.`);
       }
     }
     if (draft.itemCondition === "prepared") {
       const length = draft.useByDate.trim().length;
       if (length === 0 || length > limits.useByDate) {
         requirements.push(`Enter a use-by or consumption date for prepared food (up to ${limits.useByDate} characters).`);
+      } else if (!hasVisibleMarketplaceText(draft.useByDate)) {
+        requirements.push("Enter a readable use-by or consumption date for prepared food.");
       }
     }
   }

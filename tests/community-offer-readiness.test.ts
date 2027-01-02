@@ -84,6 +84,39 @@ test("food declarations use the existing lengths and prepared food requires use-
   assert.deepEqual(communityOfferRequirements({ ...food, category: complete.category }, now), []);
 });
 
+test("the Community Offer checklist rejects invisible-only titles, zones and required food text", () => {
+  const invisible = "\u200b\u2060\ufe0f";
+  assert.deepEqual(communityOfferRequirements({ ...complete, title: invisible, zone: invisible }, now), [
+    "Enter a readable offer title.",
+    "Check that your operating zone contains readable text.",
+  ]);
+  assert.deepEqual(communityOfferRequirements({ ...complete, title: "\u200bCărți", zone: "Mānila" }, now), []);
+
+  const food = {
+    ...complete,
+    category: "Food & Groceries",
+    itemCondition: "prepared" as const,
+    ingredients: invisible,
+    allergens: invisible,
+    storageInstructions: invisible,
+    useByDate: invisible,
+  };
+  assert.deepEqual(communityOfferRequirements(food, now), [
+    "Enter readable ingredients.",
+    "Enter readable allergen information.",
+    "Enter readable storage instructions.",
+    "Enter a readable use-by or consumption date for prepared food.",
+  ]);
+  assert.deepEqual(communityOfferRequirements({
+    ...food,
+    ingredients: "Făină",
+    allergens: "Grâu",
+    storageInstructions: "A se păstra la rece",
+    useByDate: "11 Dec 2026",
+  }, now), []);
+  assert.deepEqual(communityOfferRequirements({ ...food, category: complete.category }, now), []);
+});
+
 test("item condition must be chosen and Other remains a valid choice", () => {
   assert.deepEqual(communityOfferRequirements({ ...complete, itemCondition: null }, now), [
     "Choose the item condition.",
