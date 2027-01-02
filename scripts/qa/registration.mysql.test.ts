@@ -5098,6 +5098,40 @@ it("keeps account profiles consistent in the directory and when switching sessio
     ...targetScope, action: "remove", id: repaired.id, expectedAddress: repaired,
   })).resolves.toEqual(afterAccentedSave);
 
+  const blankLabel = { id: randomUUID(), label: "", address: "Synthetic legacy street", location };
+  const blankStreet = { id: randomUUID(), label: "Legacy without street", address: "", location: null };
+  await store.insert(savedAccountAddresses).values([
+    { ...blankLabel, ownerId: customer.id },
+    { ...blankStreet, ownerId: customer.id, location },
+  ]);
+  const legacyBook = await direct.dropiAuth.savedAddresses.query(targetScope);
+  expect(legacyBook).toContainEqual(blankLabel);
+  expect(legacyBook).toContainEqual(blankStreet);
+  for (const field of ["label", "address"] as const) {
+    await expect(direct.dropiAuth.changeSavedAddress.mutate({
+      ...saveAddress, label: "New entry", [field]: "",
+    })).rejects.toMatchObject({ data: { code: "BAD_REQUEST" } });
+  }
+  const relabeled = { ...blankLabel, label: "Repaired legacy label" };
+  const repairLabel = {
+    ...saveAddress, id: relabeled.id, label: relabeled.label, address: relabeled.address, expectedAddress: blankLabel,
+  };
+  const withRelabeled = await direct.dropiAuth.changeSavedAddress.mutate(repairLabel);
+  expect(withRelabeled).toContainEqual(relabeled);
+  await expect(direct.dropiAuth.changeSavedAddress.mutate(repairLabel)).resolves.toEqual(withRelabeled);
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({
+    ...targetScope, action: "remove", id: blankLabel.id, expectedAddress: blankLabel,
+  })).rejects.toMatchObject({ data: { code: "PRECONDITION_FAILED" } });
+  const removeBlankStreet = {
+    ...targetScope, action: "remove", id: blankStreet.id, expectedAddress: blankStreet,
+  } as const;
+  const withoutBlankStreet = withRelabeled.filter(({ id }) => id !== blankStreet.id);
+  await expect(direct.dropiAuth.changeSavedAddress.mutate(removeBlankStreet)).resolves.toEqual(withoutBlankStreet);
+  await expect(direct.dropiAuth.changeSavedAddress.mutate(removeBlankStreet)).resolves.toEqual(withoutBlankStreet);
+  await expect(direct.dropiAuth.changeSavedAddress.mutate({
+    ...targetScope, action: "remove", id: relabeled.id, expectedAddress: relabeled,
+  })).resolves.toEqual(afterAccentedSave);
+
   const equivalentLabel = "a\u0301LTERNATE";
   await expect(direct.dropiAuth.changeSavedAddress.mutate({
     ...accentedDraft, label: equivalentLabel, address: "Synthetic other destination",

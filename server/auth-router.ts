@@ -120,9 +120,10 @@ const fiatCurrency = z.enum(FIAT_CURRENCIES.map(({ code }) => code));
 const profileLanguage = z.enum(PROFILE_LANGUAGES);
 const preferenceScope = z.object({ expectedUserId: z.number().int().positive() });
 
+// Compare the values read from the address book, including empty legacy fields.
 const expectedAddressSchema = z.object({
-  label: z.string().min(1).max(SAVED_ADDRESS_LABEL_MAX_LENGTH),
-  address: z.string().min(1).max(SAVED_ADDRESS_MAX_LENGTH),
+  label: z.string().max(SAVED_ADDRESS_LABEL_MAX_LENGTH),
+  address: z.string().max(SAVED_ADDRESS_MAX_LENGTH),
   location: privateParcelLocationSchema.nullable(),
 }).optional();
 
