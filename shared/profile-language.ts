@@ -1,3 +1,5 @@
+import type { FiatCurrency } from "./fiat-currency";
+
 export const PROFILE_LANGUAGES = ["en", "ro", "tl"] as const;
 export type ProfileLanguage = (typeof PROFILE_LANGUAGES)[number];
 
@@ -42,3 +44,66 @@ export const PROFILE_LABELS = {
     cancel: "Kanselahin", signOut: "Mag-sign out",
   },
 } satisfies Record<ProfileLanguage, Record<string, string>>;
+
+type DisplayCurrencyLabels = {
+  title: string;
+  priceExplanation: string;
+  suggestedPeso: string;
+  noPreference: string;
+  names?: Record<FiatCurrency, string>;
+  unavailable: string;
+  loading: string;
+  save: string;
+  saving: string;
+  saved: string;
+  changed: string;
+  checking: string;
+  saveFailed: string;
+};
+
+export const DISPLAY_CURRENCY_LABELS: Record<ProfileLanguage, DisplayCurrencyLabels> = {
+  en: {
+    title: "Display currency",
+    priceExplanation: "Prices show the seller’s original currency. Currency conversion is unavailable.",
+    suggestedPeso: "Suggested for your device region: PHP.",
+    noPreference: "No preference",
+    unavailable: "Display currency is unavailable.",
+    loading: "Loading display currency",
+    save: "Save display currency",
+    saving: "Saving…",
+    saved: "Display currency saved.",
+    changed: "The saved preference changed. Review it and try again.",
+    checking: "Save could not be confirmed. Checking the saved preference…",
+    saveFailed: "Display currency could not be saved. Try again.",
+  },
+  ro: {
+    title: "Moneda de afișare",
+    priceExplanation: "Prețurile sunt afișate în moneda originală a vânzătorului. Conversia valutară nu este disponibilă.",
+    suggestedPeso: "Monedă sugerată pentru regiunea dispozitivului: PHP.",
+    noPreference: "Fără preferință",
+    names: { PHP: "Peso filipinez", EUR: "Euro", USD: "Dolar american", RON: "Leu românesc" },
+    unavailable: "Moneda de afișare nu este disponibilă.",
+    loading: "Se încarcă moneda de afișare",
+    save: "Salvează moneda de afișare",
+    saving: "Se salvează…",
+    saved: "Moneda de afișare a fost salvată.",
+    changed: "Preferința salvată s-a schimbat. Verific-o și încearcă din nou.",
+    checking: "Salvarea nu a putut fi confirmată. Se verifică preferința salvată…",
+    saveFailed: "Moneda de afișare nu a putut fi salvată. Încearcă din nou.",
+  },
+  tl: {
+    title: "Pera para sa pagpapakita",
+    priceExplanation: "Ipinapakita ang mga presyo sa orihinal na pera ng nagbebenta. Hindi available ang conversion ng pera.",
+    suggestedPeso: "Iminumungkahing pera para sa rehiyon ng device: PHP.",
+    noPreference: "Walang pinili",
+    names: { PHP: "Pisong Pilipino", EUR: "Euro", USD: "Dolyar ng Estados Unidos", RON: "Leu ng Romania" },
+    unavailable: "Hindi makuha ang pera para sa pagpapakita.",
+    loading: "Kinukuha ang pera para sa pagpapakita",
+    save: "I-save ang pera para sa pagpapakita",
+    saving: "Sine-save…",
+    saved: "Na-save ang pera para sa pagpapakita.",
+    changed: "Nagbago ang naka-save na setting. Suriin ito at subukan muli.",
+    checking: "Hindi nakumpirma ang pag-save. Sinusuri ang naka-save na setting…",
+    saveFailed: "Hindi na-save ang pera para sa pagpapakita. Subukan muli.",
+  },
+};
