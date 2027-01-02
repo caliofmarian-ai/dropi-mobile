@@ -1,3 +1,4 @@
+import { hasVisibleMarketplaceText } from "../shared/marketplace-visible-text";
 import { normalizePrivateParcelLocation, type PrivateParcelLocation } from "../shared/private-parcel-policy";
 
 export type ParcelAddresses = { pickupAddress: string; deliveryAddress: string };
@@ -23,7 +24,14 @@ export function filterSavedParcelAddresses<T extends { label: string; address: s
   });
 }
 
-export function selectRecordedParcelPoints(parcel: RecordedParcelPoints, field?: ParcelAddressField): ParcelPoints | undefined {
+export function canReuseParcelAddresses(parcel: ParcelAddresses, field?: ParcelAddressField): boolean {
+  return field
+    ? hasVisibleMarketplaceText(parcel[field])
+    : hasVisibleMarketplaceText(parcel.pickupAddress) && hasVisibleMarketplaceText(parcel.deliveryAddress);
+}
+
+export function selectRecordedParcelPoints(parcel: ParcelAddresses & RecordedParcelPoints, field?: ParcelAddressField): ParcelPoints | undefined {
+  if (!canReuseParcelAddresses(parcel, field)) return undefined;
   if (field) {
     const key = PARCEL_LOCATION_FIELDS[field];
     const recorded = parcel[key];
