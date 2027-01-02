@@ -1,4 +1,4 @@
-import { decimal, index, int, json, longtext, mysqlEnum, mysqlTable, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
+import { boolean, decimal, index, int, json, longtext, mysqlEnum, mysqlTable, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
 import type { PrivateParcelLocation } from "../shared/private-parcel-policy";
 import type { CommunityFoodDisclosureSnapshot } from "../shared/community-food-acknowledgement";
 
@@ -30,6 +30,7 @@ export const p2pCommunityListings = mysqlTable("p2pCommunityListings", {
   attestedAt: timestamp("attestedAt"),
   status: mysqlEnum("status", ["pending_review", "approved", "rejected", "closed"]).default("pending_review").notNull(),
   moderationNote: text("moderationNote"),
+  shareRejectionReason: boolean("shareRejectionReason").notNull().default(false),
   moderatedBy: int("moderatedBy"),
   moderatedAt: timestamp("moderatedAt"),
   expiresAt: timestamp("expiresAt").notNull(),

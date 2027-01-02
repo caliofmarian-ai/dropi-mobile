@@ -201,7 +201,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
     queueUpdatedAt: number;
     token: string | null;
   } | null>(null);
-  const [rejectionDraft, setRejectionDraft] = useState<{ listingId: number; note: string } | null>(null);
+  const [rejectionDraft, setRejectionDraft] = useState<{ listingId: number; note: string; shareWithSeller: boolean } | null>(null);
   const decisionInFlight = useRef(false);
   const [decidingOfferId, setDecidingOfferId] = useState<number | null>(null);
   const [offerIdNeedingRefresh, setOfferIdNeedingRefresh] = useState<number | null>(null);
@@ -278,6 +278,9 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
     const canShowDecision = () => mounted.current && isCurrentSession(token);
     if (!canShowDecision()) return;
     const rejectNote = rejectionDraft?.listingId === listingId ? rejectionDraft.note.trim() : "";
+    const shareReasonWithSeller = action === "reject" && rejectionDraft?.listingId === listingId
+      && rejectionDraft.shareWithSeller === true
+      && pending.data?.some((listing) => listing.id === listingId && typeof listing.shareRejectionReason === "boolean") === true;
     if (action === "reject") {
       if (!rejectNote) return Alert.alert("Rejection reason required");
       if (rejectNote.length > COMMUNITY_OFFER_MODERATION_NOTE_MAX_LENGTH) {
@@ -287,7 +290,10 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
     decisionInFlight.current = true;
     setDecidingOfferId(listingId);
     try {
-      await moderate.mutateAsync({ viewerId, listingId, action, note: action === "reject" ? rejectNote : "Approved after governed review" });
+      await moderate.mutateAsync({
+        viewerId, listingId, action, note: action === "reject" ? rejectNote : "Approved after governed review",
+        ...(action === "reject" ? { shareReasonWithSeller } : {}),
+      });
       if (!canShowDecision()) return;
       setRejectionDraft((current) => current?.listingId === listingId ? null : current);
       await queryClient.invalidateQueries({
@@ -317,7 +323,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
       } else {
         const rejection = await utils.client.p2p.myCommunityOfferRejection.query({ viewerId, listingId }).catch(() => null);
         if (!canShowDecision()) return;
-        if (rejection?.reason === rejectNote) {
+        if (rejection?.reason === rejectNote && Boolean(rejection.sharedWithSeller) === shareReasonWithSeller) {
           setRejectionDraft((current) => current?.listingId === listingId ? null : current);
           Alert.alert("Rejection recorded");
           return;
@@ -547,6 +553,20 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
                       Shorten the reason to continue.
                     </Text>
                   )}
+                  {typeof listing.shareRejectionReason === "boolean" && (
+                    <TouchableOpacity
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: draft.shareWithSeller === true, disabled: isDeciding }}
+                      disabled={isDeciding}
+                      onPress={() => setRejectionDraft((current) => !decisionInFlight.current && current?.listingId === listing.id
+                        ? { ...current, shareWithSeller: !current.shareWithSeller } : current)}
+                      style={{ minHeight: 44, justifyContent: "center" }}
+                    >
+                      <Text style={{ color: colors.primary }}>
+                        {draft.shareWithSeller ? "✓ " : "○ "}Share this reason with the seller
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                   <View style={{ flexDirection: "row", marginTop: 8 }}>
                     <TouchableOpacity accessibilityRole="button" disabled={isDeciding}
                       onPress={() => { if (!decisionInFlight.current) setRejectionDraft(null); }}
@@ -568,7 +588,7 @@ function ModerationQueue({ viewerId, token }: { viewerId: number; token: string 
                     onPress={() => {
                       if (decisionInFlight.current) return;
                       setApprovalConfirmation(null);
-                      if (!confirmingApproval) setRejectionDraft({ listingId: listing.id, note: "" });
+                      if (!confirmingApproval) setRejectionDraft({ listingId: listing.id, note: "", shareWithSeller: false });
                     }}
                     style={{ flex: 1, borderWidth: 1, borderColor: confirmingApproval ? colors.border : colors.error, borderRadius: 10, padding: 11, alignItems: "center", marginRight: 8 }}
                   >

@@ -702,6 +702,43 @@ it("requires the offer photos and records each moderation decision together with
   await expect(confirmation()).resolves.toEqual(storedApproval);
   await expect(rejectionConfirmation()).resolves.toEqual(savedRejectionConfirmation);
   expect(await readDecisionAudits()).toHaveLength(2);
+
+  const [sellerAccount] = await db.select().from(users).where(eq(users.id, seller.id)).limit(1);
+  const sellerContext = {
+    user: sellerAccount, req: { headers: {} }, res: {},
+    session: { userId: seller.id, isPhantom: false, phantomAdminId: null },
+  } as TrpcContext;
+  const sellerCaller = p2pRouter.createCaller(sellerContext);
+  const readSellerHistory = () => sellerCaller.myCommunityOffers({ viewerId: seller.id });
+  expect(await readSellerHistory()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: source.id, status: "rejected", rejectionReason: null }),
+    expect.objectContaining({ id: candidate.id, status: "approved", rejectionReason: null }),
+  ]));
+  await expect(caller.moderateCommunityOffer({ ...reject, shareReasonWithSeller: true }))
+    .rejects.toMatchObject({ code: "CONFLICT" });
+
+  const [feedbackOffer] = await db.insert(p2pCommunityListings).values(listing).$returningId();
+  const sharedRejection = { ...reject, listingId: feedbackOffer.id, shareReasonWithSeller: true };
+  await expect(caller.moderateCommunityOffer(sharedRejection)).resolves.toEqual(expectedRejection);
+  await expect(caller.moderateCommunityOffer(sharedRejection)).resolves.toEqual(expectedRejection);
+  await expect(caller.moderateCommunityOffer({ ...sharedRejection, shareReasonWithSeller: false }))
+    .rejects.toMatchObject({ code: "CONFLICT" });
+  await expect(caller.myCommunityOfferRejection({ viewerId: reviewer.id, listingId: feedbackOffer.id }))
+    .resolves.toMatchObject({ reason: sharedRejection.note, sharedWithSeller: true });
+  expect((await readSellerHistory()).find(({ id }) => id === feedbackOffer.id)).toMatchObject({
+    status: "rejected", rejectionReason: sharedRejection.note,
+  });
+  const phantomSeller = p2pRouter.createCaller({
+    ...sellerContext,
+    session: { ...sellerContext.session!, isPhantom: true, phantomAdminId: reviewer.id },
+  });
+  expect((await phantomSeller.myCommunityOffers({ viewerId: seller.id })).find(({ id }) => id === feedbackOffer.id))
+    .toMatchObject({ rejectionReason: null });
+  await expect(caller.publicCommunityOffers({ zone, listingId: feedbackOffer.id })).resolves.toEqual({ offers: [], total: 0 });
+  const [sharedAudit] = await db.select({ details: auditLogs.details }).from(auditLogs).where(and(
+    eq(auditLogs.action, "p2p.community_offer.rejected"), eq(auditLogs.resourceId, String(feedbackOffer.id)),
+  ));
+  expect(sharedAudit.details).toMatchObject({ sharedWithSeller: true });
 }, 20_000);
 
 it("keeps offer ordering stable and places expired moderation entries last", async () => {
