@@ -4,13 +4,22 @@ import { normalizePrivateParcelLocation, type PrivateParcelLocation } from "../s
 
 const LOCATION_TIMEOUT_MS = 15_000;
 
+export class PrivateParcelLocationError extends Error {
+  constructor(readonly code: "permissionDenied" | "locationUnavailable", message: string) {
+    super(message);
+    this.name = "PrivateParcelLocationError";
+  }
+}
+
 export async function readPrivateParcelDeviceLocation(signal: AbortSignal): Promise<PrivateParcelLocation | undefined> {
   const cancelled = () => signal.aborted || AppState.currentState === "background";
   if (cancelled()) return;
   const permission = await Location.requestForegroundPermissionsAsync();
   if (cancelled()) return;
   if (!permission.granted) {
-    throw new Error("Location permission was denied. You can still enter the address manually.");
+    throw new PrivateParcelLocationError(
+      "permissionDenied", "Location permission was denied. You can still enter the address manually.",
+    );
   }
 
   return new Promise((resolve, reject) => {
@@ -27,7 +36,9 @@ export async function readPrivateParcelDeviceLocation(signal: AbortSignal): Prom
       else resolve(value);
     }
     const cancel = () => finish();
-    const unavailable = () => finish(undefined, new Error("Current location is unavailable. Try again or keep the manual address."));
+    const unavailable = () => finish(undefined, new PrivateParcelLocationError(
+      "locationUnavailable", "Current location is unavailable. Try again or keep the manual address.",
+    ));
     const timer = setTimeout(unavailable, LOCATION_TIMEOUT_MS);
     const stateSubscription = AppState.addEventListener("change", (state) => {
       if (state === "background") cancel();
