@@ -3,6 +3,7 @@ import { ActivityIndicator, Platform, Text, TextInput, TouchableOpacity, View } 
 import { useDropiAuth } from "@/lib/auth-context";
 import { PrivateParcelLocationError, readPrivateParcelDeviceLocation } from "@/lib/private-parcel-location";
 import { trpc } from "@/lib/trpc";
+import { hasVisibleMarketplaceText } from "@/shared/marketplace-visible-text";
 import type { PrivateParcelLocation } from "@/shared/private-parcel-policy";
 import { SAVED_ADDRESS_LABEL_MAX_LENGTH, SAVED_ADDRESS_LIMIT, SAVED_ADDRESS_MAX_LENGTH, savedAddressStreetEdit, type SavedAddressSnapshot } from "@/shared/saved-account-address";
 import { PROFILE_LABELS, type ProfileLanguage } from "@/shared/profile-language";
@@ -35,6 +36,11 @@ export function AccountSavedAddresses({ userId, language }: { userId: number; la
   const busy = useRef(false);
   const [capturingLocation, setCapturingLocation] = useState(false);
   const locationRequest = useRef<AbortController | null>(null);
+  const labelIsReadable = hasVisibleMarketplaceText(draft?.label);
+  const streetIsReadable = hasVisibleMarketplaceText(draft?.address);
+  const canSave = labelIsReadable && streetIsReadable && !change.isPending && !capturingLocation;
+  const labelNeedsCorrection = !!draft && !!(draft.id || draft.label) && !labelIsReadable;
+  const streetNeedsCorrection = !!draft && !!(draft.id || draft.address) && !streetIsReadable;
 
   useEffect(() => () => {
     const request = locationRequest.current;
@@ -55,7 +61,7 @@ export function AccountSavedAddresses({ userId, language }: { userId: number; la
   }
 
   async function captureLocation() {
-    if (Platform.OS === "web" || !draft?.address.trim() || busy.current
+    if (Platform.OS === "web" || !draft || !streetIsReadable || busy.current
       || locationRequest.current || !isCurrentSession(token)) return;
     const controller = new AbortController();
     const { id, address } = draft;
@@ -154,9 +160,12 @@ export function AccountSavedAddresses({ userId, language }: { userId: number; la
           {draft ? (
             <View className="mt-3 gap-2">
               <TextInput accessibilityLabel={labels.label} placeholder={labels.label} maxLength={SAVED_ADDRESS_LABEL_MAX_LENGTH}
+                accessibilityHint={labelNeedsCorrection ? labels.readableLabel : undefined}
                 editable={!change.isPending} value={draft.label} onChangeText={(label) => setDraft({ ...draft, label })}
                 className="text-foreground min-h-11 px-3 border border-border rounded-lg" />
+              {labelNeedsCorrection && <Text accessibilityLiveRegion="polite" className="text-xs text-error">{labels.readableLabel}</Text>}
               <TextInput accessibilityLabel={labels.street} placeholder={labels.street} maxLength={SAVED_ADDRESS_MAX_LENGTH}
+                accessibilityHint={streetNeedsCorrection ? labels.readableStreet : undefined}
                 multiline editable={!change.isPending} value={draft.address} onChangeText={(address) => {
                   stopLocationCapture();
                   setFeedback(undefined);
@@ -165,11 +174,13 @@ export function AccountSavedAddresses({ userId, language }: { userId: number; la
                     : current);
                 }}
                 className="text-foreground min-h-14 px-3 py-2 border border-border rounded-lg" />
+              {streetNeedsCorrection && <Text accessibilityLiveRegion="polite" className="text-xs text-error">{labels.readableStreet}</Text>}
               {Platform.OS !== "web" && (
                 <View>
                   <Text className="text-xs text-muted">{labels.pointInstructions}</Text>
                   <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE}
-                    disabled={change.isPending || !draft.address.trim()}
+                    disabled={change.isPending || !streetIsReadable}
+                    accessibilityState={{ disabled: change.isPending || !streetIsReadable }}
                     onPress={() => { if (capturingLocation) stopLocationCapture(); else void captureLocation(); }}>
                     <Text className="text-primary">{capturingLocation ? labels.cancelCapture : labels.capture}</Text>
                   </TouchableOpacity>
@@ -189,12 +200,13 @@ export function AccountSavedAddresses({ userId, language }: { userId: number; la
               )}
               <View className="flex-row flex-wrap">
                 <TouchableOpacity accessibilityRole="button" className={ACTION_STYLE}
-                  disabled={change.isPending || capturingLocation || !draft.label.trim() || !draft.address.trim()}
+                  disabled={!canSave} accessibilityState={{ disabled: !canSave }}
                   onPress={() => {
+                    if (!canSave) return;
                     const { id, label, address, capturedLocation, expectedAddress } = draft;
                     void update({ action: "save", id, label, address, capturedLocation, expectedAddress });
                   }}>
-                  <Text className={draft.label.trim() && draft.address.trim() ? "text-primary" : "text-muted"}>
+                  <Text className={canSave ? "text-primary" : "text-muted"}>
                     {change.isPending ? labels.saving : labels.save}
                   </Text>
                 </TouchableOpacity>
