@@ -55,6 +55,9 @@ it("requires the offer photos and records each moderation decision together with
   } as const;
   const receiptScope = { viewerId: reviewer.id, listingId: candidate.id };
   const confirmation = () => caller.myCommunityOfferApproval(receiptScope);
+  const candidateGallery = async () => (await caller.pendingCommunityOffers({ viewerId: reviewer.id }))
+    .find(({ id }) => id === candidate.id)?.imageUrls;
+  await expect(candidateGallery()).resolves.toEqual([""]);
   await expect(confirmation()).resolves.toBeNull();
   await expect(caller.myCommunityOfferApproval({ ...receiptScope, viewerId: seller.id }))
     .rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -63,9 +66,11 @@ it("requires the offer photos and records each moderation decision together with
 
   await db.update(p2pListingMedia).set({ listingId: candidate.id, ownerId: reviewer.id })
     .where(eq(p2pListingMedia.mediaUid, photoId));
+  await expect(candidateGallery()).resolves.toEqual([""]);
   await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({ code: "BAD_REQUEST" });
 
   await db.update(p2pListingMedia).set({ ownerId: seller.id }).where(eq(p2pListingMedia.mediaUid, photoId));
+  await expect(candidateGallery()).resolves.toEqual([p2pMediaPath(photoId)]);
   const reject = { viewerId: reviewer.id, listingId: source.id, action: "reject", note: "  Lipsește fotografia.  " } as const;
   const readDecisionAudits = () => db.select().from(auditLogs).where(and(
     eq(auditLogs.resourceType, "p2p_community_offer"),
@@ -273,13 +278,18 @@ it("requires the offer photos and records each moderation decision together with
     .where(eq(p2pCommunityListings.id, candidate.id));
 
   const candidatePhotoPath = p2pMediaPath(photoId);
+  await db.update(p2pCommunityListings).set({ imageUrls: [p2pMediaPath(randomUUID()), candidatePhotoPath] }).where(candidateFilter);
+  await expect(candidateGallery()).resolves.toEqual(["", candidatePhotoPath]);
   try {
-    for (const imageUrls of [
-      ["https://legacy.example/item.jpg", candidatePhotoPath],
-      [candidatePhotoPath, candidatePhotoPath],
-      [candidatePhotoPath, candidatePhotoPath.toUpperCase()],
+    for (const [imageUrls, preview] of [
+      [["https://legacy.example/item.jpg", candidatePhotoPath], ["", candidatePhotoPath]],
+      [[candidatePhotoPath, candidatePhotoPath], [candidatePhotoPath, ""]],
+      [[candidatePhotoPath, candidatePhotoPath.toUpperCase()], [candidatePhotoPath, ""]],
     ]) {
       await db.update(p2pCommunityListings).set({ imageUrls }).where(eq(p2pCommunityListings.id, candidate.id));
+      await expect(candidateGallery()).resolves.toEqual(preview);
+      await expect(db.select({ imageUrls: p2pCommunityListings.imageUrls }).from(p2pCommunityListings)
+        .where(candidateFilter)).resolves.toEqual([{ imageUrls }]);
       await expect(caller.moderateCommunityOffer(approve)).rejects.toMatchObject({
         code: "BAD_REQUEST",
         message: expect.stringContaining("photo gallery has duplicate or unsupported entries"),
@@ -306,7 +316,10 @@ it("requires the offer photos and records each moderation decision together with
       message: expect.stringContaining(`at most ${MARKETPLACE_MAX_LISTING_IMAGES} item photos`),
     });
     expect(await caller.pendingCommunityOffers({ viewerId: reviewer.id })).toContainEqual(
-      expect.objectContaining({ id: candidate.id, status: "pending_review", moderatedAt: null, imageUrls }),
+      expect.objectContaining({
+        id: candidate.id, status: "pending_review", moderatedAt: null,
+        imageUrls: [...imageUrls.slice(0, MARKETPLACE_MAX_LISTING_IMAGES), ""],
+      }),
     );
     await expect(confirmation()).resolves.toBeNull();
     expect(await caller.publicCommunityOffers({ zone, listingId: candidate.id })).toEqual({ offers: [], total: 0 });

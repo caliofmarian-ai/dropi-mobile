@@ -107,9 +107,22 @@ describe("Community Offer moderation consistency", () => {
     const orderBy = vi.fn().mockResolvedValue([{ offer: listing }]);
     const where = () => ({ orderBy });
     const leftJoin = () => ({ where });
-    dbMock.getDb.mockResolvedValue({ select: () => ({ from: () => ({ leftJoin }) }) });
+    const database = {
+      select: () => ({
+        from: (table: unknown) => table === p2pListingMedia
+          ? { where: async () => [{ mediaUid, listingId: listing.id, ownerId: listing.ownerId }] }
+          : { leftJoin },
+      }),
+    };
+    dbMock.getDb.mockResolvedValue({ transaction: (callback: (connection: typeof database) => unknown) => callback(database) });
     await expect(moderator(1).pendingCommunityOffers({ viewerId: 1 })).resolves.toEqual([listing]);
     await expect(moderator(1).pendingCommunityOffers()).resolves.toEqual([listing]);
+    orderBy.mockResolvedValueOnce([{ offer: { ...listing, imageUrls: [
+      "https://legacy.example/item.jpg", photoPath, photoPath.toUpperCase(),
+    ] } }]);
+    await expect(moderator(1).pendingCommunityOffers()).resolves.toEqual([
+      { ...listing, imageUrls: ["", photoPath, ""] },
+    ]);
     orderBy.mockResolvedValueOnce([{ offer: null }]);
     await expect(moderator(1).pendingCommunityOffers()).resolves.toEqual([]);
     orderBy.mockResolvedValueOnce([]);
