@@ -17,8 +17,9 @@ export function filterSavedParcelAddresses<T extends { label: string; address: s
   query: string,
 ) {
   const terms = normalizeAddressSearch(query).trim().split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return addresses;
   return addresses.filter(({ label, address }) => {
+    if (!hasVisibleMarketplaceText(address)) return false;
+    if (terms.length === 0) return true;
     const text = normalizeAddressSearch(`${label} ${address}`);
     return terms.every((term) => text.includes(term));
   });
