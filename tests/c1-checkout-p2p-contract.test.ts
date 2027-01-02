@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { filterSavedParcelAddresses, parcelPointChange, planParcelAddressReuse, selectRecordedParcelPoints } from "../lib/private-parcel-addresses";
+import { canReuseParcelAddresses, filterSavedParcelAddresses, parcelPointChange, planParcelAddressReuse, selectRecordedParcelPoints } from "../lib/private-parcel-addresses";
 import { sameSavedAddressSnapshot, savedAddressStreetEdit } from "../shared/saved-account-address";
 import { getMarketplaceDeliveryAddressError } from "../shared/marketplace-policy";
 import { communityOfferConditionLabel, communityOfferExpiryLabel, communityOfferFoodFields, visibleCommunityOffers } from "../lib/community-offer-visibility";
@@ -717,7 +717,7 @@ test("private parcel addresses are disclosed only in the owner's parcel history"
   assert.match(history, /\.where\(currentP2pAccount\(actor.id\)\)/);
   assert.doesNotMatch(discovery, /pickupAddress|deliveryAddress|pickupLocation|deliveryLocation|p2pParcelRequests/);
   assert.match(screen, /filter\(\(parcel\) => parcel.ownerId === user\?\.id\)/);
-  assert.match(screen, /expanded && \([\s\S]*?\{parcel.pickupAddress\}[\s\S]*?\{parcel.deliveryAddress\}/);
+  assert.match(screen, /expanded && \([\s\S]*?\{canReuseParcelAddresses\(parcel, "pickupAddress"\) \? parcel.pickupAddress : "Not recorded"\}[\s\S]*?\{canReuseParcelAddresses\(parcel, "deliveryAddress"\) \? parcel.deliveryAddress : "Not recorded"\}/);
 });
 
 test("private parcel history shows saved or unavailable GPS separately for each authorized endpoint", () => {
@@ -952,6 +952,30 @@ test("private parcel receipt refreshes and opens the exact saved owner request",
     const alert = screen.slice(screen.indexOf(`"${title}"`)).split("parcelHistoryAction", 2);
     assert.match(alert[1] ?? "", /^\(\{ requestId, requestUid \}\)/);
   }
+});
+
+test("unreadable parcel history addresses cannot replace a draft or supply GPS points", () => {
+  const recorded = {
+    pickupAddress: "\u200B\u2060",
+    deliveryAddress: "Strada Lămâiței",
+    pickupLocation: { latitude: 14.56, longitude: 120.99 },
+    deliveryLocation: { latitude: 14.42, longitude: 120.96 },
+  };
+  assert.equal(canReuseParcelAddresses(recorded, "pickupAddress"), false);
+  assert.equal(canReuseParcelAddresses(recorded), false);
+  assert.equal(canReuseParcelAddresses(recorded, "deliveryAddress"), true);
+  assert.equal(canReuseParcelAddresses({ ...recorded, pickupAddress: "Étage 2" }), true);
+  assert.equal(selectRecordedParcelPoints(recorded, "pickupAddress"), undefined);
+  assert.equal(selectRecordedParcelPoints(recorded), undefined);
+  assert.deepEqual(selectRecordedParcelPoints(recorded, "deliveryAddress"), {
+    deliveryLocation: recorded.deliveryLocation,
+  });
+
+  const screen = source("app/p2p.tsx");
+  const handler = screen.split("function reuseParcelAddresses(")[1].split("async function checkParcelReceipt(")[0];
+  assert.match(handler, /if \(!canReuseParcelAddresses\(parcel, field\)\) return;[\s\S]*?planParcelAddressReuse\(parcelDraft, parcel, field, points\)/);
+  assert.match(screen, /addressReplacement\?\.requestId === parcel.id && canReuseParcelAddresses\(parcel, addressReplacement.field\)/);
+  assert.match(screen, /PARCEL_ADDRESS_REUSE_OPTIONS\.filter\(\(\{ field \}\) => canReuseParcelAddresses\(parcel, field\)\)/);
 });
 
 test("reusing one saved parcel address leaves the other field intact", () => {

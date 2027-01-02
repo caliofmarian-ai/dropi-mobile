@@ -20,7 +20,7 @@ import {
   replaceMarketplaceSubmissionAttempt,
   restoreMarketplaceSubmissionAttempt,
 } from "@/lib/marketplace-submission-attempt";
-import { PARCEL_LOCATION_FIELDS, planParcelAddressReuse, selectRecordedParcelPoints, type ParcelAddressDraft, type ParcelAddressField, type ParcelAddresses } from "@/lib/private-parcel-addresses";
+import { canReuseParcelAddresses, PARCEL_LOCATION_FIELDS, planParcelAddressReuse, selectRecordedParcelPoints, type ParcelAddressDraft, type ParcelAddressField, type ParcelAddresses } from "@/lib/private-parcel-addresses";
 import {
   communityOfferExpiryOn,
   communityOfferExpiryRefreshDelay,
@@ -1004,6 +1004,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
 
   function reuseParcelAddresses(parcel: ParcelHistoryAddress, field?: ParcelAddressField, confirmed = false, withLocation = false) {
     if (parcel.ownerId !== user?.id || !parcelHistoryReady) return;
+    if (!canReuseParcelAddresses(parcel, field)) return;
     const points = withLocation ? getReusableParcelPoints(parcel, field) : undefined;
     if (withLocation && !points) return;
     if (!accountScreenActive.current || parcelSubmissionInFlight.current || parcelLocationRequest.current) return;
@@ -2073,7 +2074,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                     </View>
                   )}
                   <Text style={{ color: colors.muted, fontSize: 12 }}>Pickup address</Text>
-                  <Text style={{ color: colors.foreground }}>{parcel.pickupAddress}</Text>
+                  <Text style={{ color: colors.foreground }}>{canReuseParcelAddresses(parcel, "pickupAddress") ? parcel.pickupAddress : "Not recorded"}</Text>
                   {canAttachParcelLocation && (
                     <Text style={{ color: colors.muted }}>
                       {pickupPoint
@@ -2082,7 +2083,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                     </Text>
                   )}
                   <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>Delivery address</Text>
-                  <Text style={{ color: colors.foreground }}>{parcel.deliveryAddress}</Text>
+                  <Text style={{ color: colors.foreground }}>{canReuseParcelAddresses(parcel, "deliveryAddress") ? parcel.deliveryAddress : "Not recorded"}</Text>
                   {canAttachParcelLocation && (
                     <Text style={{ color: colors.muted }}>
                       {deliveryPoint
@@ -2090,7 +2091,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                         : "Saved GPS point unavailable"}
                     </Text>
                   )}
-                  {addressReplacement?.requestId === parcel.id ? (
+                  {addressReplacement?.requestId === parcel.id && canReuseParcelAddresses(parcel, addressReplacement.field) ? (
                     <View>
                       <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>
                         {addressReplacement.field === "pickupAddress" ? "Use the pickup address from this request?"
@@ -2112,7 +2113,7 @@ function P2pAccountScreen({ user }: { user: ReturnType<typeof useDropiAuth>["use
                         </TouchableOpacity>
                       </View>
                     </View>
-                  ) : PARCEL_ADDRESS_REUSE_OPTIONS.map(({ field, label }) => (
+                  ) : PARCEL_ADDRESS_REUSE_OPTIONS.filter(({ field }) => canReuseParcelAddresses(parcel, field)).map(({ field, label }) => (
                     <View key={label}>
                       <TouchableOpacity
                         accessibilityRole="button"
