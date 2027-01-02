@@ -724,9 +724,9 @@ it("requires the offer photos and records each moderation decision together with
   await expect(caller.moderateCommunityOffer({ ...sharedRejection, shareReasonWithSeller: false }))
     .rejects.toMatchObject({ code: "CONFLICT" });
   await expect(caller.myCommunityOfferRejection({ viewerId: reviewer.id, listingId: feedbackOffer.id }))
-    .resolves.toMatchObject({ reason: sharedRejection.note, sharedWithSeller: true });
+    .resolves.toMatchObject({ reason: savedRejectionConfirmation.reason, sharedWithSeller: true });
   expect((await readSellerHistory()).find(({ id }) => id === feedbackOffer.id)).toMatchObject({
-    status: "rejected", rejectionReason: sharedRejection.note,
+    status: "rejected", rejectionReason: savedRejectionConfirmation.reason,
   });
   const phantomSeller = p2pRouter.createCaller({
     ...sellerContext,
