@@ -931,21 +931,34 @@ export const p2pRouter = router({
       }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Moderation queue unavailable" });
-      const rows = await db.select({ offer: getTableColumns(p2pCommunityListings) }).from(users)
-        .leftJoin(p2pCommunityListings, eq(p2pCommunityListings.status, "pending_review"))
-        .where(currentCommunityOfferReviewer(reviewerId))
-        .orderBy(
-          sql`CASE WHEN ${p2pCommunityListings.expiresAt} > CURRENT_TIMESTAMP THEN 0 ELSE 1 END`,
-          p2pCommunityListings.createdAt,
-          p2pCommunityListings.id,
-        );
-      if (rows.length === 0) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "The moderation queue requires current administrator access." });
-      }
-      return rows.flatMap(({ offer }) => offer ? [{
-        ...offer,
-        foodSafety: foodDeclarationsForModeration(offer),
-      }] : []);
+      return db.transaction(async (tx) => {
+        const rows = await tx.select({ offer: getTableColumns(p2pCommunityListings) }).from(users)
+          .leftJoin(p2pCommunityListings, eq(p2pCommunityListings.status, "pending_review"))
+          .where(currentCommunityOfferReviewer(reviewerId))
+          .orderBy(
+            sql`CASE WHEN ${p2pCommunityListings.expiresAt} > CURRENT_TIMESTAMP THEN 0 ELSE 1 END`,
+            p2pCommunityListings.createdAt,
+            p2pCommunityListings.id,
+          );
+        if (rows.length === 0) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "The moderation queue requires current administrator access." });
+        }
+
+        const offers = rows.flatMap(({ offer }) => offer ? [offer] : []);
+        const galleries = await readAttachedCommunityOfferGalleries(tx, offers);
+        return offers.map((offer) => {
+          const available = new Set((galleries.get(offer.id) ?? []).map((path) => path.toLowerCase()));
+          return {
+            ...offer,
+            // Empty previews let the existing client preserve photo numbering and report unavailable slots.
+            imageUrls: Array.isArray(offer.imageUrls) ? offer.imageUrls.map((url) => {
+              const path = typeof url === "string" ? url.trim() : "";
+              return available.delete(path.toLowerCase()) ? path : "";
+            }) : null,
+            foodSafety: foodDeclarationsForModeration(offer),
+          };
+        });
+      }, { isolationLevel: "repeatable read", accessMode: "read only" });
     }),
 
   myCommunityOfferApproval: adminProcedure
