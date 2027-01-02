@@ -3595,10 +3595,6 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     completedOrderTotals: { ...staffTotals, unavailableOrders: staffTotals.unavailableOrders + 6 },
   });
 
-  // Restore the courier before the later concurrent B2B dispatch and mission read.
-  await db.update(users).set({ dropiRole: otherCourier.dropiRole, channel: otherCourier.channel })
-    .where(eq(users.id, crossChannel.id));
-
   const createdAt = new Date(Date.now() + 60_000);
   const notice = { title: "Synthetic inbox evidence", body: "Isolated HTTP QA", createdAt };
   const [firstNotice, latestNotice, otherNotice] = await db.insert(inAppNotifications).values([
@@ -4007,6 +4003,8 @@ it("scopes tracking stops to participants and sorts assigned B2B missions by lat
     })),
   ).$returningId();
 
+  // The competing assignments require two valid courier identities.
+  await db.update(users).set({ dropiRole: "delivery_partner", channel: "C1" }).where(eq(users.id, crossChannel.id));
   const candidates = [courier, crossChannel];
   const dispatch = await Promise.allSettled(candidates.map(({ id }) =>
     admin.api.b2bDelivery.assignPilot.mutate({ deliveryId: competingDispatch.id, pilotId: id }),
